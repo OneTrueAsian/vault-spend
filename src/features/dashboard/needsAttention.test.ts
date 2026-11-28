@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attentionItems } from "./needsAttention";
+import { ATTENTION_ACTION, attentionItems, idleAccountDays, type AttentionKind } from "./needsAttention";
 import type { Account, Recurring, RecurringMatch, Transaction } from "../../shared/lib/types";
 
 const TODAY = new Date(2026, 8, 18); // 2026-09-18
@@ -201,6 +201,30 @@ describe("attentionItems", () => {
   });
 });
 
+describe("idleAccountDays", () => {
+  it("gives the days since the last transaction for the same accounts the To do item counts", () => {
+    const card = account({ id: 2, name: "Visa Rewards", account_type: "credit" });
+    const days = idleAccountDays(
+      [checking, card, account({ id: 3, name: "Savings", account_type: "savings" }), account({ id: 4, name: "New", account_type: "checking" })],
+      [
+        txn({ id: 1, account_id: 1, date: "2026-08-18" }), // 31 days
+        txn({ id: 2, account_id: 1, date: "2026-07-01" }), // older: ignored
+        txn({ id: 3, account_id: 2, date: "2026-09-10" }), // 8 days: not idle
+        txn({ id: 4, account_id: 3, date: "2026-01-01" }), // savings: never flagged
+      ],
+      TODAY,
+    );
+    expect([...days]).toEqual([[1, 31]]);
+  });
+
+  it("matches the number of accounts the To do item reports", () => {
+    const accounts = [checking, account({ id: 2, name: "Visa", account_type: "credit" })];
+    const transactions = [txn({ id: 1, account_id: 1, date: "2026-06-01" }), txn({ id: 2, account_id: 2, date: "2026-05-01" })];
+    const item = attentionItems({ transactions, recurring: [], accounts, today: TODAY }).find((i) => i.kind === "stale_accounts");
+    expect(idleAccountDays(accounts, transactions, TODAY).size).toBe(item?.count);
+  });
+});
+
 describe("attentionItems with recurring matches", () => {
   const base = { transactions: [txn({ id: 1, account_id: 1, date: "2026-09-17" })], accounts: [checking], today: TODAY };
 
@@ -292,5 +316,14 @@ describe("attentionItems with a month review due", () => {
     });
 
     expect(items).toEqual([]);
+  });
+});
+
+describe("ATTENTION_ACTION", () => {
+  it("names what to do next, in plain words, for every kind of To do item", () => {
+    const kinds: AttentionKind[] = ["month_review", "uncategorized", "bills_missed", "price_changes", "bills_due", "stale_accounts"];
+    expect(Object.keys(ATTENTION_ACTION).sort()).toEqual([...kinds].sort());
+    for (const kind of kinds) expect(ATTENTION_ACTION[kind], kind).toMatch(/^[A-Z][a-z]+( [a-z]+){0,2}$/);
+    expect(ATTENTION_ACTION.uncategorized).toBe("Sort them");
   });
 });

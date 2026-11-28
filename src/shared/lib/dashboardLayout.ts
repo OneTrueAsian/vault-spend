@@ -96,6 +96,11 @@ export const WIDGET_CATALOG: { id: FixedWidgetId; label: string; group: "core" |
 
 const CATALOG_IDS = new Set(WIDGET_CATALOG.map((w) => w.id));
 
+/** A plain-words name for a widget, for spoken messages. Pinned account, goal, investment and watch cards share one name. */
+export function widgetLabel(id: WidgetId): string {
+  return WIDGET_CATALOG.find((w) => w.id === id)?.label ?? "Pinned card";
+}
+
 /** A saved id is either one of the fixed catalog entries, or a
  * well-formed reference to a specific account/bucket/investment account.
  * Whether that *target* still exists is checked at render time
@@ -119,10 +124,28 @@ export function renameCategoryWatch(widgets: WidgetId[], oldName: string, newNam
   return widgets.includes(to) ? widgets.filter((w) => w !== from) : widgets.map((w) => (w === from ? to : w));
 }
 
-/** Money first, then what needs doing: the stat tiles, To do, Safe to spend, Runway, then the
- * reports (1.3.0 UI review, s6). Savings goals comes last, after Recent transactions, as in v9
- * (VS-31 F6). */
+/** Safe to spend first (it sits beside Ask the Vault in the top row when it is on; it is off by default,
+ * and then the Dashboard starts with the stat tiles), then money, what needs doing, Runway and the
+ * reports (1.3.0 UI review, s6; Safe to spend first: VS-149, owner decision following the demo).
+ * Savings goals comes last, after Recent transactions, as in v9 (VS-31 F6). */
 export const DEFAULT_LAYOUT: WidgetId[] = [
+  "safe_to_spend",
+  "stat_net_worth",
+  "stat_cash",
+  "stat_debt",
+  "stat_investments",
+  "needs_a_look",
+  "runway",
+  "trend_spending",
+  "budget_bills",
+  "recent_transactions",
+  "goals_overview",
+];
+
+/** The default before Safe to spend moved to the top (Safe to spend after To do). A saved layout that
+ * is exactly this list belongs to someone who never rearranged their Dashboard, so
+ * `loadDashboardLayout` gives them the new default instead. */
+export const OLD_DEFAULT_LAYOUT_V3: readonly WidgetId[] = [
   "stat_net_worth",
   "stat_cash",
   "stat_debt",
@@ -213,7 +236,8 @@ export const LAYOUT_PRESET_LABELS: Record<LayoutPresetKey, string> = {
  * rather than erroring. A saved layout from before the stat cards were split back out carries the
  * single legacy "stats" id — expanded in place into the 4 new ids so an upgrading user's arrangement
  * doesn't just lose its stat row. A saved list that is exactly an earlier default
- * (`OLD_DEFAULT_LAYOUT_V1` before 1.3.0, `OLD_DEFAULT_LAYOUT_V2` before Savings goals) comes back as
+ * (`OLD_DEFAULT_LAYOUT_V1` before 1.3.0, `OLD_DEFAULT_LAYOUT_V2` before Savings goals,
+ * `OLD_DEFAULT_LAYOUT_V3` before Safe to spend moved to the top) comes back as
  * the new `DEFAULT_LAYOUT`. */
 export async function loadDashboardLayout(): Promise<WidgetId[]> {
   try {
@@ -228,8 +252,7 @@ export async function loadDashboardLayout(): Promise<WidgetId[]> {
     // any change writes the whole list). They get the new order; it is saved the next time the
     // layout changes, not here. If they named that exact order as one of their own layouts, they
     // chose it, so it stays.
-    const oldDefault = [OLD_DEFAULT_LAYOUT_V1, OLD_DEFAULT_LAYOUT_V2].find((old) => sameOrder(filtered, old));
-    if (oldDefault) {
+    const oldDefault = [OLD_DEFAULT_LAYOUT_V1, OLD_DEFAULT_LAYOUT_V2, OLD_DEFAULT_LAYOUT_V3].find((old) => sameOrder(filtered, old));    if (oldDefault) {
       const named = await loadCustomLayoutPresets();
       if (!named.some((p) => sameOrder(p.widgets, oldDefault))) return DEFAULT_LAYOUT;
     }

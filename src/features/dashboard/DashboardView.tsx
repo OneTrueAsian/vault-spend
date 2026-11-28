@@ -34,6 +34,7 @@ import { netWorthByMember } from "../../shared/lib/memberBreakdowns";
 import {
   matchingLayoutPreset,
   parseWidgetId,
+  widgetLabel,
   type FixedWidgetId,
   type WidgetId,
 } from "../../shared/lib/dashboardLayout";
@@ -47,7 +48,7 @@ import { categoryWatchTotals, usualMonth, watchFilterValues, watchHistory, watch
 import { useDashboardLayoutCustomization } from "./useDashboardLayoutCustomization";
 import { DashboardLayoutToolbar } from "./DashboardLayoutToolbar";
 import { FirstRunChecklist } from "./FirstRunChecklist";
-import { attentionItems, type AttentionKind } from "./needsAttention";
+import { ATTENTION_ACTION, attentionItems, type AttentionKind } from "./needsAttention";
 import { effectiveBudget, monthElapsed } from "../../shared/lib/budgetPlan";
 import { budgetGroupFillClass } from "../budgets/colourStatus";
 import { SafeToSpendCard } from "./SafeToSpendCard";
@@ -143,6 +144,7 @@ export function DashboardView({
   onOpenInvestments,
   onOpenReports,
   onOpenAccounts,
+  onOpenIdleAccounts,
   onOpenBuckets,
   onOpenUncategorized,
   onOpenLedgerFiltered,
@@ -227,6 +229,8 @@ export function DashboardView({
   onOpenInvestments: (tab?: InvestmentsTab) => void;
   onOpenReports: (tab?: ReportsTab) => void;
   onOpenAccounts: () => void;
+  /** Opens Accounts listing only the accounts that have gone quiet (the To do "Check accounts" row). Falls back to `onOpenAccounts`. */
+  onOpenIdleAccounts?: () => void;
   onOpenBuckets: () => void;
   /** Opens Transactions already filtered to just the uncategorized ones. */
   onOpenUncategorized: () => void;
@@ -261,7 +265,12 @@ export function DashboardView({
   const [showBudgetAlerts, setShowBudgetAlerts] = useState(false);
 
   const layout = useDashboardLayoutCustomization(layoutWidgets);
-  const { customizeMode, dragWidgetId, setDragWidgetId, customPresets } = layout;
+  const { customizeMode, dragWidgetId, setDragWidgetId, dragOverId, setDragOverId, customPresets } = layout;
+  // Spoken after every move so a screen reader hears where the widget went.
+  const [layoutAnnouncement, setLayoutAnnouncement] = useState("");
+  useEffect(() => {
+    if (!customizeMode) setLayoutAnnouncement("");
+  }, [customizeMode]);
 
   const checklistSteps = [
     { done: accounts.length > 0, label: "Add an account", detail: "Checking, savings, credit card — whatever you track.", onClick: onOpenTransactions },
@@ -517,8 +526,10 @@ export function DashboardView({
       if (monthReviewOffer) onOpenMonthReview(monthReviewOffer.year, monthReviewOffer.month);
     } else if (kind === "uncategorized") onOpenUncategorized();
     else if (kind === "bills_due" || kind === "bills_missed" || kind === "price_changes") onOpenRecurring();
+    else if (kind === "stale_accounts") (onOpenIdleAccounts ?? onOpenAccounts)();
     else onOpenAccounts();
   }
+
 
   const widgetContent: Record<FixedWidgetId, React.ReactNode> = {
     stat_net_worth: (
@@ -670,6 +681,7 @@ export function DashboardView({
                       {item.label}
                       {item.detail && <span className="todo-detail"> — {item.detail}</span>}
                     </span>
+                    <span className="todo-action">{ATTENTION_ACTION[item.kind]}</span>
                     <span className="todo-chevron" aria-hidden="true">
                       ›
                     </span>
@@ -1132,12 +1144,29 @@ export function DashboardView({
     return renderInvestmentWidget(parsed.accountName);
   }
 
+  // Position and total count only what is on screen: Safe to spend stays in the saved layout while it is switched off.
+  function announceMove(id: WidgetId, order: WidgetId[]) {
+    const shown = order.filter((w) => !isHiddenWidget(w));
+    setLayoutAnnouncement(`Moved ${widgetLabel(id)} to position ${shown.indexOf(id) + 1} of ${shown.length}.`);
+  }
+
+  // A widget that is in the layout but not shown (Safe to spend while it is turned off) must not count as a
+  // neighbour: an arrow that swapped with it would change nothing on screen yet save a different order.
+  const isHiddenWidget = (id: WidgetId) => id === "safe_to_spend" && !safeToSpendEnabled;
+  function neighbourIndex(index: number, dir: -1 | 1): number | null {
+    for (let i = index + dir; i >= 0 && i < layoutWidgets.length; i += dir) {
+      if (!isHiddenWidget(layoutWidgets[i])) return i;
+    }
+    return null;
+  }
+
   function moveWidget(index: number, dir: -1 | 1) {
-    const target = index + dir;
-    if (target < 0 || target >= layoutWidgets.length) return;
+    const target = neighbourIndex(index, dir);
+    if (target === null) return;
     const next = [...layoutWidgets];
     [next[index], next[target]] = [next[target], next[index]];
     onSetLayoutWidgets(next);
+    announceMove(layoutWidgets[index], next);
   }
 
   function removeWidget(id: WidgetId) {
@@ -1148,6 +1177,7 @@ export function DashboardView({
   // (App.tsx's `handleNavDrop`/`dragNavTab`) — the ↑/↓ buttons above cover
   // the same ground for anyone who'd rather click than drag.
   function handleWidgetDrop(targetId: WidgetId) {
+    setDragOverId(null);
     if (!dragWidgetId || dragWidgetId === targetId) {
       setDragWidgetId(null);
       return;
@@ -1155,8 +1185,29 @@ export function DashboardView({
     const next = layoutWidgets.filter((id) => id !== dragWidgetId);
     next.splice(next.indexOf(targetId), 0, dragWidgetId);
     onSetLayoutWidgets(next);
+    announceMove(dragWidgetId, next);
     setDragWidgetId(null);
   }
+
+  // Everything a draggable widget needs, plus the class that marks it as the one being dragged or the drop spot.
+  function widgetDragProps(id: WidgetId) {
+    return {
+      draggable: customizeMode,
+      onDragStart: () => setDragWidgetId(id),
+      onDragOver: (e: React.DragEvent) => {
+        if (!customizeMode) return;
+        e.preventDefault();
+        if (dragWidgetId && dragWidgetId !== id) setDragOverId(id);
+      },
+      onDrop: () => handleWidgetDrop(id),
+      onDragEnd: () => {
+        setDragWidgetId(null);
+        setDragOverId(null);
+      },
+    };
+  }
+  const dragStateClass = (id: WidgetId) =>
+    dragWidgetId === id ? " dashboard-widget-dragging" : dragOverId === id ? " dashboard-drop-target" : "";
 
   const presetKey = matchingLayoutPreset(layoutWidgets, customPresets);
 
@@ -1193,20 +1244,17 @@ export function DashboardView({
       <div
         key={id}
         data-widget-id={id}
-        className={customizeMode ? wrapClass : undefined}
-        draggable={customizeMode}
-        onDragStart={() => setDragWidgetId(id)}
-        onDragOver={(e) => customizeMode && e.preventDefault()}
-        onDrop={() => handleWidgetDrop(id)}
-        onDragEnd={() => setDragWidgetId(null)}
+        className={customizeMode ? wrapClass + dragStateClass(id) : undefined}
+        {...widgetDragProps(id)}
       >
         {customizeMode && (
           <div className="dashboard-widget-controls">
+            <span className="dashboard-widget-grip" title="Drag to move" aria-hidden="true">⋮⋮</span>
             <button
               type="button"
               className="modal-secondary"
               onClick={() => moveWidget(index, -1)}
-              disabled={index === 0}
+              disabled={neighbourIndex(index, -1) === null}
               aria-label="Move up"
             >
               ↑
@@ -1215,7 +1263,7 @@ export function DashboardView({
               type="button"
               className="modal-secondary"
               onClick={() => moveWidget(index, 1)}
-              disabled={index === layoutWidgets.length - 1}
+              disabled={neighbourIndex(index, 1) === null}
               aria-label="Move down"
             >
               ↓
@@ -1229,6 +1277,22 @@ export function DashboardView({
       </div>
     );
   }
+
+  // Safe to spend sits beside Ask the Vault in one top row when it is on, has something to show, and is first
+  // in the layout (VS-149, owner decision following the demo). In every other case Ask the Vault stays the
+  // full card under the title.
+  const heroSafe = safeToSpendEnabled && safeToSpendForecast !== null && layoutWidgets[0] === "safe_to_spend";
+  const askCard = (
+    <AskVaultCard
+      ready={preparedAskMerchants === askMerchants}
+      getContext={getAskContext}
+      legacyAsk={legacyAsk}
+      dataKey={askDataKey}
+      reloadKey={transactions}
+      accountNames={accountNames}
+      onOpenTransactions={onOpenLedgerFiltered}
+    />
+  );
 
   return (
     <div className="reports-view">
@@ -1255,17 +1319,10 @@ export function DashboardView({
           </button>
         </div>
       </div>
-      {/* Owner decision (1.3.0): Ask the Vault stays this big card, directly under the title row.
-          Don't shrink it into the title row. DashboardView.test.tsx and feature270 pin this. */}
-      <AskVaultCard
-        ready={preparedAskMerchants === askMerchants}
-        getContext={getAskContext}
-        legacyAsk={legacyAsk}
-        dataKey={askDataKey}
-        reloadKey={transactions}
-        accountNames={accountNames}
-        onOpenTransactions={onOpenLedgerFiltered}
-      />
+      {/* Owner decision (1.3.0): Ask the Vault stays this big card, directly under the title row; don't shrink
+          it into the title row. DashboardView.test.tsx and feature270 pin this. The one exception (VS-149, the
+          owner's later decision to follow the demo): Safe to spend on and first puts the two side by side below. */}
+      {!heroSafe && askCard}
 
       <DashboardLayoutToolbar
         onSetLayoutWidgets={onSetLayoutWidgets}
@@ -1274,9 +1331,22 @@ export function DashboardView({
         layout={layout}
       />
 
+      {heroSafe && (
+        <div className="dashboard-hero-row">
+          {renderRowItem("safe_to_spend", 0, "dashboard-stat-wrap")}
+          {askCard}
+        </div>
+      )}
+
       <FirstRunChecklist steps={checklistSteps} />
 
-      {layoutRows.map((row) =>
+      {customizeMode && (
+        <p className="sr-only" role="status" data-layout-announcer>
+          {layoutAnnouncement}
+        </p>
+      )}
+
+      {layoutRows.filter((row) => !(heroSafe && row.ids[0] === "safe_to_spend")).map((row) =>
         row.isCompactRow ? (
           <div key={row.key} className={customizeMode ? "dashboard-widget-customizing" : undefined}>
             <div className="stats dashboard-stat-row">
@@ -1308,20 +1378,17 @@ export function DashboardView({
           <div
             key={row.key}
             data-widget-id={row.ids[0]}
-            className={customizeMode ? "dashboard-widget-customizing" : undefined}
-            draggable={customizeMode}
-            onDragStart={() => setDragWidgetId(row.ids[0])}
-            onDragOver={(e) => customizeMode && e.preventDefault()}
-            onDrop={() => handleWidgetDrop(row.ids[0])}
-            onDragEnd={() => setDragWidgetId(null)}
+            className={customizeMode ? "dashboard-widget-customizing" + dragStateClass(row.ids[0]) : undefined}
+            {...widgetDragProps(row.ids[0])}
           >
             {customizeMode && (
               <div className="dashboard-widget-controls">
+                <span className="dashboard-widget-grip" title="Drag to move" aria-hidden="true">⋮⋮</span>
                 <button
                   type="button"
                   className="modal-secondary"
                   onClick={() => moveWidget(row.startIndex, -1)}
-                  disabled={row.startIndex === 0}
+                  disabled={neighbourIndex(row.startIndex, -1) === null}
                   aria-label="Move up"
                 >
                   ↑
@@ -1330,7 +1397,7 @@ export function DashboardView({
                   type="button"
                   className="modal-secondary"
                   onClick={() => moveWidget(row.startIndex, 1)}
-                  disabled={row.startIndex === layoutWidgets.length - 1}
+                  disabled={neighbourIndex(row.startIndex, 1) === null}
                   aria-label="Move down"
                 >
                   ↓

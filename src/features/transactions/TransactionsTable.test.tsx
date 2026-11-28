@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 //
 // TransactionsTable (s1, calmer rows): each row is plain text with its actions in one `⋯` menu, the
-// member column shows only when there's more than one person, and amounts line up on the right.
+// member column shows as soon as there is someone to assign, and amounts line up on the right.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, useState, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import fs from "node:fs";
 import path from "node:path";
 import { TransactionsTable } from "./TransactionsTable";
-import { transactionColumnCount } from "./transactionHelpers";
+import { shouldShowMemberColumn, transactionColumnCount } from "./transactionHelpers";
 import type { Account, FamilyMember, Transaction } from "../../shared/lib/types";
 import { blurTo, click, focus, key, typeInto, useHost } from "../../shared/ui/calendar/calendarTestUtils";
 
@@ -59,7 +59,7 @@ type Props = ComponentProps<typeof TransactionsTable>;
 
 function baseProps(transactions: Transaction[], familyMembers: FamilyMember[]): Omit<Props, "confirmingDeleteId" | "setConfirmingDeleteId" | "taggingId" | "setTaggingId"> {
   const narrow = false;
-  const showMemberCol = familyMembers.length >= 2;
+  const showMemberCol = shouldShowMemberColumn(familyMembers.length);
   return {
     setTransactionsScrollEl: vi.fn(),
     transactionDensity: "comfortable",
@@ -184,14 +184,27 @@ describe("TransactionsTable", () => {
     expect(container.querySelector(".debt-col")).toBeNull();
   });
 
-  it("hides the member column with one family member, and the column count matches the header", () => {
+  // Owner decision (28 Nov 2026): Member stays a column, as production has it, and now also with one person.
+  it("shows the member column with one family member too, and the column count matches the header", () => {
     const props = baseProps(twoRows, [{ id: 1, name: "Alex" }]);
     show(props);
-    expect(container.querySelector(".member-col")).toBeNull();
+    expect(container.querySelector("td.member-col")).not.toBeNull();
     expect(container.querySelectorAll("thead th")).toHaveLength(props.transactionColumnCount);
     expect(container.querySelectorAll("colgroup col")).toHaveLength(props.transactionColumnCount);
     for (const row of rows()) expect(row.querySelectorAll("td")).toHaveLength(props.transactionColumnCount);
     expect(colWidthTotal()).toBe(100);
+  });
+
+  it("has no member column when there is no one to assign", () => {
+    const props = baseProps(twoRows, []);
+    show(props);
+    expect(container.querySelector(".member-col")).toBeNull();
+    expect(container.querySelectorAll("thead th")).toHaveLength(props.transactionColumnCount);
+    expect(colWidthTotal()).toBe(100);
+  });
+
+  it("decides the member column from the number of people: none no, one or more yes", () => {
+    expect([0, 1, 2, 5].map(shouldShowMemberColumn)).toEqual([false, true, true, true]);
   });
 
   it("shows the member column with two members, blank for a row with no one, and the count still matches", () => {
@@ -296,29 +309,22 @@ describe("TransactionsTable", () => {
     }
   });
 
-  it("with exactly one family member, the ⋯ menu says and changes whether the row belongs to them", () => {
-    const rowsWithMember = [txn({ id: 1, description: "Coffee Shop" }), txn({ id: 2, description: "Green Leaf Grocers", member_id: 1, member_name: "Alex" })];
-    const props = baseProps(rowsWithMember, [{ id: 1, name: "Alex" }]);
+  // Owner decision (28 Nov 2026, redesign): the row menu no longer assigns a member. A person is set from the Member
+  // column, the narrow Details panel, or the selection bar's "Set member to".
+  it("with exactly one family member, the ⋯ menu has no Belongs to item", () => {
+    const props = baseProps([txn({ id: 1, description: "Coffee Shop" })], [{ id: 1, name: "Alex" }]);
     show(props);
-    const belongs = () => document.body.querySelector<HTMLButtonElement>(".row-menu-panel [role='menuitemcheckbox']");
     act(() => trigger(0)!.click());
     expect([...document.body.querySelectorAll(".row-menu-panel [role^='menuitem']")].map((b) => b.textContent)).toEqual([
       "Split",
       "Add note",
       "Add tag",
-      "Belongs to Alex",
       "Delete",
     ]);
-    expect(belongs()!.getAttribute("aria-checked")).toBe("false");
-    act(() => belongs()!.click());
-    expect(props.handleMemberChangeForTransaction).toHaveBeenCalledWith(1, "1");
-    act(() => trigger(1)!.click());
-    expect(belongs()!.getAttribute("aria-checked")).toBe("true");
-    act(() => belongs()!.click());
-    expect(props.handleMemberChangeForTransaction).toHaveBeenLastCalledWith(2, "");
+    expect(document.body.querySelector(".row-menu-panel [role='menuitemcheckbox']")).toBeNull();
   });
 
-  it("offers no Belongs to item when the Member column shows (two or more people) or there is no one", () => {
+  it("offers no Belongs to item with two people or with no one", () => {
     show(baseProps(twoRows, [{ id: 1, name: "Alex" }, { id: 2, name: "Sam" }]));
     act(() => trigger(0)!.click());
     expect(document.body.querySelector(".row-menu-panel [role='menuitemcheckbox']")).toBeNull();

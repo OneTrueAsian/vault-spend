@@ -116,6 +116,7 @@ import {
   type WidgetId,
 } from "../shared/lib/dashboardLayout";
 import { watchLedgerFilter, watchMonths } from "../features/dashboard/watchlist";
+import { idleAccountDays } from "../features/dashboard/needsAttention";
 import { ProfileSwitcher } from "../features/profiles/ProfileSwitcher";
 import { MobilePairingPrompt } from "../mobile/MobilePairingPrompt";
 import { lockCurrentProfile, unlockProfile } from "../shared/lib/protection";
@@ -230,7 +231,7 @@ import { sumMoney } from "../shared/lib/money";
 import { holdingCount } from "../features/investments/holdingImport";
 import { StatusBanner } from "./StatusBanner";
 import { statusLifetimeMs } from "./statusLifetime";
-import { transactionColumnCount as computeTransactionColumnCount } from "../features/transactions/transactionHelpers";
+import { shouldShowMemberColumn, transactionColumnCount as computeTransactionColumnCount } from "../features/transactions/transactionHelpers";
 import {
   NAV_ORDER_STORAGE_KEY,
   getLastUsedAccountId,
@@ -1009,8 +1010,8 @@ function App({
     handleLinkTransfers,
     handleMarkAutoLinksReviewed,
   } = useTransactionTransfers({ data: transactionData, transactions, active: activeTab === "ledger", list: { selectedPairForLink, setSelectedIds }, onStatus: setStatus });
-  // The Member column earns its space only when there's more than one person to choose between.
-  const showMemberCol = familyMembers.length >= 2;
+  // The Member column shows as soon as there is a person to assign.
+  const showMemberCol = shouldShowMemberColumn(familyMembers.length);
   // select, date, description, amount, actions — plus, when not narrow, account, [member], category
   // and source. Debt payments live under the description and in the row's ⋯ menu, not a column.
   const transactionColumnCount = computeTransactionColumnCount(transactionsNarrow, showMemberCol);
@@ -1757,13 +1758,20 @@ function App({
   const [detailReturnTab, setDetailReturnTab] = useState<Tab | null>(null);
   // Set when an account row's "Reconcile with a statement" opened the page: it opens at that card.
   const [detailFocus, setDetailFocus] = useState<"reconcile" | null>(null);
+  // Set when the To do "Check accounts" row opened Accounts: list only the idle accounts until "Show all accounts".
+  const [accountsIdleOnly, setAccountsIdleOnly] = useState(false);
   useEffect(() => {
     // The account page belongs to the Accounts tab; leaving it closes the page.
     if (activeTab !== "accounts") {
       setAccountDetailId(null);
       setDetailReturnTab(null);
+      setAccountsIdleOnly(false);
     }
   }, [activeTab]);
+  const idleAccountDaysById = useMemo(
+    () => Object.fromEntries(idleAccountDays(accounts, transactions, new Date())),
+    [accounts, transactions],
+  );
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
@@ -2339,6 +2347,10 @@ function App({
                   setActiveTab("reports");
                 }}
                 onOpenAccounts={() => setActiveTab("accounts")}
+                onOpenIdleAccounts={() => {
+                  setAccountsIdleOnly(true);
+                  setActiveTab("accounts");
+                }}
                 onOpenBuckets={() => setActiveTab("buckets")}
                 onOpenUncategorized={() => {
                   setFilterCategory(UNCATEGORIZED_FILTER);
@@ -2428,27 +2440,6 @@ function App({
             />
           )}
 
-          {activeTab === "ledger" && !importReview.pendingImport && folderImports.pendingCount > 0 && (
-            <div className="folder-import-notice" role="status" data-folder-pending-notice>
-              <span>
-                {folderImports.pendingCount === 1
-                  ? `A new bank export is waiting for review: ${folderImports.data?.pending[0]?.file_name ?? ""}`
-                  : `${folderImports.pendingCount} new bank exports are waiting for review.`}
-              </span>
-              <button
-                type="button"
-                disabled={busy}
-                data-folder-notice-review
-                onClick={() => {
-                  const only = folderImports.data?.pending[0];
-                  if (folderImports.pendingCount === 1 && only) void openFolderReview(only);
-                  else openFolderActivity();
-                }}
-              >
-                {folderImports.pendingCount === 1 ? "Review" : "Review exports"}
-              </button>
-            </div>
-          )}
           {activeTab === "ledger" && !importReview.pendingImport && folderImports.pendingCount === 0 && folderImports.skippedSinceSeen > 0 && (
             <div className="folder-import-notice" role="status" data-folder-skipped-notice>
               <span>
@@ -2935,6 +2926,9 @@ function App({
               <AccountsView
                 onOpenHelp={openHelpFor}
                 accounts={accounts}
+                idleDays={idleAccountDaysById}
+                idleOnly={accountsIdleOnly}
+                onShowAllAccounts={() => setAccountsIdleOnly(false)}
                 manualAssetsTotal={sumMoney(assets.map((a) => a.value))}
                 netWorthHistory={netWorthHistory}
                 accountContributionDeltas={accountContributionDeltas}

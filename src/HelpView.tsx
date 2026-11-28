@@ -141,7 +141,7 @@ export const TAB_HELP: TabHelp[] = [
       <>The spending-so-far card, named after this month (for example <strong>Spending in March 2026 so far</strong>), shows this month's spending by category, with how it compares to the same days last month. Click <strong>Everything else</strong> to open the smaller categories, and <strong>Show fewer</strong> to close them again. Under the bars, <strong>Biggest one-off cost</strong> names the largest single purchase.</>,
       <>Beside your <strong>Recent transactions</strong> sits <strong>Savings goals</strong>, with every goal's progress toward its target. An <strong>Insights</strong> feed surfaces things worth a look on its own: a category on pace to go over budget, a month-over-month jump, an unusually large charge, and good news too, like a category you meaningfully cut back on.</>,
       <>The "View" links on cards open the matching tab: <strong>Top merchants</strong> opens Cash Flow's <strong>Look at one month</strong>, <strong>Open payoff planner</strong> opens Cash Flow's <strong>Debt payoff</strong>, <strong>Allocation</strong> opens Investments' <strong>Mix and targets</strong> and <strong>Net worth by member</strong> opens Reports' <strong>Tags and people</strong>.</>,
-      <>The <strong>Ask the Vault</strong> question box sits right under the page title (see FAQ), and people who are new here also see a <strong>Get started</strong> checklist.</>,
+      <>The <strong>Ask the Vault</strong> question box sits at the top of the page, under the title (beside <strong>Safe to spend</strong> when that is turned on and first; see FAQ), and people who are new here also see a <strong>Get started</strong> checklist.</>,
     ],
     tags: [
       "dashboard", "net worth", "insights", "budget alerts", "spending", "what changed", "customize", "pin widget", "add widget",
@@ -294,7 +294,7 @@ export const TAB_HELP: TabHelp[] = [
         question: "How do I record who a transaction belongs to?",
         steps: [
           <>Open the <strong>⋯</strong> More actions menu beside the page title and choose <strong>Manage family members</strong> to add people.</>,
-          <>Pick the person on any account, transaction, goal, asset or recurring item. The member column appears once there are two people.</>,
+          <>Pick the person on any account, transaction, goal, asset or recurring item. The <strong>Member</strong> column appears as soon as you add a person. To set many at once, tick the transactions and choose <strong>Set member to</strong> in the bar that appears.</>,
         ],
       },
     ],
@@ -801,9 +801,10 @@ const IMPORTING_ENTRY: HelpEntry = {
         While the profile is open and unlocked, new exports are picked up a few
         seconds after they finish saving; ones saved while Vault Spend was
         closed are found the next time you open it. Nothing is added to your
-        transactions until you review it. A notice above your transactions
-        says when an export is waiting; <strong>Review</strong> opens the same
-        import review as above, with every row. <strong>Review later</strong>{" "}
+        transactions until you review it. The <strong>Folder activity</strong>{" "}
+        button above your transactions shows how many exports are waiting;
+        open it and choose <strong>Review</strong> to get the same import
+        review as above, with every row. <strong>Review later</strong>{" "}
         keeps it waiting. Rows already in the account and rows your bank still
         shows as pending start unticked. If the amounts come out the wrong way
         round, use <strong>Flip amount signs</strong> and tick{" "}

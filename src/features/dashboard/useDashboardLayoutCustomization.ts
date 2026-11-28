@@ -6,6 +6,7 @@ import { ensureUiStateMigrated } from "../../shared/lib/profileUiState";
 export function useDashboardLayoutCustomization(layoutWidgets: WidgetId[]) {
   const [customizeMode, setCustomizeMode] = useState(false);
   const [dragWidgetId, setDragWidgetId] = useState<WidgetId | null>(null);
+  const [dragOverId, setDragOverId] = useState<WidgetId | null>(null);
   const [customPresets, setCustomPresets] = useState<SavedLayoutPreset[]>([]);
   const [savingLayout, setSavingLayout] = useState(false);
   const [newLayoutName, setNewLayoutName] = useState("");
@@ -48,5 +49,5 @@ export function useDashboardLayoutCustomization(layoutWidgets: WidgetId[]) {
     saveCustomLayoutPresets(next);
   }
 
-  return { customizeMode, setCustomizeMode, dragWidgetId, setDragWidgetId, customPresets, savingLayout, setSavingLayout, newLayoutName, setNewLayoutName, saveCurrentLayout, deleteCustomLayout };
+  return { customizeMode, setCustomizeMode, dragWidgetId, setDragWidgetId, dragOverId, setDragOverId, customPresets, savingLayout, setSavingLayout, newLayoutName, setNewLayoutName, saveCurrentLayout, deleteCustomLayout };
 }

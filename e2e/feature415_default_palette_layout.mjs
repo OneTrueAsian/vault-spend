@@ -114,6 +114,9 @@ try {
     const after = await widths();
     assert.ok(before.every((w, i) => Math.abs(w - after[i]) <= 1), "Done preserves every report width");
   }
+  // Park the pointer in the window corner first: a pointer resting over the Net worth chart makes it draw its hover point, which is
+  // a real data mark and would be counted when the control hides every other mark.
+  await b.action("pointer").move({ x: 2, y: 2 }).perform();
   // Negative controls: each injected fault must be reported against its own card, and deliberate ellipsis truncation must not be.
   await b.execute(() => {
     const cards = [...document.querySelectorAll('.page .card')].filter(c => c.checkVisibility() && c.getBoundingClientRect().width > 200 && !c.querySelector('.card'));

@@ -97,18 +97,30 @@ export function projectOccurrencesInMonth(item: { anchor_date: string; cadence: 
   return occurrences;
 }
 
+/** A subscription whose posted price differs from the amount on file — listed in Suggested (and, as before, in the banner below it). */
+type SuggestedPriceChange = {
+  recurring: Recurring;
+  from: string;
+  to: string;
+  busy: boolean;
+  onIgnore: () => void;
+  onUpdate: () => void;
+};
+
 function SuggestedRecurringSection({
   candidates,
+  priceChanges,
   categoryIconMap,
   onAdd,
   onDismiss,
 }: {
   candidates: RecurringCandidate[];
+  priceChanges: SuggestedPriceChange[];
   categoryIconMap: Record<string, string | null>;
   onAdd: (candidate: RecurringCandidate) => void;
   onDismiss: (candidate: RecurringCandidate) => void;
 }) {
-  if (candidates.length === 0) return null;
+  if (candidates.length === 0 && priceChanges.length === 0) return null;
 
   return (
     <div className="card">
@@ -142,6 +154,36 @@ function SuggestedRecurringSection({
           </div>
         </div>
       ))}
+      {priceChanges.map((p) => {
+        const from = formatAmount(Math.abs(parseFloat(p.from)));
+        const to = formatAmount(Math.abs(parseFloat(p.to)));
+        return (
+          <div className="suggested-row" key={`price-${p.recurring.id}`} data-suggested-price-change={p.recurring.merchant}>
+            <span className="row-icon-badge">
+              <CategoryIcon category={p.recurring.category} iconKey={p.recurring.category ? categoryIconMap[p.recurring.category] : null} />
+            </span>
+            <div className="suggested-info">
+              <div className="suggested-name">{p.recurring.merchant}</div>
+              <div className="suggested-meta">Price changed from {from} to {to}</div>
+            </div>
+            <span className="suggested-amt">{to}</span>
+            <div className="suggested-actions">
+              <button
+                type="button"
+                className="modal-secondary btn-sm"
+                disabled={p.busy}
+                title="Keep the current amount and stop suggesting this change"
+                onClick={p.onIgnore}
+              >
+                {p.busy ? "Ignoring…" : "Ignore"}
+              </button>
+              <button type="button" className="btn-sm" disabled={p.busy} onClick={p.onUpdate}>
+                Update to {to}
+              </button>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -583,6 +625,17 @@ export function RecurringView({
 
       <SuggestedRecurringSection
         candidates={candidates}
+        priceChanges={priceAlerts.map((r) => {
+          const change = matchById.get(r.id)!.price_change!;
+          return {
+            recurring: r,
+            from: change.from,
+            to: change.to,
+            busy: ignoringIds.has(r.id),
+            onIgnore: () => void ignorePriceChange(r.id, change.from, change.to),
+            onUpdate: () => onUpdate(r.id, r.merchant, r.category, change.to, r.cadence, r.anchor_date, r.account_id, r.member_id),
+          };
+        })}
         categoryIconMap={categoryIconMap}
         onAdd={onAddCandidate}
         onDismiss={onDismissCandidate}

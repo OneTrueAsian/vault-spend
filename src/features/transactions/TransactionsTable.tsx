@@ -34,7 +34,7 @@ interface TransactionsTableProps {
   setTransactionsScrollEl: React.Dispatch<React.SetStateAction<HTMLDivElement | null>>;
   transactionDensity: TransactionDensity;
   transactionsNarrow: boolean;
-  /** The Member column shows only with two or more family members (see App.tsx). */
+  /** The Member column shows when there is at least one family member (see `shouldShowMemberColumn`). */
   showMemberCol: boolean;
   appSettings: AppSettings;
   selectAllBatch: SelectAllBatch | null;
@@ -220,9 +220,6 @@ export function TransactionsTable({
     covered.forEach((el) => el.setAttribute("inert", ""));
     return () => covered.forEach((el) => el.removeAttribute("inert"));
   }, [confirmingDeleteId]);
-  // With exactly one family member the Member column stays hidden; the row's ⋯ menu then says (and
-  // changes) whether the row belongs to that person, so the information isn't lost.
-  const onlyMember = !showMemberCol && familyMembers.length === 1 ? familyMembers[0] : null;
   return (
     <div className="ledger-table-scroll" ref={setTransactionsScrollEl}>
       <table className={transactionDensity === "compact" ? "ledger ledger-compact" : "ledger"}>
@@ -442,18 +439,6 @@ export function TransactionsTable({
               budgetExclusionEnabled: appSettings.budget_exclusion_enabled,
               isTransfer: isTransferTransaction(t),
             }).map((action) => ({ label: action.label, onSelect: runAction[action.id], danger: action.id === "delete" }));
-            const menuItems: RowMenuItem[] = onlyMember
-              ? [
-                  ...actionItems.slice(0, -1),
-                  {
-                    kind: "check",
-                    label: `Belongs to ${onlyMember.name}`,
-                    checked: t.member_id === onlyMember.id,
-                    onToggle: (next) => void handleMemberChangeForTransaction(t.id, next ? String(onlyMember.id) : ""),
-                  },
-                  ...actionItems.slice(-1),
-                ]
-              : actionItems;
             const closeTagging = () => {
               setTaggingId(null);
               setNewTagText((prev) => ({ ...prev, [t.id]: "" }));
@@ -645,7 +630,7 @@ export function TransactionsTable({
                         </span>
                       </span>
                     ) : (
-                      <RowMenu label={`Actions for "${t.description}"`} items={menuItems} />
+                      <RowMenu label={`Actions for "${t.description}"`} items={actionItems} />
                     )}
                   </td>
                 </tr>
@@ -657,7 +642,7 @@ export function TransactionsTable({
                           <span>Account</span>
                           {accountField}
                         </label>
-                        {/* Unlike the wide table's Member column, kept with one person too, so a row can still be assigned. */}
+                        {/* The narrow layout has no Member column; the Details panel is where a row's person is set. */}
                         {familyMembers.length >= 1 && (
                           <label className="ledger-details-field">
                             <span>Member</span>

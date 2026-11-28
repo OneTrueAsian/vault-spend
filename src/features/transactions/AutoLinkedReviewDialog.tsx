@@ -47,6 +47,18 @@ export function AutoLinkedReviewDialog({
                   </button>
                 </span>
               </div>
+              <details className="transfer-review-details">
+                <summary>View transactions</summary>
+                <div className="transfer-review-transactions">
+                  {[{ transaction: p.out, direction: "Money out" }, { transaction: p.in, direction: "Money in" }].map(({ transaction, direction }) => (
+                    <div className="transfer-review-transaction" key={transaction.id}>
+                      <strong>{direction} · {transaction.account_name}</strong>
+                      <span>{formatDisplayDate(transaction.date)} · {formatAmount(transaction.amount)}</span>
+                      <span>{transaction.description}</span>
+                    </div>
+                  ))}
+                </div>
+              </details>
             </li>
           ))}
         </ul>

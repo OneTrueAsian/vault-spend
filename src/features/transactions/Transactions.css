@@ -1626,6 +1626,23 @@ table.ledger.report-table {
   flex: none;
 }
 
+/* Phone width: the buttons drop under the name and amount instead of running past the edge of the card.
+   Only rows that have buttons (Recurring's Suggested); the Dashboard's Upcoming bills rows have none and stay as they were. */
+@media (max-width: 520px) {
+  .suggested-row:has(> .suggested-actions) {
+    flex-wrap: wrap;
+  }
+
+  .suggested-row:has(> .suggested-actions) > .suggested-amt {
+    min-width: 0;
+  }
+
+  .suggested-row > .suggested-actions {
+    flex: 1 0 100%;
+    justify-content: flex-end;
+  }
+}
+
 /* The ledger's warning badges are InfoTips (keyboard focusable, the reason read by screen readers),
    drawn as a bare symbol instead of InfoTip's round "i". Two classes to outrank .info-tip-button. */
 .info-tip .anomaly-badge,
@@ -2565,4 +2582,14 @@ table.ledger.recurring-table .actions-col {
   color: var(--accent-strong);
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+/* VS-153: at phone width the four-column row (date, names, amount, two buttons) overlapped. The date and amount share the
+   first line, the account names get the full width under them, and the buttons sit last at the right. */
+@media (max-width: 520px) {
+  .autolink-review-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; }
+  .autolink-review-row > .transfer-review-when { grid-column: 1; grid-row: 1; }
+  .autolink-review-row > .transfer-review-amount { grid-column: 2; grid-row: 1; }
+  .autolink-review-row > .transfer-review-what { grid-column: 1 / -1; grid-row: 2; overflow-wrap: anywhere; }
+  .autolink-review-row > .autolink-review-actions { grid-column: 1 / -1; grid-row: 3; justify-content: flex-end; }
 }

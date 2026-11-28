@@ -135,19 +135,20 @@ try {
   await nav("Transactions");
   await (await browser.$("table.ledger")).waitForExist({ timeout: 15000 });
   await invoke("scan_folder_imports_now");
-  await waitUntilOrDiagnose(browser, async () => (await text("[data-folder-pending-notice]"))?.includes("2 new bank exports are waiting"), {
+  // The Folder activity button carries the count; there is no separate "new exports are waiting" notice (owner decision 28 Nov 2026).
+  await waitUntilOrDiagnose(browser, async () => /Folder activity \(2\)/.test((await text("[data-folder-activity-open]")) ?? ""), {
     timeout: 20000,
     timeoutMsg: "the two new exports should be queued without picking a file",
-    extra: () => text("[data-folder-pending-notice]"),
+    extra: () => text("[data-folder-activity-open]"),
   });
+  assert.equal(await browser.$("[data-folder-pending-notice]").isExisting(), false, "no separate notice says exports are waiting");
   const ledgerBefore = await ledgerDescriptions();
   assert.equal(ledgerBefore.length, 160, "queued exports are not in the ledger");
   const geometry = await browser.execute(() => {
     const top = (s) => document.querySelector(s)?.getBoundingClientRect().top ?? null;
-    return { notice: top("[data-folder-pending-notice]"), button: top("[data-folder-activity-open]"), table: top("table.ledger") };
+    return { button: top("[data-folder-activity-open]"), table: top("table.ledger") };
   });
   assert.ok(geometry.button !== null && geometry.button < geometry.table && geometry.button < 300, `Folder activity is above the ledger: ${JSON.stringify(geometry)}`);
-  assert.ok(geometry.notice < geometry.table, "the notice is above the ledger");
   assert.match(await text("[data-folder-activity-open]"), /Folder activity \(2\)/);
   await shot("02-ledger-notice");
 
@@ -194,10 +195,10 @@ try {
   // The usual post-import review of new rows may open; close it.
   if ((await dialogTitle()) !== null) await browser.keys("Escape");
   await waitUntilOrDiagnose(browser, async () => (await dialogTitle()) === null, { timeoutMsg: "no dialog should stay open after importing" });
-  await waitUntilOrDiagnose(browser, async () => (await text("[data-folder-pending-notice]"))?.includes(bookName), {
+  await waitUntilOrDiagnose(browser, async () => /Folder activity \(1\)/.test((await text("[data-folder-activity-open]")) ?? ""), {
     timeout: 15000,
     timeoutMsg: "one export (the workbook) should still be waiting",
-    extra: () => text("[data-folder-pending-notice]"),
+    extra: () => text("[data-folder-activity-open]"),
   });
 
   await click("[data-folder-activity-open]");

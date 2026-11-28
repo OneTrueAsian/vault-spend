@@ -156,7 +156,9 @@ export function DonutChart({
                 }
               } : undefined}
               className={onSelect ? "donut-interactive-slice" : undefined}
-            />
+            >
+              <title>{`${d.label}: ${formatAmount(d.value.toFixed(2))} (${Math.round(frac * 100)}%)`}</title>
+            </circle>
           );
         })}
       </svg>

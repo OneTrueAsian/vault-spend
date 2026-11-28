@@ -241,3 +241,44 @@ describe("RecurringView calendar projection", () => {
     expect(projectOccurrencesInMonth({ anchor_date: "2026-11-15", cadence: "monthly" }, 2026, 10)).toEqual([]);
   });
 });
+
+describe("RecurringView price change in Suggested", () => {
+  const hulu = item({ id: 7, merchant: "Hulu", amount: "-14.99", category: "Subscriptions" });
+  const change = { recurring_id: 7, state: "paid", price_change: { from: "-14.99", to: "-17.99" } } as unknown as ComponentProps<typeof RecurringView>["matches"][number];
+  const suggested = () => [...container.querySelectorAll(".card")].find((c) => c.querySelector(".reports-section-title")?.textContent === "Suggested") ?? null;
+
+  it("lists the price change inside Suggested, and still keeps the banner", () => {
+    render({ recurring: [hulu], matches: [change] });
+    const row = suggested()!.querySelector<HTMLElement>("[data-suggested-price-change]")!;
+    expect(row.dataset.suggestedPriceChange).toBe("Hulu");
+    expect(text(row)).toContain("Hulu");
+    expect(text(row)).toContain("Price changed from $14.99 to $17.99");
+    expect(container.querySelector("[data-price-alerts]")).not.toBeNull();
+  });
+
+  it("offers the same two actions as the banner, and Ignore uses the banner's own handler", () => {
+    const props = render({ recurring: [hulu], matches: [change] });
+    const row = suggested()!.querySelector<HTMLElement>("[data-suggested-price-change]")!;
+    const buttons = [...row.querySelectorAll("button")];
+    expect(buttons.map((b) => text(b))).toEqual(["Ignore", "Update to $17.99"]);
+    act(() => buttons[0].click());
+    expect(props.onIgnorePriceChange).toHaveBeenCalledWith(7, "-14.99", "-17.99");
+  });
+
+  it("updates the amount on file from the Suggested row", () => {
+    const props = render({ recurring: [hulu], matches: [change] });
+    const update = [...suggested()!.querySelectorAll<HTMLButtonElement>("[data-suggested-price-change] button")][1];
+    act(() => update.click());
+    expect(props.onUpdate).toHaveBeenCalledWith(7, "Hulu", "Subscriptions", "-17.99", "monthly", "2026-10-01", null, null);
+  });
+
+  it("has no Suggested card when there is nothing to suggest and no price change", () => {
+    render({ recurring: [hulu], matches: [] });
+    expect(suggested()).toBeNull();
+  });
+
+  it("does not list a price change the amount on file already reflects", () => {
+    render({ recurring: [item({ id: 7, merchant: "Hulu", amount: "-17.99" })], matches: [change] });
+    expect(suggested()).toBeNull();
+  });
+});

@@ -89,7 +89,45 @@ describe("account rows", () => {
     expect(document.activeElement).toBe(badge);
   });
 });
-const card2: Account = { ...account, id: 8, name: "Rainy Day", account_type: "savings", current_balance: "900.00", institution: "Ally", mask: "1177" };
+describe("idle accounts (VS-148)", () => {
+  const second: Account = { ...account, id: 8, name: "Visa Rewards", account_type: "credit" };
+  const show = (over: Partial<ComponentProps<typeof AccountsView>>) => act(() => root.render(<AccountsView {...props} accounts={[account, second]} {...over} />));
+  const names = () => [...host.querySelectorAll(".account-card-open")].map((b) => b.textContent);
+  it("marks an idle account with how long it has been quiet, and no other", () => {
+    show({ idleDays: { 7: 41 } });
+    const chips = [...host.querySelectorAll("[data-account-idle]")];
+    expect(chips.map((c) => c.textContent)).toEqual(["No activity in 41 days"]);
+    expect(chips[0].closest(".account-card")?.getAttribute("data-account-id")).toBe("7");
+  });
+  it("shows no chip when nothing is idle", () => {
+    show({});
+    expect(host.querySelector("[data-account-idle]")).toBeNull();
+  });
+  it("idle-only lists just the idle accounts, says so, and Show all accounts brings the rest back", () => {
+    const showAll = vi.fn();
+    show({ idleDays: { 7: 41 }, idleOnly: true, onShowAllAccounts: showAll });
+    expect(names()).toEqual(["Everyday Checking"]);
+    const note = host.querySelector("[data-idle-only-note]")!;
+    expect(note.textContent).toContain("1 account with no activity in 30+ days");
+    // Owner decision (28 Nov 2026, option A): the totals tiles and the own/owe card stay above the list.
+    expect(host.querySelector(".stats")).not.toBeNull();
+    expect(host.querySelector("[data-own-owe]")).not.toBeNull();
+    // Property & Valuables and Hidden accounts are still left out of this view.
+    expect(host.querySelector("[data-property-assets]")).toBeNull();
+    act(() => [...note.querySelectorAll("button")].find((b) => b.textContent === "Show all accounts")!.click());
+    expect(showAll).toHaveBeenCalledTimes(1);
+    show({ idleDays: { 7: 41 } });
+    expect(host.querySelector(".stats")).not.toBeNull();
+    show({ idleDays: { 7: 41 }, idleOnly: true, onShowAllAccounts: showAll });
+    expect(host.querySelector("[data-idle-only-note]")).not.toBeNull();
+  });
+  it("a normal visit to Accounts lists everything even when accounts are idle", () => {
+    show({ idleDays: { 7: 41 } });
+    expect(names()).toEqual(["Everyday Checking", "Visa Rewards"]);
+    expect(host.querySelector("[data-idle-only-note]")).toBeNull();
+  });
+});
+const card2: Account ={ ...account, id: 8, name: "Rainy Day", account_type: "savings", current_balance: "900.00", institution: "Ally", mask: "1177" };
 const visa: Account = { ...account, id: 9, name: "Visa Rewards", account_type: "credit", starting_balance: "12000.00", current_balance: "10658.07", institution: "Capital One", mask: "9034" };
 const loan: Account = { ...account, id: 10, name: "Car Loan", account_type: "loan", starting_balance: "20000.00", current_balance: "15333.53", institution: null, mask: null };
 describe("the Accounts page, as in the UI mockup (UAT s7.1)", () => {
