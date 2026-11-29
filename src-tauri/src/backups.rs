@@ -33,9 +33,9 @@ pub(crate) const RESTORE_EMPTY_BACKUP: &str =
 pub(crate) const CHOSEN_FOLDER_COPY_FAILED: &str =
     "Vault Spend couldn't copy your latest backup to that folder. Check that it can be written to, then try again.";
 
-/// Test-only failpoint: truncates `path` when `name` is armed on this thread, so the verification
-/// that follows fails. Thread-local so parallel tests never disturb each other, and compiled out of
-/// every non-test build.
+// Test-only failpoint: truncates `path` when `name` is armed on this thread, so the verification
+// that follows fails. Thread-local so parallel tests never disturb each other, and compiled out of
+// every non-test build.
 #[cfg(test)]
 thread_local! {
     static CORRUPT_FAILPOINT: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };

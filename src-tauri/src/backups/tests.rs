@@ -1101,7 +1101,7 @@ fn a_restore_that_cannot_be_verified_says_so_in_plain_words_and_changes_nothing(
     let result = restore_backup(&store, &backups_dir, None, &filename, &live);
 
     CORRUPT_FAILPOINT.with(|c| c.set(None));
-    assert_eq!(crate::error_detail::plain_part(&result.err().expect("an unverifiable restore must fail")), RESTORE_NOT_VERIFIED);
+    assert_eq!(crate::error_detail::plain_part(&result.expect_err("an unverifiable restore must fail")), RESTORE_NOT_VERIFIED);
     assert_eq!(std::fs::read(&live).unwrap(), live_bytes_before, "the live database is untouched");
     let leftovers: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
@@ -1247,7 +1247,7 @@ fn a_restore_whose_safety_backup_fails_says_so_and_leaves_no_restored_file() {
     let result = restore_backup(&store, &backups_dir, None, &filename, &live);
 
     CORRUPT_FAILPOINT.with(|c| c.set(None));
-    let message = result.err().expect("must fail");
+    let message = result.expect_err("must fail");
     assert_eq!(crate::error_detail::plain_part(&message), RESTORE_SAFETY_BACKUP_FAILED);
     let leftovers: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
