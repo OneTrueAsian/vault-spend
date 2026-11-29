@@ -19,6 +19,17 @@ export function maskAmounts(text: string): string {
   return text.replace(AMOUNT_PATTERN, PRIVACY_MASK);
 }
 
+/** For components that split an amount into several text nodes: the mask works one text node at a time,
+ * so while hidden they must render the amount whole. Reads the attribute the App sets on <html>. */
+export function isPrivacyOn(): boolean {
+  return document.documentElement.hasAttribute("data-privacy");
+}
+export function subscribePrivacy(onChange: () => void): () => void {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-privacy"] });
+  return () => observer.disconnect();
+}
+
 /** Never touch what a person is typing, code, or anything opted out. */
 const SKIPPED_PARENTS = "textarea, input, script, style, [data-privacy-ignore]";
 

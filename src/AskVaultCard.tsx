@@ -28,7 +28,13 @@ export const SUGGESTIONS = [
 const INLINE_ROWS = 5;
 const INLINE_CHOICES = 3;
 
+/** Every further sentence the Vault is proven to understand (AskVaultCardRouting.test.tsx routes each one). The Tips panel
+ * no longer lists them all, so this is the catalogue the tests check, not what the panel shows. */
 export const MORE_EXAMPLES = ["how much did I spend at Costco last month", "everything except rent last month", "spending by month this year", "average purchase on groceries last month", "what did each family member spend last month", "Where can I cut back to save $200 a month?", "Save $200 in total this year", "Extra $50 a month into Roth IRA until January 2056", "What if I cut Groceries by $50 a month?"];
+
+/** The few examples the Tips panel shows (owner, 28 Nov 2026: four or five is plenty). Each is one of the sentences
+ * proven to route correctly in AskVaultCardRouting.test.tsx; the full guidance lives in Help. */
+export const TIPS_EXAMPLES = ["how much did I spend on dining out in July", "what's my net worth", "when is my next bill due", "Where can I cut back to save $200 a month?", "What if I cut Groceries by $50 a month?"];
 
 /** The short phrases under the question that say what was understood, so a wrong reading is easy to spot. */
 function understoodChips(i: Interpretation): string[] {
@@ -221,25 +227,11 @@ export function AskVaultCard({
       {showExamples && (
         <div className="ledger-qa-tips" id={tipsId}>
           <p className="field-hint">
-            Ask one thing at a time, using the category, account or store names you see elsewhere in the app. Add a time
-            period like "this month," "last week," "July," "2026" or "the past 3 months." You can ask for a total, a top 3,
-            or a comparison of two periods, name several stores ("at Meijer and Target"), or leave things out ("without
-            Costco," "except rent"). You can also name several categories or family members, ask for spending by month
-            or family member, or ask for an average per purchase or per recorded month. Add "same days last month" to
-            compare matching dates. Monthly averages leave out months without enough recording evidence.
-            You can also ask what you would save by spending less each month or just once. You review the dates
-            and usual spending before any result is shown; this never changes your budget.
-            For a savings target, say whether it is per month or a total over dates. You choose the categories,
-            a monthly floor (the spending you want to keep) and a maximum cut for each. The preview spreads
-            cuts within those limits and shows the maximum and any shortfall. Missing history needs your own
-            usual-month amount; short history needs your explicit choice. You review everything before confirming.
-            These are read-only spending illustrations, with no investment growth or automatic budget changes.
-            To see what extra money in one investment account could add, name the account, the extra amount, monthly or once, and your retirement month. You confirm your saved plan first; this changes nothing.
-            Ask "Where can I save money?" or "What can I cut back on?" to see what is over budget this month, what was higher than
-            usual last month and your biggest flexible spending, each with a what-if you can try. These are facts from your records, not advice.
+            Ask one thing at a time, using the names you see elsewhere in the app. Pick an example to fill the box, then press Ask.
+            More ways to ask are in Help: search for "Ask the Vault".
           </p>
           <ul className="ledger-qa-examples">
-            {[...TRANSACTION_QA_EXAMPLES, ...MORE_EXAMPLES].map((example) => (
+            {TIPS_EXAMPLES.map((example) => (
               <li key={example}>
                 <button type="button" onClick={() => fillExample(example)}>
                   {example}

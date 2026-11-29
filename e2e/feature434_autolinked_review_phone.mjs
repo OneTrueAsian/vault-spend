@@ -90,8 +90,31 @@ try {
       await browser.pause(300);
     }
   }
-  assert.deepEqual(failures, [], `auto-linked review layout problems:\n${failures.join("\n")}`);
-  console.log("feature434: auto-linked review fits at 390 px and desktop width");
+  // The Transactions page itself must not scroll sideways at phone width (its sort row used to run past the edge); the
+  // table scrolls inside its own box.
+  for (const [label, palette] of [["Default", "transparent"], ["Futuristic", "futuristic"], ["Retro", "retro"]]) {
+    await browser.setWindowSize(1440, 1000);
+    await chooseStyle(browser, label, palette);
+    await clickNav("Transactions");
+    await browser.$(".ledger-table-scroll").waitForExist({ timeout: 20000 });
+    await browser.setWindowSize(390, 1000);
+    await browser.pause(500);
+    const sideways = await browser.execute(() => {
+      const main = document.querySelector(".main");
+      return { main: main.scrollWidth - main.clientWidth, doc: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    });
+    if (sideways.main > 1 || sideways.doc > 1) failures.push(`${label}/390: the Transactions page scrolls sideways (main ${sideways.main}px, page ${sideways.doc}px)`);
+    // Inside the table's own scroll box every cell must hold its content (the amount and Details used to run into each other).
+    const squeezed = await browser.execute(() =>
+      [...document.querySelectorAll(".ledger-table-scroll > .ledger tbody tr")]
+        .slice(0, 12)
+        .flatMap((tr) => [...tr.children].filter((td) => td.scrollWidth > td.clientWidth + 1).map((td) => `${td.className || "cell"} "${td.textContent.trim().slice(0, 14)}" needs ${td.scrollWidth}px in ${td.clientWidth}px`)),
+    );
+    for (const s of squeezed.slice(0, 4)) failures.push(`${label}/390: a Transactions cell is squeezed: ${s}`);
+    await browser.saveScreenshot(path.join(shotsDir, `434-transactions-${label}-390.png`));
+  }
+  assert.deepEqual(failures, [], `auto-linked review / Transactions phone layout problems:\n${failures.join("\n")}`);
+  console.log("feature434: auto-linked review and the Transactions page fit at 390 px and desktop width");
 } finally {
   await app.close();
 }

@@ -541,3 +541,17 @@
   .dashboard-hero-row { grid-template-columns: minmax(0, 1fr); }
   .dashboard-hero-row > .ledger-qa-card { order: -1; }
 }
+
+/* Safe to spend buffer: a slider with a read-only amount beside it, as in the redesign demo. */
+.safe-buffer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 8px; font-size: 14px; color: var(--text-muted); }
+.safe-buffer input[type="range"] { flex: 1; min-width: 140px; accent-color: var(--accent); }
+.safe-buffer .safe-buffer-amount {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border, transparent);
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-weight: 800;
+  min-width: 72px;
+  text-align: center;
+}

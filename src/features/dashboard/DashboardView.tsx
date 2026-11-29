@@ -1,7 +1,8 @@
 import { hiddenAccountCount } from "../../shared/lib/hiddenAccounts";
 import "./DashboardCards.css";
 import "./FirstRunChecklist.css";
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { isPrivacyOn, subscribePrivacy } from "../../shared/lib/privacy";
 import { Info, Leaf } from "lucide-react";
 import { CategoryIcon, BucketIcon, BudgetGroupIcon, IconEntryGlyph, flatIconEntry } from "../../shared/ui/icons";
 import type {
@@ -109,6 +110,9 @@ const wholeDollars = (amount: number) => {
 /** VS-60: a tile figure too wide for its tile may break only after a thousands comma, never inside a digit
   group ("-$9,999,999,00" / "2.99" read as two numbers). The text itself is unchanged. */
 function TileAmount({ text }: { text: string }) {
+  // Hide amounts masks one text node at a time, so while it is on the figure must be a single node.
+  const hidden = useSyncExternalStore(subscribePrivacy, isPrivacyOn, () => false);
+  if (hidden) return <>{text}</>;
   return <>{text.split(",").map((part, i) => <Fragment key={i}>{i > 0 && <>,<wbr /></>}{part}</Fragment>)}</>;
 }
 export function DashboardView({

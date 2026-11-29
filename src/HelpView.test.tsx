@@ -284,6 +284,16 @@ describe("HelpView", () => {
     });
     expect(container.textContent).toContain("Transactions");
   });
+  it("finds the Member column help when searching for \"Member column\"", () => {
+    const input = container.querySelector<HTMLInputElement>("input[type=search], input[placeholder*=earch]")!;
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setter.call(input, "Member column");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(container.textContent).not.toContain("No results for");
+    expect(container.textContent).toContain("The Member column appears as soon as you add a person");
+  });
   it("explains the age-based comparisons: gross income, age groups, past data, unavailable benchmarks and privacy", () => {
     const text = container.textContent ?? "";
 

@@ -596,8 +596,8 @@ export function RecurringView({
           </div>
           <p className="view-sub">
             {recurring.length} known bill{recurring.length === 1 ? "" : "s"} and income
-            {candidates.length > 0
-              ? ` — ${candidates.length} suggestion${candidates.length === 1 ? "" : "s"} to review.`
+            {candidates.length + priceAlerts.length > 0
+              ? ` — ${candidates.length + priceAlerts.length} suggestion${candidates.length + priceAlerts.length === 1 ? "" : "s"} to review.`
               : " — nothing flagged for review."}
           </p>
         </div>

@@ -256,6 +256,12 @@ describe("RecurringView price change in Suggested", () => {
     expect(container.querySelector("[data-price-alerts]")).not.toBeNull();
   });
 
+  it("counts the price change in the page subtitle, so it matches what Suggested lists", () => {
+    render({ recurring: [hulu], matches: [change] });
+    expect(text(container.querySelector(".view-sub"))).toContain("1 suggestion to review");
+    expect(text(container.querySelector(".view-sub"))).not.toContain("nothing flagged");
+  });
+
   it("offers the same two actions as the banner, and Ignore uses the banner's own handler", () => {
     const props = render({ recurring: [hulu], matches: [change] });
     const row = suggested()!.querySelector<HTMLElement>("[data-suggested-price-change]")!;

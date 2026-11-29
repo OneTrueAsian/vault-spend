@@ -94,6 +94,14 @@ try {
   await nav("dashboard");
   await browser.execute(() => [...document.querySelectorAll(".todo-row")].find((r) => r.textContent.includes("no activity")).click());
   await settled(() => browser.execute(() => Boolean(document.querySelector("[data-idle-only-note]"))), Boolean, "Check accounts opens the idle-only list again");
+  // Clicking the sidebar's Accounts while already on the idle-only list brings every account back too.
+  await nav("accounts");
+  const sameTab = await settled(cards, (c) => c.length > counted, "Accounts from the sidebar, while already on Accounts, should list everything");
+  assert.ok(sameTab.length > counted);
+  assert.equal(await browser.execute(() => Boolean(document.querySelector("[data-idle-only-note]"))), false);
+  await nav("dashboard");
+  await browser.execute(() => [...document.querySelectorAll(".todo-row")].find((r) => r.textContent.includes("no activity")).click());
+  await settled(() => browser.execute(() => Boolean(document.querySelector("[data-idle-only-note]"))), Boolean, "Check accounts opens the idle-only list once more");
   await nav("dashboard");
   await nav("accounts");
   const fromSidebar = await settled(cards, (c) => c.length > counted, "Accounts from the sidebar should list everything");
@@ -128,6 +136,36 @@ try {
         const overflow = await browser.execute(() => document.querySelector(".main").scrollWidth - document.querySelector(".main").clientWidth);
         if (overflow > 0) failures.push(`${label}/${theme}/${width} ${idleView ? "idle-only" : "all"}: page scrolls sideways by ${overflow}px`);
         await browser.saveScreenshot(path.join(shotsDir, `433-${idleView ? "idle-only" : "all"}-${label}-${theme}-${width}.png`));
+      }
+    }
+  }
+  // ---- Group headers at 390 px: a group's total (e.g. "$328,294.51 owed") must stay inside its card ----------------
+  for (const [label, palette] of [["Default", "transparent"], ["Futuristic", "futuristic"], ["Retro", "retro"]]) {
+    await browser.setWindowSize(1440, 1000);
+    await chooseStyle(browser, label, palette);
+    for (const theme of ["light", "dark"]) {
+      await setTheme(theme);
+      for (const idleView of [true, false]) {
+        await nav("dashboard");
+        if (idleView) {
+          await browser.execute(() => [...document.querySelectorAll(".todo-row")].find((r) => r.textContent.includes("no activity"))?.click());
+        } else {
+          await nav("accounts");
+        }
+        await settled(() => browser.execute((want) => Boolean(document.querySelector("[data-account-idle]")) && Boolean(document.querySelector("[data-idle-only-note]")) === want, idleView), Boolean, `${label}/${theme}: expected the ${idleView ? "idle-only" : "full"} Accounts list`);
+        await browser.setWindowSize(390, 1000);
+        await browser.pause(400);
+        const spill = await browser.execute(() =>
+          [...document.querySelectorAll(".account-group-head")].flatMap((head) => {
+            const card = head.getBoundingClientRect();
+            const bad = [];
+            if (head.scrollWidth > head.clientWidth + 1) bad.push(`${head.textContent.trim().slice(0, 30)} header is wider than its card (${head.scrollWidth} > ${head.clientWidth})`);
+            for (const kid of head.children) if (kid.getBoundingClientRect().right > card.right + 1) bad.push(`${kid.textContent.trim().slice(0, 30)} sticks out of its card by ${Math.round(kid.getBoundingClientRect().right - card.right)}px`);
+            return bad;
+          }),
+        );
+        for (const s of spill) failures.push(`${label}/${theme}/390 ${idleView ? "idle-only" : "all"}: ${s}`);
+        await browser.setWindowSize(1440, 1000);
       }
     }
   }

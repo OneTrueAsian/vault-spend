@@ -306,7 +306,7 @@ export const TAB_HELP: TabHelp[] = [
       <>The line under the title counts your transactions and how many were sorted automatically or by you.</>,
     ],
     tags: [
-      "ledger", "transactions", "filter", "split", "tag", "bulk tag", "debt payment", "family member", "manage family members",
+      "ledger", "transactions", "filter", "split", "tag", "bulk tag", "debt payment", "family member", "manage family members", "member column", "set member",
       "density", "compact", "comfortable", "transfer", "link", "unlink", "possible transfers", "dismiss", "auto-link",
       "auto-linked", "review inbox", "inbox", "note", "notes", "annotate", "add transaction", "money out", "money in",
       "charge", "payment", "needs a category", "uncategorized", "apply to a debt", "split principal", "delete transaction",
@@ -1838,8 +1838,8 @@ const FAQ_ENTRIES: FaqEntry[] = [
         the meantime, the old answer is removed and you see &quot;Your details
         changed&quot; with an Ask again button, so an old number is never
         shown as current. Click "Tips &amp; examples" on the box
-        itself for phrasing guidance and the full list of what it
-        understands.
+        itself for a few questions to try; the rest of what it
+        understands is described in the entries below.
       </p>
     ),
   },

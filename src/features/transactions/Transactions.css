@@ -190,6 +190,7 @@
 
 .ledger-pagination {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 16px;
   margin-top: 14px;
@@ -390,6 +391,7 @@
    clicking a header is no longer possible once it isn't rendered. */
 .ledger-sort-by {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 10px;
   margin-bottom: 10px;
@@ -576,18 +578,6 @@
   color: var(--negative);
 }
 
-.safe-buffer {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-.safe-buffer input {
-  width: 84px;
-}
 
 .forecast-lowest {
   margin: 10px 0 0;
@@ -2592,4 +2582,12 @@ table.ledger.recurring-table .actions-col {
   .autolink-review-row > .transfer-review-amount { grid-column: 2; grid-row: 1; }
   .autolink-review-row > .transfer-review-what { grid-column: 1 / -1; grid-row: 2; overflow-wrap: anywhere; }
   .autolink-review-row > .autolink-review-actions { grid-column: 1 / -1; grid-row: 3; justify-content: flex-end; }
+}
+
+/* Phone width: the five columns of the Transactions table (a fixed layout, by design) do not fit in a phone-wide box, so the amount ran under
+   Details. Give the table room and let it scroll inside its own box; the page itself does not scroll sideways. The wrapper is positioned so the table's
+   visually-hidden header text cannot escape the box and widen the page. */
+@media (max-width: 520px) {
+  .page-ledger .ledger-table-scroll { position: relative; }
+  .page-ledger .ledger-table-scroll > .ledger { min-width: 560px; }
 }

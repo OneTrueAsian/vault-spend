@@ -24,6 +24,7 @@ vi.mock("../../AskVaultCard", async importOriginal => {
 });
 
 import { DashboardView } from "./DashboardView";
+import { startPrivacyMask } from "../../shared/lib/privacy";
 import * as vendor from "../../askVault/common/vendor";
 import { DEFAULT_LAYOUT, type WidgetId } from "../../shared/lib/dashboardLayout";
 import type { Account, Transaction } from "../../shared/lib/types";
@@ -146,6 +147,24 @@ it("lets a very large tile figure break only after a thousands comma", async () 
   expect(value.textContent).toBe("-$9,999,999,002.99");
   expect(value.querySelectorAll("wbr")).toHaveLength(3);
   for (const wbr of value.querySelectorAll("wbr")) expect(wbr.previousSibling?.textContent).toBe(",");
+});
+
+// Hide amounts masks one text node at a time, so a tile figure split around its commas used to show ",678.17" unmasked.
+it("hides the whole tile figure, thousands groups and cents included, while Hide amounts is on", async () => {
+  const history = [{ month_label: "Oct 2026", as_of: "2026-10-27", value: "304678.17", cash: "45213.88", debt: "0.00", investments: "0.00" }];
+  document.documentElement.setAttribute("data-privacy", "on");
+  const stop = startPrivacyMask(document.body);
+  try {
+    await render(props({ netWorthHistory: history, layoutWidgets: ["stat_net_worth"] }));
+    expect(container.querySelector('[data-widget-id="stat_net_worth"] .stat-value')?.textContent).toBe("••••");
+    document.documentElement.removeAttribute("data-privacy");
+    stop();
+    await render(props({ netWorthHistory: history, layoutWidgets: ["stat_net_worth"] }));
+    expect(container.querySelector('[data-widget-id="stat_net_worth"] .stat-value')?.textContent).toBe("$304,678.17");
+  } finally {
+    document.documentElement.removeAttribute("data-privacy");
+    stop();
+  }
 });
 
 // VS-34: with no net-worth history yet, the Net worth trend card drew an empty chart whose axis read "$NaN".

@@ -2220,6 +2220,8 @@ function App({
             activeTab={activeTab}
             dragNavTab={dragNavTab}
             onSelect={(tab) => {
+              // The sidebar's Accounts always shows every account, even when the idle-only list is already open.
+              if (tab === "accounts") setAccountsIdleOnly(false);
               setActiveTab(tab);
               setSidebarExpanded(false);
             }}

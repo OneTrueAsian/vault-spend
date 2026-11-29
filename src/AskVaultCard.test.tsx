@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { AskVaultCard, MORE_EXAMPLES } from "./AskVaultCard";
+import { AskVaultCard, MORE_EXAMPLES, TIPS_EXAMPLES } from "./AskVaultCard";
 import { TRANSACTION_QA_EXAMPLES } from "./transactionQa";
 import { parseQuestion } from "./askVault/ordinary/parser";
 import type { AskVaultSnapshot } from "./askVault/ordinary/contract";
@@ -350,11 +350,10 @@ describe("M4 integrated savings-target routing and lifecycle", () => {
     await act(async () => { await t.api().confirm(payload); });
     expect(t.api().screen?.stage).toBe("choices"); expect(t.client.askVault).toHaveBeenCalledTimes(1);
   });
-  it("documents monthly versus total targets, deliberate constraints, shortfalls and read-only scope", async () => {
+  it("keeps the savings-target example in Tips and leaves the long explanation to Help", async () => {
     mount(batchClient()); await click("Tips & examples");
-    expect(text()).toContain("monthly floor"); expect(text()).toContain("maximum cut"); expect(text()).toContain("shortfall");
-    expect(MORE_EXAMPLES).toContain("Where can I cut back to save $200 a month?");
-    expect(MORE_EXAMPLES).toContain("Save $200 in total this year");
+    expect(TIPS_EXAMPLES).toContain("Where can I cut back to save $200 a month?");
+    expect(text()).not.toContain("monthly floor");
   });
   it("drops a result on date rollover at focus without a React rerender", async () => {
     const ctx = structuredClone(context); mount(batchClient(), { ctx }); await ask(targetQuestion); await preview();
@@ -539,10 +538,7 @@ describe("the Ask the Vault card", () => {
     expect(text()).toContain("no longer shown");
     expect(text()).not.toContain("$317.13");
   });
-  it("shows an extra-money-into-an-investment-account example under Tips & examples", () => {
-    expect(MORE_EXAMPLES).toContain("Extra $50 a month into Roth IRA until January 2056");
-  });
-  it("every example shown under Tips & examples is understood, never refused", () => {
+  it("every example the Vault advertises is understood, never refused", () => {
     const ctx: ParseContext = { ...membersContext, categories: [...context.categories, "Dining Out"], merchants: [...(context.merchants ?? []), "WHOLE FOODS MARKET", "COSTCO #1"], historyStart: "2025-01-01" };
     // The same order as the card's own claims: savings target, extra money, spending cut, then the ordinary reader (AskVaultCard.tsx runQuestion).
     // The routed, request-level proof for every advertised sentence is AskVaultCardRouting.test.tsx; this loop only shows that none is refused.
