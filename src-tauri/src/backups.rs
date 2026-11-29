@@ -374,6 +374,7 @@ pub fn check_copy_dir(backups_dir: &Path, copy_dir: &Path) -> Result<(), String>
 /// is the identical copy), and trims `copy_dir` to the newest `DEFAULT_KEEP` backups (only files
 /// named like ours — anything else in the folder is never touched). Returns the copy's path.
 pub fn mirror_backup(backups_dir: &Path, filename: &str, copy_dir: &Path) -> Result<PathBuf, String> {
+    let _one_at_a_time = MIRROR_ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     check_copy_dir(backups_dir, copy_dir)?;
     crate::open_timing::mark("mirror_check_folder");
     let source = backups_dir.join(filename);
@@ -563,43 +564,112 @@ pub fn create_backup_if_due_copy_later(
     }))
 }
 
-#[cfg(test)]
-static BACKGROUND_COPIES: std::sync::Mutex<Vec<std::thread::JoinHandle<()>>> = std::sync::Mutex::new(Vec::new());
+/// How long a caller that must not race a second-folder copy waits for one that is running.
+const COPY_WAIT_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// How many background second-folder copies are running, so callers that must not race one (a
+/// password-protection change, "Back up now", choosing a new second folder) can wait for them.
+static COPIES_RUNNING: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
+static COPIES_FINISHED: std::sync::Condvar = std::sync::Condvar::new();
+
+/// Counts one running copy for as long as it lives, including when its thread panics or never starts.
+struct CopyRunning;
+
+impl CopyRunning {
+    fn start() -> Self {
+        *COPIES_RUNNING.lock().unwrap_or_else(|e| e.into_inner()) += 1;
+        CopyRunning
+    }
+}
+
+impl Drop for CopyRunning {
+    fn drop(&mut self) {
+        let mut running = COPIES_RUNNING.lock().unwrap_or_else(|e| e.into_inner());
+        *running = running.saturating_sub(1);
+        COPIES_FINISHED.notify_all();
+    }
+}
+
+/// Only one copy to a second folder runs at a time: two at once would share the write-test file and
+/// prune the folder against each other.
+static MIRROR_ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Left in the local backups folder while a second-folder copy is not finished, holding the backup's
+/// file name. Closing the app part way through a copy leaves it behind, and the next open finishes the job.
+const SECOND_COPY_MARKER: &str = ".vaultspend-second-copy-pending";
+
+fn second_copy_marker_path(backups_dir: &Path) -> PathBuf {
+    backups_dir.join(SECOND_COPY_MARKER)
+}
 
 impl PendingCopy {
+    /// Writes the reminder that this copy is not finished.
+    fn remember(&self) {
+        let _ = std::fs::write(second_copy_marker_path(&self.backups_dir), &self.filename);
+    }
+
     /// Makes the copy on a background thread, so a second folder on a slow or sleeping drive cannot
     /// hold up whatever started it. A failure is logged and never reported to the page, as before:
-    /// the local backup is already saved. Closing the app while the copy runs abandons it, leaving
-    /// only a partial file that no listing recognizes (see `staging_path`).
+    /// the local backup is already saved, and the reminder stays so the next open tries again.
+    /// Closing the app while the copy runs abandons it, leaving only a partial file that no listing
+    /// recognizes (see `staging_path`).
     pub fn start_in_background(self) {
+        self.remember();
+        let running = CopyRunning::start();
         let spawned = std::thread::Builder::new().name("vaultspend-backup-copy".to_string()).spawn(move || {
+            let _running = running;
             let began = std::time::Instant::now();
             let result = mirror_backup(&self.backups_dir, &self.filename, &self.copy_dir);
             crate::open_timing::record_background("backup_second_copy", began.elapsed(), result.is_ok());
-            if let Err(e) = result {
-                eprintln!(
+            match result {
+                Ok(_) => {
+                    let _ = std::fs::remove_file(second_copy_marker_path(&self.backups_dir));
+                }
+                Err(e) => eprintln!(
                     "second backup copy failed (the backup itself succeeded): {}",
                     crate::error_detail::with_detail(MIRROR_COPY_FAILED, e)
-                );
+                ),
             }
         });
-        match spawned {
-            Ok(_handle) => {
-                #[cfg(test)]
-                BACKGROUND_COPIES.lock().unwrap_or_else(|e| e.into_inner()).push(_handle);
-            }
-            Err(e) => eprintln!("couldn't start the second backup copy: {e}"),
+        if let Err(e) = spawned {
+            eprintln!("couldn't start the second backup copy: {e}");
         }
     }
 }
 
-/// Waits for every copy `start_in_background` started.
-#[cfg(test)]
-pub fn wait_for_background_copies() {
-    let handles = std::mem::take(&mut *BACKGROUND_COPIES.lock().unwrap_or_else(|e| e.into_inner()));
-    for handle in handles {
-        let _ = handle.join();
+/// If the last second-folder copy was left unfinished (the app closed first, or the folder could not be
+/// reached), makes it in the background. Does nothing, and never looks at the second folder, when no
+/// copy was left unfinished.
+pub fn retry_unfinished_copy(backups_dir: &Path, copy_dir: Option<&Path>) {
+    let marker = second_copy_marker_path(backups_dir);
+    let Ok(text) = std::fs::read_to_string(&marker) else { return };
+    let filename = text.trim().to_string();
+    let still_there = is_our_backup_filename(&filename) && !filename.contains(['/', '\\']) && backups_dir.join(&filename).exists();
+    match copy_dir {
+        Some(copy_dir) if still_there => PendingCopy {
+            backups_dir: backups_dir.to_path_buf(),
+            filename,
+            copy_dir: copy_dir.to_path_buf(),
+        }
+        .start_in_background(),
+        // The backup was pruned, or the second folder was turned off: there is nothing left to finish.
+        _ => {
+            let _ = std::fs::remove_file(&marker);
+        }
     }
+}
+
+/// Waits until no background copy is running, for at most `limit`. False if one was still running.
+pub fn wait_for_background_copies_up_to(limit: std::time::Duration) -> bool {
+    let running = COPIES_RUNNING.lock().unwrap_or_else(|e| e.into_inner());
+    let (running, _) = COPIES_FINISHED.wait_timeout_while(running, limit, |n| *n > 0).unwrap_or_else(|e| e.into_inner());
+    *running == 0
+}
+
+/// Waits (up to 30 seconds, so a drive that never answers cannot freeze anything) for a background
+/// second-folder copy that is running. Call it before something that must not race one.
+pub fn wait_for_background_copies() {
+    let _ = wait_for_background_copies_up_to(COPY_WAIT_LIMIT);
 }
 
 /// Every backup on disk, newest first, with its display timestamp (parsed

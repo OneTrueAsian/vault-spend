@@ -211,6 +211,7 @@ pub fn create_backup_now(
     state: tauri::State<AppStateHandle>,
     device: tauri::State<crate::device_settings::DeviceSettingsStore>,
 ) -> Result<BackupNowDto, String> {
+    crate::backups::wait_for_background_copies();
     let state = state.lock()?;
     let db_path = current_db_path(&paths);
     let backups_dir = crate::backups::backups_dir_for(&db_path, state.store.is_encrypted());
@@ -253,6 +254,7 @@ pub fn set_backup_copy_dir(
     state: tauri::State<AppStateHandle>,
     device: tauri::State<crate::device_settings::DeviceSettingsStore>,
 ) -> Result<String, String> {
+    crate::backups::wait_for_background_copies();
     // Clearing a mirror is also a profile-specific write. Retain the origin
     // through both the filesystem operation and device-settings publication.
     let origin = state.lock()?;
@@ -304,6 +306,7 @@ pub fn restore_backup(
     device: tauri::State<crate::device_settings::DeviceSettingsStore>,
     sessions: tauri::State<crate::protection::session::Sessions>,
 ) -> Result<(), String> {
+    crate::backups::wait_for_background_copies();
     if std::path::Path::new(&filename).file_name().and_then(|n| n.to_str()) != Some(filename.as_str())
         || !crate::backups::is_our_backup_filename(&filename)
     {

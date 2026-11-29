@@ -254,7 +254,8 @@ pub fn after_profile_opened(
     // opening the profile must not wait for it: that copy is made in the background.
     match crate::backups::create_backup_if_due_copy_later(store, db_path, &backups_dir, copy_dir.as_deref(), now) {
         Ok(Some(second_copy)) => second_copy.start_in_background(),
-        Ok(None) => {}
+        // Nothing due: finish the last copy if the app closed before it was done.
+        Ok(None) => crate::backups::retry_unfinished_copy(&backups_dir, copy_dir.as_deref()),
         Err(e) => {
             eprintln!("automatic backup failed (continuing anyway): {e}");
             crate::open_timing::note_bool("backup_failed", true);
