@@ -396,10 +396,12 @@ fn scan_once(app: &tauri::AppHandle) {
 
     // 1. What to look for, under a short lock.
     let captured = {
+        let asked = std::time::Instant::now();
         let Ok(state) = runtime.lock() else {
             observations.files.clear();
             return;
         };
+        let (waited, got) = (asked.elapsed(), std::time::Instant::now());
         let session = runtime.current_revision();
         let Ok(settings) = state.store.folder_import_settings() else { return };
         if !settings.enabled {
@@ -416,6 +418,7 @@ fn scan_once(app: &tauri::AppHandle) {
                 mapping,
             })
             .collect();
+        crate::open_timing::record_lock_use("folder_scan_read", waited, got.elapsed());
         (session, settings.revision, root, views)
     };
     let (session, revision, root, views) = captured;
@@ -451,24 +454,28 @@ fn scan_once(app: &tauri::AppHandle) {
 
     // 3. Save only into the same open session, under the same settings.
     let changed = {
+        let asked = std::time::Instant::now();
         let Ok(state) = runtime.lock() else {
             observations.files.clear();
             return;
         };
+        let (waited, got) = (asked.elapsed(), std::time::Instant::now());
         let still_same = runtime.current_revision() == session
             && state.store.folder_import_settings().is_ok_and(|s| s.enabled && s.revision == revision);
         if !still_same {
             observations.files.clear();
             return;
         }
-        match apply_plan(&state.store, plan, &mut observations, &now_text()) {
+        let outcome = match apply_plan(&state.store, plan, &mut observations, &now_text()) {
             Ok(changed) => changed,
             Err(e) => {
                 eprintln!("folder imports: saving what was found failed: {e}");
                 observations.files.clear();
                 false
             }
-        }
+        };
+        crate::open_timing::record_lock_use("folder_scan_save", waited, got.elapsed());
+        outcome
     };
     if changed {
         let _ = app.emit(CHANGED_EVENT, session);

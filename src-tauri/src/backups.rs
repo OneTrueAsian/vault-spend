@@ -375,6 +375,7 @@ pub fn check_copy_dir(backups_dir: &Path, copy_dir: &Path) -> Result<(), String>
 /// named like ours — anything else in the folder is never touched). Returns the copy's path.
 pub fn mirror_backup(backups_dir: &Path, filename: &str, copy_dir: &Path) -> Result<PathBuf, String> {
     check_copy_dir(backups_dir, copy_dir)?;
+    crate::open_timing::mark("mirror_check_folder");
     let source = backups_dir.join(filename);
     let dest = copy_dir.join(filename);
     let source_key = budget_core::protection::keyfile::key_file_path_for(&source);
@@ -399,8 +400,10 @@ pub fn mirror_backup(backups_dir: &Path, filename: &str, copy_dir: &Path) -> Res
         if source_key.exists() {
             std::fs::copy(&source_key, &staged_key).map_err(|e| format!("couldn't mirror the backup's key file: {e}"))?;
         }
+        crate::open_timing::mark("mirror_copy");
         let same_db = files_identical(&source, &staged).map_err(|e| e.to_string())?;
         let same_key = !source_key.exists() || files_identical(&source_key, &staged_key).map_err(|e| e.to_string())?;
+        crate::open_timing::mark("mirror_compare");
         if !(same_db && same_key) {
             return Err(format!("the copy in {} did not match the backup it was made from", copy_dir.display()));
         }
@@ -415,7 +418,9 @@ pub fn mirror_backup(backups_dir: &Path, filename: &str, copy_dir: &Path) -> Res
         remove_staged(&staged);
         return Err(crate::error_detail::with_detail(MIRROR_COPY_FAILED, format_args!("second backup copy couldn't be published: {e}")));
     }
+    crate::open_timing::mark("mirror_publish");
     prune_to_disk(copy_dir, DEFAULT_KEEP);
+    crate::open_timing::mark("mirror_prune");
     Ok(dest)
 }
 
@@ -465,6 +470,7 @@ fn create_local_backup(store: &Store, source_db_path: &Path, backups_dir: &Path,
             remove_staged(&staged);
             return Err(crate::error_detail::with_detail(BACKUP_NOT_SAVED, format_args!("couldn't write the backup: {e}")));
         }
+        crate::open_timing::mark("backup_write");
         if store.is_encrypted() {
             let source_key_path = budget_core::protection::keyfile::key_file_path_for(source_db_path);
             if let Err(e) = std::fs::copy(&source_key_path, &staged_key) {
@@ -476,12 +482,16 @@ fn create_local_backup(store: &Store, source_db_path: &Path, backups_dir: &Path,
         crate::protection::transition::debug_failpoint("backup_after_staged_copy");
         match verify_backup(store, &staged) {
             Ok(()) => {
+                crate::open_timing::mark("backup_verify");
+                crate::open_timing::note_count("backup_attempts", attempt as u64);
                 crate::protection::transition::debug_failpoint("backup_after_verification");
                 if let Err(e) = publish_staged_backup(&staged, &final_path) {
                     remove_staged(&staged);
                     return Err(crate::error_detail::with_detail(BACKUP_NOT_SAVED, format_args!("couldn't publish the backup: {e}")));
                 }
+                crate::open_timing::mark("backup_publish");
                 prune_to_disk(backups_dir, DEFAULT_KEEP);
+                crate::open_timing::mark("backup_prune");
                 return Ok(filename);
             }
             Err(e) => {
@@ -496,6 +506,19 @@ fn create_local_backup(store: &Store, source_db_path: &Path, backups_dir: &Path,
     Err(crate::error_detail::with_detail(BACKUP_NOT_VERIFIED, format_args!("backup did not verify after {MAX_ATTEMPTS} attempts: {last_error}")))
 }
 
+/// Whether the newest backup in `backups_dir` is old enough (or there is none) for a new one.
+fn backup_is_due(backups_dir: &Path, now: NaiveDateTime) -> Result<bool, String> {
+    std::fs::create_dir_all(backups_dir).map_err(|e| crate::error_detail::with_detail(BACKUP_NOT_SAVED, format_args!("couldn't create the backups folder: {e}")))?;
+    let existing = list_backup_filenames(backups_dir).map_err(|e| crate::error_detail::with_detail(BACKUP_LIST_FAILED, format_args!("couldn't read the backups folder: {e}")))?;
+    crate::open_timing::mark("backup_list");
+    let due = should_create_backup(&existing, now, AUTO_BACKUP_INTERVAL_HOURS);
+    crate::open_timing::note_bool("backup_due", due);
+    if let Some(newest) = existing.iter().filter_map(|f| parse_backup_timestamp(f)).max() {
+        crate::open_timing::note_count("hours_since_newest_backup", (now - newest).num_hours().max(0) as u64);
+    }
+    Ok(due)
+}
+
 /// Creates a backup only if the newest existing one is more than 24h old
 /// (or none exist yet) — the launch-time automatic check, distinct from
 /// the always-runs manual "Back up now" button.
@@ -506,12 +529,76 @@ pub fn create_backup_if_due(
     copy_dir: Option<&Path>,
     now: NaiveDateTime,
 ) -> Result<Option<String>, String> {
-    std::fs::create_dir_all(backups_dir).map_err(|e| crate::error_detail::with_detail(BACKUP_NOT_SAVED, format_args!("couldn't create the backups folder: {e}")))?;
-    let existing = list_backup_filenames(backups_dir).map_err(|e| crate::error_detail::with_detail(BACKUP_LIST_FAILED, format_args!("couldn't read the backups folder: {e}")))?;
-    if should_create_backup(&existing, now, AUTO_BACKUP_INTERVAL_HOURS) {
+    if backup_is_due(backups_dir, now)? {
         Ok(Some(create_backup(store, source_db_path, backups_dir, copy_dir, now)?))
     } else {
         Ok(None)
+    }
+}
+
+/// A second-folder copy of a backup that is already saved locally, waiting to be made.
+pub struct PendingCopy {
+    backups_dir: PathBuf,
+    filename: String,
+    copy_dir: PathBuf,
+}
+
+/// Like `create_backup_if_due`, but only the local backup is made here. The copy to `copy_dir` is
+/// handed back to be made later.
+pub fn create_backup_if_due_copy_later(
+    store: &Store,
+    source_db_path: &Path,
+    backups_dir: &Path,
+    copy_dir: Option<&Path>,
+    now: NaiveDateTime,
+) -> Result<Option<PendingCopy>, String> {
+    if !backup_is_due(backups_dir, now)? {
+        return Ok(None);
+    }
+    let filename = create_local_backup(store, source_db_path, backups_dir, now)?;
+    Ok(copy_dir.map(|dir| PendingCopy {
+        backups_dir: backups_dir.to_path_buf(),
+        filename,
+        copy_dir: dir.to_path_buf(),
+    }))
+}
+
+#[cfg(test)]
+static BACKGROUND_COPIES: std::sync::Mutex<Vec<std::thread::JoinHandle<()>>> = std::sync::Mutex::new(Vec::new());
+
+impl PendingCopy {
+    /// Makes the copy on a background thread, so a second folder on a slow or sleeping drive cannot
+    /// hold up whatever started it. A failure is logged and never reported to the page, as before:
+    /// the local backup is already saved. Closing the app while the copy runs abandons it, leaving
+    /// only a partial file that no listing recognizes (see `staging_path`).
+    pub fn start_in_background(self) {
+        let spawned = std::thread::Builder::new().name("vaultspend-backup-copy".to_string()).spawn(move || {
+            let began = std::time::Instant::now();
+            let result = mirror_backup(&self.backups_dir, &self.filename, &self.copy_dir);
+            crate::open_timing::record_background("backup_second_copy", began.elapsed(), result.is_ok());
+            if let Err(e) = result {
+                eprintln!(
+                    "second backup copy failed (the backup itself succeeded): {}",
+                    crate::error_detail::with_detail(MIRROR_COPY_FAILED, e)
+                );
+            }
+        });
+        match spawned {
+            Ok(_handle) => {
+                #[cfg(test)]
+                BACKGROUND_COPIES.lock().unwrap_or_else(|e| e.into_inner()).push(_handle);
+            }
+            Err(e) => eprintln!("couldn't start the second backup copy: {e}"),
+        }
+    }
+}
+
+/// Waits for every copy `start_in_background` started.
+#[cfg(test)]
+pub fn wait_for_background_copies() {
+    let handles = std::mem::take(&mut *BACKGROUND_COPIES.lock().unwrap_or_else(|e| e.into_inner()));
+    for handle in handles {
+        let _ = handle.join();
     }
 }
 

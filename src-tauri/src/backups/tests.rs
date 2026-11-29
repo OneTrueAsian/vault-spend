@@ -1297,3 +1297,62 @@ fn choosing_a_second_folder_that_cannot_receive_the_latest_backup_says_so_in_pla
     assert_eq!(crate::error_detail::plain_part(&message), CHOSEN_FOLDER_COPY_FAILED);
     assert_plain(&message);
 }
+
+fn saved_backups(dir: &Path) -> Vec<String> {
+    list_backup_filenames(dir).unwrap_or_default()
+}
+
+#[test]
+fn creating_a_due_backup_with_the_copy_left_for_later_saves_only_the_local_backup_at_first() {
+    let dir = temp_dir("copy-later");
+    let store = seeded_store(&dir);
+    let backups_dir = dir.join("backups");
+    let copy_dir = dir.join("second");
+    std::fs::create_dir_all(&copy_dir).unwrap();
+
+    let pending = create_backup_if_due_copy_later(&store, &dir.join("live.db"), &backups_dir, Some(&copy_dir), dt("2026-09-18 10:00:00"))
+        .unwrap()
+        .expect("a backup was due and a second folder is set, so a copy is waiting");
+
+    assert_eq!(saved_backups(&backups_dir).len(), 1, "the local backup is already saved");
+    assert!(saved_backups(&copy_dir).is_empty(), "nothing has been copied yet");
+
+    pending.start_in_background();
+    wait_for_background_copies();
+
+    let local = saved_backups(&backups_dir);
+    assert_eq!(saved_backups(&copy_dir), local, "the copy arrives once the background copy has run");
+    assert!(
+        std::fs::read(copy_dir.join(&local[0])).unwrap() == std::fs::read(backups_dir.join(&local[0])).unwrap(),
+        "and it is byte for byte the local backup"
+    );
+}
+
+#[test]
+fn creating_a_due_backup_with_no_second_folder_leaves_no_copy_waiting() {
+    let dir = temp_dir("copy-later-none");
+    let store = seeded_store(&dir);
+    let backups_dir = dir.join("backups");
+
+    let pending = create_backup_if_due_copy_later(&store, &dir.join("live.db"), &backups_dir, None, dt("2026-09-18 10:00:00")).unwrap();
+
+    assert!(pending.is_none());
+    assert_eq!(saved_backups(&backups_dir).len(), 1, "the local backup is still saved");
+}
+
+#[test]
+fn a_backup_that_is_not_due_leaves_nothing_to_copy_and_makes_nothing() {
+    let dir = temp_dir("copy-later-not-due");
+    let store = seeded_store(&dir);
+    let backups_dir = dir.join("backups");
+    let copy_dir = dir.join("second");
+    std::fs::create_dir_all(&copy_dir).unwrap();
+    let live = dir.join("live.db");
+    create_backup(&store, &live, &backups_dir, None, dt("2026-09-18 06:00:00")).unwrap();
+
+    let pending = create_backup_if_due_copy_later(&store, &live, &backups_dir, Some(&copy_dir), dt("2026-09-18 12:00:00")).unwrap();
+
+    assert!(pending.is_none());
+    assert_eq!(saved_backups(&backups_dir).len(), 1, "no second local backup within 24 hours");
+    assert!(saved_backups(&copy_dir).is_empty());
+}

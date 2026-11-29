@@ -191,11 +191,13 @@ pub fn select_profile(
     status: tauri::State<LaunchStatus>,
     device: tauri::State<DeviceSettingsStore>,
 ) -> Result<StartupState, String> {
+    let _timer = crate::open_timing::begin("select_profile");
     let target = profiles::registered_profiles_strict(&paths.config_path)
         .map_err(|p| p.reason)?
         .into_iter()
         .find(|p| p.id == id)
         .ok_or_else(|| "That profile no longer exists.".to_string())?;
+    crate::open_timing::mark("read_profiles");
 
     if target.protection.is_some() {
         runtime.lock_profile(&id);
@@ -206,8 +208,10 @@ pub fn select_profile(
     match startup::open_registered_profile(&paths.config_path, &id) {
         Ok((_, opened)) => {
             let _ = device.update(|s| s.note_last_used(&id));
+            crate::open_timing::mark("save_last_used");
             startup::activate(&app, opened);
             startup::broadcast_state(&app);
+            crate::open_timing::mark("broadcast");
             Ok(StartupState::Open)
         }
         Err(e) => Err(e),
@@ -223,6 +227,7 @@ pub fn unlock_profile(
     device: tauri::State<DeviceSettingsStore>,
     sessions: tauri::State<Sessions>,
 ) -> Result<StartupState, String> {
+    let _timer = crate::open_timing::begin("unlock_profile");
     let expected_generation = paths.current_generation();
     let target = profiles::registered_profiles_strict(&paths.config_path)
         .map_err(|p| p.reason)?
@@ -235,8 +240,11 @@ pub fn unlock_profile(
     }
     let key_file_path = budget_core::protection::keyfile::key_file_path_for(&target.db_path);
     let key_file = KeyFile::read(&key_file_path).map_err(|e| e.to_string())?;
+    crate::open_timing::mark("read_key_file");
     let dek = sessions.check_password(&key_file, &password)?;
+    crate::open_timing::mark("check_password");
     let state = AppState::open_with_key(&target.db_path, DatabaseKey::Raw(dek.as_bytes())).map_err(|e| e.to_string())?;
+    crate::open_timing::mark("open_database");
     if paths.current_generation() != expected_generation {
         return Err("The active profile changed before this profile could be unlocked.".into());
     }
