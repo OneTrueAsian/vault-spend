@@ -24,6 +24,27 @@ export const changelogNotes = (entry: ChangelogEntry): string[] => changelogSect
  * here as part of cutting each release, condensed from that release's
  * GitHub notes — a version with no entry here just shows nothing. */
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "1.3.6": {
+    Enhancements: [
+      "The Dashboard's top row is plainer. Safe to spend sits beside Ask the Vault when both are on, and the stat tiles follow. Safe to spend has a slider for the buffer you keep back. When you rearrange the Dashboard, Customize layout skips any widget you have hidden.",
+      "To do: Check accounts now opens a list of just the accounts with no recent activity, each marked with how many days it has been quiet, and a Show all accounts button brings back the full list.",
+      "Transactions, Recurring and Accounts are calmer and fit a phone-width window. Price changes now show with the suggestions to review on Recurring, and the Recurring chart shows its values when you hover. The review of automatically linked transactions fits a narrow window too.",
+      "Ask the Vault's Tips panel now shows a few examples you can pick to fill the box. Help lists more ways to ask: search for Ask the Vault.",
+      "Settings → Data → Folder imports stays short with many accounts. Each export name is one line showing its account, amounts and start date; choose a row to edit it.",
+      "Folder activity is easier to scan. Waiting exports lead with the account and dates, files you've already dealt with fold into one line you can open, and Recent files shows the newest 10 until you choose Show more.",
+      "Mobile snapshots: the phone view has a new look. Overview leads with your net worth and shows income received and spending this month. Accounts are grouped by type, and credit cards show what you owe, your available credit and your limit. Budget highlights what is left and what is over plan. Reports show net worth for the last three months and portfolio value for the last seven days, and charts of amounts are hidden while privacy mode is on. The spending heat map is no longer shown on the phone.",
+      "Mobile snapshots: choose which accounts show on the phone's Overview, up to three. It starts with one checking, one savings and one credit card account, you can replace or clear any of them, and each profile remembers its own choice on that browser.",
+    ],
+    "Bug fixes": [
+      "Opening a profile no longer pauses for several seconds on the first open of the day when your second backup folder is on a drive that has gone to sleep. The copy to the second folder now finishes in the background, and one the app closed on is finished the next time you open.",
+      "Mobile snapshots: phone setup now suggests your real home network (Ethernet or Wi-Fi) instead of a virtual one created by WSL, Hyper-V or a VPN. Before, the setup page could load forever on your phone until you picked the right network by hand.",
+      "Hide amounts now covers the whole figure on the four Dashboard tiles. Before, part of the number stayed visible. With Hide amounts on, the Safe to spend slider no longer reads the buffer amount aloud.",
+      "Help search finds the Member column help when you search for Member column.",
+      "Transactions no longer scrolls sideways on a phone-width window. The table keeps its columns readable and scrolls inside its own box, so amounts no longer run under the Details button.",
+      "Opening Accounts from the sidebar always shows every account, even when the idle-only list was open. The Accounts group headers, such as Borrowing, wrap on a phone-width window instead of spilling past their card.",
+      "In the Retro look, the pop-out tab name beside the collapsed sidebar now has square corners like the rest of Retro.",
+    ],
+  },
   "1.3.5": {
     "New features": [
       "Watch tiles: keep an eye on spending like coffee or takeout from the Dashboard. In + Add widget, pin a category, a tag, a saved filter, or a store you type in. The tile shows what you've spent this month so far next to your usual month, the average of your last 3 full months with transactions, with a link to those transactions.",
