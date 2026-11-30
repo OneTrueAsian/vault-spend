@@ -198,7 +198,10 @@ mod tests {
 
     #[test]
     fn random_number_failures_and_redirected_staging_are_not_storage_problems() {
-        group(&["Couldn't create a secure update token.", "Couldn't create a secure update handle."], FALLBACK);
+        group(
+            &["Couldn't create a secure update token.", "Couldn't create a secure update handle."],
+            FALLBACK,
+        );
         group(&["Update staging cannot use a redirected directory."], UNVERIFIED);
     }
 
@@ -261,7 +264,11 @@ mod tests {
     #[test]
     fn every_updater_message_has_a_group() {
         let messages = source_messages();
-        assert!(messages.len() > 40, "the scan should find the updater's messages, found {}", messages.len());
+        assert!(
+            messages.len() > 40,
+            "the scan should find the updater's messages, found {}",
+            messages.len()
+        );
         let ungrouped: Vec<_> = messages
             .iter()
             .filter(|(_, message)| plain_update_error(message) == FALLBACK && !INTENDED_FALLBACK.contains(&message.as_str()))

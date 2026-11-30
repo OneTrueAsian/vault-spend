@@ -137,8 +137,15 @@ impl Store {
             Err(e) => return Err(e),
         };
         // Everything defaults on except auto-linking and budget exclusion, which are opt-in.
-        let (apply_to_debt_enabled, split_purchases_enabled, envelope_caps_enabled, rollover_enabled, auto_link_transfers, safe_to_spend_enabled, budget_exclusion_enabled) =
-            row.unwrap_or((true, true, true, true, false, true, false));
+        let (
+            apply_to_debt_enabled,
+            split_purchases_enabled,
+            envelope_caps_enabled,
+            rollover_enabled,
+            auto_link_transfers,
+            safe_to_spend_enabled,
+            budget_exclusion_enabled,
+        ) = row.unwrap_or((true, true, true, true, false, true, false));
         Ok(StoredAppSettings {
             apply_to_debt_enabled,
             split_purchases_enabled,

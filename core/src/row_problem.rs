@@ -28,7 +28,10 @@ pub fn plain_row_reason(message: &str) -> String {
         format!("{value} isn't an account type Vault Spend knows.")
     } else if let (Some(value), true) = (quoted(), message.starts_with("unknown budget group ")) {
         format!("{value} isn't a budget group Vault Spend knows.")
-    } else if let Some(field) = message.strip_prefix("missing ").filter(|f| !f.ends_with(" column") && !f.contains(['(', '/'])) {
+    } else if let Some(field) = message
+        .strip_prefix("missing ")
+        .filter(|f| !f.ends_with(" column") && !f.contains(['(', '/']))
+    {
         format!("This row has no {}.", if field == "bucket name" { "goal name" } else { field })
     } else if message == "row has neither a debit nor a credit amount" {
         "This row has no amount.".to_string()
@@ -47,7 +50,9 @@ pub fn plain_row_reason(message: &str) -> String {
     } else if matches!(message, "missing payee (P) line" | "missing NAME/MEMO" | "empty description") {
         "This transaction has no description.".to_string()
     } else if let (Some(code), true) = (quoted(), message.starts_with("unsupported currency ")) {
-        format!("This row is in {code}. Only US dollar amounts can be imported. To keep it, convert it to US dollars and add it with Add transaction.")
+        format!(
+            "This row is in {code}. Only US dollar amounts can be imported. To keep it, convert it to US dollars and add it with Add transaction."
+        )
     } else if let (Some(value), true) = (quoted(), message.starts_with("too precise amount ")) {
         format!("The amount {value} has more decimal places than money uses.")
     } else if message.starts_with("transaction never closed") {
@@ -68,7 +73,12 @@ mod tests {
 
     #[test]
     fn an_amount_that_is_not_a_number() {
-        for message in ["invalid amount 'abc'", "invalid debit amount 'x'", "invalid credit amount 'y'", "invalid amount: abc"] {
+        for message in [
+            "invalid amount 'abc'",
+            "invalid debit amount 'x'",
+            "invalid credit amount 'y'",
+            "invalid amount: abc",
+        ] {
             assert_eq!(plain_row_reason(message), "The amount isn't a number.", "{message}");
         }
     }
@@ -88,7 +98,12 @@ mod tests {
 
     #[test]
     fn an_empty_amount_is_said_to_be_missing_not_wrong() {
-        for message in ["invalid amount ''", "invalid debit amount ''", "invalid credit amount ''", "invalid amount: "] {
+        for message in [
+            "invalid amount ''",
+            "invalid debit amount ''",
+            "invalid credit amount ''",
+            "invalid amount: ",
+        ] {
             assert_eq!(plain_row_reason(message), "This row has no amount.", "{message}");
         }
     }
@@ -137,9 +152,15 @@ mod tests {
 
     #[test]
     fn a_setup_number_that_is_not_a_number_names_the_field_and_value() {
-        assert_eq!(plain_row_reason("invalid monthly amount 'lots'"), "lots isn't a number for monthly amount.");
+        assert_eq!(
+            plain_row_reason("invalid monthly amount 'lots'"),
+            "lots isn't a number for monthly amount."
+        );
         assert_eq!(plain_row_reason("invalid target amount 'x1'"), "x1 isn't a number for target amount.");
-        assert_eq!(plain_row_reason("invalid starting balance 'n/a'"), "n/a isn't a number for starting balance.");
+        assert_eq!(
+            plain_row_reason("invalid starting balance 'n/a'"),
+            "n/a isn't a number for starting balance."
+        );
         assert_eq!(plain_row_reason("invalid shares 'two'"), "two isn't a number for shares.");
         assert_eq!(plain_row_reason("invalid price 'p'"), "p isn't a number for price.");
         assert_eq!(plain_row_reason("invalid cost basis 'q'"), "q isn't a number for cost basis.");
@@ -147,7 +168,10 @@ mod tests {
 
     #[test]
     fn a_setup_target_date_that_is_not_real() {
-        assert_eq!(plain_row_reason("invalid target date '2026-13-40'"), "The date 2026-13-40 isn't a real date.");
+        assert_eq!(
+            plain_row_reason("invalid target date '2026-13-40'"),
+            "The date 2026-13-40 isn't a real date."
+        );
     }
 
     #[test]

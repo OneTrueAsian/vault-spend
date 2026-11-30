@@ -356,7 +356,18 @@ struct ExtraColumns {
 /// Whether a currency cell means US dollars: the code, the sign, or the name as banks write them.
 fn is_us_dollars(cell: &str) -> bool {
     let cell = cell.trim().to_ascii_lowercase();
-    ["usd", "$", "us$", "us dollar", "us dollars", "u.s. dollar", "u.s. dollars", "united states dollar", "united states dollars"].contains(&cell.as_str())
+    [
+        "usd",
+        "$",
+        "us$",
+        "us dollar",
+        "us dollars",
+        "u.s. dollar",
+        "u.s. dollars",
+        "united states dollar",
+        "united states dollars",
+    ]
+    .contains(&cell.as_str())
 }
 
 /// The currency column's header, when the file has one.
@@ -1300,7 +1311,10 @@ c,d,e,f
         assert_eq!(result.errors.len(), 1);
         assert_eq!(result.errors[0].row_number, 4);
         assert_eq!(result.errors[0].preview.as_deref(), Some("2026-08-03, Coffee, abc"));
-        assert_eq!(crate::row_problem::plain_row_reason(&result.errors[0].message), "The amount isn't a number.");
+        assert_eq!(
+            crate::row_problem::plain_row_reason(&result.errors[0].message),
+            "The amount isn't a number."
+        );
     }
 
     #[test]
@@ -1323,7 +1337,11 @@ Practice Bank,t2,2026-11-18,Max Checking,Payroll,-1500.00,usd,true\r\n";
         assert!(result.errors.is_empty(), "{:?}", result.errors);
         assert_eq!(result.transactions.len(), 2);
         assert_eq!(result.transactions[0].description, "Corner Cafe, Main St");
-        assert_eq!(result.transactions[0].amount, Decimal::from_str("-12.50").unwrap(), "flipped: a positive charge is money out");
+        assert_eq!(
+            result.transactions[0].amount,
+            Decimal::from_str("-12.50").unwrap(),
+            "flipped: a positive charge is money out"
+        );
         assert_eq!(result.transactions[1].amount, Decimal::from_str("1500.00").unwrap());
         assert_eq!(result.source_pending, vec![false, true], "the bank's own pending marker is kept per row");
     }

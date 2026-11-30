@@ -93,28 +93,61 @@ fn a_saved_export_previews_and_commits_into_its_mapped_account_with_its_receipt_
     };
     let preview = preview_source(&mut state, &source, true, checking, None, None).unwrap();
     assert_eq!(preview.rows.len(), 3);
-    assert_eq!(preview.rows[0].amount, "-12.50", "the mapping's convention: a positive charge is money out");
+    assert_eq!(
+        preview.rows[0].amount, "-12.50",
+        "the mapping's convention: a positive charge is money out"
+    );
     assert_eq!(preview.rows[2].amount, "1500.00");
-    assert!(preview.rows.iter().all(|r| r.account_name.is_none()), "the file can't send rows to another account");
-    assert_eq!(preview.rows.iter().map(|r| r.source_pending).collect::<Vec<_>>(), vec![false, true, false]);
+    assert!(
+        preview.rows.iter().all(|r| r.account_name.is_none()),
+        "the file can't send rows to another account"
+    );
+    assert_eq!(
+        preview.rows.iter().map(|r| r.source_pending).collect::<Vec<_>>(),
+        vec![false, true, false]
+    );
     assert!(state.store.all_transactions().unwrap().is_empty(), "previewing writes nothing");
 
-    let summary = commit_source(&mut state, &source, Some(StagedCommit { batch_id: id, row_version: 1 }), request(&preview, vec![0, 2], true, checking)).unwrap();
+    let summary = commit_source(
+        &mut state,
+        &source,
+        Some(StagedCommit {
+            batch_id: id,
+            row_version: 1,
+        }),
+        request(&preview, vec![0, 2], true, checking),
+    )
+    .unwrap();
     assert_eq!(summary.inserted, 2);
     let rows = state.store.all_transactions().unwrap();
     assert!(rows.iter().all(|r| r.account_id == checking), "every row lands in the mapped account");
     let batch = state.store.folder_import_batch(id).unwrap().unwrap();
     assert_eq!(batch.status, BatchStatus::Imported);
     assert_eq!(
-        state.store.folder_import_mapping(mapping).unwrap().unwrap().watermark.map(|d| d.to_string()),
+        state
+            .store
+            .folder_import_mapping(mapping)
+            .unwrap()
+            .unwrap()
+            .watermark
+            .map(|d| d.to_string()),
         Some("2026-11-18".to_string())
     );
-    let account = state.store.list_accounts(chrono::Local::now().date_naive()).unwrap().into_iter().find(|a| a.id == checking).unwrap();
+    let account = state
+        .store
+        .list_accounts(chrono::Local::now().date_naive())
+        .unwrap()
+        .into_iter()
+        .find(|a| a.id == checking)
+        .unwrap();
     assert_eq!(account.import_flip_signs, None, "the folder convention isn't saved as the manual answer");
     let again = commit_source(
         &mut state,
         &source,
-        Some(StagedCommit { batch_id: id, row_version: 1 }),
+        Some(StagedCommit {
+            batch_id: id,
+            row_version: 1,
+        }),
         request(&preview, vec![1], true, checking),
     );
     assert!(again.is_err(), "a finished export can't be approved twice");
@@ -137,10 +170,16 @@ fn changing_the_amount_convention_needs_a_new_review_and_never_touches_imported_
     let stale = commit_source(
         &mut state,
         &source,
-        Some(StagedCommit { batch_id: id, row_version: 1 }),
+        Some(StagedCommit {
+            batch_id: id,
+            row_version: 1,
+        }),
         request(&as_charges, vec![0], false, checking),
     );
-    assert!(stale.unwrap_err().contains("changed"), "the reviewed interpretation is the only one that can be approved");
+    assert!(
+        stale.unwrap_err().contains("changed"),
+        "the reviewed interpretation is the only one that can be approved"
+    );
     assert!(state.store.all_transactions().unwrap().is_empty());
     assert_eq!(state.store.folder_import_batch(id).unwrap().unwrap().status, BatchStatus::Pending);
 }
@@ -194,9 +233,15 @@ fn checking_the_folder_lists_unmatched_exports_but_not_other_files() {
     let views = mapping_views(&state).unwrap();
     let names = state.store.folder_import_account_names().unwrap();
     let today = chrono::NaiveDate::from_ymd_opt(2026, 11, 25).unwrap();
-    let files = ["Other Bank_2026-11-18.csv", "Other Bank_2026-11-18.XLSX", "notes.txt", "~$Book.xlsx", "Bank Max Checking_2026-11-18.csv"]
-        .map(str::to_string)
-        .to_vec();
+    let files = [
+        "Other Bank_2026-11-18.csv",
+        "Other Bank_2026-11-18.XLSX",
+        "notes.txt",
+        "~$Book.xlsx",
+        "Bank Max Checking_2026-11-18.csv",
+    ]
+    .map(str::to_string)
+    .to_vec();
     let out = folder_matches(files, &views, &names, today);
     let found: Vec<(&str, &str)> = out.iter().map(|m| (m.file_name.as_str(), m.outcome)).collect();
     assert_eq!(
@@ -212,6 +257,9 @@ fn checking_the_folder_lists_unmatched_exports_but_not_other_files() {
         "Doesn't start with any of your export names, so it won't be picked up. Rename the file, or add its name above."
     );
     assert_eq!(out[0].account_name, None);
-    assert_eq!(out[2].reason, "Will be queued for review, unless the same export was already picked up, imported or dismissed");
+    assert_eq!(
+        out[2].reason,
+        "Will be queued for review, unless the same export was already picked up, imported or dismissed"
+    );
     assert_eq!(out[2].account_name.as_deref(), Some("Max Checking"));
 }

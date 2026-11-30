@@ -86,7 +86,10 @@ pub fn relocate_data_file(
 fn copy_database_for_relocation(store: &Store, old_live_path: &std::path::Path, new_db_path: &std::path::Path) -> Result<(), String> {
     if let Err(e) = store.backup_to(new_db_path) {
         let _ = std::fs::remove_file(new_db_path);
-        return Err(crate::error_detail::with_detail(PROFILE_COPY_FAILED, format_args!("couldn't copy the profile's data: {e}")));
+        return Err(crate::error_detail::with_detail(
+            PROFILE_COPY_FAILED,
+            format_args!("couldn't copy the profile's data: {e}"),
+        ));
     }
     if store.is_encrypted() {
         let source_key = budget_core::protection::keyfile::key_file_path_for(old_live_path);
@@ -94,7 +97,10 @@ fn copy_database_for_relocation(store: &Store, old_live_path: &std::path::Path, 
         if let Err(error) = std::fs::copy(&source_key, &destination_key) {
             let _ = std::fs::remove_file(new_db_path);
             let _ = std::fs::remove_file(&destination_key);
-            return Err(crate::error_detail::with_detail(PROFILE_KEY_FILE_FAILED, format_args!("couldn't move the profile's key file: {error}")));
+            return Err(crate::error_detail::with_detail(
+                PROFILE_KEY_FILE_FAILED,
+                format_args!("couldn't move the profile's key file: {error}"),
+            ));
         }
     }
     Ok(())
@@ -151,8 +157,9 @@ fn export_protected_package(
         store.backup_to(&database_path).map_err(export_failed)?;
         let source_key_path = budget_core::protection::keyfile::key_file_path_for(source_db_path);
         let destination_key_path = budget_core::protection::keyfile::key_file_path_for(&database_path);
-        std::fs::copy(&source_key_path, &destination_key_path)
-            .map_err(|e| crate::error_detail::with_detail(PROFILE_EXPORT_KEY_FILE_FAILED, format_args!("couldn't copy the profile's key file: {e}")))?;
+        std::fs::copy(&source_key_path, &destination_key_path).map_err(|e| {
+            crate::error_detail::with_detail(PROFILE_EXPORT_KEY_FILE_FAILED, format_args!("couldn't copy the profile's key file: {e}"))
+        })?;
         let key_file = budget_core::protection::keyfile::KeyFile::read(&destination_key_path).map_err(export_failed)?;
         let manifest = PackageManifest {
             format: PACKAGE_FORMAT,

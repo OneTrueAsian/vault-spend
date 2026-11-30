@@ -297,9 +297,17 @@ mod tests {
         runtime.lock_profile("work");
         runtime.set_gate_notice("Your new password is saved.".to_string());
         assert_eq!(runtime.gate_notice().as_deref(), Some("Your new password is saved."));
-        assert_eq!(runtime.gate_notice().as_deref(), Some("Your new password is saved."), "reading it must not consume it");
+        assert_eq!(
+            runtime.gate_notice().as_deref(),
+            Some("Your new password is saved."),
+            "reading it must not consume it"
+        );
         runtime.release_lock();
-        assert_eq!(runtime.gate_notice().as_deref(), Some("Your new password is saved."), "the profile list shows it too");
+        assert_eq!(
+            runtime.gate_notice().as_deref(),
+            Some("Your new password is saved."),
+            "the profile list shows it too"
+        );
 
         runtime.install(open_state("gate-notice-reopened"));
 

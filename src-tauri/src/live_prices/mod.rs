@@ -56,10 +56,7 @@ async fn fetch_quote_from(client: &reqwest::Client, api_key: &str, symbol: &str,
         .send()
         .await
         .map_err(|_| message::unreachable("Alpha Vantage"))?;
-    let body = response
-        .text()
-        .await
-        .map_err(|_| message::unusable("Alpha Vantage"))?;
+    let body = response.text().await.map_err(|_| message::unusable("Alpha Vantage"))?;
     parse_global_quote_response(&body)
 }
 
@@ -101,9 +98,7 @@ pub fn parse_global_quote_response(body: &str) -> Result<Option<Decimal>, String
         .get("05. price")
         .and_then(Value::as_str)
         .ok_or_else(|| "Alpha Vantage's response was missing a price field".to_string())?;
-    Decimal::from_str(price)
-        .map(Some)
-        .map_err(|_| message::unusable("Alpha Vantage"))
+    Decimal::from_str(price).map(Some).map_err(|_| message::unusable("Alpha Vantage"))
 }
 
 #[cfg(test)]
@@ -116,21 +111,39 @@ mod tests {
     fn price_errors_are_plain_words_for_every_provider() {
         const RAW: &str = r#"{"error":"RAW_PROVIDER_REPLY 9f3a"}"#;
         let clean = |message: &str, provider: &str| {
-            assert!(!message.contains("RAW_PROVIDER_REPLY") && !message.contains('{'), "raw reply leaked: {message}");
-            assert!(!message.contains("HTTP") && !["401", "429", "500", "502"].iter().any(|code| message.contains(code)), "status leaked: {message}");
+            assert!(
+                !message.contains("RAW_PROVIDER_REPLY") && !message.contains('{'),
+                "raw reply leaked: {message}"
+            );
+            assert!(
+                !message.contains("HTTP") && !["401", "429", "500", "502"].iter().any(|code| message.contains(code)),
+                "status leaked: {message}"
+            );
             assert!(message.contains(provider), "{message} should name {provider}");
         };
         let tickers = vec!["MSFT".to_string()];
         type Parse = Box<dyn Fn(u16, &str) -> Result<(), String>>;
         let cases: Vec<(&str, Parse)> = vec![
-            ("Finnhub", Box::new(|status, body| finnhub::parse_quote_response(status, body).map(|_| ()))),
-            ("Twelve Data", Box::new(|status, body| twelve_data::parse_quote_response(status, body).map(|_| ()))),
-            ("StockData.org", Box::new(move |status, body| stockdata::parse_quotes_response(status, body, &tickers).map(|_| ()))),
+            (
+                "Finnhub",
+                Box::new(|status, body| finnhub::parse_quote_response(status, body).map(|_| ())),
+            ),
+            (
+                "Twelve Data",
+                Box::new(|status, body| twelve_data::parse_quote_response(status, body).map(|_| ())),
+            ),
+            (
+                "StockData.org",
+                Box::new(move |status, body| stockdata::parse_quotes_response(status, body, &tickers).map(|_| ())),
+            ),
         ];
         for (provider, parse) in &cases {
             let key = parse(401, RAW).unwrap_err();
             clean(&key, provider);
-            assert_eq!(key, format!("{provider} didn't accept your API key. Check it in Settings → Live stock prices."));
+            assert_eq!(
+                key,
+                format!("{provider} didn't accept your API key. Check it in Settings → Live stock prices.")
+            );
             let limit = parse(429, RAW).unwrap_err();
             clean(&limit, provider);
             assert_eq!(limit, format!("{provider}'s limit on price requests was reached. Try again later."));
@@ -145,7 +158,11 @@ mod tests {
         clean(&finnhub_error, "Finnhub");
         assert_eq!(finnhub_error, "Finnhub didn't send a usable price. Try again later.");
         assert!(!finnhub_error.contains("Invalid API key"));
-        for (field, text) in [("Error Message", "the parameter apikey is invalid"), ("Note", "RAW_PROVIDER_REPLY Note"), ("Information", "RAW_PROVIDER_REPLY Info")] {
+        for (field, text) in [
+            ("Error Message", "the parameter apikey is invalid"),
+            ("Note", "RAW_PROVIDER_REPLY Note"),
+            ("Information", "RAW_PROVIDER_REPLY Info"),
+        ] {
             let message = parse_global_quote_response(&format!(r#"{{"{field}":"{text}"}}"#)).unwrap_err();
             clean(&message, "Alpha Vantage");
             assert!(!message.contains(text), "provider text leaked: {message}");
@@ -160,9 +177,14 @@ mod tests {
     #[tokio::test]
     async fn native_quote_http_body_errors_never_expose_api_key() {
         let server = crate::live_prices::quote_http_fixture::QuoteServer::truncated(200, "truncated");
-        let error = fetch_quote_from(&crate::live_prices::quote_http_fixture::client(), "QA_SECRET_KEY_DO_NOT_SHOW", "MSFT", &server.url)
-            .await
-            .unwrap_err();
+        let error = fetch_quote_from(
+            &crate::live_prices::quote_http_fixture::client(),
+            "QA_SECRET_KEY_DO_NOT_SHOW",
+            "MSFT",
+            &server.url,
+        )
+        .await
+        .unwrap_err();
         assert!(error.contains("didn't send a usable price"));
         assert!(!error.contains("QA_SECRET_KEY_DO_NOT_SHOW"));
         server.finish(&[("function", "GLOBAL_QUOTE"), ("symbol", "MSFT"), ("apikey", "QA_SECRET_KEY_DO_NOT_SHOW")]);
@@ -187,7 +209,11 @@ mod tests {
         let client = crate::live_prices::quote_http_fixture::client();
         for (status, body, expected_error) in [
             (200, r#"{"Note":"fixture rate limit"}"#, Some("limit on price requests was reached")),
-            (200, r#"{"Information":"fixture information"}"#, Some("limit on price requests was reached")),
+            (
+                200,
+                r#"{"Information":"fixture information"}"#,
+                Some("limit on price requests was reached"),
+            ),
             (200, r#"{"Error Message":"fixture invalid key"}"#, Some("didn't send a usable price")),
             (403, "forbidden", Some("didn't send a usable price")),
             (429, r#"{"Note":"fixture limit"}"#, Some("limit on price requests was reached")),

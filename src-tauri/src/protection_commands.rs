@@ -30,8 +30,7 @@ const PASSWORD_SAVED_REOPEN_FAILED: &str =
     "Your new password is saved, but Vault Spend couldn't reopen the profile. Unlock it with your new password.";
 const RECOVERY_KEY_SAVED_REOPEN_FAILED: &str =
     "Your new recovery key is saved, but Vault Spend couldn't reopen the profile. Unlock it with your password.";
-const PROTECTION_ON_REOPEN_FAILED: &str =
-    "Password protection is on, but Vault Spend couldn't reopen the profile. Unlock it with your new password.";
+const PROTECTION_ON_REOPEN_FAILED: &str = "Password protection is on, but Vault Spend couldn't reopen the profile. Unlock it with your new password.";
 const PROTECTION_REMOVED_REOPEN_FAILED: &str =
     "Password protection is off, but Vault Spend couldn't reopen the profile. Open it again from this list.";
 
@@ -108,7 +107,14 @@ fn after_failed_reopen(
 ) {
     use tauri::Manager;
     eprintln!("the change is saved but its new file couldn't be opened: {reason}");
-    close_after_failed_reopen(&app.state::<AppPaths>(), &app.state::<AppStateHandle>(), profile_id, session_generation, new_db_path, change);
+    close_after_failed_reopen(
+        &app.state::<AppPaths>(),
+        &app.state::<AppStateHandle>(),
+        profile_id,
+        session_generation,
+        new_db_path,
+        change,
+    );
     if let Some(generation) = session_generation {
         app.state::<crate::auto_lock::AutoLockController>().disarm(profile_id, generation);
     }
@@ -335,7 +341,14 @@ pub(crate) fn enable_profile_protection_unchecked(
         .and_then(|dek| AppState::open_with_key(&target_path, DatabaseKey::Raw(dek.as_bytes())).map_err(|e| e.to_string()));
     match reopen_failpoint(reopened) {
         Ok(state) => startup::activate(&app, startup::OpenedProfile { state, db_path: target_path }),
-        Err(reason) => after_failed_reopen(&app, &profile_id, Some(session_generation), &target_path, Committed::ProtectionOn, &reason),
+        Err(reason) => after_failed_reopen(
+            &app,
+            &profile_id,
+            Some(session_generation),
+            &target_path,
+            Committed::ProtectionOn,
+            &reason,
+        ),
     }
     startup::broadcast_state(&app);
     Ok(recovery_code.display())
@@ -473,7 +486,14 @@ pub fn commit_regenerate_recovery(
                 crate::protection::password_rules::below_minimum(&current_password),
             );
         }
-        Err(reason) => after_failed_reopen(&app, &profile_id, Some(expected_generation), &target_path, Committed::RecoveryKey, &reason),
+        Err(reason) => after_failed_reopen(
+            &app,
+            &profile_id,
+            Some(expected_generation),
+            &target_path,
+            Committed::RecoveryKey,
+            &reason,
+        ),
     }
     if let Err(reason) = crate::protection::lifecycle::complete_committed_rotation(&paths.config_path) {
         eprintln!("recovery key rotation committed; old-file cleanup will resume on restart: {reason}");
@@ -514,7 +534,14 @@ pub fn remove_protection(
     };
     match reopen_failpoint(AppState::open(&target_path).map_err(|e| e.to_string())) {
         Ok(state) => startup::activate(&app, startup::OpenedProfile { state, db_path: target_path }),
-        Err(reason) => after_failed_reopen(&app, &profile_id, Some(expected_generation), &target_path, Committed::ProtectionOff, &reason),
+        Err(reason) => after_failed_reopen(
+            &app,
+            &profile_id,
+            Some(expected_generation),
+            &target_path,
+            Committed::ProtectionOff,
+            &reason,
+        ),
     }
     if let Err(reason) = crate::protection::lifecycle::complete_committed_removal(&paths.config_path) {
         eprintln!("protection removal committed; encrypted-file cleanup will resume on restart: {reason}");
@@ -810,8 +837,16 @@ mod tests {
         let (id, old_db, paths, runtime) = open_protected(&dir, "old password 123");
         let (_key_file, _code, new_db) = {
             let session = runtime.lock().unwrap();
-            crate::protection::lifecycle::rotate_password(&paths.config_path, &id, &old_db, &session.store, "old password 123", "brand new password!!", now())
-                .unwrap()
+            crate::protection::lifecycle::rotate_password(
+                &paths.config_path,
+                &id,
+                &old_db,
+                &session.store,
+                "old password 123",
+                "brand new password!!",
+                now(),
+            )
+            .unwrap()
         };
         let backups_dir = crate::backups::backups_dir_for(&new_db, true);
         let backups_before = file_count(&backups_dir);
@@ -822,7 +857,11 @@ mod tests {
         assert_eq!(paths.current_generation(), 8, "requests from the old session must be refused");
         assert_eq!(*paths.db_path.lock().unwrap(), new_db);
         assert_eq!(runtime.gate_notice().as_deref(), Some(PASSWORD_SAVED_REOPEN_FAILED));
-        assert_eq!(file_count(&backups_dir), backups_before, "no backup may be written with the old database key");
+        assert_eq!(
+            file_count(&backups_dir),
+            backups_before,
+            "no backup may be written with the old database key"
+        );
         crate::protection::lifecycle::complete_committed_rotation(&paths.config_path).unwrap();
         assert!(!old_db.exists(), "the old file closes, so the old password stops opening anything");
         assert!(!budget_core::protection::keyfile::key_file_path_for(&old_db).exists());

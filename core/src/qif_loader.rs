@@ -242,8 +242,14 @@ PPayroll Deposit
         let result = parse_qif(qif, false);
 
         assert_eq!(result.errors.len(), 2);
-        assert_eq!(crate::row_problem::plain_row_reason(&result.errors[0].message), "This transaction has no description.");
-        assert_eq!(crate::row_problem::plain_row_reason(&result.errors[1].message), "The date 13/45/2026 isn't a real date.");
+        assert_eq!(
+            crate::row_problem::plain_row_reason(&result.errors[0].message),
+            "This transaction has no description."
+        );
+        assert_eq!(
+            crate::row_problem::plain_row_reason(&result.errors[1].message),
+            "The date 13/45/2026 isn't a real date."
+        );
         assert!(result.errors.iter().all(|e| e.preview.is_none()));
     }
 }

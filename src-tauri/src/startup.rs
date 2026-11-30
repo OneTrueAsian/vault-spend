@@ -735,7 +735,10 @@ mod tests {
         let backups = crate::backups::list_backups(&crate::backups::backups_dir_for(&db_path, false), false).unwrap();
         assert_eq!(backups.len(), 1, "a launch with no backup yet takes the automatic one");
         crate::backups::wait_for_background_copies();
-        assert!(second.join(&backups[0].filename).exists(), "and copies it to the second folder, in the background");
+        assert!(
+            second.join(&backups[0].filename).exists(),
+            "and copies it to the second folder, in the background"
+        );
     }
 
     #[test]

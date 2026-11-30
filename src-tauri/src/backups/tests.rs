@@ -301,7 +301,11 @@ fn restore_brings_back_folder_import_queue_receipts_and_settings() {
     let restored_path = restore_backup(&store, &backups_dir, None, &filename, &live_path).unwrap();
     let restored = Store::open(&restored_path).unwrap();
     let pending = restored.list_folder_import_batches(true).unwrap();
-    assert_eq!(pending.iter().map(|b| b.id).collect::<Vec<_>>(), vec![waiting], "the backed-up queue comes back");
+    assert_eq!(
+        pending.iter().map(|b| b.id).collect::<Vec<_>>(),
+        vec![waiting],
+        "the backed-up queue comes back"
+    );
     assert_eq!(
         restored.folder_import_batch_content(waiting).unwrap().unwrap(),
         b"Date,Description,Amount\n2026-11-18,Cafe aaa,4.00\n",
@@ -1101,7 +1105,10 @@ fn a_restore_that_cannot_be_verified_says_so_in_plain_words_and_changes_nothing(
     let result = restore_backup(&store, &backups_dir, None, &filename, &live);
 
     CORRUPT_FAILPOINT.with(|c| c.set(None));
-    assert_eq!(crate::error_detail::plain_part(&result.expect_err("an unverifiable restore must fail")), RESTORE_NOT_VERIFIED);
+    assert_eq!(
+        crate::error_detail::plain_part(&result.expect_err("an unverifiable restore must fail")),
+        RESTORE_NOT_VERIFIED
+    );
     assert_eq!(std::fs::read(&live).unwrap(), live_bytes_before, "the live database is untouched");
     let leftovers: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
@@ -1149,8 +1156,14 @@ fn assert_plain(message: &str) {
     for technical in ["os error", "Os {", "code:", "\\", "No such file", "Access is denied"] {
         assert!(!plain.contains(technical), "{message}");
     }
-    if let (Some(detail), Ok(home)) = (crate::error_detail::detail_part(message), std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" })) {
-        assert!(!detail.to_lowercase().contains(&home.to_lowercase()), "the home folder is redacted: {detail}");
+    if let (Some(detail), Ok(home)) = (
+        crate::error_detail::detail_part(message),
+        std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }),
+    ) {
+        assert!(
+            !detail.to_lowercase().contains(&home.to_lowercase()),
+            "the home folder is redacted: {detail}"
+        );
     }
 }
 
@@ -1191,7 +1204,10 @@ fn a_second_copy_that_cannot_be_made_says_so_in_plain_words() {
     assert_plain(&message);
     assert_cause_follows(&message, "(os error");
     // Points to the card where the second folder is chosen, by the names Settings shows.
-    assert!(crate::error_detail::plain_part(&message).ends_with("(Settings → Data → Automatic backups)."), "{message}");
+    assert!(
+        crate::error_detail::plain_part(&message).ends_with("(Settings → Data → Automatic backups)."),
+        "{message}"
+    );
 }
 
 #[test]
@@ -1227,7 +1243,11 @@ fn a_restore_that_cannot_open_the_backup_says_so_in_plain_words() {
     let live = dir.join("live.db");
     let backups_dir = dir.join("backups");
     std::fs::create_dir_all(&backups_dir).unwrap();
-    std::fs::write(backups_dir.join("vaultspend-20260101-000000.db"), b"this is not a database at all, just text").unwrap();
+    std::fs::write(
+        backups_dir.join("vaultspend-20260101-000000.db"),
+        b"this is not a database at all, just text",
+    )
+    .unwrap();
 
     let message = restore_backup(&store, &backups_dir, None, "vaultspend-20260101-000000.db", &live).unwrap_err();
 
@@ -1447,6 +1467,9 @@ fn waiting_for_background_copies_gives_up_at_the_limit_on_a_stuck_copy_and_finis
     );
     drop(stuck);
 
-    assert!(wait_for_background_copies_up_to(std::time::Duration::from_secs(30)), "it finishes once nothing holds it");
+    assert!(
+        wait_for_background_copies_up_to(std::time::Duration::from_secs(30)),
+        "it finishes once nothing holds it"
+    );
     assert_eq!(saved_backups(&copy_dir), saved_backups(&backups_dir));
 }

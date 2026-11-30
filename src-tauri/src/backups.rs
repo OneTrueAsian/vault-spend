@@ -364,7 +364,8 @@ pub fn check_copy_dir(backups_dir: &Path, copy_dir: &Path) -> Result<(), String>
         return Err(format!("{} isn't a folder.", copy_dir.display()));
     }
     let probe = copy_dir.join(".vaultspend-write-test");
-    std::fs::write(&probe, b"ok").map_err(|e| crate::error_detail::with_detail(COPY_FOLDER_NOT_WRITABLE, format_args!("couldn't write to {}: {e}", copy_dir.display())))?;
+    std::fs::write(&probe, b"ok")
+        .map_err(|e| crate::error_detail::with_detail(COPY_FOLDER_NOT_WRITABLE, format_args!("couldn't write to {}: {e}", copy_dir.display())))?;
     let _ = std::fs::remove_file(&probe);
     Ok(())
 }
@@ -412,12 +413,18 @@ pub fn mirror_backup(backups_dir: &Path, filename: &str, copy_dir: &Path) -> Res
     };
     if let Err(e) = stage() {
         remove_staged(&staged);
-        return Err(crate::error_detail::with_detail(MIRROR_COPY_FAILED, format_args!("second backup copy failed: {e}")));
+        return Err(crate::error_detail::with_detail(
+            MIRROR_COPY_FAILED,
+            format_args!("second backup copy failed: {e}"),
+        ));
     }
     crate::protection::transition::debug_failpoint("mirror_after_staged_copy");
     if let Err(e) = publish_with_checkpoints(&staged, &dest, "mirror_after_key_publication", "mirror_after_database_publication") {
         remove_staged(&staged);
-        return Err(crate::error_detail::with_detail(MIRROR_COPY_FAILED, format_args!("second backup copy couldn't be published: {e}")));
+        return Err(crate::error_detail::with_detail(
+            MIRROR_COPY_FAILED,
+            format_args!("second backup copy couldn't be published: {e}"),
+        ));
     }
     crate::open_timing::mark("mirror_publish");
     prune_to_disk(copy_dir, DEFAULT_KEEP);
@@ -453,7 +460,8 @@ pub fn create_backup_full(
 }
 
 fn create_local_backup(store: &Store, source_db_path: &Path, backups_dir: &Path, now: NaiveDateTime) -> Result<String, String> {
-    std::fs::create_dir_all(backups_dir).map_err(|e| crate::error_detail::with_detail(BACKUP_NOT_SAVED, format_args!("couldn't create the backups folder: {e}")))?;
+    std::fs::create_dir_all(backups_dir)
+        .map_err(|e| crate::error_detail::with_detail(BACKUP_NOT_SAVED, format_args!("couldn't create the backups folder: {e}")))?;
     let final_path = unique_backup_path(backups_dir, now);
     let filename = final_path.file_name().expect("just built from a filename").to_string_lossy().to_string();
 
@@ -469,14 +477,20 @@ fn create_local_backup(store: &Store, source_db_path: &Path, backups_dir: &Path,
         remove_staged(&staged);
         if let Err(e) = store.backup_to(&staged) {
             remove_staged(&staged);
-            return Err(crate::error_detail::with_detail(BACKUP_NOT_SAVED, format_args!("couldn't write the backup: {e}")));
+            return Err(crate::error_detail::with_detail(
+                BACKUP_NOT_SAVED,
+                format_args!("couldn't write the backup: {e}"),
+            ));
         }
         crate::open_timing::mark("backup_write");
         if store.is_encrypted() {
             let source_key_path = budget_core::protection::keyfile::key_file_path_for(source_db_path);
             if let Err(e) = std::fs::copy(&source_key_path, &staged_key) {
                 remove_staged(&staged);
-                return Err(crate::error_detail::with_detail(BACKUP_KEY_FILE_FAILED, format_args!("couldn't write the backup's key file: {e}")));
+                return Err(crate::error_detail::with_detail(
+                    BACKUP_KEY_FILE_FAILED,
+                    format_args!("couldn't write the backup's key file: {e}"),
+                ));
             }
         }
         corrupt_failpoint("backup_corrupt_staged", &staged);
@@ -488,7 +502,10 @@ fn create_local_backup(store: &Store, source_db_path: &Path, backups_dir: &Path,
                 crate::protection::transition::debug_failpoint("backup_after_verification");
                 if let Err(e) = publish_staged_backup(&staged, &final_path) {
                     remove_staged(&staged);
-                    return Err(crate::error_detail::with_detail(BACKUP_NOT_SAVED, format_args!("couldn't publish the backup: {e}")));
+                    return Err(crate::error_detail::with_detail(
+                        BACKUP_NOT_SAVED,
+                        format_args!("couldn't publish the backup: {e}"),
+                    ));
                 }
                 crate::open_timing::mark("backup_publish");
                 prune_to_disk(backups_dir, DEFAULT_KEEP);
@@ -504,13 +521,18 @@ fn create_local_backup(store: &Store, source_db_path: &Path, backups_dir: &Path,
         }
     }
     remove_staged(&staged);
-    Err(crate::error_detail::with_detail(BACKUP_NOT_VERIFIED, format_args!("backup did not verify after {MAX_ATTEMPTS} attempts: {last_error}")))
+    Err(crate::error_detail::with_detail(
+        BACKUP_NOT_VERIFIED,
+        format_args!("backup did not verify after {MAX_ATTEMPTS} attempts: {last_error}"),
+    ))
 }
 
 /// Whether the newest backup in `backups_dir` is old enough (or there is none) for a new one.
 fn backup_is_due(backups_dir: &Path, now: NaiveDateTime) -> Result<bool, String> {
-    std::fs::create_dir_all(backups_dir).map_err(|e| crate::error_detail::with_detail(BACKUP_NOT_SAVED, format_args!("couldn't create the backups folder: {e}")))?;
-    let existing = list_backup_filenames(backups_dir).map_err(|e| crate::error_detail::with_detail(BACKUP_LIST_FAILED, format_args!("couldn't read the backups folder: {e}")))?;
+    std::fs::create_dir_all(backups_dir)
+        .map_err(|e| crate::error_detail::with_detail(BACKUP_NOT_SAVED, format_args!("couldn't create the backups folder: {e}")))?;
+    let existing = list_backup_filenames(backups_dir)
+        .map_err(|e| crate::error_detail::with_detail(BACKUP_LIST_FAILED, format_args!("couldn't read the backups folder: {e}")))?;
     crate::open_timing::mark("backup_list");
     let due = should_create_backup(&existing, now, AUTO_BACKUP_INTERVAL_HOURS);
     crate::open_timing::note_bool("backup_due", due);
@@ -662,7 +684,9 @@ pub fn retry_unfinished_copy(backups_dir: &Path, copy_dir: Option<&Path>) {
 /// Waits until no background copy is running, for at most `limit`. False if one was still running.
 pub fn wait_for_background_copies_up_to(limit: std::time::Duration) -> bool {
     let running = COPIES_RUNNING.lock().unwrap_or_else(|e| e.into_inner());
-    let (running, _) = COPIES_FINISHED.wait_timeout_while(running, limit, |n| *n > 0).unwrap_or_else(|e| e.into_inner());
+    let (running, _) = COPIES_FINISHED
+        .wait_timeout_while(running, limit, |n| *n > 0)
+        .unwrap_or_else(|e| e.into_inner());
     *running == 0
 }
 
@@ -676,10 +700,12 @@ pub fn wait_for_background_copies() {
 /// from the filename, not filesystem metadata — stable even if the file
 /// was copied/moved and its mtime changed) and size.
 pub fn list_backups(backups_dir: &Path, is_encrypted: bool) -> Result<Vec<BackupInfo>, String> {
-    let mut filenames = list_backup_filenames(backups_dir).map_err(|e| crate::error_detail::with_detail(BACKUP_LIST_FAILED, format_args!("couldn't read the backups folder: {e}")))?;
+    let mut filenames = list_backup_filenames(backups_dir)
+        .map_err(|e| crate::error_detail::with_detail(BACKUP_LIST_FAILED, format_args!("couldn't read the backups folder: {e}")))?;
     // Keep upgrade safety copies visible/restorable but outside ordinary retention pruning.
     if backups_dir.exists() {
-        let unreadable = |e: std::io::Error| crate::error_detail::with_detail(BACKUP_LIST_FAILED, format_args!("couldn't read the backups folder: {e}"));
+        let unreadable =
+            |e: std::io::Error| crate::error_detail::with_detail(BACKUP_LIST_FAILED, format_args!("couldn't read the backups folder: {e}"));
         for entry in std::fs::read_dir(backups_dir).map_err(unreadable)? {
             let entry = entry.map_err(unreadable)?;
             let name = entry.file_name().to_string_lossy().into_owned();
@@ -770,7 +796,8 @@ pub fn restore_backup_with_key(
 
     // A zero-byte file would otherwise open "successfully": `Store::open` heals it into a valid but
     // empty database, and restoring that would silently replace the person's data with nothing.
-    let backup_size = std::fs::metadata(&backup_path).map_err(|e| crate::error_detail::with_detail(RESTORE_FAILED, format_args!("couldn't read the backup's size: {e}")))?;
+    let backup_size = std::fs::metadata(&backup_path)
+        .map_err(|e| crate::error_detail::with_detail(RESTORE_FAILED, format_args!("couldn't read the backup's size: {e}")))?;
     if backup_size.len() == 0 {
         return Err(RESTORE_EMPTY_BACKUP.to_string());
     }
@@ -838,7 +865,10 @@ pub fn restore_backup_with_key(
     }
     if !restored {
         let _ = std::fs::remove_file(&restored_path);
-        return Err(crate::error_detail::with_detail(RESTORE_NOT_VERIFIED, format_args!("restore did not verify after {MAX_ATTEMPTS} attempts: {last_error}")));
+        return Err(crate::error_detail::with_detail(
+            RESTORE_NOT_VERIFIED,
+            format_args!("restore did not verify after {MAX_ATTEMPTS} attempts: {last_error}"),
+        ));
     }
 
     // Now that the restore itself is durably complete, snapshot the

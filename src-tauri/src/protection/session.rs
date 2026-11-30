@@ -513,7 +513,11 @@ mod pending_setup_tests {
                 if made_by == asked_by {
                     assert!(result.is_ok(), "{made_by:?} must accept its own token");
                 } else {
-                    assert_eq!(result.err(), Some("This setup has expired or was already used."), "{asked_by:?} must refuse a {made_by:?} token");
+                    assert_eq!(
+                        result.err(),
+                        Some("This setup has expired or was already used."),
+                        "{asked_by:?} must refuse a {made_by:?} token"
+                    );
                 }
             }
         }

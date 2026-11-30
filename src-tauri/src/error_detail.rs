@@ -35,7 +35,9 @@ pub fn detail_part(message: &str) -> Option<&str> {
 }
 
 fn home_folder() -> Option<String> {
-    std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).ok().filter(|h| h.len() > 3)
+    std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+        .ok()
+        .filter(|h| h.len() > 3)
 }
 
 fn redact(text: &str, home: Option<&str>) -> String {
@@ -92,7 +94,9 @@ fn without_url_queries(text: &str) -> String {
     let mut rest = text;
     while let Some(start) = ["http://", "https://"].iter().filter_map(|s| rest.find(s)).min() {
         out.push_str(&rest[..start]);
-        let url_len = rest[start..].find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | ')' | '>')).unwrap_or(rest.len() - start);
+        let url_len = rest[start..]
+            .find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | ')' | '>'))
+            .unwrap_or(rest.len() - start);
         let url = &rest[start..start + url_len];
         match url.find(['?', '#']) {
             Some(cut) => {
@@ -172,7 +176,11 @@ mod tests {
             redact_spellings("failed at c:/users/runner~1/backups and C:/Users/runneradmin/more", &spellings),
             "failed at %USERPROFILE%/backups and %USERPROFILE%/more"
         );
-        assert_eq!(redact_spellings(r"D:\Data\x.db", &spellings), r"D:\Data\x.db", "a folder outside home stays as it is");
+        assert_eq!(
+            redact_spellings(r"D:\Data\x.db", &spellings),
+            r"D:\Data\x.db",
+            "a folder outside home stays as it is"
+        );
     }
 
     #[test]
@@ -183,17 +191,30 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn the_system_supplies_the_short_spelling_when_the_folder_has_one() {
-        assert_eq!(short_spelling(r"C:\this\folder\does\not\exist"), None, "a missing folder has no short spelling");
+        assert_eq!(
+            short_spelling(r"C:\this\folder\does\not\exist"),
+            None,
+            "a missing folder has no short spelling"
+        );
         let long = std::env::temp_dir().join("vs133_a_long_folder_name_without_a_short_form_of_its_own");
         std::fs::create_dir_all(&long).unwrap();
         let long_text = long.to_string_lossy().to_string();
         match short_spelling(&long_text) {
             Some(short) => {
-                assert!(short.contains('~') && short.len() < long_text.len(), "{short} should be the 8.3 form of {long_text}");
+                assert!(
+                    short.contains('~') && short.len() < long_text.len(),
+                    "{short} should be the 8.3 form of {long_text}"
+                );
                 let all = home_spellings(&long_text);
-                assert_eq!(redact_spellings(&format!(r"couldn't write {short}\x.db"), &all), r"couldn't write %USERPROFILE%\x.db");
+                assert_eq!(
+                    redact_spellings(&format!(r"couldn't write {short}\x.db"), &all),
+                    r"couldn't write %USERPROFILE%\x.db"
+                );
             }
-            None => assert!(!long_text.contains('~'), "8.3 names are switched off for this volume, so there is no short spelling to find"),
+            None => assert!(
+                !long_text.contains('~'),
+                "8.3 names are switched off for this volume, so there is no short spelling to find"
+            ),
         }
         std::fs::remove_dir_all(&long).unwrap();
     }
@@ -201,11 +222,20 @@ mod tests {
     #[test]
     fn a_web_address_loses_its_query_and_fragment() {
         assert_eq!(
-            redact("error sending request for url (https://objects.example.com/a/setup.exe?X-Amz-Signature=abc&token=xyz): timed out", None),
+            redact(
+                "error sending request for url (https://objects.example.com/a/setup.exe?X-Amz-Signature=abc&token=xyz): timed out",
+                None
+            ),
             "error sending request for url (https://objects.example.com/a/setup.exe?…): timed out"
         );
-        assert_eq!(redact("see http://example.com/page#secret now", None), "see http://example.com/page?… now");
-        assert_eq!(redact("plain https://example.com/latest.json", None), "plain https://example.com/latest.json");
+        assert_eq!(
+            redact("see http://example.com/page#secret now", None),
+            "see http://example.com/page?… now"
+        );
+        assert_eq!(
+            redact("plain https://example.com/latest.json", None),
+            "plain https://example.com/latest.json"
+        );
     }
 
     #[test]

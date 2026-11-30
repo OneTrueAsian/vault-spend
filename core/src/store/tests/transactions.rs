@@ -1868,7 +1868,13 @@ fn a_bill_due_today_that_has_already_posted_is_not_reminded() {
 // Exclude from budget — a per-transaction mark plus a profile switch.
 
 fn excluded_flag(store: &Store, id: i64) -> bool {
-    store.all_transactions().unwrap().iter().find(|t| t.id == id).unwrap().excluded_from_budget
+    store
+        .all_transactions()
+        .unwrap()
+        .iter()
+        .find(|t| t.id == id)
+        .unwrap()
+        .excluded_from_budget
 }
 
 #[test]
@@ -1914,19 +1920,27 @@ fn marking_skips_transfers_and_debt_payment_rows() {
     store
         .save_transactions(
             checking,
-            &[tx("2026-08-20", "Groceries", "-40.00"), tx("2026-08-21", "Move money", "-100.00"), tx("2026-08-22", "Loan Payment", "-500.00")],
+            &[
+                tx("2026-08-20", "Groceries", "-40.00"),
+                tx("2026-08-21", "Move money", "-100.00"),
+                tx("2026-08-22", "Loan Payment", "-500.00"),
+            ],
         )
         .unwrap();
     let all = store.all_transactions().unwrap();
     let (purchase, transfer, payment) = (all[0].id, all[1].id, all[2].id);
     store.set_category(transfer, "Transfer", CategorySource::User, None).unwrap();
-    store.apply_debt_payment(payment, loan, "500.00".parse().unwrap(), "2026-08-22".parse().unwrap()).unwrap();
+    store
+        .apply_debt_payment(payment, loan, "500.00".parse().unwrap(), "2026-08-22".parse().unwrap())
+        .unwrap();
     let generated: i64 = store
         .conn
         .query_row("SELECT generated_transaction_id FROM debt_payments", [], |r| r.get(0))
         .unwrap();
 
-    let changed = store.set_transactions_excluded_from_budget(&[purchase, transfer, generated], true).unwrap();
+    let changed = store
+        .set_transactions_excluded_from_budget(&[purchase, transfer, generated], true)
+        .unwrap();
 
     assert_eq!(changed, 1);
     assert!(excluded_flag(&store, purchase));
@@ -2000,12 +2014,22 @@ fn applying_a_debt_payment_twice_changes_nothing_the_second_time() {
     store.apply_debt_payment(source_id, loan, "500.00".parse().unwrap(), date).unwrap();
 
     let payment_rows = |s: &Store| -> i64 { s.conn.query_row("SELECT COUNT(*) FROM debt_payments", [], |r| r.get(0)).unwrap() };
-    let balance = |s: &Store| s.list_accounts(far_future()).unwrap().iter().find(|a| a.id == loan).unwrap().current_balance;
+    let balance = |s: &Store| {
+        s.list_accounts(far_future())
+            .unwrap()
+            .iter()
+            .find(|a| a.id == loan)
+            .unwrap()
+            .current_balance
+    };
     let (txs, pays, bal) = (raw_transaction_count(&store), payment_rows(&store), balance(&store));
 
     let err = store.apply_debt_payment(source_id, loan, "500.00".parse().unwrap(), date).unwrap_err();
 
-    assert_eq!(err.to_string(), "This payment is already applied to a debt. Remove it first to change it.");
+    assert_eq!(
+        err.to_string(),
+        "This payment is already applied to a debt. Remove it first to change it."
+    );
     assert_eq!(raw_transaction_count(&store), txs);
     assert_eq!(payment_rows(&store), pays);
     assert_eq!(balance(&store), bal);
@@ -2017,13 +2041,26 @@ fn an_amount_edit_that_overflows_while_rescaling_splits_leaves_the_row_and_split
     let account = test_account(&store);
     let old: Decimal = "100000000000000000000".parse().unwrap();
     let new = old + Decimal::ONE;
-    store.save_transactions(account, &[tx("2026-08-20", "Large amount", "100000000000000000000")]).unwrap();
+    store
+        .save_transactions(account, &[tx("2026-08-20", "Large amount", "100000000000000000000")])
+        .unwrap();
     let id = store.all_transactions().unwrap()[0].id;
     store
         .set_transaction_splits(id, &[("Big".to_string(), old, None), ("Zero".to_string(), Decimal::ZERO, None)])
         .unwrap();
-    let fingerprint_of = |s: &Store| -> String { s.conn.query_row("SELECT fingerprint FROM transactions WHERE id = ?1", [id], |r| r.get(0)).unwrap() };
-    let balance = |s: &Store| s.list_accounts(far_future()).unwrap().iter().find(|a| a.id == account).unwrap().current_balance;
+    let fingerprint_of = |s: &Store| -> String {
+        s.conn
+            .query_row("SELECT fingerprint FROM transactions WHERE id = ?1", [id], |r| r.get(0))
+            .unwrap()
+    };
+    let balance = |s: &Store| {
+        s.list_accounts(far_future())
+            .unwrap()
+            .iter()
+            .find(|a| a.id == account)
+            .unwrap()
+            .current_balance
+    };
     let (fp, bal) = (fingerprint_of(&store), balance(&store));
 
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| store.update_transaction_amount(id, new)));
@@ -2044,18 +2081,35 @@ fn an_amount_edit_that_overflows_after_rewriting_an_earlier_split_leaves_every_s
     let account = test_account(&store);
     let big: Decimal = "100000000000000000000".parse().unwrap();
     let parent = big + Decimal::ONE;
-    store.save_transactions(account, &[tx("2026-08-20", "Large amount", "100000000000000000001")]).unwrap();
+    store
+        .save_transactions(account, &[tx("2026-08-20", "Large amount", "100000000000000000001")])
+        .unwrap();
     let id = store.all_transactions().unwrap()[0].id;
     // The splits add up to the parent. The first rescales fine (1 x new total), the second overflows (1e20 x new total).
     store
         .set_transaction_splits(
             id,
-            &[("Small".to_string(), Decimal::ONE, None), ("Big".to_string(), big, None), ("Zero".to_string(), Decimal::ZERO, None)],
+            &[
+                ("Small".to_string(), Decimal::ONE, None),
+                ("Big".to_string(), big, None),
+                ("Zero".to_string(), Decimal::ZERO, None),
+            ],
         )
         .unwrap();
     let before: Vec<Decimal> = store.list_transaction_splits(id).unwrap().iter().map(|s| s.amount).collect();
-    let fingerprint_of = |s: &Store| -> String { s.conn.query_row("SELECT fingerprint FROM transactions WHERE id = ?1", [id], |r| r.get(0)).unwrap() };
-    let balance = |s: &Store| s.list_accounts(far_future()).unwrap().iter().find(|a| a.id == account).unwrap().current_balance;
+    let fingerprint_of = |s: &Store| -> String {
+        s.conn
+            .query_row("SELECT fingerprint FROM transactions WHERE id = ?1", [id], |r| r.get(0))
+            .unwrap()
+    };
+    let balance = |s: &Store| {
+        s.list_accounts(far_future())
+            .unwrap()
+            .iter()
+            .find(|a| a.id == account)
+            .unwrap()
+            .current_balance
+    };
     let (fp, bal) = (fingerprint_of(&store), balance(&store));
 
     let err = store.update_transaction_amount(id, parent + Decimal::ONE).unwrap_err();

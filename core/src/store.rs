@@ -45,8 +45,8 @@ pub use self::categories::{CategoryCounts, ImportCategoryChoice, ImportCategoryE
 mod family;
 mod folder_imports;
 pub use self::folder_imports::{
-    ActivityEntry, BatchStatus, FolderImportBatch, FolderImportError, FolderImportMapping, FolderImportMappingInput, FolderImportSettings, StageInput,
-    StageOutcome,
+    ActivityEntry, BatchStatus, FolderImportBatch, FolderImportError, FolderImportMapping, FolderImportMappingInput, FolderImportSettings,
+    StageInput, StageOutcome,
 };
 mod imports;
 pub use self::imports::{ImportAccount, ImportBatch, ImportBatchError, ImportBatchOutcome, ImportBatchRow, RowCategory};

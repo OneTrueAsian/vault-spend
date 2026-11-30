@@ -280,8 +280,14 @@ mod tests {
         let service = UpdateService::new(&parent);
         let shown = service.install("old-session-token").await.map_err(report_update_error);
         let shown = shown.unwrap_err();
-        assert_eq!(crate::error_detail::plain_part(&shown), "This update is no longer ready. Check for updates again.");
-        assert!(crate::error_detail::detail_part(&shown).is_some_and(|d| d.starts_with("Update failed: ")), "the cause follows for Details (VS-71): {shown:?}");
+        assert_eq!(
+            crate::error_detail::plain_part(&shown),
+            "This update is no longer ready. Check for updates again."
+        );
+        assert!(
+            crate::error_detail::detail_part(&shown).is_some_and(|d| d.starts_with("Update failed: ")),
+            "the cause follows for Details (VS-71): {shown:?}"
+        );
         drop(service);
         std::fs::remove_dir(parent).unwrap();
     }

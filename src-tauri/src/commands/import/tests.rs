@@ -974,7 +974,10 @@ fn an_ofx_row_problem_has_a_plain_reason_and_no_preview() {
     let preview = preview_import_for(&mut state, file.to_str().unwrap(), false, account, None, None).unwrap();
 
     let json = serde_json::to_value(&preview.row_problems).unwrap();
-    assert_eq!(json, serde_json::json!([{"row_number": 1, "preview": null, "reason": "The date soon isn't a real date."}]));
+    assert_eq!(
+        json,
+        serde_json::json!([{"row_number": 1, "preview": null, "reason": "The date soon isn't a real date."}])
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 

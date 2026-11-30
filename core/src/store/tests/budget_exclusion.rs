@@ -76,7 +76,13 @@ fn budget_actuals_leave_marked_rows_out() {
 #[test]
 fn rollover_ignores_marked_rows_in_earlier_months() {
     let f = fixture();
-    let medical = f.store.monthly_budget_actuals(2026, 11).unwrap().into_iter().find(|b| b.category == "Medical").unwrap();
+    let medical = f
+        .store
+        .monthly_budget_actuals(2026, 11)
+        .unwrap()
+        .into_iter()
+        .find(|b| b.category == "Medical")
+        .unwrap();
     assert_eq!(medical.rollover, dec("200"));
 }
 
@@ -136,8 +142,14 @@ fn everything_else_still_counts_marked_rows() {
     assert_eq!(spending.iter().find(|(c, _)| c == "Medical").unwrap().1, dec("3140"));
     assert_eq!(f.store.monthly_totals(2026, 11).unwrap(), (dec("1600"), dec("3140")));
     let slice = f.store.spending_transactions_for_category_in_month("Medical", 2026, 11).unwrap();
-    assert!(slice.iter().any(|r| r.transaction_id == f.er), "Dashboard slice keeps the marked ER row: {slice:?}");
-    assert!(slice.iter().any(|r| r.transaction_id == f.split && r.is_split), "and the marked split line");
+    assert!(
+        slice.iter().any(|r| r.transaction_id == f.er),
+        "Dashboard slice keeps the marked ER row: {slice:?}"
+    );
+    assert!(
+        slice.iter().any(|r| r.transaction_id == f.split && r.is_split),
+        "and the marked split line"
+    );
     let large_on = f.store.large_expenses_in_range(start, end).unwrap();
     f.store.set_budget_exclusion_enabled(false).unwrap();
     assert_eq!(f.store.large_expenses_in_range(start, end).unwrap(), large_on);
