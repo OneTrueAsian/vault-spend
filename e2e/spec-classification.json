@@ -367,6 +367,10 @@
     "feature431_folder_imports_protected.mjs": "not reviewed for parallel execution; exclusive until approved",
     "feature432_reports_drilldown_return.mjs": "depends on which window has OS focus; uses the shared keyboard",
     "feature433_idle_accounts.mjs": "reviewed: resizes the app window and clicks menus; exclusive desktop access",
-    "feature434_autolinked_review_phone.mjs": "reviewed: resizes the app window to phone width and clicks menus; exclusive desktop access"
+    "feature434_autolinked_review_phone.mjs": "reviewed: resizes the app window to phone width and clicks menus; exclusive desktop access",
+    "feature435_dashboard_pointer_drag.mjs": "reviewed: moves the shared pointer (mouse and touch drags), uses the shared keyboard and resizes the app window; exclusive desktop access; detected: depends on which window has OS focus; drives menus that close when the window loses focus; uses the shared pointer (hover); uses the shared keyboard",
+    "feature435_dashboard_pointer_drag_input.mjs": "reviewed: moves the shared pointer (mouse and touch drags), uses the shared keyboard and resizes the app window; exclusive desktop access; detected: depends on which window has OS focus; drives menus that close when the window loses focus; uses the shared pointer (hover); uses the shared keyboard",
+    "feature435_dashboard_pointer_drag_layouts.mjs": "reviewed: moves the shared pointer (mouse and touch drags), uses the shared keyboard and resizes the app window; exclusive desktop access; detected: depends on which window has OS focus; drives menus that close when the window loses focus; uses the shared pointer (hover); uses the shared keyboard",
+    "feature435_dashboard_pointer_drag_narrow.mjs": "reviewed: moves the shared pointer (mouse and touch drags), uses the shared keyboard and resizes the app window; exclusive desktop access; detected: depends on which window has OS focus; drives menus that close when the window loses focus; uses the shared pointer (hover); uses the shared keyboard"
   }
 }

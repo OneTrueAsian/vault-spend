@@ -35,6 +35,8 @@
     "mobile:tls:e2e": "node tools/mobile/test_mobile_trusted_firefox.mjs"
   },
   "dependencies": {
+    "@dnd-kit/dom": "0.5.3",
+    "@dnd-kit/react": "0.5.3",
     "@fontsource/barlow-condensed": "^5.3.0",
     "@fontsource/dm-sans": "^5.3.0",
     "@fontsource/space-mono": "^5.3.0",

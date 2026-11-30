@@ -91,7 +91,9 @@ export const TAB_HELP: TabHelp[] = [
         question: "How do I change which cards the Dashboard shows?",
         steps: [
           <>Open the <strong>Layout</strong> menu (it reads "Layout: Default") and choose <strong>Customize</strong> from it.</>,
-          <>Pin or unpin cards, drag them to reorder, or use <strong>+ Add widget</strong> to pin one specific account, goal or investment account, or to watch spending on a category, tag, store or saved filter.</>,
+          <>Pin or unpin cards, or use <strong>+ Add widget</strong> to pin one specific account, goal or investment account, or to watch spending on a category, tag, store or saved filter.</>,
+          <>To reorder cards, drag one by its <strong>⠿</strong> grip (it reads "Reorder" followed by the card name), or use the up and down arrows on the card. In a narrow window, Customize shows a simple list with <strong>Up</strong>, <strong>Down</strong>, <strong>To top</strong> and <strong>Move before…</strong> instead.</>,
+          <>With a keyboard, focus the grip, press Space to pick up the card, use the arrow keys to move it and press Space to drop it. Esc to cancel puts it back. Tab also drops it where it is.</>,
           <>Choose <strong>Done customizing</strong> from the same menu when you're finished.</>,
         ],
       },
@@ -148,7 +150,7 @@ export const TAB_HELP: TabHelp[] = [
       "pin account", "pin goal", "pin investment", "layout", "save layout", "custom layout", "named layout", "bills focus",
       "investor focus", "quick actions", "get started", "checklist", "ask the vault", "safe to spend", "payday", "to do",
       "needs a look", "month-end review", "hide amounts", "privacy", "command palette", "keyboard shortcuts", "ctrl+k",
-      "runway", "sidebar", "show names", "icons", "narrow window",
+      "runway", "sidebar", "show names", "icons", "narrow window", "reorder cards", "drag cards", "move cards",
     ],
   },
   {
@@ -1683,7 +1685,7 @@ const FAQ_ENTRIES: FaqEntry[] = [
     answer: (
       <p>
         Yes — choose <strong>Customize</strong> from the Layout menu
-        and change the layout (pin/unpin widgets, drag to reorder, or
+        and change the layout (pin/unpin widgets, drag a card by its grip or use its arrows to reorder, or
         "+ Add widget" to pin a specific account/goal/investment
         account) until the Layout menu shows "Custom (unsaved)," then
         click <strong>"+ Save as"</strong> and give it a name. It's saved

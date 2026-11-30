@@ -89,6 +89,15 @@ function AnswerRows({ rows, label }: { rows: { label: string; amount: string; de
   );
 }
 
+/** What a person has typed and opened in the card. A parent that may rebuild the card can own it so nothing is lost (VS-151). */
+export function useAskVaultDraft() {
+  const [question, setQuestion] = useState("");
+  const [showExamples, setShowExamples] = useState(false);
+  const [placeholderExample] = useState(() => TRANSACTION_QA_EXAMPLES[Math.floor(Math.random() * TRANSACTION_QA_EXAMPLES.length)]);
+  return { question, setQuestion, showExamples, setShowExamples, placeholderExample };
+}
+export type AskVaultDraft = ReturnType<typeof useAskVaultDraft>;
+
 /**
  * The Dashboard's "Ask the Vault" card. Spending questions are read exactly from the profile's own data
  * by the native side; the older question families are answered by the older matcher. Nothing leaves the
@@ -103,7 +112,10 @@ export function AskVaultCard({
   onOpenTransactions,
   createClient,
   ready = true,
+  draft,
 }: {
+  /** Optional: typed text, open Tips panel and placeholder owned by the caller. Without it the card keeps its own. */
+  draft?: AskVaultDraft;
   /** The loaded name roster is prepared before new questions are submitted. Typing and existing results remain available. */
   ready?: boolean;
   getContext: () => ParseContext;
@@ -123,14 +135,13 @@ export function AskVaultCard({
   const retirement = useRetirementScenario({ getContext, dataKey, reloadKey, createClient });
   const cutBack = useCutBack({ getContext, dataKey, reloadKey, createClient });
   const questionInput = useRef<HTMLInputElement | null>(null);
-  const [question, setQuestion] = useState("");
-  const [showExamples, setShowExamples] = useState(false);
+  const ownDraft = useAskVaultDraft();
+  const { question, setQuestion, showExamples, setShowExamples, placeholderExample } = draft ?? ownDraft;
   const [exampleFilled, setExampleFilled] = useState(false);
   // VS-68: the question box is always on screen, so its note waits until the box has been used.
   const [questionTouched, setQuestionTouched] = useState(false);
   const tipsId = useId();
   const [allRowsOpen, setAllRowsOpen] = useState(false);
-  const [placeholderExample] = useState(() => TRANSACTION_QA_EXAMPLES[Math.floor(Math.random() * TRANSACTION_QA_EXAMPLES.length)]);
   // The full list belongs to the answer it was opened from: a new answer, or none, closes it.
   useEffect(() => setAllRowsOpen(false), [view]);
   // ...and so does a re-check: nothing from an answer is shown while it is being confirmed as current.

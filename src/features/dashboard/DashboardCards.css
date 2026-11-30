@@ -555,3 +555,81 @@
   min-width: 72px;
   text-align: center;
 }
+
+/* Customize: only the grip drags a card (VS-151). The grip is a button, so it is reachable and usable by keyboard.
+   touch-action: none is on the grip alone; the card and the page keep scrolling under a finger. */
+.dashboard-widget-controls button.dashboard-widget-grip {
+  width: auto;
+  min-width: 26px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-muted);
+  cursor: grab;
+  touch-action: none;
+}
+.dashboard-widget-controls button.dashboard-widget-grip:hover {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text);
+}
+.dashboard-widget-controls button.dashboard-widget-grip:active { cursor: grabbing; }
+.dashboard-widget-controls button.dashboard-widget-grip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The cards themselves no longer drag, so they do not show the grab cursor (only the grip does). */
+.dashboard-widget-customizing,
+.dashboard-stat-wrap { cursor: auto; }
+
+/* Default theme: every card in Customize has a dashed outline, so a held solo card is marked by a solid accent one (the dimming alone is not enough). The long selector out-ranks the theme's dashed rule. */
+:root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) .dashboard-widget-customizing.dashboard-widget-dragging.dashboard-drop-target { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* What follows the pointer while a card is held: the card's title only, never its contents. */
+.dashboard-drag-preview {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: var(--shadow-md);
+  padding: 8px 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  width: fit-content;
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The library's empty overlay box would add one more 18px gap at the bottom of the page when nothing is held. */
+.reports-view > [data-dnd-overlay]:empty { display: none; }
+
+/* The cards (and the hero row) sit in one wrapper, so a card let go over the title, the toolbar or Ask the Vault counts as let go outside the list. It lays its children out exactly as the page does. */
+.dashboard-card-rows { display: flex; flex-direction: column; gap: inherit; }
+.dashboard-card-rows:empty { display: none; }
+
+/* Narrow window + Customize: a title-only list of buttons stands in for the cards (VS-151). Every control is at least 44px
+   tall so a finger can hit it; there is no touch-action here, the list scrolls like the rest of the page. */
+.dashboard-reorder-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.dashboard-reorder-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.dashboard-reorder-title { font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+.dashboard-reorder-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.dashboard-reorder-actions button,
+.dashboard-reorder-actions .menu-select-toggle { min-height: 44px; min-width: 44px; }
+.dashboard-reorder-actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.dashboard-widget-dragging,
+.dashboard-drop-target { transition: opacity 0.12s ease, outline-color 0.12s ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-widget-dragging,
+  .dashboard-drop-target { transition: none; }
+}
