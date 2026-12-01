@@ -860,7 +860,14 @@ export function BudgetView({
             </p>
           </>
         ) : (
-          <p className="empty-state">Nothing is planned for spending in {monthLabel} yet.</p>
+          <>
+            <p className="empty-state">{budgetActuals.length === 0
+              ? "No budget lines yet. Choose a category and decide how much to plan for it."
+              : `Nothing is planned for spending in ${monthLabel} yet.`}</p>
+            {budgetActuals.length === 0 && (
+              <NewBudgetLineForm availableCategories={availableCategories} onSet={onSetBudget} />
+            )}
+          </>
         )}
         <div className="budget-plan-foot">
           {incomeSummary && (
@@ -971,9 +978,7 @@ export function BudgetView({
       </div>
       ))}
       </div>
-      {budgetActuals.length === 0 && <p className="empty-state">No budget lines yet.</p>}
-
-      <NewBudgetLineForm availableCategories={availableCategories} onSet={onSetBudget} />
+      {budgetActuals.length > 0 && <NewBudgetLineForm availableCategories={availableCategories} onSet={onSetBudget} />}
       </>}
       {suggestions && (
         <BudgetSuggestDialog

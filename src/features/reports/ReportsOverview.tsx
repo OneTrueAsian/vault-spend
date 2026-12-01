@@ -164,7 +164,12 @@ function sankeyNodeColor(node: SankeyNode, categoryOrder: string[]): string {
  * decorative shapes; the actual numbers live in a visually-hidden table
  * right below it, which is real DOM text `startPrivacyMask` can find and
  * mask like everywhere else. */
-function SankeySection({ income, categoryTotals, loading }: { income: number; categoryTotals: { category: string; amount: number }[]; loading: boolean }) {
+function SankeySection({ income, categoryTotals, loading, onOpenTransactionSetup }: {
+  income: number;
+  categoryTotals: { category: string; amount: number }[];
+  loading: boolean;
+  onOpenTransactionSetup?: () => void;
+}) {
   const data = buildSankeyData(
     income,
     categoryTotals.map((c) => ({ label: c.category, amount: c.amount })),
@@ -206,7 +211,10 @@ function SankeySection({ income, categoryTotals, loading }: { income: number; ca
       {loading ? (
         <p className="empty-state">Loading…</p>
       ) : data.nodes.length === 0 ? (
-        <p className="empty-state">No income or spending in this range.</p>
+        <div className="empty-state">
+          <p>No income or spending in this range.</p>
+          {onOpenTransactionSetup && <button type="button" className="modal-secondary" onClick={onOpenTransactionSetup}>Go to Transactions</button>}
+        </div>
       ) : (
         <>
           <ScrollRegion className="table-scroll" label="Income to spending diagram">
@@ -447,6 +455,7 @@ export function ReportsOverview({
   onPrint,
   onSavePdf,
   onOpenBudget,
+  onOpenTransactionSetup,
   layoutWidgets,
   onPinWidget,
   initialTab = "income",
@@ -465,6 +474,7 @@ export function ReportsOverview({
   /** Present where the app can write the PDF itself (Windows); see ReportPrintActions. */
   onSavePdf?: () => void | Promise<void>;
   onOpenBudget: () => void;
+  onOpenTransactionSetup?: () => void;
   layoutWidgets: WidgetId[];
   onPinWidget: (id: WidgetId) => void;
   initialTab?: ReportsTab;
@@ -581,7 +591,8 @@ export function ReportsOverview({
   const sectionsFor = (id: (typeof SECTION_TABS)[number], active: boolean): ReactNode => {
     switch (id) {
       case "income":
-        return <SankeySection income={income} categoryTotals={categoryTotals} loading={loading} />;
+        return <SankeySection income={income} categoryTotals={categoryTotals} loading={loading}
+          onOpenTransactionSetup={!printing && transactions.length === 0 ? onOpenTransactionSetup : undefined} />;
       case "categories":
         return (
           <div className="card" data-report-table>

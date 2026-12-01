@@ -476,6 +476,7 @@ export function InvestmentsView({
   onSaveProjectionAsGoal,
   onOpenAccountDetail,
   onOpenHelp,
+  onOpenAccounts,
   initialTab = "holdings",
 }: {
   portfolioHistory: PortfolioPoint[];
@@ -504,6 +505,7 @@ export function InvestmentsView({
   onPinWidget: (id: WidgetId) => void;
   /** Opens Help at this page's section (the ? beside the title). */
   onOpenHelp?: (tab: Tab) => void;
+  onOpenAccounts?: () => void;
   /** The tab the page opens on (Holdings unless a link asks for another). */
   initialTab?: InvestmentsTab;
 }) {
@@ -575,6 +577,11 @@ export function InvestmentsView({
     byAccount.set(h.account_name, list);
   }
 
+  const hasInvestmentAccount = accounts.some((a) => a.account_type === "investment");
+  const holdingForm = (
+    <NewHoldingForm accounts={accounts} onCreate={onCreate} livePricesEnabled={livePricesEnabled} onFetchQuote={onFetchQuote} />
+  );
+
   // "What your investments are in": the Allocation card's own per-class totals, order and colors, as one bar.
   const investedTotal = donutData.reduce((s, d) => s + d.value, 0);
   const mixCard = (
@@ -584,7 +591,15 @@ export function InvestmentsView({
       </div>
       <p className="modal-message-secondary">Every holding, grouped by kind</p>
       {holdings.length === 0 ? (
-        <p className="empty-state">No holdings yet. Add one under Holdings to see what your investments are in.</p>
+        <>
+          <div className="empty-state">
+            <p>No holdings yet. {hasInvestmentAccount ? "Add a holding to see what your investments are in." : "Add an investment account first, then add holdings here."}</p>
+            {!hasInvestmentAccount && onOpenAccounts && (
+              <button type="button" className="modal-secondary" onClick={onOpenAccounts}>Go to Accounts</button>
+            )}
+          </div>
+          {hasInvestmentAccount && holdingForm}
+        </>
       ) : investedTotal <= 0 ? (
         <p className="empty-state">Your holdings don't have prices yet, so there's nothing to add up.</p>
       ) : (
@@ -607,8 +622,6 @@ export function InvestmentsView({
       )}
     </div>
   );
-
-  const hasInvestmentAccount = accounts.some((a) => a.account_type === "investment");
 
   const panel = (tab: InvestmentsTab) => (
     <>
@@ -839,16 +852,9 @@ export function InvestmentsView({
           </div>
         </div>
       ))}
-      {holdings.length === 0 && <p className="empty-state">No holdings yet.</p>}
-
       <button type="button" className="modal-secondary" onClick={() => setImportOpen(true)}>Import holdings</button>
       {importOpen && <HoldingImportDialog accounts={accounts} onClose={() => setImportOpen(false)} onSaved={onImportSaved} />}
-      <NewHoldingForm
-        accounts={accounts}
-        onCreate={onCreate}
-        livePricesEnabled={livePricesEnabled}
-        onFetchQuote={onFetchQuote}
-      />
+      {holdings.length > 0 && holdingForm}
         </>
       )}
     </>

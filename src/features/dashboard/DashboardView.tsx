@@ -285,7 +285,7 @@ export function DashboardView({
   }, [customizeMode]);
 
   const checklistSteps = [
-    { done: accounts.length > 0, label: "Add an account", detail: "Checking, savings, credit card — whatever you track.", onClick: onOpenTransactions },
+    { done: accounts.length > 0, label: "Add an account", detail: "Checking, savings, credit card — whatever you track.", onClick: onAddAccount },
     { done: transactions.length > 0, label: "Import or add transactions", detail: "Import a CSV from your bank, or add one by hand.", onClick: onOpenTransactions },
     { done: (report?.budget_actuals.length ?? 0) > 0, label: "Set up your budget", detail: "Give at least one category a monthly amount.", onClick: onOpenBudget },
   ];
@@ -1310,7 +1310,8 @@ export function DashboardView({
           </button>
         </div>
       </div>
-      {/* Owner decision (1.3.0): Ask the Vault stays this big card, directly under the title row; don't shrink
+      {!customizeMode && <FirstRunChecklist steps={checklistSteps} />}
+      {/* After setup, Ask the Vault stays this big card, directly under the title row; don't shrink
           it into the title row. DashboardView.test.tsx and feature270 pin this. The one exception (VS-149, the
           owner's later decision to follow the demo): Safe to spend on and first puts the two side by side below. */}
       {/* Only the grip on a card drags it. The sortable saves once, when a card is dropped; onCommit is the one place
@@ -1345,8 +1346,6 @@ export function DashboardView({
           {askCard}
         </div>
       )}
-
-      {!showReorderList && <FirstRunChecklist steps={checklistSteps} />}
 
       {customizeMode && (
         <p className="sr-only" role="status" data-layout-announcer>

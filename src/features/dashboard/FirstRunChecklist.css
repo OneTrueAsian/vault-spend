@@ -27,6 +27,15 @@
   background: var(--surface-hover);
 }
 
+.checklist-step-btn[aria-current="step"] {
+  border-color: var(--accent);
+}
+
+.checklist-resume {
+  display: flex;
+  justify-content: flex-start;
+}
+
 .checklist-step-done .checklist-step-btn {
   opacity: 0.65;
 }

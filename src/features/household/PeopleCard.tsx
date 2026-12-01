@@ -3,8 +3,9 @@ import type { FamilyMember } from "../../shared/lib/types";
 import { useAutoCancelDelete } from "../../shared/hooks/useAutoCancelDelete";
 
 /** Uses the same callbacks and delete confirmation as the family-members dialog. */
-export function PeopleCard({ members, onRename, onRemove }: {
+export function PeopleCard({ members, onAdd, onRename, onRemove }: {
   members: FamilyMember[];
+  onAdd: () => void;
   onRename: (id: number, name: string) => void;
   onRemove: (id: number) => void;
 }) {
@@ -14,7 +15,10 @@ export function PeopleCard({ members, onRename, onRemove }: {
   useAutoCancelDelete(removing, () => setRemoving(null));
   return <section className="card household-people">
     <h2 className="reports-section-title">People</h2>
-    {members.length === 0 && <p className="modal-message-secondary">Add a family member to see spending and budgets broken down by person.</p>}
+    {members.length === 0 && <>
+      <p className="modal-message-secondary">Add a family member to see spending and budgets broken down by person.</p>
+      <button type="button" className="modal-secondary" onClick={onAdd}>Add person</button>
+    </>}
     <ul className="household-people-list">
       {members.map(member => <li key={member.id}>
         {editing === member.id ? <form onSubmit={e => {

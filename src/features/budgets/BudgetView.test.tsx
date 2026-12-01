@@ -242,13 +242,15 @@ describe("BudgetView Spending against the plan", () => {
     expect(note.textContent).toContain("$4,000.00 recorded income − $900.00 recorded spending");
   });
 
-  it("says so in words when the month has no budget", async () => {
+  it("offers the budget line form in the plan when the month has no budget", async () => {
     await render(props({ budgetActuals: [], budgetTotals: { income: "0.00", expense: "0.00" } }));
-    expect(card().textContent).toContain("Nothing is planned for spending in March 2026 yet.");
+    expect(card().textContent).toContain("No budget lines yet.");
     expect(card().querySelector(".category-bars")).toBeNull();
     expect(card().querySelector("[data-plan-total]")).toBeNull();
     expect(card().querySelector("[data-allocation]")).toBeNull();
-    expect(container.textContent).toContain("No budget lines yet.");
+    const add = [...card().querySelectorAll("button")].find(button => button.textContent === "Add budget line")!;
+    act(() => add.click());
+    expect(card().querySelector(".bucket-new-form")).not.toBeNull();
   });
 
   it("hides every figure, and keeps amounts out of every attribute", async () => {

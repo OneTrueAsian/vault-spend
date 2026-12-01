@@ -145,6 +145,60 @@ async function render(p: Props) {
 }
 
 const layoutTrigger = () => container.querySelector<HTMLButtonElement>(".layout-select-toggle")!;
+const firstWidget = () => {
+  const first = container.querySelector(".page-top")!.nextElementSibling!;
+  return first.matches(".checklist-card") ? first.nextElementSibling! : first;
+};
+
+it("puts the next setup task first and advances only when the profile data changes", async () => {
+  const fresh = props({ accounts: [] });
+  await render(fresh);
+  const card = container.querySelector(".checklist-card")!;
+  const next = () => card.querySelector<HTMLButtonElement>('[aria-current="step"]')!;
+  expect(container.querySelector(".page-top")!.nextElementSibling).toBe(card);
+  expect(next().textContent).toContain("Add an account");
+  act(() => next().click());
+  expect(fresh.onAddAccount).toHaveBeenCalledTimes(1);
+  expect(next().textContent).toContain("Add an account");
+
+  await render({ ...fresh, accounts: [account({})] });
+  expect(next().textContent).toContain("Import or add transactions");
+  act(() => next().click());
+  expect(fresh.onOpenTransactions).toHaveBeenCalledTimes(1);
+
+  const withTransaction = {
+    ...fresh, accounts: [account({})],
+    transactions: [{
+      id: 1, transfer_counterpart_id: null, date: "2026-11-01", description: "Groceries", amount: "-10.00",
+      category: "Groceries", category_source: "user" as const, confidence: null, account_id: 1, account_name: "Everyday checking",
+      applied_to_debt: null, principal_amount: null, split_count: 0, tags: [], member_id: null, member_name: null,
+      notes: null, excluded_from_budget: false,
+    }],
+  };
+  await render(withTransaction);
+  expect(next().textContent).toContain("Set up your budget");
+  act(() => next().click());
+  expect(fresh.onOpenBudget).toHaveBeenCalledTimes(1);
+  expect(next().textContent).toContain("Set up your budget");
+  await render({ ...withTransaction, report: {
+    total_saved: "0", income_total: "0", month_label: "November 2026",
+    budget_actuals: [{ category: "Groceries", budget_group: "flexible", budgeted: "100.00", actual: "10.00", cap_enabled: false, rollover: "0", rollover_enabled: false }],
+  } });
+  expect(container.querySelector(".checklist-card, .checklist-resume")).toBeNull();
+  expect(container.querySelector(".page-top")!.nextElementSibling?.classList.contains("ledger-qa-card")).toBe(true);
+});
+
+it("allows an incomplete setup checklist to be dismissed and reopened", async () => {
+  await render(props({ accounts: [] }));
+  const card = container.querySelector(".checklist-card")!;
+  act(() => card.querySelector<HTMLButtonElement>('[aria-label="Dismiss checklist"]')!.click());
+  expect(container.querySelector(".checklist-card")).toBeNull();
+  const resume = [...container.querySelectorAll("button")].find(btn => btn.textContent === "Resume setup")!;
+  expect(document.activeElement).toBe(resume);
+  act(() => resume.click());
+  expect(container.querySelector(".checklist-card [aria-current=step]")).toBe(document.activeElement);
+  expect(localStorage.getItem("meadow-checklist-dismissed")).toBeNull();
+});
 
 it("editing current property value changes the net-worth headline without rewriting historical trend amounts", async () => {
   const history = [
@@ -253,7 +307,7 @@ describe("Dashboard header", () => {
     await render(props());
 
     const pageTop = container.querySelector(".page-top")!;
-    const next = pageTop.nextElementSibling as HTMLElement;
+    const next = firstWidget();
     expect(next.classList.contains("ledger-qa-card")).toBe(true);
     expect(next.classList.contains("card")).toBe(true);
     expect(next.textContent).toContain("Ask the Vault");
@@ -305,26 +359,26 @@ describe("Safe to spend beside Ask the Vault (VS-149, owner decision: follow the
     await render(props({ safeToSpendEnabled: true, safeToSpendForecast: forecast, layoutWidgets: SAFE_FIRST }));
     const toolbar = container.querySelector(".dashboard-toolbar")!;
     expect(toolbar.compareDocumentPosition(hero()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(container.querySelector(".page-top")!.nextElementSibling).toBe(toolbar);
+    expect(firstWidget()).toBe(toolbar);
   });
 
   it("keeps Ask the Vault a full card under the title when Safe to spend is on but not first", async () => {
     await render(props({ safeToSpendEnabled: true, safeToSpendForecast: forecast, layoutWidgets: SAFE_NOT_FIRST }));
     expect(hero()).toBeNull();
-    expect(container.querySelector(".page-top")!.nextElementSibling!.classList.contains("ledger-qa-card")).toBe(true);
+    expect(firstWidget().classList.contains("ledger-qa-card")).toBe(true);
   });
 
   it("keeps Ask the Vault a full card under the title when Safe to spend is off, even if it is first in the layout", async () => {
     await render(props({ safeToSpendEnabled: false, layoutWidgets: SAFE_FIRST }));
     expect(hero()).toBeNull();
     expect(container.querySelector('[data-widget-id="safe_to_spend"]')).toBeNull();
-    expect(container.querySelector(".page-top")!.nextElementSibling!.classList.contains("ledger-qa-card")).toBe(true);
+    expect(firstWidget().classList.contains("ledger-qa-card")).toBe(true);
   });
 
   it("keeps Ask the Vault a full card when there is no forecast to show yet", async () => {
     await render(props({ safeToSpendEnabled: true, safeToSpendForecast: null, layoutWidgets: SAFE_FIRST }));
     expect(hero()).toBeNull();
-    expect(container.querySelector(".page-top")!.nextElementSibling!.classList.contains("ledger-qa-card")).toBe(true);
+    expect(firstWidget().classList.contains("ledger-qa-card")).toBe(true);
   });
 
   it("still gives Safe to spend its Customize controls, with Move up disabled because it is first", async () => {

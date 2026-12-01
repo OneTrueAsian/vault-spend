@@ -107,7 +107,7 @@ describe("forms that open on demand say what is missing straight away (VS-68)", 
   });
 
   it("Household › People › Rename", () => {
-    render(<PeopleCard members={[{ id: 1, name: "Alex" }]} onRename={vi.fn()} onRemove={vi.fn()} />);
+    render(<PeopleCard members={[{ id: 1, name: "Alex" }]} onAdd={vi.fn()} onRename={vi.fn()} onRemove={vi.fn()} />);
     act(() => button("Rename").click());
     const box = document.querySelector<HTMLInputElement>("input[aria-label='Name for Alex']")!;
     expect(note("data-person-name-missing")).toBeNull();

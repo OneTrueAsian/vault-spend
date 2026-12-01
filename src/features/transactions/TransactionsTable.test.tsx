@@ -169,6 +169,21 @@ describe("TransactionsTable", () => {
 
   const twoRows = [txn({ id: 1, description: "Coffee Shop" }), txn({ id: 2, description: "Green Leaf Grocers", category: null, category_source: null, amount: "-82.10" })];
   const show = (props: ReturnType<typeof baseProps>) => act(() => root.render(<Harness props={props} />));
+
+  it("shows different next actions for an empty ledger and for filters with no matches", () => {
+    const add = vi.fn();
+    const clear = vi.fn();
+    const state = () => container.querySelector(".empty-state")!;
+    show({ ...baseProps([], []), emptyAction: { label: "Add an account", onClick: add } });
+    expect(state().textContent).toContain("No transactions yet.");
+    act(() => state().querySelector<HTMLButtonElement>("button")!.click());
+    expect(add).toHaveBeenCalledTimes(1);
+
+    show({ ...baseProps(twoRows, []), pagedTransactions: [], filteredTransactions: [], emptyAction: { label: "Clear filters", onClick: clear } });
+    expect(state().textContent).toContain("No transactions match your filters.");
+    act(() => state().querySelector<HTMLButtonElement>("button")!.click());
+    expect(clear).toHaveBeenCalledTimes(1);
+  });
   const colWidthTotal = () => [...container.querySelectorAll<HTMLElement>("colgroup col")].reduce((sum, c) => sum + parseFloat(c.style.width), 0);
   const rows = () => [...container.querySelectorAll<HTMLTableRowElement>("tbody tr[data-payment-row]")];
   const menuItem = (label: string) =>

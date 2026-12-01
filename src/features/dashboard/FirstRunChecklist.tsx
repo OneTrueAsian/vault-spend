@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Check } from "lucide-react";
 
 // "meadow-" is the app's earliest name, kept so a dismissed checklist stays dismissed (see themeBootstrap.ts).
@@ -20,32 +20,56 @@ export type ChecklistStep = { done: boolean; label: string; detail: string; onCl
 /** The "Get started" card. Remembers (per viewer, in browser storage) that it was dismissed, and hides itself once every step is done. */
 export function FirstRunChecklist({ steps }: { steps: ChecklistStep[] }) {
   const [checklistDismissed, setChecklistDismissed] = useState(loadChecklistDismissed);
+  const restoreFocus = useRef(false);
+  const next = steps.find((step) => !step.done);
 
-  function dismissChecklist() {
-    setChecklistDismissed(true);
+  function setDismissed(dismissed: boolean) {
+    restoreFocus.current = true;
+    setChecklistDismissed(dismissed);
     try {
-      localStorage.setItem(CHECKLIST_DISMISSED_KEY, "1");
+      if (dismissed) localStorage.setItem(CHECKLIST_DISMISSED_KEY, "1");
+      else localStorage.removeItem(CHECKLIST_DISMISSED_KEY);
     } catch {
       // per-viewer preference only — fine to skip if storage is unavailable
     }
   }
 
-  if (checklistDismissed || !steps.some((s) => !s.done)) return null;
+  function focusAfterToggle(button: HTMLButtonElement | null) {
+    if (!button || !restoreFocus.current) return;
+    restoreFocus.current = false;
+    button.focus();
+  }
+
+  if (!next) return null;
+  if (checklistDismissed) return (
+    <div className="checklist-resume">
+      <button type="button" className="modal-secondary" ref={focusAfterToggle} onClick={() => setDismissed(false)}>
+        Resume setup
+      </button>
+    </div>
+  );
   return (
     <div className="card checklist-card">
       <div className="card-head">
         <span className="reports-section-title">Get started</span>
-        <button type="button" className="status-dismiss" onClick={dismissChecklist} aria-label="Dismiss checklist">
+        <button type="button" className="status-dismiss" onClick={() => setDismissed(true)} aria-label="Dismiss checklist">
           ×
         </button>
       </div>
       <ul className="checklist-list">
         {steps.map((step) => (
           <li key={step.label} className={step.done ? "checklist-step checklist-step-done" : "checklist-step"}>
-            <button type="button" className="checklist-step-btn" onClick={step.onClick} disabled={step.done}>
+            <button
+              type="button"
+              className="checklist-step-btn"
+              onClick={step.onClick}
+              disabled={step.done}
+              aria-current={step === next ? "step" : undefined}
+              ref={step === next ? focusAfterToggle : undefined}
+            >
               <span className="checklist-step-check" aria-hidden="true">{step.done ? <Check /> : null}</span>
               <span className="checklist-step-text">
-                <span className="checklist-step-label">{step.label}</span>
+                <span className="checklist-step-label">{step === next && "Next: "}{step.label}</span>
                 <span className="checklist-step-detail">{step.detail}</span>
               </span>
             </button>
