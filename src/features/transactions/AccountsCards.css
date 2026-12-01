@@ -206,7 +206,9 @@
   font-weight: 600;
   color: var(--text);
 }
-.idle-only-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.account-summary-scope { grid-column: 1 / -1; }
+.idle-only-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.account-group-subtotal { text-align: end; }
 .account-card button.amount-editable:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .account-card .amount-edit-input { width: 150px; max-width: 100%; }
 

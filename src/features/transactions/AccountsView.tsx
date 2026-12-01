@@ -449,18 +449,8 @@ export function AccountsView({
         </div>
       </div>
 
-      {idleOnly && (
-        <p className="field-hint idle-only-note" data-idle-only-note>
-          {idleCount === 0
-            ? "No account has gone quiet. "
-            : `${idleCount} ${idleCount === 1 ? "account" : "accounts"} with no activity in ${STALE_ACCOUNT_DAYS}+ days. `}
-          <button type="button" className="modal-secondary" onClick={onShowAllAccounts}>
-            Show all accounts
-          </button>
-        </p>
-      )}
-
       <div className="stats" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
+        {idleOnly && <h2 className="reports-section-title account-summary-scope">All accounts and property</h2>}
         <button
           type="button"
           className={
@@ -496,7 +486,7 @@ export function AccountsView({
 
       {hiddenCount > 0 && (
         <p className="field-hint hidden-accounts-note">
-          Includes {hiddenCount} hidden account{hiddenCount === 1 ? "" : "s"}, listed at the bottom of this page.
+          Includes {hiddenCount} hidden account{hiddenCount === 1 ? "" : "s"}{idleOnly ? "." : ", listed at the bottom of this page."}
         </p>
       )}
 
@@ -516,6 +506,7 @@ export function AccountsView({
       <section className="card own-owe" data-own-owe>
         <div className="card-head">
           <span className="reports-section-title">What you own and owe</span>
+          {idleOnly && <span className="field-hint">All accounts and property</span>}
         </div>
         {accounts.length === 0 && manualAssetsTotal === 0 ? (
           <p className="empty-state">Add an account to see what you own and owe.</p>
@@ -543,6 +534,19 @@ export function AccountsView({
         )}
       </section>
 
+      {idleOnly && (
+        <div className="idle-only-note" data-idle-only-note>
+          <h2 className="reports-section-title">
+            {idleCount === 0
+              ? "No inactive accounts to show"
+              : `Showing ${idleCount} ${idleCount === 1 ? "account" : "accounts"} with no activity in ${STALE_ACCOUNT_DAYS}+ days`}
+          </h2>
+          <button type="button" className="modal-secondary" onClick={onShowAllAccounts}>
+            Show all accounts
+          </button>
+        </div>
+      )}
+
       {/* One card per group, as in the UI mockup: its name and total on top, then one row per account,
           the biggest balance first. A card or loan group's total is the amount owed. */}
       <div className="accounts-groups">
@@ -566,7 +570,10 @@ export function AccountsView({
           <section key={id} className={`account-group account-group-${id}`}>
             <div className="account-group-head">
               <h2>{label}</h2>
-              <span className="account-group-total">{owedGroup ? `${formatAmount(-subtotal)} owed` : formatAmount(subtotal)}</span>
+              <div className="account-group-subtotal">
+                <span className="account-group-total">{owedGroup ? `${formatAmount(-subtotal)} owed` : formatAmount(subtotal)}</span>
+                {idleOnly && <div className="field-hint">All accounts in this group</div>}
+              </div>
             </div>
             <div className="account-cards">
               {groupAccounts.map((a) => (
