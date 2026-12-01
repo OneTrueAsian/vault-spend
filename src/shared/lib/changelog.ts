@@ -27,6 +27,7 @@ export const CHANGELOG: Record<string, ChangelogEntry> = {
   "1.3.6": {
     Enhancements: [
       "The Dashboard's top row is plainer. Safe to spend sits beside Ask the Vault when both are on, and the stat tiles follow. Safe to spend has a slider for the buffer you keep back. When you rearrange the Dashboard, Customize layout skips any widget you have hidden.",
+      "Dashboard Customize: cards now move as you drag them, dragging works by touch, and a narrow window shows a simple list with Up, Down, To top and Move before…",
       "To do: Check accounts now opens a list of just the accounts with no recent activity, each marked with how many days it has been quiet, and a Show all accounts button brings back the full list.",
       "Transactions, Recurring and Accounts are calmer and fit a phone-width window. Price changes now show with the suggestions to review on Recurring, and the Recurring chart shows its values when you hover. The review of automatically linked transactions fits a narrow window too.",
       "Ask the Vault's Tips panel now shows a few examples you can pick to fill the box. Help lists more ways to ask: search for Ask the Vault.",
