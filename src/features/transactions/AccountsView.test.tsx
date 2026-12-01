@@ -126,6 +126,29 @@ describe("idle accounts (VS-148)", () => {
     expect(names()).toEqual(["Everyday Checking", "Visa Rewards"]);
     expect(host.querySelector("[data-idle-only-note]")).toBeNull();
   });
+  it("distinguishes all-account totals from the inactive rows without changing either amount", () => {
+    const savings: Account = { ...account, id: 10, name: "Savings", account_type: "savings", current_balance: "900.00" };
+    const accountList = [account, savings, second];
+    show({ accounts: accountList, manualAssetsTotal: 500 });
+    const totals = () => [...host.querySelectorAll(".stats .stat-value, [data-own-owe-net], .account-group-cash .account-group-total")].map(el => el.textContent);
+    const fullTotals = totals();
+
+    show({ accounts: accountList, manualAssetsTotal: 500, idleDays: { 7: 41 }, idleOnly: true });
+    const listHeader = host.querySelector("[data-idle-only-note]")!;
+    expect(host.querySelector(".stats")?.textContent).toContain("All accounts and property");
+    expect(host.querySelector("[data-own-owe] .card-head")?.textContent).toContain("All accounts and property");
+    expect(listHeader.querySelector("h2")?.textContent).toBe("Showing 1 account with no activity in 30+ days");
+    expect(listHeader.querySelector("button")?.textContent).toBe("Show all accounts");
+    expect(host.querySelector(".account-group-cash .account-group-head")?.textContent).toContain("All accounts in this group");
+    expect(names()).toEqual(["Everyday Checking"]);
+    expect(host.querySelector(".account-group-cash .account-group-total")?.textContent).toBe("$1,023.45");
+    expect(totals()).toEqual(fullTotals);
+
+    show({ accounts: accountList, idleDays: { 7: 41, 10: 42 }, idleOnly: true });
+    expect(host.querySelector("[data-idle-only-note] h2")?.textContent).toBe("Showing 2 accounts with no activity in 30+ days");
+    show({ accounts: accountList });
+    expect(host.textContent).not.toContain("All accounts in this group");
+  });
 });
 const card2: Account ={ ...account, id: 8, name: "Rainy Day", account_type: "savings", current_balance: "900.00", institution: "Ally", mask: "1177" };
 const visa: Account = { ...account, id: 9, name: "Visa Rewards", account_type: "credit", starting_balance: "12000.00", current_balance: "10658.07", institution: "Capital One", mask: "9034" };
