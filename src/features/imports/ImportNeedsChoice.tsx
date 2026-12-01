@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import { MenuSelect } from "../../shared/ui/MenuSelect";
 import { formatAmount, formatDisplayDate } from "../../shared/lib/format";
 import type { ImportRow, RowChoices } from "../../shared/lib/importResolution";
@@ -32,6 +33,7 @@ export function ImportNeedsChoice({
   onChoose,
   onLeaveRest,
   disabled = false,
+  headingRef,
 }: {
   /** The checked rows that need a choice, chosen or not, in file order. */
   rows: ImportRow[];
@@ -43,6 +45,7 @@ export function ImportNeedsChoice({
   onLeaveRest: () => void;
   /** While the import is being saved. */
   disabled?: boolean;
+  headingRef?: Ref<HTMLHeadingElement>;
 }) {
   if (rows.length === 0) return null;
   const remaining = rows.filter((r) => !choices.has(r.index)).length;
@@ -50,7 +53,7 @@ export function ImportNeedsChoice({
   return (
     <section className="import-needs-choice" aria-labelledby="import-needs-choice-title" data-import-needs-choice>
       <div className="import-category-reconcile-head">
-        <h3 id="import-needs-choice-title" className="import-needs-choice-title">
+        <h3 id="import-needs-choice-title" className="import-needs-choice-title" ref={headingRef} tabIndex={-1}>
           Pick a category for each row
         </h3>
         <button type="button" className="modal-secondary" onClick={onLeaveRest} disabled={disabled || remaining === 0}>

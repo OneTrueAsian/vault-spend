@@ -148,6 +148,19 @@ describe("ImportReviewDialog", () => {
       expect(statuses).toEqual(["New", "Pending at bank", "Already added"]);
     });
 
+    it("keeps Review later when all rows in the folder export were already added", () => {
+      const r = folderReview(false, true);
+      r.pendingImport!.preview.rows = [row(2, { is_duplicate: true })];
+      r.includedIndices = new Set();
+      show(r);
+      const later = dialog()!.querySelector<HTMLButtonElement>("[data-import-cancel]")!;
+      expect(later.textContent).toBe("Review later");
+      expect(importButton()).toBeNull();
+      act(() => later.click());
+      expect(r.cancelPendingImport).toHaveBeenCalledOnce();
+      expect(r.confirmPendingImport).not.toHaveBeenCalled();
+    });
+
     it("keeps Cancel for a picked file", () => {
       show(review([row(0)]));
       expect(container.ownerDocument.querySelector("[data-import-cancel]")!.textContent).toBe("Cancel");
@@ -433,6 +446,44 @@ describe("ImportReviewDialog", () => {
       expect(dialog()!.textContent).toContain("Using your choices from last time for 1 bank category.");
     });
 
+    it("takes the person from the footer to the category heading on every tab", () => {
+      show(bankReview());
+      for (const tab of ["bank", "rows", "needs"]) {
+        choose(tab);
+        const jump = [...dialog()!.querySelectorAll<HTMLButtonElement>(".dup-review-actions button")]
+          .find((button) => button.textContent === "Review categories");
+        expect(jump).toBeDefined();
+        jump!.focus();
+        act(() => jump!.click());
+        expect(selected()).toBe("needs");
+        expect(document.activeElement).toBe(shownPanel().querySelector("h3"));
+      }
+    });
+
+    it("shows Done and duplicate details until a row is deliberately included", () => {
+      const r = review([unsure(0), row(1)].map((transaction) => ({ ...transaction, is_duplicate: true })), {
+        includedIndices: new Set(),
+      });
+      show(r);
+      expect(selected()).toBe("rows");
+      expect(shownPanel().textContent!.match(/Already added/g)).toHaveLength(2);
+      expect(dialog()!.textContent).toContain("2 transactions were skipped because they were already added.");
+      expect(importButton()).toBeNull();
+      const done = [...dialog()!.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Done");
+      expect(done).toBeDefined();
+      act(() => done!.click());
+      expect(r.cancelPendingImport).toHaveBeenCalledOnce();
+      expect(r.confirmPendingImport).not.toHaveBeenCalled();
+
+      r.includedIndices = new Set([0]);
+      show(r);
+      expect(importButton().textContent).toBe("Import 1 transaction");
+      expect(importButton().disabled).toBe(true);
+      r.importRowChoices = new Map([[0, null]]);
+      show(r);
+      expect(importButton().disabled).toBe(false);
+    });
+
     it("opens needs when no bank category is asked, otherwise transactions", () => {
       show(review([unsure(0)]));
       expect(selected()).toBe("needs");
@@ -470,7 +521,7 @@ describe("ImportReviewDialog", () => {
       show(r);
       expect(selected()).toBe("needs");
       expect(tabs().map(t => t.textContent)).toEqual(["Needs a category (0)", "Transactions (1)"]);
-      expect(shownPanel().textContent).toContain("Every row has a category now.");
+      expect(shownPanel().textContent).toContain("No rows still need a category choice.");
       expect(importButton().disabled).toBe(false);
     });
 

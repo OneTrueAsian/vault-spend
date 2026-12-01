@@ -2510,10 +2510,16 @@ table.ledger.recurring-table .actions-col {
   color: var(--text-muted);
 }
 
-/* "Choose a category for 3 more rows…", beside the Import button it is keeping off. */
+.import-footer-choices {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-inline-end: auto;
+}
+
 .import-remaining-choices {
-  margin: 0 auto 0 0;
-  align-self: center;
+  margin: 0;
   color: var(--text-muted);
 }
 
