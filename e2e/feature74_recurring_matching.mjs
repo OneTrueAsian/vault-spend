@@ -104,12 +104,12 @@ try {
   if (gym.state !== "pending" || !gym.text.includes("not posted yet")) throw new Error(`Fit Gym should be pending: ${JSON.stringify(gym)}`);
 
   // --- price-change alert ------------------------------------------------
-  const alert = await browser.$("[data-price-alert='Netflix']");
+  const alert = await browser.$("[data-suggested-price-change='Netflix']");
   await alert.waitForExist({ timeout: 10000, timeoutMsg: "Netflix should have a price-change alert" });
   const alertText = await alert.getText();
-  if (!alertText.includes("went from $15.49 to $17.99")) throw new Error(`unexpected alert text: ${alertText}`);
-  if (await browser.$("[data-price-alert='Spotify']").isExisting()) throw new Error("a steady price must not raise an alert");
-  if (await browser.$("[data-price-alert='Geico Auto']").isExisting()) throw new Error("a missed bill is not a price change");
+  if (!alertText.includes("Price changed from $15.49 to $17.99")) throw new Error(`unexpected alert text: ${alertText}`);
+  if (await browser.$("[data-suggested-price-change='Spotify']").isExisting()) throw new Error("a steady price must not raise an alert");
+  if (await browser.$("[data-suggested-price-change='Geico Auto']").isExisting()) throw new Error("a missed bill is not a price change");
 
   // --- Dashboard to-do rows ---------------------------------------------
   await nav("Dashboard");
@@ -128,8 +128,8 @@ try {
   await browser.$("//h1[normalize-space()='Recurring']").waitForExist({ timeout: 10000 });
 
   // --- Update to the new price clears the alert ---------------------------
-  await (await browser.$("[data-price-alert='Netflix']").$("button=Update to $17.99")).click();
-  await browser.waitUntil(async () => !(await browser.$("[data-price-alert='Netflix']").isExisting()), {
+  await (await browser.$("[data-suggested-price-change='Netflix']").$("button=Update to $17.99")).click();
+  await browser.waitUntil(async () => !(await browser.$("[data-suggested-price-change='Netflix']").isExisting()), {
     timeout: 10000,
     timeoutMsg: "updating the amount should clear the alert",
   });
