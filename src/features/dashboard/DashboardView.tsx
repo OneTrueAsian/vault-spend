@@ -278,6 +278,8 @@ export function DashboardView({
   const showReorderList = customizeMode && narrowWindow;
   // Spoken after every move so a screen reader hears where the widget went.
   const [layoutAnnouncement, setLayoutAnnouncement] = useState("");
+  // Bumped on every move so the same message twice in a row still replaces the text node and is spoken again.
+  const [layoutAnnouncementCount, setLayoutAnnouncementCount] = useState(0);
   useEffect(() => {
     if (!customizeMode) setLayoutAnnouncement("");
   }, [customizeMode]);
@@ -1158,6 +1160,7 @@ export function DashboardView({
   function announceMove(id: WidgetId, order: WidgetId[]) {
     const { position, total } = visiblePosition(order, id, isHiddenWidget);
     setLayoutAnnouncement(`Moved ${widgetLabel(id)} to position ${position} of ${total}.`);
+    setLayoutAnnouncementCount((n) => n + 1);
   }
 
   // A widget that is in the layout but not shown (Safe to spend while it is turned off) must not count as a
@@ -1347,7 +1350,7 @@ export function DashboardView({
 
       {customizeMode && (
         <p className="sr-only" role="status" data-layout-announcer>
-          {layoutAnnouncement}
+          <span key={layoutAnnouncementCount}>{layoutAnnouncement}</span>
         </p>
       )}
 

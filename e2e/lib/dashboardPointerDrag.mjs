@@ -815,6 +815,9 @@ try {
     const sideways = () => browser.execute(() => ({ main: document.querySelector(".main").scrollWidth - document.querySelector(".main").clientWidth, doc: document.documentElement.scrollWidth - document.documentElement.clientWidth }));
     const s0 = await sideways();
     assert.ok(s0.main <= 1 && s0.doc <= 1, `no sideways scroll: ${JSON.stringify(s0)}`);
+    // Every control in the list is a touch target: at least 44px tall, the menu button included (a shared field rule once held it to 36px).
+    const small = await browser.execute(() => [...document.querySelectorAll(".dashboard-reorder-actions [data-reorder-control]")].map((el) => ({ control: el.getAttribute("data-reorder-control"), h: Math.round(el.getBoundingClientRect().height) })).filter((c) => c.h < 44));
+    assert.deepEqual(small, [], `every reorder control must be at least 44px tall: ${JSON.stringify(small.slice(0, 3))}`);
     await shot("narrow-list-390");
     await (await browser.$('button[aria-label="Move Runway to top"]')).click();
     await until(readSaved, (v) => v && v[0] === "runway", "To top should save Runway first");

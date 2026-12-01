@@ -623,7 +623,7 @@
 .dashboard-reorder-title { font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
 .dashboard-reorder-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .dashboard-reorder-actions button,
-.dashboard-reorder-actions .menu-select-toggle { min-height: 44px; min-width: 44px; }
+.dashboard-reorder-list .dashboard-reorder-actions .menu-select-toggle.dashboard-reorder-menu { min-height: 44px; min-width: 44px; }
 .dashboard-reorder-actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .dashboard-widget-dragging,

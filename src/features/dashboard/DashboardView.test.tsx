@@ -586,6 +586,27 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
     expect(status()!.textContent).toBe("Moved Cash to position 3 of 4.");
   });
 
+  it("(c2) the same spoken message twice in a row still changes the live region (D-029)", async () => {
+    const p = props({ layoutWidgets: ORDER });
+    await render(p);
+    chooseLayoutOption("Customize");
+    const down = () => item("stat_cash").querySelector<HTMLButtonElement>('button[aria-label="Move down"]')!;
+    act(() => down().click());
+    expect(status()!.textContent).toBe("Moved Cash to position 3 of 4.");
+    const region = status()!;
+    let mutations = 0;
+    const observer = new MutationObserver((records) => {
+      mutations += records.length;
+    });
+    observer.observe(region, { subtree: true, childList: true, characterData: true });
+    act(() => down().click());
+    mutations += observer.takeRecords().length;
+    observer.disconnect();
+    expect(status()).toBe(region);
+    expect(region.textContent).toBe("Moved Cash to position 3 of 4.");
+    expect(mutations).toBeGreaterThan(0);
+  });
+
   it("(d) with Safe to spend off, the spoken position leaves it out of both numbers", async () => {
     const layout: WidgetId[] = ["stat_net_worth", "safe_to_spend", "runway", "trend_spending"];
     const p = props({ layoutWidgets: layout, safeToSpendEnabled: false });
