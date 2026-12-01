@@ -26,10 +26,15 @@ export const changelogNotes = (entry: ChangelogEntry): string[] => changelogSect
 export const CHANGELOG: Record<string, ChangelogEntry> = {
   "1.3.6": {
     Enhancements: [
+      "The Dashboard puts Get started first in a new profile and highlights the next step. Use it to add an account, import or add a transaction, and set up your budget. You can hide the checklist and pick up where you left off.",
+      "Empty pages offer a next step, such as adding an account or starting a budget. If your transaction filters hide every row, use Clear filters to see your transactions again.",
       "The Dashboard's top row is plainer. Safe to spend sits beside Ask the Vault when both are on, and the stat tiles follow. Safe to spend has a slider for the buffer you keep back. When you rearrange the Dashboard, Customize layout skips any widget you have hidden.",
       "Dashboard Customize: cards now move as you drag them, dragging works by touch, and a narrow window shows a simple list with Up, Down, To top and Move before…",
-      "To do: Check accounts now opens a list of just the accounts with no recent activity, each marked with how many days it has been quiet, and a Show all accounts button brings back the full list.",
-      "Transactions, Recurring and Accounts are calmer and fit a phone-width window. Price changes now show with the suggestions to review on Recurring, and the Recurring chart shows its values when you hover. The review of automatically linked transactions fits a narrow window too.",
+      "To do: Check accounts now opens a list of just the accounts with no recent activity, each marked with how many days it has been quiet, and a Show all accounts button brings back the full list. The totals say when they still include all accounts and property.",
+      "Transactions, Recurring and Accounts are calmer and fit a phone-width window. The Recurring chart shows its values when you hover. The review of automatically linked transactions fits a narrow window too.",
+      "On Recurring, Review price changes takes you to the changes in Suggested. Each shows the old and new price with one pair of Ignore and Update buttons. New recurring suggestions have their own heading.",
+      "In transaction import review, Review categories takes you straight to the rows that need a choice. If every transaction in a file was already added, you can see how many were skipped and choose Done.",
+      "Reports labels income minus spending, explains when there was no income to calculate a savings rate, and shows which dates are included when the month or year is still in progress.",
       "Ask the Vault's Tips panel now shows a few examples you can pick to fill the box. Help lists more ways to ask: search for Ask the Vault.",
       "Settings → Data → Folder imports stays short with many accounts. Each export name is one line showing its account, amounts and start date; choose a row to edit it.",
       "Folder activity is easier to scan. Waiting exports lead with the account and dates, files you've already dealt with fold into one line you can open, and Recent files shows the newest 10 until you choose Show more.",
