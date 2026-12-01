@@ -2686,6 +2686,11 @@ function App({
               setExpandedSplitId={setExpandedSplitId}
               filteredTransactions={filteredTransactions}
               transactions={transactions}
+              emptyAction={transactions.length === 0
+                ? accounts.length === 0
+                  ? { label: "Add an account", onClick: handleNewAccount, disabled: busy }
+                  : { label: "Import transactions", onClick: handleImport, disabled: busy || importReview.pendingImport !== null }
+                : { label: "Clear filters", onClick: () => openLedgerFiltered({ category: "all", accountIds: [], from: "", to: "" }) }}
             />
             </>
           )}
@@ -2832,6 +2837,7 @@ function App({
               <InvestmentsView
                 initialTab={pageStartTab.investments}
                 onOpenHelp={openHelpFor}
+                onOpenAccounts={() => setActiveTab("accounts")}
                 holdings={holdings}
                 accounts={accounts}
                 onCreate={handleCreateHolding}
@@ -2874,6 +2880,7 @@ function App({
               <CashFlowView
                 initialTab={pageStartTab.cashflow}
                 onOpenHelp={openHelpFor}
+                onOpenTransactionSetup={transactions.length === 0 ? () => setActiveTab("ledger") : undefined}
                 cashFlow={cashFlow}
                 range={cashFlowRange}
                 onSetRange={setCashFlowRange}
@@ -2968,6 +2975,7 @@ function App({
                   openLedgerFiltered(drillLedgerFilter(drill));
                 }}
                 onOpenHelp={openHelpFor}
+                onOpenTransactionSetup={() => setActiveTab("ledger")}
                 accounts={accounts}
                 transactions={transactions}
                 assets={assets}

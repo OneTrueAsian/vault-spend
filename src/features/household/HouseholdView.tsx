@@ -125,7 +125,7 @@ export function HouseholdView({
               ›
             </button>
           </div>
-          <button type="button" onClick={onManageMembers}>Add person</button>
+          {familyMembers.length > 0 && <button type="button" onClick={onManageMembers}>Add person</button>}
         </div>
       </div>
 
@@ -145,7 +145,7 @@ export function HouseholdView({
       </div>
 
       <div className="household-cards">
-        <PeopleCard members={familyMembers} onRename={onRenameMember} onRemove={onRemoveMember} />
+        <PeopleCard members={familyMembers} onAdd={onManageMembers} onRename={onRenameMember} onRemove={onRemoveMember} />
         <section className="card" data-month-by-person>
           <h2 className="reports-section-title">{monthLabel} by person</h2>
           <div className="household-table-scroll" role="region" aria-label={`${monthLabel} by person`} tabIndex={0}>

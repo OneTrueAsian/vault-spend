@@ -826,7 +826,7 @@ export function RecurringView({
           {recurring.length === 0 && (
             <tr>
               <td colSpan={7} className="empty-state">
-                No recurring items yet.
+                No recurring items yet. Add a regular bill or payday to see what's coming up.
               </td>
             </tr>
           )}

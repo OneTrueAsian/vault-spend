@@ -518,7 +518,10 @@ export function AccountsView({
           <span className="reports-section-title">What you own and owe</span>
         </div>
         {accounts.length === 0 && manualAssetsTotal === 0 ? (
-          <p className="empty-state">Add an account to see what you own and owe.</p>
+          <div className="empty-state">
+            <p>No accounts yet. Add one to see what you own and owe.</p>
+            <button type="button" className="modal-secondary" onClick={onAddAccount}>Add an account</button>
+          </div>
         ) : (
           <>
             <SegmentBar
@@ -586,7 +589,12 @@ export function AccountsView({
       />}
       </div>)}
       </div>
-      {accounts.length === 0 && <p className="empty-state">No accounts yet.</p>}
+      {accounts.length === 0 && manualAssetsTotal !== 0 && (
+        <div className="empty-state">
+          <p>No accounts yet.</p>
+          <button type="button" className="modal-secondary" onClick={onAddAccount}>Add an account</button>
+        </div>
+      )}
 
       {hiddenCount > 0 && !idleOnly && (
         <section className="account-group account-group-hidden">

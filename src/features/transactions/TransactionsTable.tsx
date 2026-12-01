@@ -109,6 +109,7 @@ interface TransactionsTableProps {
   setExpandedSplitId: React.Dispatch<React.SetStateAction<number | null>>;
   filteredTransactions: Transaction[];
   transactions: Transaction[];
+  emptyAction?: { label: string; onClick: () => void; disabled?: boolean };
 }
 
 export function TransactionsTable({
@@ -188,6 +189,7 @@ export function TransactionsTable({
   setExpandedSplitId,
   filteredTransactions,
   transactions,
+  emptyAction,
 }: TransactionsTableProps) {
   // Keyboard focus never falls to the page: when a row's delete confirm or tag field closes while
   // it held focus (Cancel, Enter, Escape, or the confirm timing out), focus goes back to that row's
@@ -724,9 +726,10 @@ export function TransactionsTable({
           {filteredTransactions.length === 0 && (
             <tr>
               <td colSpan={transactionColumnCount} className="empty-state">
-                {transactions.length === 0
-                  ? "No transactions yet — import a CSV to get started."
-                  : "No transactions match your filters."}
+                <p>{transactions.length === 0 ? "No transactions yet." : "No transactions match your filters."}</p>
+                {emptyAction && <button type="button" className="modal-secondary" onClick={emptyAction.onClick} disabled={emptyAction.disabled}>
+                  {emptyAction.label}
+                </button>}
               </td>
             </tr>
           )}

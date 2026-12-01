@@ -355,8 +355,11 @@ describe("What you own and owe (VS-31 stream A)", () => {
   });
 
   it("says so in words when there is nothing yet", () => {
-    show({ accounts: [], assets: [], manualAssetsTotal: 0 });
-    expect(bar().textContent).toContain("Add an account to see what you own and owe.");
+    const addAccount = vi.fn();
+    show({ accounts: [], assets: [], manualAssetsTotal: 0, onAddAccount: addAccount });
+    expect(bar().textContent).toContain("No accounts yet.");
+    act(() => bar().querySelector<HTMLButtonElement>("button")!.click());
+    expect(addAccount).toHaveBeenCalledTimes(1);
     expect(bar().querySelector(".segment-bar")).toBeNull();
   });
 

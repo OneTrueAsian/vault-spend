@@ -67,7 +67,7 @@ function sixMonthRows(snapshot: ReportSnapshot): StackedRow[] {
 /** "Six months at a glance": the same report read Reports uses, for the last six months. It reads
  * again whenever `refreshKey` changes; the page passes its own month figures, which App refetches
  * after every edit, so this card refreshes along with Month by month. */
-function SixMonthsAtAGlance({ refreshKey }: { refreshKey: unknown }) {
+function SixMonthsAtAGlance({ refreshKey, onOpenTransactionSetup }: { refreshKey: unknown; onOpenTransactionSetup?: () => void }) {
   const { from, to, key } = lastSixMonths(new Date());
   const reportRead = useFinancialRead<ReportSnapshot>();
   const loadReport = reportRead.refresh;
@@ -104,6 +104,9 @@ function SixMonthsAtAGlance({ refreshKey }: { refreshKey: unknown }) {
           tickLabel="What came in"
           emptyText="No income or spending in the last six months yet."
         />
+      )}
+      {snapshot && onOpenTransactionSetup && (
+        <button type="button" className="modal-secondary" onClick={onOpenTransactionSetup}>Go to Transactions</button>
       )}
     </div>
   );
@@ -145,6 +148,7 @@ export function CashFlowView({
   layoutWidgets,
   onPinWidget,
   onOpenHelp,
+  onOpenTransactionSetup,
   initialTab = "forecast",
 }: {
   cashFlow: CashFlow | null;
@@ -187,6 +191,7 @@ export function CashFlowView({
   onPinWidget: (id: WidgetId) => void;
   /** Opens Help at this page's section (the ? beside the title). */
   onOpenHelp?: (tab: Tab) => void;
+  onOpenTransactionSetup?: () => void;
   /** The tab the page opens on (Forecast unless a link asks for another). */
   initialTab?: CashFlowTab;
 }) {
@@ -556,7 +561,7 @@ export function CashFlowView({
           <p className="view-sub">Income vs. expenses, forecast, and payoff planning.</p>
         </div>
       </div>
-      <SixMonthsAtAGlance refreshKey={cashFlow} />
+      <SixMonthsAtAGlance refreshKey={cashFlow} onOpenTransactionSetup={onOpenTransactionSetup} />
       <PageTabs tabs={CASH_FLOW_TABS} initial={initialTab} idPrefix="cashflow" label="Cash Flow sections" render={panel} />
     </div>
   );
