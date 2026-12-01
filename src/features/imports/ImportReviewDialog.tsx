@@ -1,4 +1,4 @@
-import { useState, type ComponentProps } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import "../transactions/Transactions.css";
 import { ImportCategoryReconcile, type CategoryChoice } from "../../shared/ui/ImportCategoryReconcile";
 import { ImportNeedsChoice } from "./ImportNeedsChoice";
@@ -76,7 +76,9 @@ function ImportReviewContent({
   const remaining = unresolvedRows(rows, includedIndices, importCategoryChoices, importRowChoices, choice_below).length;
 
   const { ask, remembered } = splitBankCategories(unmatched_categories, categoryOptions);
-  const opening: ImportTab = ask.length > 0 ? "bank" : remaining > 0 ? "needs" : "rows";
+  const allAlreadyAdded = rows.length > 0 && rows.every((row) => row.is_duplicate);
+  const nothingNewSelected = allAlreadyAdded && includedIndices.size === 0;
+  const opening: ImportTab = !nothingNewSelected && ask.length > 0 ? "bank" : remaining > 0 ? "needs" : "rows";
   const [tabState, setTabState] = useState(() => ({
     token: pendingImport.preview.review_token,
     bank: ask.length > 0,
@@ -91,6 +93,25 @@ function ImportReviewContent({
   } else if ((!tabState.bank && ask.length > 0) || (!tabState.needs && remaining > 0)) {
     setTabState({ ...tabState, bank: tabState.bank || ask.length > 0, needs: tabState.needs || remaining > 0 });
   }
+  const categoryHeading = useRef<HTMLHeadingElement>(null);
+  const focusCategoryHeading = useRef(false);
+
+  useLayoutEffect(() => {
+    if (tabState.selected === "needs" && focusCategoryHeading.current) {
+      focusCategoryHeading.current = false;
+      categoryHeading.current?.focus();
+    }
+  }, [tabState.selected]);
+
+  function reviewCategories() {
+    if (tabState.selected === "needs") {
+      categoryHeading.current?.focus();
+      return;
+    }
+    focusCategoryHeading.current = true;
+    setTabState({ ...tabState, selected: "needs" });
+  }
+
   const listedBankCategories = tabState.revealed ? unmatched_categories : ask;
   const tabs: { id: ImportTab; label: string }[] = [
     ...(tabState.bank ? [{ id: "bank" as const, label: `Bank categories (${listedBankCategories.length})` }] : []),
@@ -100,26 +121,38 @@ function ImportReviewContent({
 
   const footer = (
     <div className="dup-review-actions">
-      <p id="import-remaining-choices" className="import-remaining-choices" aria-live="polite" data-import-remaining={remaining}>
-        {remaining > 0 ? `${count(remaining, "row still needs", "rows still need")} a category` : ""}
-      </p>
-      <button className="modal-secondary" onClick={cancelPendingImport} disabled={busy} data-import-cancel>
-        {folder ? "Review later" : "Cancel"}
+      <div className="import-footer-choices">
+        <p id="import-remaining-choices" className="import-remaining-choices" aria-live="polite" data-import-remaining={remaining}>
+          {remaining > 0 ? `${count(remaining, "row still needs", "rows still need")} a category` : ""}
+        </p>
+        {remaining > 0 && (
+          <button type="button" className="modal-secondary" onClick={reviewCategories} disabled={busy} data-import-review-categories>
+            Review categories
+          </button>
+        )}
+      </div>
+      <button type="button" className={nothingNewSelected ? undefined : "modal-secondary"} onClick={cancelPendingImport} disabled={busy} data-import-cancel>
+        {folder ? "Review later" : nothingNewSelected ? "Done" : "Cancel"}
       </button>
-      <button
-        onClick={confirmPendingImport}
-        disabled={busy || includedIndices.size === 0 || remaining > 0}
-        aria-describedby="import-remaining-choices"
-        data-import-confirm
-      >
-        {busy ? "Importing…" : `Import ${count(includedIndices.size, "transaction", "transactions")}`}
-      </button>
+      {!nothingNewSelected && (
+        <button
+          type="button"
+          onClick={confirmPendingImport}
+          disabled={busy || includedIndices.size === 0 || remaining > 0}
+          aria-describedby="import-remaining-choices"
+          data-import-confirm
+        >
+          {busy ? "Importing…" : `Import ${count(includedIndices.size, "transaction", "transactions")}`}
+        </button>
+      )}
     </div>
   );
 
   return (
     <ModalShell
-      title={`Import ${count(includedIndices.size, "transaction", "transactions")} into ${accountName}`}
+      title={nothingNewSelected
+        ? "These transactions were already added"
+        : `Import ${count(includedIndices.size, "transaction", "transactions")} into ${accountName}`}
       onCancel={() => {
         if (!busy) cancelPendingImport();
       }}
@@ -171,7 +204,9 @@ function ImportReviewContent({
           </p>
         ) : (
           <p className="dup-review-summary">
-            Untick anything you don't want. You can change the account on any row.
+            {nothingNewSelected
+              ? `${count(rows.length, "transaction was skipped because it was", "transactions were skipped because they were")} already added. Tick any row you want to import anyway.`
+              : "Untick anything you don't want. You can change the account on any row."}
             {row_errors > 0 && ` ${count(row_errors, "row", "rows")} couldn't be read.`}
             {pendingAtBank > 0 && (
               <span data-import-pending-unticked>
@@ -215,7 +250,7 @@ function ImportReviewContent({
                     updateImportCategoryChoices({ ...importCategoryChoices, ...Object.fromEntries(listedBankCategories.map((u) => [u.name, { action } as CategoryChoice])) })
                   }
                 />
-            ) : id === "needs" ? (remaining === 0 ? <p role="status">Every row has a category now.</p> : (
+            ) : id === "needs" ? (remaining === 0 ? <p role="status">No rows still need a category choice.</p> : (
                 <ImportNeedsChoice
                   rows={rows.filter((r) => includedIndices.has(r.index) && rowNeedsChoice(r, importCategoryChoices, choice_below))}
                   categories={categoryOptions}
@@ -223,6 +258,7 @@ function ImportReviewContent({
                   disabled={busy}
                   onChoose={(index, category) => setImportRowChoices((prev) => new Map(prev).set(index, category))}
                   onLeaveRest={leaveRestOfRowsUncategorized}
+                  headingRef={categoryHeading}
                 />
             )) : (
                 <div className="dup-review-table-scroll">
