@@ -253,7 +253,14 @@ describe("RecurringView price change in Suggested", () => {
     expect(row.dataset.suggestedPriceChange).toBe("Hulu");
     expect(text(row)).toContain("Hulu");
     expect(text(row)).toContain("Price changed from $14.99 to $17.99");
-    expect(container.querySelector("[data-price-alerts]")).not.toBeNull();
+    const banner = container.querySelector("[data-price-alerts]")!;
+    expect(text(banner)).toContain("1 price change to review");
+    const shortcut = banner.querySelector("button")!;
+    expect(text(shortcut)).toBe("Review price changes");
+    act(() => shortcut.click());
+    expect(document.activeElement).toBe(suggested()!.querySelector("h3"));
+    expect(text(document.activeElement)).toBe("Price changes");
+    expect(banner.querySelectorAll("button")).toHaveLength(1);
   });
 
   it("counts the price change in the page subtitle, so it matches what Suggested lists", () => {
@@ -262,20 +269,41 @@ describe("RecurringView price change in Suggested", () => {
     expect(text(container.querySelector(".view-sub"))).not.toContain("nothing flagged");
   });
 
-  it("offers the same two actions as the banner, and Ignore uses the banner's own handler", () => {
+  it("offers one Ignore and Update pair for the change, and sends Ignore with the original amounts", async () => {
     const props = render({ recurring: [hulu], matches: [change] });
     const row = suggested()!.querySelector<HTMLElement>("[data-suggested-price-change]")!;
     const buttons = [...row.querySelectorAll("button")];
     expect(buttons.map((b) => text(b))).toEqual(["Ignore", "Update to $17.99"]);
-    act(() => buttons[0].click());
+    await act(async () => buttons[0].click());
     expect(props.onIgnorePriceChange).toHaveBeenCalledWith(7, "-14.99", "-17.99");
   });
 
-  it("updates the amount on file from the Suggested row", () => {
+  it("updates the amount on file from the Suggested row", async () => {
     const props = render({ recurring: [hulu], matches: [change] });
     const update = [...suggested()!.querySelectorAll<HTMLButtonElement>("[data-suggested-price-change] button")][1];
-    act(() => update.click());
+    await act(async () => update.click());
     expect(props.onUpdate).toHaveBeenCalledWith(7, "Hulu", "Subscriptions", "-17.99", "monthly", "2026-10-01", null, null);
+  });
+
+  it("labels new suggestions separately and counts two independent price changes", () => {
+    const secondBill = item({ id: 8, merchant: "Internet", amount: "-60" });
+    const secondChange = { ...change, recurring_id: 8, price_change: { from: "-60", to: "-65" } };
+    const candidates = [{ merchant: "Coffee Club", category: null, amount: "-8", cadence: "monthly", anchor_date: "2026-10-01", occurrence_count: 3 }];
+    render({ recurring: [hulu, secondBill], matches: [change, secondChange], candidates });
+    expect([...suggested()!.querySelectorAll("h3")].map(text)).toEqual(["Price changes", "New recurring suggestions"]);
+    expect(suggested()!.querySelectorAll("[data-suggested-price-change]")).toHaveLength(2);
+    expect(text(container.querySelector(".view-sub"))).toContain("3 suggestions to review");
+    expect(text(container.querySelector("[data-price-alerts]"))).toContain("2 price changes to review");
+
+    render({ recurring: [{ ...hulu, amount: "-17.99" }, secondBill], matches: [change, secondChange], candidates });
+    expect(suggested()!.querySelectorAll("[data-suggested-price-change]")).toHaveLength(1);
+    expect(text(suggested()!.querySelector("[data-suggested-price-change]"))).toContain("Internet");
+    expect(text(container.querySelector("[data-price-alerts]"))).toContain("1 price change to review");
+
+    render({ recurring: [{ ...hulu, amount: "-17.99" }, secondBill], matches: [change], candidates });
+    expect(container.querySelector("[data-price-alerts]")).toBeNull();
+    expect([...suggested()!.querySelectorAll("h3")].map(text)).toEqual(["New recurring suggestions"]);
+    expect(text(container.querySelector(".view-sub"))).toContain("1 suggestion to review");
   });
 
   it("has no Suggested card when there is nothing to suggest and no price change", () => {
