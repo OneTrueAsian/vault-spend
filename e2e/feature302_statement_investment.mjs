@@ -97,6 +97,8 @@ try {
   await waitForReview(browser);
   const holdingsBox = await browser.$("[data-holdings]");
   await holdingsBox.waitForExist({ timeout: 10000, timeoutMsg: "an investment statement should show its holdings section" });
+  // The section exists before its text is filled in; under a parallel run an immediate read came back empty.
+  await browser.waitUntil(async () => (await holdingsBox.getText()).trim() !== "", { timeout: 10000, timeoutMsg: "the holdings section should say whether the holdings were read" });
   if (!(await holdingsBox.getText()).includes("The app couldn't read your holdings correctly.")) throw new Error(`the holdings should not have been read: ${await holdingsBox.getText()}`);
   await shot("holdings-unread");
 
