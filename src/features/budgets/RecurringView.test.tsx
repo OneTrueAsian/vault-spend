@@ -306,6 +306,56 @@ describe("RecurringView price change in Suggested", () => {
     expect(text(container.querySelector(".view-sub"))).toContain("1 suggestion to review");
   });
 
+  describe("keyboard focus after a price change is resolved", () => {
+    const secondBill = item({ id: 8, merchant: "Internet", amount: "-60" });
+    const secondChange = { ...change, recurring_id: 8, price_change: { from: "-60", to: "-65" } } as unknown as ComponentProps<typeof RecurringView>["matches"][number];
+    const candidates = [{ merchant: "Coffee Club", category: null, amount: "-8", cadence: "monthly", anchor_date: "2026-10-01", occurrence_count: 3 }];
+    const hulued = { ...hulu, amount: "-17.99" };
+    const firstButton = (merchant: string) => container.querySelector<HTMLButtonElement>(`[data-suggested-price-change="${merchant}"] button`)!;
+    const focusIgnore = (merchant: string) => act(() => firstButton(merchant).focus());
+
+    it("moves to the next price change's first button when one in the middle is resolved", () => {
+      render({ recurring: [hulu, secondBill], matches: [change, secondChange] });
+      focusIgnore("Hulu");
+      expect(document.activeElement).toBe(firstButton("Hulu"));
+      render({ recurring: [hulued, secondBill], matches: [change, secondChange] });
+      expect(container.querySelector('[data-suggested-price-change="Hulu"]')).toBeNull();
+      expect(document.activeElement).toBe(firstButton("Internet"));
+      expect(text(document.activeElement)).toBe("Ignore");
+    });
+
+    it("moves to the previous price change when the last one is resolved", () => {
+      render({ recurring: [hulu, secondBill], matches: [change, secondChange] });
+      focusIgnore("Internet");
+      render({ recurring: [hulu, { ...secondBill, amount: "-65" }], matches: [change, secondChange] });
+      expect(document.activeElement).toBe(firstButton("Hulu"));
+    });
+
+    it("moves to the New recurring suggestions heading when no price change is left but suggestions are", () => {
+      render({ recurring: [hulu], matches: [change], candidates });
+      focusIgnore("Hulu");
+      render({ recurring: [hulued], matches: [change], candidates });
+      expect(container.querySelector("[data-price-alerts]")).toBeNull();
+      expect(text(document.activeElement)).toBe("New recurring suggestions");
+    });
+
+    it("moves to the page heading when nothing at all is left to suggest", () => {
+      render({ recurring: [hulu], matches: [change] });
+      focusIgnore("Hulu");
+      render({ recurring: [hulued], matches: [change] });
+      expect(document.activeElement).toBe(container.querySelector("h1"));
+      expect(text(document.activeElement)).toBe("Recurring");
+    });
+
+    it("leaves focus alone when the person has moved it somewhere else", () => {
+      render({ recurring: [hulu, secondBill], matches: [change, secondChange] });
+      const other = container.querySelector<HTMLButtonElement>(".view-toggle button")!;
+      act(() => other.focus());
+      render({ recurring: [hulued, secondBill], matches: [change, secondChange] });
+      expect(document.activeElement).toBe(other);
+    });
+  });
+
   it("has no Suggested card when there is nothing to suggest and no price change", () => {
     render({ recurring: [hulu], matches: [] });
     expect(suggested()).toBeNull();

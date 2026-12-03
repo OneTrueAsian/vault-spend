@@ -13,7 +13,7 @@ describe("savingsRateByMonth", () => {
     expect(savingsRateByMonth(txs, [account], months, "2026-12").map((p) => p.month)).toEqual(["2026-06", "2026-11"]);
   });
 
-  it("computes (income - expenses) / income, 0 when there is no income, and ignores Transfer", () => {
+  it("computes (income - expenses) / income, null when there is no income, and ignores Transfer", () => {
     const months = range("2026-06", "2026-07", "2026-08");
     const txs = [
       tx("2026-06-01", "800"), tx("2026-06-02", "-200"),
@@ -21,7 +21,7 @@ describe("savingsRateByMonth", () => {
       tx("2026-08-02", "-100"),
       tx("2026-06-05", "-500", "Transfer"),
     ];
-    expect(savingsRateByMonth(txs, [account], months, "2026-12").map((p) => p.value)).toEqual([75, -10, 0]);
+    expect(savingsRateByMonth(txs, [account], months, "2026-12").map((p) => p.value)).toEqual([75, -10, null]);
   });
 
   it("marks only the current month as partial and labels it so far", () => {

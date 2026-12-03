@@ -250,6 +250,18 @@ describe("ReportsOverview tabs", () => {
     expect(panel.querySelector("[data-partial-segment]")).toBeNull();
   });
 
+  it("the savings rate trend says No income, not 0%, for a past month with spending but no income", () => {
+    const history = [tx(10, "2026-09-02", "1000.00", "Income"), tx(11, "2026-10-03", "-200.00", "Rent"), ...people];
+    show({ transactions: history });
+    open("Savings rate");
+    const panel = panelOf("Savings rate");
+    const rows = [...panel.querySelectorAll(".sr-only tbody tr")].map((tr) => [...tr.children].map((c) => c.textContent));
+    expect(rows.slice(0, 2)).toEqual([["Sep", "100%"], ["Oct", "No income"]]);
+    expect(panel.querySelector("[data-partial-segment]")).toBeNull();
+    expect(panel.querySelector("[data-partial-point]")).not.toBeNull();
+    expect(panel.querySelectorAll("svg polyline").length).toBe(0);
+  });
+
   it("shows the current month as a hollow point when it is the only month with activity", () => {
     show();
     open("Savings rate");

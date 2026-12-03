@@ -52,7 +52,7 @@ function SavingsRateTrendSection({ transactions, accounts, months, currentMonth,
           <p className="modal-message-secondary">
             (Income − expenses) ÷ income, by month — a rate can go negative in a month spending outpaced income.
           </p>
-          <LineChart points={points} height={180} formatValue={(v) => `${v.toFixed(0)}%`} caption="Savings rate by month" partialLast={partial} />
+          <LineChart points={points} height={180} formatValue={(v) => `${v.toFixed(0)}%`} caption="Savings rate by month" partialLast={partial} gapText="No income" />
           {partial && (
             <p className="modal-message-secondary">{periodNote}</p>
           )}

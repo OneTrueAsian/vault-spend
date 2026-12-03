@@ -1,5 +1,5 @@
 import { pickableAccounts } from "../../shared/lib/hiddenAccounts";
-import { FormEvent, useRef, useState } from "react";
+import { FormEvent, RefObject, useLayoutEffect, useRef, useState } from "react";
 import type { Account, FamilyMember, Recurring, RecurringCandidate, RecurringMatch, RecurringTotals } from "../../shared/lib/types";
 import { formatAmount, formatDisplayDate, toLocalIsoDate } from "../../shared/lib/format";
 import { amountTextProblem } from "../../shared/lib/amountProblem";
@@ -113,14 +113,33 @@ function SuggestedRecurringSection({
   categoryIconMap,
   onAdd,
   onDismiss,
+  pageTitle,
 }: {
   candidates: RecurringCandidate[];
   priceChanges: SuggestedPriceChange[];
+  /** Where focus goes when the last suggestion is resolved and the section is gone. */
+  pageTitle: RefObject<HTMLElement | null>;
   categoryIconMap: Record<string, string | null>;
   onAdd: (candidate: RecurringCandidate) => void;
   onDismiss: (candidate: RecurringCandidate) => void;
 }) {
   const priceChangesHeading = useRef<HTMLHeadingElement>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const candidatesHeading = useRef<HTMLHeadingElement>(null);
+  const shownPriceIds = useRef<number[]>([]);
+  const priceIds = priceChanges.map((p) => p.recurring.id);
+  // Ignore and Update remove their row, which would drop keyboard focus to the page body.
+  // When a price change disappears and focus was lost with it, hand focus on to the next one.
+  useLayoutEffect(() => {
+    const before = shownPriceIds.current;
+    shownPriceIds.current = priceIds;
+    const removedAt = before.findIndex((id) => !priceIds.includes(id));
+    const active = document.activeElement;
+    if (removedAt < 0 || (active && active !== document.body && active.isConnected)) return;
+    const rows = card.current?.querySelectorAll<HTMLElement>("[data-suggested-price-change]");
+    const next = rows && rows.length > 0 ? rows[Math.min(removedAt, rows.length - 1)].querySelector<HTMLElement>("button:not(:disabled)") : null;
+    (next ?? candidatesHeading.current ?? pageTitle.current)?.focus();
+  }, [priceIds.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   if (candidates.length === 0 && priceChanges.length === 0) return null;
 
   return (
@@ -140,7 +159,7 @@ function SuggestedRecurringSection({
           </button>
         </div>
       )}
-      <div className="card">
+      <div className="card" ref={card}>
         <div className="card-head">
           <h2 className="reports-section-title">Suggested</h2>
         </div>
@@ -182,7 +201,7 @@ function SuggestedRecurringSection({
         })}
         {candidates.length > 0 && (
           <>
-            <h3 className="suggested-group-title">New recurring suggestions</h3>
+            <h3 className="suggested-group-title" ref={candidatesHeading} tabIndex={-1}>New recurring suggestions</h3>
             <p className="modal-message-secondary">These payments repeat in your transactions and aren’t on your recurring list yet.</p>
           </>
         )}
@@ -530,6 +549,7 @@ export function RecurringView({
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<number | null>(null);
   useAutoCancelDelete(confirmingDeleteId, () => setConfirmingDeleteId(null));
   const [editingId, setEditingId] = useState<number | null>(null);
+  const pageTitle = useRef<HTMLHeadingElement>(null);
   const [pendingPriceActions, setPendingPriceActions] = useState<Map<number, "ignore" | "update">>(new Map());
 
   async function resolvePriceChange(id: number, action: "ignore" | "update", save: () => void | Promise<void>) {
@@ -627,7 +647,7 @@ export function RecurringView({
       <div className="page-top">
         <div>
           <div className="view-title-row">
-            <h1 className="view-title">Recurring</h1>
+            <h1 className="view-title" ref={pageTitle} tabIndex={-1}>Recurring</h1>
             {onOpenHelp && <HelpLink tab="recurring" onOpen={onOpenHelp} />}
           </div>
           <p className="view-sub">
@@ -665,6 +685,7 @@ export function RecurringView({
         categoryIconMap={categoryIconMap}
         onAdd={onAddCandidate}
         onDismiss={onDismissCandidate}
+        pageTitle={pageTitle}
       />
 
       <div className="view-toggle" role="group" aria-label="List or calendar view">

@@ -59,6 +59,22 @@ describe("LineChart hidden table", () => {
     expect(rowsOf(table)).toEqual([["Jan", "75%"], ["Feb", "-10%"]]);
     expect(host.querySelector("svg")!.getAttribute("role")).toBe("img");
   });
+  it("says the gap text for a point with no value, and draws no dot or line through it", () => {
+    act(() => root.render(<LineChart points={[{ label: "Jan", value: 75 }, { label: "Feb", value: null }, { label: "Mar", value: 50 }]} formatValue={(v) => `${v.toFixed(0)}%`} gapText="No income" />));
+    expect(rowsOf(host.querySelector<HTMLElement>(".sr-only table") as HTMLTableElement)).toEqual([["Jan", "75%"], ["Feb", "No income"], ["Mar", "50%"]]);
+    expect(host.querySelectorAll("svg polyline").length).toBe(0);
+    expect(host.querySelectorAll("svg circle").length).toBe(2);
+  });
+  it("keeps the line between points either side of no gap, and the dashed last segment after a gap", () => {
+    act(() => root.render(<LineChart partialLast points={[{ label: "Jan", value: 75 }, { label: "Feb", value: 60 }, { label: "Mar", value: null }, { label: "Apr", value: 50 }, { label: "May", value: 40 }]} />));
+    expect(host.querySelectorAll("svg polyline:not([data-partial-segment])").length).toBe(1);
+    expect(host.querySelectorAll("svg polyline[data-partial-segment]").length).toBe(1);
+    expect(host.querySelectorAll("svg circle[data-partial-point]").length).toBe(1);
+  });
+  it("hides the hollow partial dot when the newest point has no value", () => {
+    act(() => root.render(<LineChart partialLast points={[{ label: "Jan", value: 75 }, { label: "Feb so far", value: null }]} />));
+    expect(host.querySelectorAll("svg circle[data-partial-point]").length).toBe(0);
+  });
   it("prints dollar points with their cents when no format is given", () => {
     act(() => root.render(<LineChart points={[{ label: "Jan 5", value: 1234.5 }]} />));
     const table = host.querySelector<HTMLElement>(".sr-only table") as HTMLTableElement;
