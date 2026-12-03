@@ -226,7 +226,7 @@ import type {
   YoyCashFlow,
 } from "../shared/lib/types";
 import { MenuSelect } from "../shared/ui/MenuSelect";
-import { errorMessage, errorMessageWithDetail } from "../shared/lib/errorMessage";
+import { errorMessage, errorMessageWithDetail, withRecovery } from "../shared/lib/errorMessage";
 import { sumMoney } from "../shared/lib/money";
 import { holdingCount } from "../features/investments/holdingImport";
 import { StatusBanner } from "./StatusBanner";
@@ -679,7 +679,7 @@ function App({
       const newPath = await invoke<string>("relocate_data_file", { newDir: dir });
       onDataFileChanged(`Data file moved to ${newPath} — your old file was left in place, untouched.`);
     } catch (e) {
-      setStatus(errorMessageWithDetail(e));
+      setStatus(withRecovery(errorMessageWithDetail(e), "Choose another empty folder and try again."));
     }
   }
 
@@ -698,7 +698,7 @@ function App({
       await invoke("export_database", { destination: path });
       setStatus(`Exported a copy to ${path}.`, "success");
     } catch (e) {
-      setStatus(errorMessageWithDetail(e));
+      setStatus(withRecovery(errorMessageWithDetail(e), "Your current data wasn't changed. Choose another location and try again."));
     }
   }
 
