@@ -1,4 +1,5 @@
 import "./Transactions.css";
+import { useState } from "react";
 import type * as React from "react";
 
 import { CategoryFilterDropdown } from "./CategoryFilterDropdown";
@@ -10,6 +11,8 @@ import { MoreFiltersPopover } from "./MoreFiltersPopover";
 import type { Account, FamilyMember } from "../../shared/lib/types";
 
 interface TransactionFilterBarProps {
+  /** Narrow window (VS-158): Search stays; the other filters fold behind one Filters button. */
+  narrow?: boolean;
   searchText: string;
   setSearchText: React.Dispatch<React.SetStateAction<string>>;
   categoryFilterOptions: { value: string; label: string; }[];
@@ -31,6 +34,7 @@ interface TransactionFilterBarProps {
 }
 
 export function TransactionFilterBar({
+  narrow = false,
   searchText,
   setSearchText,
   categoryFilterOptions,
@@ -50,6 +54,15 @@ export function TransactionFilterBar({
   allTags,
   setFilterTag,
 }: TransactionFilterBarProps) {
+  const [open, setOpen] = useState(false);
+  const applied = [
+    filterCategory !== "all",
+    filterAccountIds !== "all",
+    filterMemberIds !== "all",
+    filterFrom !== "",
+    filterTo !== "",
+    filterTag !== "all",
+  ].filter(Boolean).length;
   return (
     <div className="ledger-filters">
       <input
@@ -59,6 +72,20 @@ export function TransactionFilterBar({
         value={searchText}
         onChange={(e) => setSearchText(e.target.value)}
       />
+      {narrow && (
+        <button
+          type="button"
+          className="account-filter-toggle"
+          aria-expanded={open}
+          aria-controls="ledger-filters-group"
+          onClick={() => setOpen((v) => !v)}
+        >
+          {applied > 0 ? `Filters (${applied} applied)` : "Filters"}
+          <span className="account-filter-caret">▾</span>
+        </button>
+      )}
+      {/* The same elements in both layouts, only hidden when narrow and closed, so a width change keeps their state and focus. */}
+      <div className="ledger-filters-group" id="ledger-filters-group" hidden={narrow && !open}>
       <CategoryFilterDropdown options={categoryFilterOptions} value={filterCategory} onChange={setFilterCategory} />
       <AccountFilterDropdown accounts={accounts} value={filterAccountIds} onChange={setFilterAccountIds} />
       <MemberFilterDropdown members={familyMembers} value={filterMemberIds} onChange={setFilterMemberIds} />
@@ -71,6 +98,7 @@ export function TransactionFilterBar({
         allTags={allTags}
         onSetTag={setFilterTag}
       />
+      </div>
     </div>
   );
 }

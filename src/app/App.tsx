@@ -58,6 +58,7 @@ import { SidebarControls } from "../shared/ui/SidebarControls";
 import { useResolvedTheme } from "../shared/hooks/useResolvedTheme";
 import { HelpLink } from "../shared/ui/HelpLink";
 import { TransactionsPageActions } from "../features/transactions/TransactionsPageActions";
+import { TransactionsReviewMenu } from "../features/transactions/TransactionsReviewMenu";
 import { TransactionBulkActionsBar } from "../features/transactions/TransactionBulkActionsBar";
 import { TransactionFilterBar } from "../features/transactions/TransactionFilterBar";
 import { SetupImportReviewDialog } from "../features/imports/SetupImportReviewDialog";
@@ -2401,12 +2402,41 @@ function App({
                 </p>
               </div>
               <div className="page-actions">
-                {inboxCount > 0 && (
+                {!transactionsNarrow && inboxCount > 0 && (
                   <button type="button" className="modal-secondary" onClick={openInbox} data-inbox-open>
                     {inboxButtonLabel(inboxCount)}
                   </button>
                 )}
                 <TransactionsPageActions
+                  narrow={transactionsNarrow}
+                  reviewMenu={
+                    <TransactionsReviewMenu
+                      items={[
+                        { id: "inbox", label: "Review transactions", count: inboxCount, onSelect: openInbox, attrs: { "data-inbox-open": "" } },
+                        {
+                          id: "needs-category",
+                          label: "Needs a category",
+                          activeLabel: "Show all transactions",
+                          count: stats?.uncategorized ?? 0,
+                          active: filterCategory === UNCATEGORIZED_FILTER,
+                          onSelect: () => setFilterCategory((c) => (c === UNCATEGORIZED_FILTER ? "all" : UNCATEGORIZED_FILTER)),
+                          attrs: { "data-needs-category": "" },
+                        },
+                        { id: "transfers", label: "Possible transfers", count: transferCandidatePairs.length, onSelect: () => setTransferReviewOpen(true) },
+                        { id: "auto-linked", label: "Auto-linked transfers", count: autoLinkedPairs.length, onSelect: () => setAutoLinkReviewOpen(true), attrs: { "data-autolink-review": "" } },
+                        ...(folderImports.configured
+                          ? [{
+                              id: "folder-activity",
+                              label: "Folder activity",
+                              count: folderImports.pendingCount,
+                              disabled: busy || importReview.pendingImport !== null || !dataLoaded,
+                              onSelect: openFolderActivity,
+                              attrs: { "data-folder-activity-open": "" },
+                            }]
+                          : []),
+                      ]}
+                    />
+                  }
                   busy={busy}
                   importReview={importReview}
                   folderActivity={folderImports.configured ? { pendingCount: folderImports.pendingCount, onOpen: openFolderActivity } : null}
@@ -2489,7 +2519,7 @@ function App({
             />
           )}
 
-          {activeTab === "ledger" && stats && (
+          {activeTab === "ledger" && stats && !transactionsNarrow && (
             <TransactionsNeedsCategory
               count={stats.uncategorized}
               active={filterCategory === UNCATEGORIZED_FILTER}
@@ -2499,6 +2529,7 @@ function App({
 
           {activeTab === "ledger" && (
             <TransactionFilterBar
+              narrow={transactionsNarrow}
               searchText={searchText}
               setSearchText={setSearchText}
               categoryFilterOptions={categoryFilterOptions}
@@ -2522,6 +2553,7 @@ function App({
 
           {activeTab === "ledger" && (
             <TransactionSavedFilters
+              narrow={transactionsNarrow}
               savedFilters={savedFilters}
               applySavedFilter={applySavedFilter}
               deleteSavedFilter={deleteSavedFilter}

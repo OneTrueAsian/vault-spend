@@ -23,6 +23,24 @@
   min-width: 160px;
 }
 
+/* VS-158: the filter and saved-filter groups lay out as if their wrapper were not there (wide), and fold away when
+   narrow and closed. The elements stay mounted either way, so a width change keeps their state and focus. */
+.ledger-filters-group,
+.saved-filter-items {
+  display: contents;
+}
+
+.ledger-filters-group[hidden],
+.saved-filter-items[hidden] {
+  display: none;
+}
+
+.review-menu-panel {
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+}
+
 .saved-filter-bar {
   display: flex;
   align-items: center;
