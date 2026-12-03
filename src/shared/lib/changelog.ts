@@ -43,6 +43,7 @@ export const CHANGELOG: Record<string, ChangelogEntry> = {
       "Ask the Vault now offers the next step that fits what went wrong. Try again appears only when it can help, a question it can't answer suggests one it can, and Change the details keeps your still-valid answers and jumps to the first box that needs attention.",
       "Transactions shows more rows in a narrow window. Add transaction and Search stay in view. Review lists each queue with how many are waiting, More holds Import, Manage categories and Folder activity, and Filters shows how many are applied. Saved filters fold into a menu too. Your filters and selected rows stay put when you change the window size.",
       "Settings → Data explains each action beside it: Move data file, Export a copy, Second copy and Restore. Before a restore, the confirmation names the backup you chose and says your current data is backed up first. Vault Spend then switches to a restored copy, and the old file stays where it is but is no longer used. If a move or export fails, the message says what to try next.",
+      "Folder imports: when every transaction in a bank export was already added, its review now has a Dismiss button, so you no longer have to find Dismiss in Folder activity.",
     ],
     "Bug fixes": [
       "Opening a profile no longer pauses for several seconds on the first open of the day when your second backup folder is on a drive that has gone to sleep. The copy to the second folder now finishes in the background, and one the app closed on is finished the next time you open.",
@@ -52,6 +53,9 @@ export const CHANGELOG: Record<string, ChangelogEntry> = {
       "Transactions no longer scrolls sideways on a phone-width window. The table keeps its columns readable and scrolls inside its own box, so amounts no longer run under the Details button.",
       "Opening Accounts from the sidebar always shows every account, even when the idle-only list was open. The Accounts group headers, such as Borrowing, wrap on a phone-width window instead of spilling past their card.",
       "In the Retro look, the pop-out tab name beside the collapsed sidebar now has square corners like the rest of Retro.",
+      "Closing Vault Spend while it was still copying a backup to your second folder could leave an unfinished copy there. The next backup now removes it, and Settings lists it when you remove unprotected copies after turning on a password.",
+      "Error details no longer show your Windows user name when your home folder is written in its short form, such as JOEYFA~1.",
+      "Reports → Savings rate now leaves a gap, and says No income, for a month with spending but no income, instead of showing 0%.",
     ],
   },
   "1.3.5": {
