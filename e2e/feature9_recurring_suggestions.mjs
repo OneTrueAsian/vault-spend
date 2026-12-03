@@ -40,7 +40,7 @@ try {
   await recurringNav.click();
 
   const suggestedCard = await app.browser.$(
-    "//div[contains(@class,'card')][.//span[text()='Suggested']]",
+    "//div[contains(@class,'card')][.//h2[text()='Suggested']]",
   );
   await suggestedCard.waitForExist({ timeout: 10000 });
   let cardText = await suggestedCard.getText();
