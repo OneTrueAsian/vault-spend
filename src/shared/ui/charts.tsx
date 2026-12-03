@@ -421,8 +421,12 @@ export function LineChart({
   caption = "Chart values",
   emptyText = "Nothing to show yet.",
   partialLast = false,
+  gapText = "No data",
 }: {
-  points: { label: string; value: number }[];
+  /** A `null` value is a gap: no dot, and the line does not run through it. */
+  points: { label: string; value: number | null }[];
+  /** What the tooltip and the hidden table say for a point with no value. */
+  gapText?: string;
   /** The newest point is still in progress (e.g. the current month): draw the last segment dashed and the last point hollow. */
   partialLast?: boolean;
   /** Shown instead of the chart when there are no points (an empty series has no axis to draw). */
@@ -448,9 +452,9 @@ export function LineChart({
   const padT = 14;
   const padB = 26;
   const innerH = height - padT - padB;
-  const values = points.map((p) => p.value);
-  let min = Math.min(...values);
-  let max = Math.max(...values);
+  const values = points.flatMap((p) => (p.value === null ? [] : [p.value]));
+  let min = values.length > 0 ? Math.min(...values) : 0;
+  let max = values.length > 0 ? Math.max(...values) : 0;
   if (min === max) {
     min -= 1;
     max += 1;
@@ -464,15 +468,21 @@ export function LineChart({
   const padL = axisGutter(axisLabels.map((l) => l ?? ""));
   const innerW = width - padL - padR;
   const x = (i: number) => padL + (points.length === 1 ? innerW / 2 : (innerW * i) / (points.length - 1));
-  const y = (v: number) => padT + innerH - ((v - minPad) / spanPad) * innerH;
+  const y = (v: number | null) => (v === null ? padT + innerH / 2 : padT + innerH - ((v - minPad) / spanPad) * innerH);
   const partial = partialLast;
-  const partialSegment = partial && points.length >= 2;
   const pt = (i: number) => `${x(i).toFixed(1)},${y(points[i].value).toFixed(1)}`;
-  const linePts = points.map((_, i) => pt(i)).join(" ");
-  const solidPts = (partialSegment ? points.slice(0, -1) : points).map((_, i) => pt(i)).join(" ");
-  const areaPts = `${x(0).toFixed(1)},${(padT + innerH).toFixed(1)} ${linePts} ${x(points.length - 1).toFixed(1)},${(padT + innerH).toFixed(1)}`;
-  const lastX = x(points.length - 1);
-  const lastY = y(points[points.length - 1]?.value ?? 0);
+  const last = points.length - 1;
+  const partialSegment = partial && points.length >= 2 && points[last].value !== null && points[last - 1].value !== null;
+  // Each stretch of points that have a value is its own line; a gap breaks it.
+  const runs: number[][] = [];
+  points.forEach((p, i) => {
+    if (p.value === null) return;
+    if (i > 0 && points[i - 1].value !== null) runs[runs.length - 1].push(i);
+    else runs.push([i]);
+  });
+  const baseY = (padT + innerH).toFixed(1);
+  const lastX = x(last);
+  const lastY = y(points[last].value);
   const gradId = "grad-" + Math.random().toString(36).slice(2, 8);
 
   const bandW = innerW / (points.length || 1);
@@ -517,20 +527,28 @@ export function LineChart({
             </g>
           );
         })}
-        <polygon points={areaPts} fill={`url(#${gradId})`} />
-        <polyline
-          points={solidPts}
-          fill="none"
-          stroke={color}
-          strokeWidth={2.25}
-          strokeLinejoin="round"
-          strokeLinecap="round"
-          style={{ pointerEvents: "none" }}
-        />
+        {runs.filter((run) => run.length >= 2).map((run) => (
+          <polygon key={`area-${run[0]}`} points={`${x(run[0]).toFixed(1)},${baseY} ${run.map(pt).join(" ")} ${x(run[run.length - 1]).toFixed(1)},${baseY}`} fill={`url(#${gradId})`} />
+        ))}
+        {runs.map((run) => (partialSegment && run[run.length - 1] === last ? run.slice(0, -1) : run)).filter((run) => run.length >= 2).map((run) => (
+          <polyline
+            key={`line-${run[0]}`}
+            points={run.map(pt).join(" ")}
+            fill="none"
+            stroke={color}
+            strokeWidth={2.25}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            style={{ pointerEvents: "none" }}
+          />
+        ))}
+        {runs.filter((run) => run.length === 1 && run[0] !== last).map((run) => (
+          <circle key={`dot-${run[0]}`} cx={x(run[0])} cy={y(points[run[0]].value)} r={4} fill={color} stroke="var(--surface)" strokeWidth={2} style={{ pointerEvents: "none" }} />
+        ))}
         {partialSegment && (
           <polyline
             data-partial-segment
-            points={`${pt(points.length - 2)} ${pt(points.length - 1)}`}
+            points={`${pt(last - 1)} ${pt(last)}`}
             fill="none"
             stroke={color}
             strokeWidth={2.25}
@@ -539,14 +557,13 @@ export function LineChart({
             style={{ pointerEvents: "none" }}
           />
         )}
-        {points.length > 0 && hoveredIndex === null && (
+        {points[last].value !== null && hoveredIndex === null && (
           partial
             ? <circle data-partial-point cx={lastX} cy={lastY} r={4} fill="var(--surface)" stroke={color} strokeWidth={2} />
             : <circle cx={lastX} cy={lastY} r={4} fill={color} stroke="var(--surface)" strokeWidth={2} />
         )}
         {points.map((p, i) => {
           const step = maxLabels && points.length > maxLabels ? Math.ceil((points.length - 1) / (maxLabels - 1)) : 1;
-          const last = points.length - 1;
           // Every `step`th label, plus the newest — dropping a regular one that would sit on top of it.
           const show = i === last || (i % step === 0 && last - i >= step * 0.6);
           if (!show) return null;
@@ -567,7 +584,7 @@ export function LineChart({
               strokeWidth={1}
               strokeDasharray="3 3"
             />
-            {partial && hoveredIndex === points.length - 1
+            {points[hoveredIndex].value === null ? null : partial && hoveredIndex === last
               ? <circle cx={x(hoveredIndex)} cy={y(points[hoveredIndex].value)} r={5} fill="var(--surface)" stroke={color} strokeWidth={2} />
               : <circle cx={x(hoveredIndex)} cy={y(points[hoveredIndex].value)} r={5} fill={color} stroke="var(--surface)" strokeWidth={2} />}
           </g>
@@ -604,7 +621,7 @@ export function LineChart({
               {hovered.label}
             </text>
             <text x={tooltipX + tooltipPadding} y={tooltipY + tooltipPadding + tooltipLineH + 9} className="chart-tooltip-text">
-              {formatValue(hovered.value)}
+              {hovered.value === null ? gapText : formatValue(hovered.value)}
             </text>
           </g>
         )}
@@ -616,7 +633,7 @@ export function LineChart({
           <thead><tr><th>Point</th><th>Value</th></tr></thead>
           <tbody>
             {points.map((p, i) => (
-              <tr key={i}><td>{p.label}</td><td>{formatValue === fmtMoneyShort ? formatAmount(p.value) : formatValue(p.value)}</td></tr>
+              <tr key={i}><td>{p.label}</td><td>{p.value === null ? gapText : formatValue === fmtMoneyShort ? formatAmount(p.value) : formatValue(p.value)}</td></tr>
             ))}
           </tbody>
         </table>
