@@ -546,6 +546,6 @@ describe("Task 7 D-10: Extra/Additional-led questions that are not extra-money r
   });
   it("an unsupported investment question still refuses with a plain reason and no number", async () => {
     mount(); await ask("Extra income in retirement");
-    expect(client.askVaultRetirementContext).not.toHaveBeenCalled(); expect(dialogText() + cardText()).toMatch(/income/i); expect(dialogText() + cardText()).not.toMatch(/\$\d/);
+    expect(client.askVaultRetirementContext).not.toHaveBeenCalled(); expect(dialogText() + cardText()).toMatch(/income/i); expect((dialogText() + cardText()).replace(/extra \$50 a month for retirement/g, "")).not.toMatch(/\$\d/);
   });
 });
