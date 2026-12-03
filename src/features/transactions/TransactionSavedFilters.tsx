@@ -1,9 +1,12 @@
 import "./Transactions.css";
+import { useState } from "react";
 import type * as React from "react";
 
 import type { Transaction } from "../../shared/lib/types";
 
 interface TransactionSavedFiltersProps {
+  /** Narrow window (VS-158): saved filters fold behind one button, and the review buttons live in the Review menu instead. */
+  narrow?: boolean;
   savedFilters: import("../../shared/native/appTypes").SavedTransactionFilter[];
   applySavedFilter: (filter: import("../../shared/native/appTypes").SavedTransactionFilter) => void;
   deleteSavedFilter: (name: string) => void;
@@ -19,6 +22,7 @@ interface TransactionSavedFiltersProps {
 }
 
 export function TransactionSavedFilters({
+  narrow = false,
   savedFilters,
   applySavedFilter,
   deleteSavedFilter,
@@ -32,8 +36,21 @@ export function TransactionSavedFilters({
   autoLinkedPairs,
   setAutoLinkReviewOpen,
 }: TransactionSavedFiltersProps) {
+  const [open, setOpen] = useState(false);
   return (
     <div className="saved-filter-bar">
+      {narrow && (
+        <button
+          type="button"
+          className="modal-secondary btn-sm"
+          aria-expanded={open}
+          aria-controls="saved-filter-items"
+          onClick={() => setOpen((v) => !v)}
+        >
+          {`Saved filters (${savedFilters.length})`} <span className="account-filter-caret">▾</span>
+        </button>
+      )}
+      <div className="saved-filter-items" id="saved-filter-items" hidden={narrow && !open}>
       {savedFilters.map((f) => (
         <span key={f.name} className="saved-filter-chip">
           <button type="button" onClick={() => applySavedFilter(f)} title={`Apply saved filter "${f.name}"`}>
@@ -84,12 +101,12 @@ export function TransactionSavedFilters({
           + Save current filter
         </button>
       )}
-      {transferCandidatePairs.length > 0 && (
+      {!narrow && transferCandidatePairs.length > 0 && (
         <button type="button" className="modal-secondary btn-sm transfer-suggestion" onClick={() => setTransferReviewOpen(true)}>
           ⇄ {transferCandidatePairs.length} possible transfer{transferCandidatePairs.length === 1 ? "" : "s"} — review
         </button>
       )}
-      {autoLinkedPairs.length > 0 && (
+      {!narrow && autoLinkedPairs.length > 0 && (
         <button
           type="button"
           className="modal-secondary btn-sm transfer-suggestion"
@@ -114,6 +131,7 @@ export function TransactionSavedFilters({
         ))}
       </div>
       */}
+      </div>
     </div>
   );
 }
