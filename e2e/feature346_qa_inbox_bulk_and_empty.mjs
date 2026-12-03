@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { launchApp, waitUntilOrDiagnose } from "./harness.mjs";
 import { seedFixture } from "./lib/seed.mjs";
+import { clickReviewQueue, reviewQueueText } from "./lib/ledgerMenus.mjs";
 
 const flagged = await seedFixture(`
 import datetime
@@ -46,7 +47,7 @@ try {
   const b = app.browser;
   await b.setWindowSize(1100, 1000);
   await openTransactions(b);
-  await (await b.$("[data-inbox-open]")).click();
+  await clickReviewQueue(b, "[data-inbox-open]");
   await b.$("[data-inbox-bulk]").waitForExist({ timeout: 5000 });
   assert.equal((await b.$$("[data-inbox-row]")).length, 7);
 
@@ -71,7 +72,7 @@ try {
   // Rejecting is per row: Delete duplicate removes that one Spotify and nothing else. Reopen with a fresh inbox of what is left flagged.
   await (await b.$("[data-inbox-close]")).click();
   await b.$(".modal-panel").waitForExist({ reverse: true, timeout: 10000 });
-  await waitUntilOrDiagnose(b, async () => (await b.$("[data-inbox-open]").getText()).includes("(2)"), { timeout: 10000, timeoutMsg: "the reviewed rows left the inbox, two remain" });
+  await waitUntilOrDiagnose(b, async () => ((await reviewQueueText(b, "[data-inbox-open]")) ?? "").includes("(2)"), { timeout: 10000, timeoutMsg: "the reviewed rows left the inbox, two remain" });
   assert.equal(countOf(all, "Spotify"), 2);
 } finally { await app.close(); }
 
@@ -81,7 +82,7 @@ try {
   const c = app.browser;
   await c.setWindowSize(1100, 1000);
   await openTransactions(c);
-  await (await c.$("[data-inbox-open]")).click();
+  await clickReviewQueue(c, "[data-inbox-open]");
   await c.$("[data-inbox-list]").waitForExist({ timeout: 5000 });
   assert.equal((await c.$$("[data-inbox-row]")).length, 2, "only the two unreviewed rows come back: the dismissed flags persisted");
   await (await c.$("[data-inbox-close]")).click();
@@ -102,7 +103,7 @@ try {
   const b = app.browser;
   await b.setWindowSize(1100, 1000);
   await openTransactions(b);
-  await (await b.$("[data-inbox-open]")).click();
+  await clickReviewQueue(b, "[data-inbox-open]");
   await b.$("[data-inbox-list]").waitForExist({ timeout: 5000 });
   assert.equal((await b.$$("[data-inbox-row]")).length, 2);
   await (await (await rowFor(b, "Spotify")).$("[data-inbox-delete]")).click();
@@ -119,7 +120,7 @@ try {
   await b.setWindowSize(1100, 1000);
   await openTransactions(b);
   await (await b.$("table.ledger")).waitForExist({ timeout: 15000 });
-  assert.equal(await b.$("[data-inbox-open]").isExisting(), false, "no Review transactions button when nothing needs a look");
+  assert.equal(await reviewQueueText(b, "[data-inbox-open]"), null, "no Review transactions button when nothing needs a look");
   const page = await b.execute(() => document.body.innerText);
   assert.ok(!/need a category|Review (inbox|transactions)/.test(page), "no prompts about reviewing: " + page.slice(0, 300));
   console.log("FEATURE 346 PASSED: bulk review accepts and keeps without removing anything, Delete duplicate removes one row, and a clean profile offers no inbox.");

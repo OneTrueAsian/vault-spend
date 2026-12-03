@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { launchApp, openSettingsGroup } from "./harness.mjs";
 import { freshTestDbDir } from "./lib/seed.mjs";
 import { seedDemoDatabase } from "./lib/demo-seed.mjs";
+import { openLedgerFilters } from "./lib/ledgerMenus.mjs";
 
 const dbDir = freshTestDbDir();
 await seedDemoDatabase(dbDir);
@@ -99,6 +100,8 @@ try {
     timeoutMsg: "the new-profile name box should stay at least 200px wide at 800px",
   });
   await nav("Transactions");
+  // At 800px the filters sit behind the Filters button; the More filters panel must still fit the window.
+  await openLedgerFilters(b);
   await (await b.$("button*=More filters")).click();
   const rect = await b.execute(() => {
     const r = document.querySelector(".account-filter-panel").getBoundingClientRect();

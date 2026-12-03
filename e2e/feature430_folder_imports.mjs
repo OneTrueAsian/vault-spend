@@ -16,7 +16,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { launchApp, waitUntilOrDiagnose, stubFilePicker, openSettingsGroup } from "./harness.mjs";
+import { launchApp, waitUntilOrDiagnose, stubFilePicker, openSettingsGroup, withFocusRetry } from "./harness.mjs";
 import { seedFixture } from "./lib/seed.mjs";
 import { makeTempDir } from "./lib/tempDir.mjs";
 import { minimalXlsx } from "./lib/practice-data/xlsxPractice.mjs";
@@ -225,8 +225,14 @@ try {
 
   // ---- 6. Narrow window -------------------------------------------------------------------------
   await browser.setWindowSize(800, 600);
-  await waitUntilOrDiagnose(browser, async () => (await browser.$("[data-folder-activity-open]")).isDisplayed(), {
-    timeoutMsg: "Folder activity stays reachable at 800x600",
+  // Narrow ledger: Folder activity is in the More menu (and in the Review menu while files wait).
+  await withFocusRetry(browser, async () => {
+    const more = await browser.$(".more-menu > button[aria-label='More actions']");
+    await more.click();
+    await waitUntilOrDiagnose(browser, async () => (await browser.$(".more-menu-panel [data-folder-activity-open]")).isDisplayed(), {
+      timeoutMsg: "Folder activity stays reachable at 800x600",
+    });
+    await more.click();
   });
   const overflow = await browser.execute(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert.ok(overflow <= 1, `no sideways page scroll at 800x600 (${overflow}px)`);

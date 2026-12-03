@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { launchApp, openSettingsGroup, waitUntilOrDiagnose } from "./harness.mjs";
+import { openLedgerFilters } from "./lib/ledgerMenus.mjs";
 import { seedFixture } from "./lib/seed.mjs";
 import { makeTempDir } from "./lib/tempDir.mjs";
 
@@ -110,6 +111,7 @@ async function everyScreen(sizeName) {
   await first.click();
 
   // The account filter's group boxes
+  await openLedgerFilters(b); // folded behind the Filters button at 720px
   const filter = await b.$("//button[contains(@class,'account-filter-toggle') and contains(., 'ccount')]");
   await filter.click();
   await check(`${sizeName} Accounts filter`, ".account-filter-panel", { atLeast: 1 });
