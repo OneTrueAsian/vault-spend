@@ -51,7 +51,7 @@ try {
   await waitForReview(browser);
   const box = await browser.$("[data-holdings]");
   await box.waitForExist({ timeout: 10000, timeoutMsg: "the holdings section shows" });
-  assert.ok((await box.getText()).includes("couldn't read your holdings"), await box.getText());
+  await waitUntilOrDiagnose(browser, async () => (await box.getText()).includes("couldn't read your holdings"), { timeout: 10000, timeoutMsg: "the holdings section says it couldn't read the holdings", extra: () => box.getText() });
   assert.equal(await finishDisabled(), true, "Finish is unavailable until the holdings choice is made");
   assert.ok((await reason()).includes("Finish without checking holdings"), "the reason names the choice: " + (await reason()));
   await (await browser.$("[data-finish-without-holdings]")).click();
