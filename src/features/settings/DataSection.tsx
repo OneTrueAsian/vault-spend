@@ -34,7 +34,7 @@ export function DataFileBlock({
         </button>
         <p className="modal-message-secondary">
           Changes where your data is kept. Switches to a copy of your data in an empty folder you choose, as the same profile. Your old file is left where it is, untouched, but is no longer used.{" "}
-          <MoreInfo>Backups you've already made stay beside the old file. New backups are saved beside the new one.</MoreInfo>
+          <MoreInfo>Backups you've already made stay beside the old file, so they no longer appear under Restore. New backups are saved beside the new file.</MoreInfo>
         </p>
       </div>
       <div className="settings-action">
@@ -42,7 +42,7 @@ export function DataFileBlock({
           Export a copy
         </button>
         <p className="modal-message-secondary">
-          Keep or take elsewhere. Saves a full copy of your data to a file you choose. Doesn't change what Vault Spend is using now.
+          Keep a copy or take your data elsewhere. This saves a full copy of your data to a file you choose. It doesn't change the file Vault Spend is using now.
           {isProtected && " Because this profile has a password, the copy is a protected package that still needs your password to open."}{" "}
           <MoreInfo>Good for a backup on another drive, or to bring your data to another computer.</MoreInfo>
         </p>

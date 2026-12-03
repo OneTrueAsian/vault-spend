@@ -498,7 +498,7 @@ describe("Settings Data group: one clearly named card per task", () => {
 
   it("keeps each action's consequence visible and tucks the long explanation behind a labelled link", () => {
     act(() => root.render(<DataFileBlock dataFileLocation="C:/data.db" onRelocateDataFile={vi.fn()} onExportDatabase={vi.fn()} onUseExistingDataFile={vi.fn()} />));
-    expect(host.textContent).toContain("Doesn't change what Vault Spend is using now.");
+    expect(host.textContent).toContain("It doesn't change the file Vault Spend is using now.");
     expect(host.textContent).toContain("Opens as a new profile next to your current one.");
     const more = [...host.querySelectorAll("button")].filter((b) => b.textContent === "More about this");
     expect(more.length).toBeGreaterThan(0);
@@ -670,8 +670,8 @@ describe("VS-162 data file and backup actions explain their effect", () => {
     expect(move).toContain("same profile");
     expect(move).toContain("left where it is, untouched, but is no longer used");
     const exported = noteFor("Export a copy");
-    expect(exported).toContain("Keep or take elsewhere");
-    expect(exported).toContain("Doesn't change what Vault Spend is using now.");
+    expect(exported).toContain("Keep a copy or take your data elsewhere.");
+    expect(exported).toContain("It doesn't change the file Vault Spend is using now.");
     expect(exported).not.toContain("protected package");
   });
 
@@ -679,7 +679,7 @@ describe("VS-162 data file and backup actions explain their effect", () => {
     dataFile();
     expect(host.textContent).not.toContain("stay beside the old file");
     act(() => ([...host.querySelectorAll(".settings-action")][0].querySelector<HTMLButtonElement>(".settings-more"))!.click());
-    expect(host.textContent).toContain("Backups you've already made stay beside the old file");
+    expect(host.textContent).toContain("Backups you've already made stay beside the old file, so they no longer appear under Restore.");
   });
 
   it("says a protected profile exports a protected package", () => {
@@ -694,8 +694,9 @@ describe("VS-162 data file and backup actions explain their effect", () => {
   it("explains Second copy before and after a folder is chosen, and how it differs from Restore", () => {
     backupBlock(null);
     const before = host.querySelector("[data-backup-copy]")!.textContent!;
-    expect(before).toContain("Doesn't move your data file");
-    expect(before).toContain("saves your latest backup there right away");
+    expect(before).toContain("This doesn't move your data file.");
+    expect(before).toContain("saves your latest backup there right away if you already have one");
+    expect(before).toContain("otherwise it starts with your next backup");
     act(() => root.unmount()); root = createRoot(host);
     backupBlock("D:/Cloud");
     const after = host.querySelector("[data-backup-copy]")!.textContent!;
@@ -711,9 +712,11 @@ describe("VS-162 data file and backup actions explain their effect", () => {
     const warning = host.querySelector(".backup-restore-warning")!.textContent!;
     expect(warning).toMatch(/Replace your current data with the backup from .*10:15 AM/);
     expect(warning).toContain("vaultspend-20261001-101501.db");
-    expect(warning).toContain("Your current data will be backed up first");
+    expect(warning).toContain("Your current data is backed up first.");
     expect(warning).toContain("as a new file in the same folder");
-    expect(warning).toContain("no longer used");
+    expect(warning).toContain("stays there but is no longer used");
+    expect(host.querySelectorAll(".backup-restore-warning-line").length).toBe(2);
+    for (const line of host.querySelectorAll(".backup-restore-warning-line")) expect(line.textContent!.split(/\s+/).length).toBeLessThan(46);
     expect(warning).not.toContain("password");
   });
 

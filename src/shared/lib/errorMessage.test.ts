@@ -66,8 +66,13 @@ describe("withRecovery", () => {
     const text = `Disk full.${ERROR_DETAIL_SEPARATOR}os error 112`;
     expect(withRecovery(text, "Choose another place and try again.")).toBe(`Disk full. Choose another place and try again.${ERROR_DETAIL_SEPARATOR}os error 112`);
   });
+  it("still adds a next step when \"check\" is only a noun in the plain words", () => {
+    const text = `the copy failed its integrity check${ERROR_DETAIL_SEPARATOR}(row 3 missing)`;
+    expect(withRecovery(text, "Your current data wasn't changed. Choose another location and try again.")).toBe(`the copy failed its integrity check Your current data wasn't changed. Choose another location and try again.${ERROR_DETAIL_SEPARATOR}(row 3 missing)`);
+  });
   it("leaves a message that already says what to do", () => {
     expect(withRecovery("Nothing was exported. Try again.", "Choose another place and try again.")).toBe("Nothing was exported. Try again.");
     expect(withRecovery("Pick an empty folder.", "Pick another folder and try again.")).toBe("Pick an empty folder.");
+    expect(withRecovery("Vault Spend wasn't allowed to use that file. Check that it isn't open in another program.", "Try again.")).toBe("Vault Spend wasn't allowed to use that file. Check that it isn't open in another program.");
   });
 });

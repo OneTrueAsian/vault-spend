@@ -55,7 +55,7 @@ const PLAIN: [RegExp, string][] = [
 /** Adds the next step to a failure that does not already say what to do, before its technical cause (VS-162). */
 export function withRecovery(text: string, nextStep: string): string {
   const { message, detail } = splitErrorDetail(text);
-  if (/\b(try again|choose|pick|make sure|check)\b/i.test(message)) return text;
+  if (/\b(try again|choose|pick|make sure)\b|(^|[.!?,;]\s*|\b(then|and|so)\s+)check\b/i.test(message)) return text;
   const withStep = `${message} ${nextStep}`;
   return detail ? `${withStep}${ERROR_DETAIL_SEPARATOR}${detail}` : withStep;
 }

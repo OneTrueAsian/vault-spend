@@ -59,7 +59,7 @@ function BackupCopySection({
         <>
           <p className="modal-message-secondary">
             Also keep a copy of each backup in another folder, like a cloud folder (OneDrive, Dropbox) or a USB drive.
-            Then one failed disk can't take your data and its backups together. Doesn't move your data file; choosing a folder saves your latest backup there right away.
+            Then one failed disk can't take your data and its backups together. This doesn't move your data file. Choosing a folder saves your latest backup there right away if you already have one; otherwise it starts with your next backup.
           </p>
           <form className="backup-copy-form" onSubmit={handleSubmit}>
             <input
@@ -151,7 +151,7 @@ export function BackupsBlock({
               {/* The confirmation takes the whole row: in the narrow actions cell it wrapped to a few characters a line on small windows. */}
               <td colSpan={3}>
                 <div className="backup-restore-confirm">
-                  <span className="backup-restore-warning" role="alert">Replace your current data with the backup from {formatDisplayDateTime(b.created_at)} ({b.filename})? Your current data will be backed up first, then Vault Spend switches to this backup as a new file in the same folder. Your current file is left there but is no longer used; its new backup appears in this list so you can restore it again.{isProtected && " You'll be asked for the password this backup was made with."}</span>
+                  <span className="backup-restore-warning" role="alert"><span className="backup-restore-warning-line">Replace your current data with the backup from {formatDisplayDateTime(b.created_at)} ({b.filename})? Your current data is backed up first.</span><span className="backup-restore-warning-line">Vault Spend then switches to this backup as a new file in the same folder. Your current file stays there but is no longer used. Its new backup appears in this list, so you can restore it again.{isProtected && " You'll be asked for the password this backup was made with."}</span></span>
                   <span className="backup-restore-actions">
                     <button
                       type="button"
