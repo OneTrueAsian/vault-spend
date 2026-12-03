@@ -32,8 +32,13 @@ function readOverviewAccounts(key: string, snapshot: MobileSnapshotV1): string[]
     if (value !== null) {
         try {
             const ids: unknown = JSON.parse(value);
-            if (Array.isArray(ids) && ids.every((id): id is string => typeof id === "string"))
-                return [...new Set(ids)].slice(0, OVERVIEW_ACCOUNT_LIMIT);
+            if (Array.isArray(ids) && ids.every((id): id is string => typeof id === "string")) {
+                const known = new Set(snapshot.accounts.map(account => account.id));
+                const current = [...new Set(ids)].filter(id => known.has(id)).slice(0, OVERVIEW_ACCOUNT_LIMIT);
+                // An empty saved list is a deliberate "show none"; a list that has only gone stale is not.
+                if (current.length > 0 || ids.length === 0)
+                    return current;
+            }
         } catch { /* Fall back to the default preview. */ }
     }
     return defaultOverviewAccountIds(snapshot.accounts);

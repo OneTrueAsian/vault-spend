@@ -45,6 +45,24 @@ describe("read-only mobile viewer", () => {
         click("See all accounts");
         expect(container.textContent).toContain("Investment");
     });
+    it("drops saved Overview accounts that are not in the current snapshot", () => {
+        const key = `vault-mobile-overview-accounts:${snapshot.installationId}/${snapshot.profile.id}/${snapshot.epoch}`;
+        const names = () => [...container.querySelectorAll(".mobile-account-preview .mobile-account-name strong")].map(el => el.textContent);
+        const show = () => act(() => root.render(<MobileViewer snapshots={[snapshot]}/>));
+        show();
+        const defaults = names();
+        act(() => root.unmount());
+        root = createRoot(container);
+        localStorage.setItem(key, JSON.stringify(["gone-1", "gone-2"]));
+        show();
+        expect(names()).toEqual(defaults);
+        expect(container.textContent).not.toContain("No accounts selected for Overview.");
+        act(() => root.unmount());
+        root = createRoot(container);
+        localStorage.setItem(key, JSON.stringify(["gone-1", snapshot.accounts.find(account => account.name === "Loan")!.id]));
+        show();
+        expect(names()).toEqual(["Loan"]);
+    });
     it("renders every account and category, and resets page state when changing profiles", () => {
         render();
         click("Accounts");

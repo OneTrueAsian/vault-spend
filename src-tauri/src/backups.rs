@@ -182,6 +182,53 @@ fn staging_path(dir: &Path) -> PathBuf {
     dir.join(format!("{STAGING_PREFIX}{}-{nanos}-{n}{STAGING_SUFFIX}", std::process::id()))
 }
 
+/// The process id in a staging file's name, when `name` is exactly the shape `staging_path` makes
+/// (`.vaultspend-backup-<pid>-<nanos>-<n>.partial`). Anything else is not ours.
+fn staging_file_pid(name: &str) -> Option<u32> {
+    let mut parts = name.strip_prefix(STAGING_PREFIX)?.strip_suffix(STAGING_SUFFIX)?.split('-');
+    let pid = parts.next()?.parse().ok()?;
+    parts.next()?.parse::<u128>().ok()?;
+    parts.next()?.parse::<u64>().ok()?;
+    parts.next().is_none().then_some(pid)
+}
+
+/// Whether `name` is a half-written copy made by `staging_path`. Such a file is a plaintext (or
+/// protected) database in progress, so the "delete plaintext leftovers" scan lists it too.
+pub(crate) fn is_our_staging_filename(name: &str) -> bool {
+    staging_file_pid(name).is_some()
+}
+
+/// How old a staging file from another process must be before it counts as abandoned. A second
+/// Vault Spend window may be writing one right now, and a copy to a stalled drive stops touching it.
+const ABANDONED_STAGING_AGE: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+/// Removes half-written copies an earlier run abandoned in `dir` (the second backup folder). Only
+/// files named exactly like our staging files are considered: ones from this process (call this
+/// only while holding `MIRROR_ONE_AT_A_TIME`, when none of them can be in use) and ones from another
+/// process that have not been touched for `min_age`. Best-effort: a file that will not delete is left.
+fn remove_abandoned_staging_files(dir: &Path, min_age: std::time::Duration) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let Some(pid) = entry.file_name().to_str().and_then(staging_file_pid) else {
+            continue;
+        };
+        let Ok(metadata) = std::fs::symlink_metadata(entry.path()) else {
+            continue;
+        };
+        if !metadata.file_type().is_file() {
+            continue;
+        }
+        let old_enough = metadata
+            .modified()
+            .ok()
+            .and_then(|modified| modified.elapsed().ok())
+            .is_some_and(|age| age >= min_age);
+        if pid == std::process::id() || old_enough {
+            remove_staged(&entry.path());
+        }
+    }
+}
+
 /// Removes this operation's own staging artifacts: the staged database, its staged key, and any
 /// SQLite sidecar a verifying open may have left. Never touches anything else.
 fn remove_staged(staged_db: &Path) {
@@ -377,6 +424,7 @@ pub fn check_copy_dir(backups_dir: &Path, copy_dir: &Path) -> Result<(), String>
 pub fn mirror_backup(backups_dir: &Path, filename: &str, copy_dir: &Path) -> Result<PathBuf, String> {
     let _one_at_a_time = MIRROR_ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     check_copy_dir(backups_dir, copy_dir)?;
+    remove_abandoned_staging_files(copy_dir, ABANDONED_STAGING_AGE);
     crate::open_timing::mark("mirror_check_folder");
     let source = backups_dir.join(filename);
     let dest = copy_dir.join(filename);
@@ -630,6 +678,14 @@ impl PendingCopy {
         let _ = std::fs::write(second_copy_marker_path(&self.backups_dir), &self.filename);
     }
 
+    /// Clears the reminder, unless a newer copy has since written its own over it.
+    fn forget(&self) {
+        let marker = second_copy_marker_path(&self.backups_dir);
+        if std::fs::read_to_string(&marker).is_ok_and(|text| text.trim() == self.filename) {
+            let _ = std::fs::remove_file(marker);
+        }
+    }
+
     /// Makes the copy on a background thread, so a second folder on a slow or sleeping drive cannot
     /// hold up whatever started it. A failure is logged and never reported to the page, as before:
     /// the local backup is already saved, and the reminder stays so the next open tries again.
@@ -644,9 +700,7 @@ impl PendingCopy {
             let result = mirror_backup(&self.backups_dir, &self.filename, &self.copy_dir);
             crate::open_timing::record_background("backup_second_copy", began.elapsed(), result.is_ok());
             match result {
-                Ok(_) => {
-                    let _ = std::fs::remove_file(second_copy_marker_path(&self.backups_dir));
-                }
+                Ok(_) => self.forget(),
                 Err(e) => eprintln!(
                     "second backup copy failed (the backup itself succeeded): {}",
                     crate::error_detail::with_detail(MIRROR_COPY_FAILED, e)
@@ -694,6 +748,21 @@ pub fn wait_for_background_copies_up_to(limit: std::time::Duration) -> bool {
 /// second-folder copy that is running. Call it before something that must not race one.
 pub fn wait_for_background_copies() {
     let _ = wait_for_background_copies_up_to(COPY_WAIT_LIMIT);
+}
+
+/// Like `wait_for_background_copies`, but a copy that is still running when the time is up is an
+/// error to hand back, so a protection change never goes ahead while a copy that could land in
+/// plaintext is still being made.
+pub fn wait_for_background_copies_or_stop() -> Result<(), String> {
+    wait_for_background_copies_or_stop_within(COPY_WAIT_LIMIT)
+}
+
+fn wait_for_background_copies_or_stop_within(limit: std::time::Duration) -> Result<(), String> {
+    if wait_for_background_copies_up_to(limit) {
+        Ok(())
+    } else {
+        Err("A backup copy is still being made. Try again in a minute.".to_string())
+    }
 }
 
 /// Every backup on disk, newest first, with its display timestamp (parsed
