@@ -303,7 +303,7 @@ pub fn enable_profile_protection_with_recovery(
     paths: tauri::State<AppPaths>,
     runtime: tauri::State<AppStateHandle>,
 ) -> Result<String, String> {
-    crate::backups::wait_for_background_copies();
+    crate::backups::wait_for_background_copies_or_stop()?;
     crate::protection::password_rules::check_new_password(&password)?;
     enable_profile_protection_unchecked(password, recovery_code, app, paths, runtime)
 }
@@ -384,7 +384,7 @@ pub fn change_password(
     runtime: tauri::State<AppStateHandle>,
     sessions: tauri::State<Sessions>,
 ) -> Result<String, String> {
-    crate::backups::wait_for_background_copies();
+    crate::backups::wait_for_background_copies_or_stop()?;
     let (new_password, recovery_code, expected_generation) = sessions.take_verified_setup(&token, &answers, SetupKind::Password)?;
     if paths.current_generation() != expected_generation {
         return Err("The active profile changed before the password could be changed.".to_string());
@@ -511,7 +511,7 @@ pub fn remove_protection(
     runtime: tauri::State<AppStateHandle>,
     sessions: tauri::State<Sessions>,
 ) -> Result<(), String> {
-    crate::backups::wait_for_background_copies();
+    crate::backups::wait_for_background_copies_or_stop()?;
     if paths.current_generation() != expected_generation {
         return Err("The active profile changed before protection could be removed.".to_string());
     }
@@ -615,7 +615,7 @@ pub fn commit_recovery(
     paths: tauri::State<AppPaths>,
     sessions: tauri::State<Sessions>,
 ) -> Result<String, String> {
-    crate::backups::wait_for_background_copies();
+    crate::backups::wait_for_background_copies_or_stop()?;
     let (new_password, new_recovery_code, expected_generation) = sessions.take_verified_setup(&token, &answers, SetupKind::Recovery)?;
     if paths.current_generation() != expected_generation {
         return Err("Something else changed before recovery could finish.".to_string());
@@ -699,7 +699,7 @@ pub fn commit_protection_setup(
     status: tauri::State<LaunchStatus>,
     sessions: tauri::State<Sessions>,
 ) -> Result<StartupState, String> {
-    crate::backups::wait_for_background_copies();
+    crate::backups::wait_for_background_copies_or_stop()?;
     let (password, recovery_code, expected_generation) = sessions.take_verified_setup(&token, &answers, SetupKind::Password)?;
     if paths.current_generation() != expected_generation {
         return Err("The active profile changed before setup could finish.".to_string());
@@ -763,7 +763,7 @@ pub fn delete_protection_leftovers(
     device: tauri::State<DeviceSettingsStore>,
     runtime: tauri::State<AppStateHandle>,
 ) -> Result<Vec<String>, String> {
-    crate::backups::wait_for_background_copies();
+    crate::backups::wait_for_background_copies_or_stop()?;
     let _open = runtime.lock()?;
     ensure_cleanup_origin(&paths, &expected_profile_id, expected_generation)?;
     let db_path = current_db_path(&paths);

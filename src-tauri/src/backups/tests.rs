@@ -1473,3 +1473,121 @@ fn waiting_for_background_copies_gives_up_at_the_limit_on_a_stuck_copy_and_finis
     );
     assert_eq!(saved_backups(&copy_dir), saved_backups(&backups_dir));
 }
+
+fn write_staging_file(dir: &Path, name: &str, age: std::time::Duration) -> PathBuf {
+    let path = dir.join(name);
+    std::fs::write(&path, b"SQLite format 3\0plain").unwrap();
+    let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+    file.set_modified(std::time::SystemTime::now() - age).unwrap();
+    path
+}
+
+#[test]
+fn a_retry_removes_an_earlier_abandoned_partial_copy_but_leaves_a_recent_one_and_other_files_alone() {
+    let (backups_dir, copy_dir, pending) = one_due_copy("retry-orphan-partial");
+    let filename = saved_backups(&backups_dir)[0].clone();
+    pending.remember();
+    let hour = std::time::Duration::from_secs(3600);
+    let orphan = write_staging_file(&copy_dir, ".vaultspend-backup-4000000-111-0.partial", hour);
+    let orphan_key = keyfile::key_file_path_for(&orphan);
+    std::fs::write(&orphan_key, b"{}").unwrap();
+    let live = write_staging_file(&copy_dir, ".vaultspend-backup-4000001-222-0.partial", std::time::Duration::ZERO);
+    let someone_elses = write_staging_file(&copy_dir, "holiday.partial", hour);
+    let lookalike = write_staging_file(&copy_dir, ".vaultspend-backup-notes.partial", hour);
+
+    retry_unfinished_copy(&backups_dir, Some(&copy_dir));
+    wait_for_background_copies();
+
+    assert_eq!(saved_backups(&copy_dir), vec![filename], "the copy itself still arrives");
+    assert!(
+        !orphan.exists() && !orphan_key.exists(),
+        "the abandoned partial copy and its key are gone"
+    );
+    assert!(
+        live.exists(),
+        "a partial copy that may still be being written by another Vault Spend is left alone"
+    );
+    assert!(
+        someone_elses.exists() && lookalike.exists(),
+        "files that are not clearly ours are never touched"
+    );
+}
+
+#[test]
+fn a_partial_copy_left_by_this_same_run_is_removed_before_the_next_copy() {
+    let (backups_dir, copy_dir, pending) = one_due_copy("retry-own-partial");
+    pending.remember();
+    let name = format!(".vaultspend-backup-{}-333-0.partial", std::process::id());
+    let own = write_staging_file(&copy_dir, &name, std::time::Duration::ZERO);
+
+    retry_unfinished_copy(&backups_dir, Some(&copy_dir));
+    wait_for_background_copies();
+
+    assert!(
+        !own.exists(),
+        "copies run one at a time, so an earlier partial file of this run is never in use"
+    );
+}
+
+#[test]
+fn a_second_copy_that_fails_keeps_the_reminder_so_the_next_open_tries_again() {
+    let (backups_dir, copy_dir, pending) = one_due_copy("failed-copy-keeps-reminder");
+    std::fs::remove_dir_all(&copy_dir).unwrap();
+
+    pending.start_in_background();
+    wait_for_background_copies();
+
+    assert!(second_copy_marker_path(&backups_dir).exists(), "the copy failed, so the reminder stays");
+}
+
+#[test]
+fn a_reminder_holding_a_path_is_rejected_and_dropped() {
+    let (backups_dir, copy_dir, _pending) = one_due_copy("reminder-with-path");
+    std::fs::create_dir_all(backups_dir.join("vaultspend-1")).unwrap();
+    std::fs::write(backups_dir.join("vaultspend-1").join("x.db"), b"SQLite format 3\0plain").unwrap();
+    std::fs::write(second_copy_marker_path(&backups_dir), "vaultspend-1/x.db").unwrap();
+
+    retry_unfinished_copy(&backups_dir, Some(&copy_dir));
+    wait_for_background_copies();
+
+    assert!(!second_copy_marker_path(&backups_dir).exists());
+    assert!(!copy_dir.join("x.db").exists() && !copy_dir.join("vaultspend-1").exists());
+}
+
+#[test]
+fn a_finished_copy_leaves_a_newer_copys_reminder_in_place() {
+    let (backups_dir, _copy_dir, older) = one_due_copy("reminder-not-shared");
+    older.remember();
+    std::fs::write(second_copy_marker_path(&backups_dir), "vaultspend-20260919-090000.db").unwrap();
+
+    older.forget();
+
+    assert_eq!(
+        std::fs::read_to_string(second_copy_marker_path(&backups_dir)).unwrap(),
+        "vaultspend-20260919-090000.db",
+        "the older copy finishing must not clear the newer copy's reminder"
+    );
+}
+
+#[test]
+fn a_finished_copy_clears_its_own_reminder() {
+    let (backups_dir, _copy_dir, pending) = one_due_copy("reminder-cleared");
+    pending.remember();
+
+    pending.forget();
+
+    assert!(!second_copy_marker_path(&backups_dir).exists());
+}
+
+#[test]
+fn waiting_that_runs_out_of_time_stops_with_a_plain_message_instead_of_carrying_on() {
+    let (_backups_dir, _copy_dir, pending) = one_due_copy("wait-stuck-message");
+    let stuck = MIRROR_ONE_AT_A_TIME.lock().unwrap();
+
+    pending.start_in_background();
+    let result = wait_for_background_copies_or_stop_within(std::time::Duration::from_millis(150));
+    drop(stuck);
+    wait_for_background_copies_up_to(std::time::Duration::from_secs(30));
+
+    assert_eq!(result, Err("A backup copy is still being made. Try again in a minute.".to_string()));
+}

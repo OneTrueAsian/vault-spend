@@ -68,10 +68,11 @@ fn collect_plaintext_dbs(dir: &Path, kind: LeftoverKind, required: bool, include
         // program entirely) from also using it. `mirror_backup` already applies this same "only
         // files named like ours" rule when writing there; listing (and, through it, deletion) must
         // apply it too.
+        // A half-written copy an interrupted background copy left behind is ours too, and just as readable.
         let name_matches = path
             .file_name()
             .and_then(|n| n.to_str())
-            .is_some_and(crate::backups::is_our_backup_filename);
+            .is_some_and(|n| crate::backups::is_our_backup_filename(n) || crate::backups::is_our_staging_filename(n));
         if name_matches {
             if let Some(entry) = plaintext_entry(&path, kind)? {
                 out.push(entry);
@@ -233,6 +234,38 @@ mod tests {
             !leftovers.iter().any(|l| l.path.ends_with("vaultspend-20260919-090000.db")),
             "a file with a key file beside it is not a plaintext leftover"
         );
+    }
+
+    #[test]
+    fn an_abandoned_partial_copy_in_either_backup_folder_is_listed_and_can_be_deleted() {
+        let dir = temp_dir("partial-copy");
+        let db_path = dir.join("vaultspend.db");
+        let mirror = dir.join("mirror");
+        let local = backups::backups_dir_for(&db_path, false);
+        std::fs::create_dir_all(&mirror).unwrap();
+        std::fs::create_dir_all(&local).unwrap();
+        let partial_name = ".vaultspend-backup-4000000-111-0.partial";
+        for folder in [&mirror, &local] {
+            std::fs::write(folder.join(partial_name), b"SQLite format 3\0plain").unwrap();
+        }
+        std::fs::write(mirror.join("holiday.partial"), b"SQLite format 3\0not ours").unwrap();
+
+        let leftovers = list_leftovers(&db_path, Some(&mirror)).unwrap();
+
+        assert!(leftovers
+            .iter()
+            .any(|l| l.path.ends_with(partial_name) && l.kind == LeftoverKind::MirroredPlaintextBackup));
+        assert!(leftovers
+            .iter()
+            .any(|l| l.path.ends_with(partial_name) && l.kind == LeftoverKind::PlaintextBackup));
+        assert!(!leftovers.iter().any(|l| l.path.ends_with("holiday.partial")));
+
+        let paths: Vec<_> = leftovers.iter().map(|l| l.path.clone()).collect();
+        assert!(delete_leftovers(&paths, &db_path, Some(&mirror), &dir.join("live-protected.db"))
+            .unwrap()
+            .is_empty());
+        assert!(!mirror.join(partial_name).exists() && !local.join(partial_name).exists());
+        assert!(mirror.join("holiday.partial").exists());
     }
 
     #[test]
