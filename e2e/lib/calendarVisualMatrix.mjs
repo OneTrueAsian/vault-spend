@@ -176,11 +176,16 @@ export async function runCalendarMatrix(style) {
     assert.ok(again?.label?.startsWith("Choose "), `${where}: the calendar button still takes a real click`);
     await b.$(".calendar-popover").waitForExist({ timeout: 5000 });
     const item = kind === "date" ? ".calendar-popover .calendar-day:not(.is-selected):not(.is-outside):not(:disabled)" : ".calendar-popover .calendar-month:not(.is-selected):not(:disabled)";
+    // A month field that starts at this month (Withdraw month) has nothing left to click in December: step to next year first.
+    if (kind === "month" && !(await b.$(item).isExisting())) {
+      await (await b.$('.calendar-popover button[aria-label="Next year"]')).click();
+      await waitUntilOrDiagnose(b, async () => b.$(item).isExisting(), { timeoutMsg: `${where}: the next year has a month to click` });
+    }
     const wanted = await b.execute((item) => { const el = document.querySelector(item); return el.getAttribute("data-date") || el.getAttribute("data-month"); }, item);
     const clicked = await clickAtCentre(b, item);
     assert.equal(clicked?.date ?? clicked?.month, wanted, `${where}: the real click chose ${wanted}, not something underneath: ${JSON.stringify(clicked)}`);
     await waitUntilOrDiagnose(b, async () => !(await b.$(".calendar-popover").isExisting()), { timeoutMsg: `${where}: choosing closes the calendar` });
-    assert.equal(await valueOf(fieldSelector), wanted, `${where}: the field holds the item that was clicked`);
+    assert.equal(await valueOf(fieldSelector), wanted.replace(/^(\d{4})-(\d)$/, "$1-0$2"), `${where}: the field holds the item that was clicked`); // a month button's data-month is "2027-1"; the field holds "2027-01"
     findings.push({ where: `${where} chosen by click`, item: wanted });
   }
 

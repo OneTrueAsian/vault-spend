@@ -46,9 +46,9 @@ try {
             + track.clientWidth * parseFloat(tick.style.left) / 100 + parseFloat(getComputedStyle(tick).marginLeft)) : null,
         };
       }), scope);
-      assert.ok(geometry.length > 0, `${page}: chart tracks exist`);
+      assert.ok(geometry.length > 0, `${page}: chart tracks exist`); assert.ok(geometry.some(row => row.offset !== null), `${page}: at least one track has a bar to measure`);
       for (const row of geometry) {
-        assert.ok(row.offset !== null && Math.abs(row.offset) <= 1, `${page}/${theme}/${width}: spending starts at zero, offset=${row.offset}`);
+        if (row.offset !== null) assert.ok(Math.abs(row.offset) <= 1, `${page}/${theme}/${width}: spending starts at zero, offset=${row.offset}`); // a month with nothing spent yet (early in a month) draws a track with no bar to measure
         if (row.tickError !== null) assert.ok(Math.abs(row.tickError) <= 1, `${page}: income tick shares the track origin`);
       }
       await b.$(scope).scrollIntoView({ block: "center" });
@@ -88,7 +88,7 @@ try {
         await b.execute(scope => document.querySelector(`${scope} .stacked-rows-tick`).click(), scope);
         assert.match((await panel()).text, /What (came in|they earned)/);
         await b.keys("Escape");
-        await b.execute(scope => [...document.querySelector(`${scope} .stacked-rows-row`).querySelectorAll('.stacked-rows-seg')].at(-1).click(), scope);
+        await b.execute(scope => [...[...document.querySelectorAll(`${scope} .stacked-rows-row`)].find(row => row.querySelector('.stacked-rows-seg')).querySelectorAll('.stacked-rows-seg')].at(-1).click(), scope);
         assert.match((await panel()).text, /Section total: \$/);
         await b.keys("Escape");
       }

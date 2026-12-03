@@ -48,6 +48,21 @@ export function lastDayOfMonth(offset, now = new Date()) {
   return `${y}-${String(m).padStart(2, "0")}-${String(daysInMonthOf(y, m)).padStart(2, "0")}`;
 }
 
+/**
+ * How a savings target is shared out, the way Ask the Vault does it: each category can give up its usual month times the month count, cut down to
+ * whole cents; the target (or all of that room if it is smaller) is shared in proportion to the room, and the spare cents go to the largest
+ * remainders, ties in list order. `usualCents` is in the categories' alphabetical order, as the result table lists them.
+ */
+export function allocateTarget(targetCents, usualCents, months) {
+  const room = usualCents.map(c => c * months.num / months.den);
+  const total = room.reduce((a, c) => a + c, 0n);
+  const allocated = targetCents < total ? targetCents : total;
+  const shares = room.map((c, i) => ({ i, cents: total ? allocated * c / total : 0n, rest: total ? allocated * c % total : 0n }));
+  let spare = allocated - shares.reduce((a, s) => a + s.cents, 0n);
+  for (const s of [...shares].sort((a, b) => (a.rest > b.rest ? -1 : a.rest < b.rest ? 1 : a.i - b.i))) { if (!spare) break; s.cents++; spare--; }
+  return shares.map(s => s.cents);
+}
+
 const roundHalfUp = (num, den) => (2n * num + den) / (2n * den);
 
 /** The approximate monthly cut and limit for a category that was allocated `allocatedCents` over `months` ({ num, den } months). */
