@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { DragDropProvider, DragOverlay, KeyboardSensor, PointerSensor, useDragDropManager, type DragEndEvent, type DragOverEvent } from "@dnd-kit/react";
 import { useSortable } from "@dnd-kit/react/sortable";
 import { SortableKeyboardPlugin } from "@dnd-kit/dom/sortable";
@@ -102,6 +102,8 @@ interface SortableState {
   labelOf: (id: WidgetId) => string;
   /** The visible cards in the order they are drawn now (the live order while a card is held). */
   visible: WidgetId[];
+  /** The id of the hidden text that says how to move a card with the keyboard. */
+  hintId: string;
 }
 const SortableStateContext = createContext<SortableState | null>(null);
 
@@ -135,9 +137,10 @@ export function DashboardSortable(props: {
   });
 
   const drawn = live ?? order;
+  const hintId = useId();
   const state = useMemo(
-    () => ({ disabled, isHidden, labelOf, visible: drawn.filter((w) => !isHidden(w)) }),
-    [disabled, isHidden, labelOf, drawn],
+    () => ({ disabled, isHidden, labelOf, visible: drawn.filter((w) => !isHidden(w)), hintId }),
+    [disabled, isHidden, labelOf, drawn, hintId],
   );
 
   const reset = useCallback(() => {
@@ -179,6 +182,7 @@ export function DashboardSortable(props: {
       <DragDropProvider sensors={sensors} plugins={plugins} onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd}>
         <CancelGuard disabled={disabled} visibleKey={visibleKey} orderKey={orderKey} session={session} onCancelled={reset} />
         {children(drawn)}
+        {!disabled && <span id={hintId} className="sr-only">Press Space, then the arrow keys, then Space to drop. Press Escape to cancel.</span>}
         <DragOverlay>{(source) => <div className="dashboard-drag-preview">{labelOf(source.id as WidgetId)}</div>}</DragOverlay>
       </DragDropProvider>
     </SortableStateContext.Provider>
@@ -253,6 +257,7 @@ function ActiveCard({ id, state, children }: { id: WidgetId; state: SortableStat
               ref: handleRef,
               "aria-roledescription": "sortable card handle",
               "aria-label": `Reorder ${state.labelOf(id)}`,
+              "aria-describedby": state.hintId,
             },
         cardRef: ref,
         isDragging: inactive ? false : isDragging,

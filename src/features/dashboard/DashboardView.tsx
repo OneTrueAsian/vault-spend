@@ -1,7 +1,7 @@
 import { hiddenAccountCount } from "../../shared/lib/hiddenAccounts";
 import "./DashboardCards.css";
 import "./FirstRunChecklist.css";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { isPrivacyOn, subscribePrivacy } from "../../shared/lib/privacy";
 import { Info, Leaf } from "lucide-react";
 import { CategoryIcon, BucketIcon, BudgetGroupIcon, IconEntryGlyph, flatIconEntry } from "../../shared/ui/icons";
@@ -1173,9 +1173,28 @@ export function DashboardView({
     return null;
   }
 
+  // A card that joins or leaves a row (or the top Safe to spend row) is re-created, which drops focus from the arrow that
+  // was just pressed; put it back on that card's same arrow, or the other one when this one has nowhere left to go (DASH-5).
+  const pendingArrowFocus = useRef<{ id: WidgetId; label: "Move up" | "Move down" } | null>(null);
+  useLayoutEffect(() => {
+    const pending = pendingArrowFocus.current;
+    if (!pending) return;
+    pendingArrowFocus.current = null;
+    const card = Array.from(document.querySelectorAll<HTMLElement>("[data-widget-id]")).find((el) => el.dataset.widgetId === pending.id);
+    const other = pending.label === "Move up" ? "Move down" : "Move up";
+    for (const label of [pending.label, other]) {
+      const arrow = card?.querySelector<HTMLButtonElement>(`.dashboard-widget-controls button[aria-label="${label}"]`);
+      if (arrow && !arrow.disabled) {
+        arrow.focus();
+        return;
+      }
+    }
+  });
+
   function moveWidget(index: number, dir: -1 | 1) {
     const next = moveByStep(layoutWidgets, layoutWidgets[index], dir, isHiddenWidget);
     if (next === layoutWidgets) return;
+    pendingArrowFocus.current = { id: layoutWidgets[index], label: dir < 0 ? "Move up" : "Move down" };
     onSetLayoutWidgets(next);
     announceMove(layoutWidgets[index], next);
   }
@@ -1188,6 +1207,13 @@ export function DashboardView({
 
   function removeWidget(id: WidgetId) {
     onSetLayoutWidgets(layoutWidgets.filter((w) => w !== id));
+  }
+
+  // The narrow list removes through the same path as the card's ✕, and says so, since no card disappears from view there.
+  function removeWidgetFromList(id: WidgetId) {
+    removeWidget(id);
+    setLayoutAnnouncement(`Removed ${widgetLabel(id)}.`);
+    setLayoutAnnouncementCount((n) => n + 1);
   }
 
   const presetKey = matchingLayoutPreset(layoutWidgets, customPresets);
@@ -1311,7 +1337,7 @@ export function DashboardView({
           </button>
         </div>
       </div>
-      {!customizeMode && <FirstRunChecklist steps={checklistSteps} />}
+      {!customizeMode && <FirstRunChecklist steps={checklistSteps} noAccounts={accounts.length === 0} />}
       {/* After setup, Ask the Vault stays this big card, directly under the title row; don't shrink
           it into the title row. DashboardView.test.tsx and feature270 pin this. The one exception (VS-149, the
           owner's later decision to follow the demo): Safe to spend on and first puts the two side by side below. */}
@@ -1354,7 +1380,7 @@ export function DashboardView({
         </p>
       )}
 
-      {showReorderList && <ReorderList order={layoutWidgets} isHidden={isHiddenWidget} labelOf={widgetLabel} onCommit={commitMove} />}
+      {showReorderList && <ReorderList order={layoutWidgets} isHidden={isHiddenWidget} labelOf={widgetLabel} onCommit={commitMove} onRemove={removeWidgetFromList} />}
 
       {!showReorderList && rowsFor(heroSafe ? drawnOrder.filter((id) => id !== "safe_to_spend") : drawnOrder).map((row) =>
         row.isCompactRow ? (

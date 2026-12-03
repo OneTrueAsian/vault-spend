@@ -14,6 +14,7 @@ const none = () => false;
 let container: HTMLDivElement;
 let root: Root;
 const commits: { next: WidgetId[]; id: WidgetId }[] = [];
+const removed: WidgetId[] = [];
 
 // Holds the order the way the Dashboard does, so a move really re-orders the rows.
 function Harness({ start, isHidden = none }: { start: WidgetId[]; isHidden?: (id: WidgetId) => boolean }) {
@@ -26,6 +27,10 @@ function Harness({ start, isHidden = none }: { start: WidgetId[]; isHidden?: (id
       onCommit={(next, id) => {
         commits.push({ next, id });
         setOrder(next);
+      }}
+      onRemove={(id) => {
+        removed.push(id);
+        setOrder((o) => o.filter((w) => w !== id));
       }}
     />
   );
@@ -41,6 +46,7 @@ const click = (el: HTMLElement) => act(() => el.click());
 
 beforeEach(() => {
   commits.length = 0;
+  removed.length = 0;
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -165,5 +171,42 @@ describe("ReorderList (narrow-window reorder, VS-151)", () => {
     const options = await openMoveBefore("trend_spending");
     await act(async () => options[0].click());
     expect(document.activeElement).toBe(container.querySelector(`[data-reorder-id="trend_spending"] .menu-select-toggle`));
+  });
+
+  it("every row has a Remove button named with its title, in the row's actions, that removes just that card (DASH-1)", async () => {
+    await show(ORDER);
+    const remove = button(`Remove ${widgetLabel("runway")}`);
+    expect(remove.closest("[data-reorder-id]")!.getAttribute("data-reorder-id")).toBe("runway");
+    expect(remove.closest(".dashboard-reorder-actions")).not.toBeNull();
+    click(remove);
+    expect(removed).toEqual(["runway"]);
+    expect(commits).toEqual([]);
+    expect(titles()).toEqual(["stat_net_worth", "stat_cash", "trend_spending"].map((id) => widgetLabel(id as WidgetId)));
+  });
+
+  it("after Remove, focus goes to the next row's Remove button, or the one before when the last row went (DASH-1)", async () => {
+    await show(ORDER);
+    const cash = button(`Remove ${widgetLabel("stat_cash")}`);
+    cash.focus();
+    click(cash);
+    expect(document.activeElement).toBe(button(`Remove ${widgetLabel("runway")}`));
+    const last = button(`Remove ${widgetLabel("trend_spending")}`);
+    last.focus();
+    click(last);
+    expect(document.activeElement).toBe(button(`Remove ${widgetLabel("runway")}`));
+  });
+
+  it("removing the last remaining card moves focus to the empty list (DASH-1)", async () => {
+    await show(["runway"]);
+    const only = button(`Remove ${widgetLabel("runway")}`);
+    only.focus();
+    click(only);
+    expect(rows()).toHaveLength(0);
+    expect(document.activeElement).toBe(container.querySelector(".dashboard-reorder-list"));
+  });
+
+  it("never offers Remove for a hidden Safe to spend (DASH-1)", async () => {
+    await show(["safe_to_spend", "runway"], hiddenSafe);
+    expect(container.querySelector(`[aria-label="Remove ${widgetLabel("safe_to_spend")}"]`)).toBeNull();
   });
 });

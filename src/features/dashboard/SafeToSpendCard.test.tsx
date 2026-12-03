@@ -122,6 +122,14 @@ describe("Safe to spend buffer slider", () => {
     expect(container.querySelector(".safe-amount")?.textContent).toBe("$4,700.00");
   });
 
+  it("shows an earlier buffer with cents the same way beside the slider and in the sum, not rounded in one place only (DASH-7)", async () => {
+    await show("1234.56");
+    expect(container.querySelector("output")?.textContent).toBe("$1,234.56");
+    expect(slider()!.getAttribute("aria-valuetext")).toBe("$1,234.56");
+    expect(container.textContent).toContain("− $1,234.56 buffer");
+    expect(container.querySelector(".safe-amount")?.textContent).toBe("$3,765.44");
+  });
+
   it("lets the slider reach a larger buffer saved earlier, so it never disagrees with the maths", async () => {
     await show("12000");
     expect(slider()!.max).toBe("12000");

@@ -111,11 +111,23 @@ describe("DashboardSortable", () => {
     expect(grip("safe_to_spend").hasAttribute("aria-label")).toBe(false);
   });
 
+  it("describes how to move a card with the keyboard, in words only, on every grip (DASH-6)", async () => {
+    await show();
+    const grip = (id: string) => container.querySelector(`[data-grip="${id}"]`) as HTMLElement;
+    for (const id of ["income", "runway", "spending"]) {
+      const hint = document.getElementById(grip(id).getAttribute("aria-describedby")!);
+      expect(hint?.textContent).toBe("Press Space, then the arrow keys, then Space to drop. Press Escape to cancel.");
+      expect(hint?.className).toContain("sr-only");
+    }
+    expect(grip("safe_to_spend").hasAttribute("aria-describedby")).toBe(false);
+  });
+
   it("gives no grip any drag attributes when disabled", async () => {
     await show({ disabled: true });
     for (const el of container.querySelectorAll("[data-grip]")) {
       expect(el.hasAttribute("aria-roledescription")).toBe(false);
       expect(el.hasAttribute("aria-label")).toBe(false);
+      expect(el.hasAttribute("aria-describedby")).toBe(false);
       expect(el.hasAttribute("aria-pressed")).toBe(false);
     }
   });
@@ -131,7 +143,10 @@ describe("DashboardSortable", () => {
     const text = document.body.textContent ?? "";
     expect(text).not.toMatch(/Draggable item|dropped over|Picked up|droppable target|draggable item/i);
     expect(document.body.querySelector("[role='status'], [aria-live]")).toBeNull();
-    expect(document.body.querySelector("[aria-describedby]")).toBeNull();
+    // The only description is the app's own keyboard hint (DASH-6), never the library's.
+    for (const el of document.body.querySelectorAll("[aria-describedby]")) {
+      expect(document.getElementById(el.getAttribute("aria-describedby")!)?.textContent).toMatch(/^Press Space, then the arrow keys/);
+    }
     expect(document.body.querySelector("[id^='dnd-']")).toBeNull();
   });
 });
