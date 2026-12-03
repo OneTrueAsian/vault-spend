@@ -78,7 +78,7 @@ export function TransactionFilterBar({
         <button
           type="button"
           className="account-filter-toggle"
-          aria-expanded={open}
+          aria-expanded={open || keepOpen.focused()}
           aria-controls="ledger-filters-group"
           onClick={() => setOpen((v) => !v)}
         >

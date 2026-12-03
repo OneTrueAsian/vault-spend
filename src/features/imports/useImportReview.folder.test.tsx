@@ -165,6 +165,30 @@ describe("useImportReview with a folder export", () => {
     expect(call.mock.calls.some(([c]) => String(c).startsWith("commit") || c === "dismiss_folder_import")).toBe(false);
   });
 
+  it("Dismiss closes the review, dismisses only that export and says how to get it back", async () => {
+    const call = vi.fn(async (command: string) => (command === "list_categories" ? [] : command === "dismiss_folder_import" ? undefined : { batch: batch(), preview: preview("t1") }));
+    const { api, status, onFolderChanged } = mount(call);
+    await act(async () => void (await api().beginFolder(41, false, 7)));
+    await act(async () => api().dismissFolderReview());
+    expect(call).toHaveBeenCalledWith("dismiss_folder_import", { batchId: 41 });
+    expect(api().pendingImport).toBeNull();
+    expect(status).toHaveBeenLastCalledWith(expect.stringContaining("Review again"), "info");
+    expect(onFolderChanged).toHaveBeenCalled();
+  });
+
+  it("keeps the review open and says why when Dismiss fails", async () => {
+    const call = vi.fn(async (command: string) => {
+      if (command === "list_categories") return [];
+      if (command === "dismiss_folder_import") throw new Error("Could not dismiss.");
+      return { batch: batch(), preview: preview("t1") };
+    });
+    const { api } = mount(call);
+    await act(async () => void (await api().beginFolder(41, false, 7)));
+    await act(async () => api().dismissFolderReview());
+    expect(api().pendingImport).not.toBeNull();
+    expect(api().notice).toContain("Could not dismiss");
+  });
+
   it("a refused commit re-reads the same export and keeps the review open", async () => {
     let commits = 0;
     const call = vi.fn(async (command: string) => {

@@ -181,6 +181,16 @@ describe("FolderActivityDialog", () => {
     expect(q("[data-folder-review-again='90']")).not.toBeNull();
   });
 
+  it("names what each handled-files toggle shows or hides", async () => {
+    const s = state(vi.fn());
+    s.activity = [90, 89, 88, 87].map((id) => entry(id, `Bank_${id}.csv`, "older", true));
+    render(s);
+    const toggle = document.querySelector<HTMLButtonElement>("[data-folder-handled-toggle]")!;
+    expect(toggle.getAttribute("aria-label")).toBe("Show 4 files already dealt with");
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute("aria-label")).toBe("Hide 4 files already dealt with");
+  });
+
   it("leaves one or two handled files as ordinary rows", () => {
     const s = state(vi.fn());
     s.activity = [entry(90, "A.csv", "older", true), entry(89, "B.csv", "older", true)];
@@ -217,6 +227,16 @@ describe("FolderActivityDialog", () => {
     await act(async () => q("[data-folder-show-more]")!.click());
     expect(document.querySelectorAll("[data-folder-activity-entry]").length).toBe(14);
     expect(q("[data-folder-show-more]")).toBeNull();
+  });
+
+  it("moves focus to the first newly shown row when Show more goes away", async () => {
+    const s = state(vi.fn());
+    s.activity = Array.from({ length: 14 }, (_, i) => entry(100 - i, `File ${i}.csv`, "unreadable"));
+    render(s);
+    const more = q("[data-folder-show-more]")!;
+    act(() => more.focus());
+    await act(async () => more.click());
+    expect(document.activeElement).toBe(document.querySelectorAll("[data-folder-activity-entry]")[10]);
   });
 
   it("explains which files are picked up when nothing has been looked at yet", () => {

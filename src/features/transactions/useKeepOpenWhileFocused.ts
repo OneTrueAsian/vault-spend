@@ -1,17 +1,15 @@
-import { useRef, type FocusEvent } from "react";
+import { useState, type FocusEvent } from "react";
 
 /** A folded group must not hide the control that holds keyboard focus when the window narrows.
  * Spread `props` on the group; `focused()` says whether focus is inside it right now. */
 export function useKeepOpenWhileFocused() {
-  const inside = useRef(false);
+  const [inside, setInside] = useState(false);
   return {
-    focused: () => inside.current,
+    focused: () => inside,
     props: {
-      onFocus: () => {
-        inside.current = true;
-      },
+      onFocus: () => setInside(true),
       onBlur: (e: FocusEvent<HTMLElement>) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) inside.current = false;
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setInside(false);
       },
     },
   };

@@ -196,7 +196,13 @@ export function TransactionsTable({
   // ⋯. A blur to somewhere else is left alone, and a row that is gone (deleted) has nothing to take it.
   const lastConfirmingId = useRef(confirmingDeleteId);
   const lastTaggingId = useRef(taggingId);
+  // The empty-state button sits in the row that disappears once it works (Clear filters), so focus goes to the table.
+  const emptyActionUsed = useRef(false);
   useLayoutEffect(() => {
+    if (emptyActionUsed.current && filteredTransactions.length > 0) {
+      emptyActionUsed.current = false;
+      if (document.activeElement === document.body) document.querySelector<HTMLElement>(".ledger-table-scroll")?.focus();
+    }
     const giveBackFocus = (id: number | null) => {
       const active = document.activeElement;
       if (id === null || (active && active !== document.body)) return;
@@ -223,7 +229,7 @@ export function TransactionsTable({
     return () => covered.forEach((el) => el.removeAttribute("inert"));
   }, [confirmingDeleteId]);
   return (
-    <div className="ledger-table-scroll" ref={setTransactionsScrollEl}>
+    <div className="ledger-table-scroll" ref={setTransactionsScrollEl} tabIndex={-1}>
       <table className={transactionDensity === "compact" ? "ledger ledger-compact" : "ledger"}>
         <colgroup>
           <col style={{ width: transactionsNarrow ? "6%" : "4%" }} />
@@ -727,7 +733,7 @@ export function TransactionsTable({
             <tr>
               <td colSpan={transactionColumnCount} className="empty-state">
                 <p>{transactions.length === 0 ? "No transactions yet." : "No transactions match your filters."}</p>
-                {emptyAction && <button type="button" className="modal-secondary" onClick={emptyAction.onClick} disabled={emptyAction.disabled}>
+                {emptyAction && <button type="button" className="modal-secondary" onClick={() => { emptyActionUsed.current = true; emptyAction.onClick(); }} disabled={emptyAction.disabled}>
                   {emptyAction.label}
                 </button>}
               </td>

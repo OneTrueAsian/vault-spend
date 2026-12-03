@@ -184,6 +184,18 @@ describe("TransactionsTable", () => {
     act(() => state().querySelector<HTMLButtonElement>("button")!.click());
     expect(clear).toHaveBeenCalledTimes(1);
   });
+
+  it("moves focus to the table when the empty-state action is used and its button goes away", () => {
+    const clear = vi.fn();
+    const empty = { ...baseProps(twoRows, []), pagedTransactions: [], filteredTransactions: [], emptyAction: { label: "Clear filters", onClick: clear } };
+    show(empty);
+    const button = container.querySelector<HTMLButtonElement>(".empty-state button")!;
+    focus(button);
+    act(() => button.click());
+    show(baseProps(twoRows, []));
+    expect(container.querySelector(".empty-state")).toBeNull();
+    expect(document.activeElement).toBe(container.querySelector(".ledger-table-scroll"));
+  });
   const colWidthTotal = () => [...container.querySelectorAll<HTMLElement>("colgroup col")].reduce((sum, c) => sum + parseFloat(c.style.width), 0);
   const rows = () => [...container.querySelectorAll<HTMLTableRowElement>("tbody tr[data-payment-row]")];
   const menuItem = (label: string) =>

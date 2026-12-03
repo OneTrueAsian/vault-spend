@@ -52,6 +52,7 @@ function review(rows: ImportRow[], over: Partial<ImportReview> = {}): ImportRevi
     leaveRestOfRowsUncategorized: vi.fn(),
     confirmPendingImport: vi.fn(),
     cancelPendingImport: vi.fn(),
+    dismissFolderReview: vi.fn(),
     notice: null,
     ...over,
   } as ImportReview;
@@ -148,7 +149,7 @@ describe("ImportReviewDialog", () => {
       expect(statuses).toEqual(["New", "Pending at bank", "Already added"]);
     });
 
-    it("keeps Review later when all rows in the folder export were already added", () => {
+    it("keeps Review later and offers Dismiss when all rows in the folder export were already added", () => {
       const r = folderReview(false, true);
       r.pendingImport!.preview.rows = [row(2, { is_duplicate: true })];
       r.includedIndices = new Set();
@@ -159,6 +160,15 @@ describe("ImportReviewDialog", () => {
       act(() => later.click());
       expect(r.cancelPendingImport).toHaveBeenCalledOnce();
       expect(r.confirmPendingImport).not.toHaveBeenCalled();
+      const dismiss = dialog()!.querySelector<HTMLButtonElement>("[data-import-dismiss]")!;
+      expect(dismiss.textContent).toBe("Dismiss");
+      act(() => dismiss.click());
+      expect(r.dismissFolderReview).toHaveBeenCalledOnce();
+    });
+
+    it("offers no Dismiss while a folder export still has something new to import", () => {
+      show(folderReview(false, true));
+      expect(dialog()!.querySelector("[data-import-dismiss]")).toBeNull();
     });
 
     it("keeps Cancel for a picked file", () => {

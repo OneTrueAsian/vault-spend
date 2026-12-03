@@ -284,6 +284,15 @@ describe("FolderImportsSettings", () => {
     expect(document.querySelector("[data-folder-toggle='new']")).toBeNull();
   });
 
+  it("puts focus on the saved name's summary line when saving folds it away", async () => {
+    await render({ enabled: true, folder: "D:/Exports", folder_missing: false, mappings: [saved(5, "Card"), saved(6, "Savings")], pending: [] });
+    await openRow(5);
+    const save = button("[data-folder-mapping='5'] [data-folder-save-mapping]");
+    act(() => save.focus());
+    await act(async () => save.click());
+    expect(document.activeElement).toBe(button("[data-folder-toggle='5']"));
+  });
+
   it("explains the Amounts choice once, not on every name", async () => {
     await render({ enabled: true, folder: "D:/Exports", folder_missing: false, mappings: [saved(5, "Card"), saved(6, "Savings")], pending: [] });
     await openRow(5);

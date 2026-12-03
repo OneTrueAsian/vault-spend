@@ -408,6 +408,26 @@ export function useImportReview({
     }
   }
 
+  /** A folder export with nothing new in it: closes the review and dismisses the export, so it stops waiting.
+   * "Review again" in Folder activity brings it back. */
+  async function dismissFolderReview() {
+    const folder = pendingImport?.folder;
+    if (!folder || busy) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await call("dismiss_folder_import", { batchId: folder.batchId });
+    } catch (e) {
+      setNotice(errorMessage(e));
+      setBusy(false);
+      return;
+    }
+    clearPendingImport();
+    setStatus(`Dismissed ${folder.fileName}. It won't be queued again; use Review again in Folder activity if you change your mind.`, "info");
+    onFolderChanged?.();
+    setBusy(false);
+  }
+
   return {
     pendingImport,
     includedIndices,
@@ -429,6 +449,7 @@ export function useImportReview({
     leaveRestOfRowsUncategorized,
     confirmPendingImport,
     cancelPendingImport,
+    dismissFolderReview,
     notice,
   };
 }
