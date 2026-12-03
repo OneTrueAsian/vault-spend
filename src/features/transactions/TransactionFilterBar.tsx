@@ -7,6 +7,7 @@ import { CategoryFilterDropdown } from "./CategoryFilterDropdown";
 import { AccountFilterDropdown, type AccountFilterValue } from "./AccountFilterDropdown";
 import { MemberFilterDropdown, type MemberFilterValue } from "./MemberFilterDropdown";
 import { MoreFiltersPopover } from "./MoreFiltersPopover";
+import { useKeepOpenWhileFocused } from "./useKeepOpenWhileFocused";
 
 import type { Account, FamilyMember } from "../../shared/lib/types";
 
@@ -55,6 +56,7 @@ export function TransactionFilterBar({
   setFilterTag,
 }: TransactionFilterBarProps) {
   const [open, setOpen] = useState(false);
+  const keepOpen = useKeepOpenWhileFocused();
   const applied = [
     filterCategory !== "all",
     filterAccountIds !== "all",
@@ -85,7 +87,7 @@ export function TransactionFilterBar({
         </button>
       )}
       {/* The same elements in both layouts, only hidden when narrow and closed, so a width change keeps their state and focus. */}
-      <div className="ledger-filters-group" id="ledger-filters-group" hidden={narrow && !open}>
+      <div className="ledger-filters-group" id="ledger-filters-group" hidden={narrow && !open && !keepOpen.focused()} {...keepOpen.props}>
       <CategoryFilterDropdown options={categoryFilterOptions} value={filterCategory} onChange={setFilterCategory} />
       <AccountFilterDropdown accounts={accounts} value={filterAccountIds} onChange={setFilterAccountIds} />
       <MemberFilterDropdown members={familyMembers} value={filterMemberIds} onChange={setFilterMemberIds} />

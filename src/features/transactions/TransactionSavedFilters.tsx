@@ -2,6 +2,7 @@ import "./Transactions.css";
 import { useState } from "react";
 import type * as React from "react";
 
+import { useKeepOpenWhileFocused } from "./useKeepOpenWhileFocused";
 import type { Transaction } from "../../shared/lib/types";
 
 interface TransactionSavedFiltersProps {
@@ -37,6 +38,7 @@ export function TransactionSavedFilters({
   setAutoLinkReviewOpen,
 }: TransactionSavedFiltersProps) {
   const [open, setOpen] = useState(false);
+  const keepOpen = useKeepOpenWhileFocused();
   return (
     <div className="saved-filter-bar">
       {narrow && (
@@ -50,7 +52,7 @@ export function TransactionSavedFilters({
           {`Saved filters (${savedFilters.length})`} <span className="account-filter-caret">▾</span>
         </button>
       )}
-      <div className="saved-filter-items" id="saved-filter-items" hidden={narrow && !open}>
+      <div className="saved-filter-items" id="saved-filter-items" hidden={narrow && !open && !keepOpen.focused()} {...keepOpen.props}>
       {savedFilters.map((f) => (
         <span key={f.name} className="saved-filter-chip">
           <button type="button" onClick={() => applySavedFilter(f)} title={`Apply saved filter "${f.name}"`}>

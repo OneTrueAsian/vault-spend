@@ -193,9 +193,32 @@ describe("TransactionFilterBar when narrow", () => {
     render(bar(false));
     expect(container.querySelector("input[type=search]")).toBe(input);
   });
+
+  it("keeps the folded filters open while focus is inside them when the window narrows", () => {
+    render(bar(false));
+    const inside = group().querySelector<HTMLElement>("button")!;
+    act(() => inside.focus());
+    render(bar(true));
+    expect(group().hidden).toBe(false);
+    expect(document.activeElement).toBe(inside);
+    act(() => inside.blur());
+    act(() => button("Filters")!.click());
+    act(() => button("Filters")!.click());
+    expect(group().hidden).toBe(true);
+  });
 });
 
 describe("TransactionSavedFilters when narrow", () => {
+  it("keeps the saved filters open while focus is inside them when the window narrows", () => {
+    const props = { savedFilters: [{ name: "Rent", filter: {} }], applySavedFilter: vi.fn(), deleteSavedFilter: vi.fn(), savingFilter: false, saveCurrentFilter: vi.fn(), newFilterName: "", setNewFilterName: vi.fn(), setSavingFilter: vi.fn(), transferCandidatePairs: [], setTransferReviewOpen: vi.fn(), autoLinkedPairs: [], setAutoLinkReviewOpen: vi.fn() } as unknown as Omit<Parameters<typeof TransactionSavedFilters>[0], "narrow">;
+    render(<TransactionSavedFilters narrow={false} {...props} />);
+    const inside = container.querySelector<HTMLElement>("#saved-filter-items button")!;
+    act(() => inside.focus());
+    render(<TransactionSavedFilters narrow {...props} />);
+    expect(container.querySelector<HTMLElement>("#saved-filter-items")!.hidden).toBe(false);
+    expect(document.activeElement).toBe(inside);
+  });
+
   const saved = { name: "Rent", filter: {} } as never;
   const strip = (narrow: boolean) => (
     <TransactionSavedFilters
