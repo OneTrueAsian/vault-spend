@@ -1282,6 +1282,7 @@ export function DashboardView({
       reloadKey={transactions}
       accountNames={accountNames}
       onOpenTransactions={onOpenLedgerFiltered}
+      onOpenAccounts={onOpenAccounts}
     />
   );
 

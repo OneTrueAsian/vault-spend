@@ -217,8 +217,10 @@ for n in range(201):
   const b2 = second.browser, h2 = askHelpers(b2);
   try {
     await h2.openDashboard(); await h2.ask("extra $50 a month for retirement"); await h2.waitText("more investment accounts than I can list", "error card");
-    const title = await b2.execute(() => { const d = document.querySelector('[role="dialog"]'); return { title: document.getElementById(d.getAttribute("aria-labelledby"))?.textContent?.trim(), alert: d.querySelectorAll('[role="alert"]').length }; });
-    assert.equal(title.title, ANNOUNCE.error.heading); assert.ok(title.alert > 0, "the error is announced as an alert");
+    const title = await b2.execute(() => { const d = document.querySelector('[role="dialog"]'); return { title: document.getElementById(d.getAttribute("aria-labelledby"))?.textContent?.trim(), alert: d.querySelectorAll('[role="alert"]').length, buttons: [...d.querySelectorAll("button")].map(x => x.textContent.trim()) }; });
+    // VS-157: the fixed list limit is not a read failure, so its card has its own heading and a way to the Accounts view instead of Try again.
+    assert.equal(title.title, "I can't list your accounts"); assert.ok(title.alert > 0, "the error is announced as an alert");
+    assert.deepEqual(title.buttons, ["Close", "Open Accounts"], "the limit card offers Close and Open Accounts, never Try again");
     if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await b2.saveScreenshot(`${SHOTS}/feature305-error-card.png`); }
     seen.add("error");
   } finally { await second.close(); }

@@ -110,6 +110,7 @@ export function AskVaultCard({
   reloadKey,
   accountNames,
   onOpenTransactions,
+  onOpenAccounts,
   createClient,
   ready = true,
   draft,
@@ -127,6 +128,8 @@ export function AskVaultCard({
   accountNames: Map<number, string>;
   /** Opens the Transactions tab filtered the same way as an answer; offered only when it can show exactly those purchases. */
   onOpenTransactions?: (filter: { category: string; accountIds: number[]; from: string; to: string }) => void;
+  /** Opens the Accounts tab. Offered by the retirement dialog where the problem is the accounts themselves (more than the list can hold, or none). */
+  onOpenAccounts?: () => void;
   createClient?: () => CutPreviewClient & RetirementClient & Partial<CutBackClient>;
 }) {
   const { view, details, checking, ask, openDetails, closeDetails, reset } = useAskVault({ getContext, legacyAsk, dataKey, reloadKey, createClient });
@@ -214,6 +217,7 @@ export function AskVaultCard({
   }
   function closeCut() { cut.cancel(); questionInput.current?.focus(); }
   function closeRetirement() { retirement.cancel(); questionInput.current?.focus(); }
+  function openAccounts() { retirement.cancel(); onOpenAccounts?.(); }
   // The dialog shell hands focus back to whatever had it before, a tick after it unmounts; the question field is where a person continues.
   const retirementOpen = retirement.screen !== null, retirementWasOpen = useRef(false);
   useEffect(() => {
@@ -476,7 +480,8 @@ export function AskVaultCard({
         onRestart={scenario.restart} onClose={editScenario} onTry={question => choose(question)} />}
       {retirement.screen && <RetirementScenarioDialog screen={retirement.screen} live={retirement.live} openReturnChoice={retirement.openReturnChoice}
         onChoices={event => void retirement.choices(event)} onConfirm={scenario => void retirement.confirm(scenario)} onExplore={retirement.explore} onBack={retirement.back}
-        onEdit={request => retirement.edit(request)} onRestart={retirement.restart} onClose={closeRetirement} />}
+        onEdit={request => retirement.edit(request)} onRestart={retirement.restart} onClose={closeRetirement}
+        onOpenAccounts={onOpenAccounts && openAccounts} onTry={question => choose(question)} />}
       {cut.screen && <CutPreviewDialog screen={cut.screen} onChoices={intent => void cut.choose(intent)} onConfirm={confirmed => void cut.confirm(confirmed)}
         onRemoveCategory={cut.remove} onEdit={cut.edit} onRestart={cut.restart} onClose={closeCut} onTry={question => choose(question)} />}
 

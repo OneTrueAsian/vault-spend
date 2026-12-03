@@ -793,6 +793,54 @@ describe("M5 controller: stages follow the contract (H1)", () => {
       expect(calculations()).toBe(calculated + 1); expect(calc.scenario.context.account.id).toBe(6); expect(calc.months).toBe(12);
       expect(calc.confirmedReturn!.scenario.balanceAtWithdraw).toBeCloseTo(expectedBalance(25000, 300, 7, 12), 4); // the explore rates (up to 100%) were not carried over
     });
+    describe("VS-157 values carried into the reopened choices", () => {
+      it("carries the refused account, amount and cadence (never the month, return or saved month) and keeps every control asked", async () => {
+        await refuse(); const calculated = calculations(); await press(() => out.current.edit());
+        const card = screen("choices") as Extract<RetirementScreen, { stage: "choices" }> & { carry?: unknown };
+        expect(card.carry).toEqual({ accountId: 5, amount: "50", cadence: "monthly" });
+        expect(card.draft.missing).toEqual(["account", "extra-amount", "cadence", "retirement-month"]);
+        expect(JSON.stringify(card)).not.toMatch(/2100-10|"100"/); expect(calculations()).toBe(calculated);
+      });
+      it("keeps the carried values for the month card, drops them once a review is built, and calculates nothing before consent", async () => {
+        await refuse(); await press(() => out.current.edit()); const calculated = calculations();
+        await press(() => out.current.choices(accountStep(5)));
+        expect((screen("choices") as { carry?: unknown }).carry).toEqual({ accountId: 5, amount: "50", cadence: "monthly" });
+        await press(() => out.current.choices(completeFor(5, "2027-10", { kind: "monthly", amount: "50" })));
+        screen("review"); expect(calculations()).toBe(calculated);
+      });
+      it("an ordinary result's Change the details carries nothing: only a refusal does", async () => {
+        await toResult(); await press(() => out.current.edit()); expect((screen("choices") as { carry?: unknown }).carry).toBeUndefined();
+      });
+      it("a data write retires the recovery with its carried values; asking again starts with none", async () => {
+        await refuse(); await press(() => out.current.edit()); world.bump(); await act(async () => { notifyDataWrite("set_investment_plan"); }); await settle();
+        expect(stage()).toBe("stale"); await toResult(); await press(() => out.current.edit()); expect((screen("choices") as { carry?: unknown }).carry).toBeUndefined();
+      });
+      it("a changed profile retires the choices, so nothing carried can be used", async () => {
+        await refuse(); await press(() => out.current.edit()); app.reloadKey = "r3"; await render(); screen("stale");
+      });
+      it("the screen contract refuses a carried account that is not in the roster, or an unusable amount or cadence", () => {
+        const base = { stage: "choices", draft: { sourceText: "x", accountId: null, extra: { kind: null, amount: null }, startDate: TODAY, retirementMonth: null, assumptions: { annualReturnPct: null, inflationPct: null }, missing: ["account", "extra-amount", "cadence", "retirement-month"], hints: [] },
+          accounts: dashboardAccounts(world), today: TODAY, monthCandidate: null, savedMonthLimit: null };
+        const live = { today: TODAY, investmentAccounts: dashboardAccounts(world) };
+        expect(validateRetirementScreen({ ...base, carry: { accountId: 5, amount: "50", cadence: "once" } }, live).ok).toBe(true);
+        for (const carry of [{ accountId: 99, amount: "50", cadence: "monthly" }, { accountId: 5, amount: "-1", cadence: "monthly" }, { accountId: 5, amount: "50", cadence: "weekly" }, { accountId: 5, amount: "50", cadence: "monthly", month: "2100-10" }, null])
+          expect(validateRetirementScreen({ ...base, carry }, live).ok, JSON.stringify(carry)).toBe(false);
+      });
+    });
+    describe("VS-157 which problems offer a retry", () => {
+      it("the fixed account-list limit is marked as a limit, so the card can offer a way out instead of Try again", async () => {
+        world.failNext = { kind: "roster", error: new TransactionError("too_many_accounts", "x") }; await ask(Q_COMPLETE);
+        expect(screen("error")).toMatchObject({ limit: true }); expect(screen("error").message).toContain("more investment accounts than I can list");
+        expect(calls("context")).toEqual([]);
+      });
+      it("a named-account question reaches the same limit before any account is read", async () => {
+        world.failNext = { kind: "roster", error: new TransactionError("too_many_accounts", "x") }; await ask(Q_NO_KEYWORD); expect(screen("error")).toMatchObject({ limit: true });
+      });
+      it("an unexpected read failure is a plain error with no limit marker, so Try again stays", async () => {
+        world.failNext = { kind: "roster", error: new Error("boom") }; await ask(Q_COMPLETE);
+        expect("limit" in screen("error")).toBe(false); await press(() => out.current.restart()); expect(stage()).toBe("review");
+      });
+    });
     it("pressing Change the details twice, or a stale second press after the choices opened, does nothing more", async () => {
       await refuse(); const edit = out.current.edit; await press(() => edit()); const card = screen("choices"); const reads = calls().length;
       await press(() => edit()); await press(() => out.current.edit()); expect(screen("choices")).toBe(card); expect(calls().length).toBe(reads);
