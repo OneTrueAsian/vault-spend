@@ -1,5 +1,5 @@
 // UAT-119 / UAT-118 / Batch B: Cash Flow bar tooltips and legend totals, and the Reports savings-rate trend, against independent hand calculations.
-// Months (relative to today): -2 income 800 expense 200 -> 75%; -1 income 800 expense 880 -> -10%; current month expense 100, no income -> 0%.
+// Months (relative to today): -2 income 800 expense 200 -> 75%; -1 income 800 expense 880 -> -10%; current month expense 100, no income -> a gap labelled "No income".
 import assert from "node:assert/strict";
 import { launchApp, waitUntilOrDiagnose, withFocusRetry } from "./harness.mjs";
 import { seedFixture } from "./lib/seed.mjs";
@@ -74,6 +74,6 @@ try {
   const rate = back => Object.entries(rates).find(([k]) => k.startsWith(short(back)))?.[1];
   assert.deepEqual(rate(2), ['75%'], JSON.stringify(rates));
   assert.deepEqual(rate(1), ['-10%'], JSON.stringify(rates));
-  assert.deepEqual(rate(0), ['0%'], 'a month with no income is shown as 0%, not a division error: ' + JSON.stringify(rates));
-  console.log('FEATURE 328 PASSED: Cash Flow bar tooltips and legend totals, and savings-rate trend values 75/-10/0, match hand calculations.');
+  assert.deepEqual(rate(0), ['No income'], 'a month with no income is a "No income" gap, not 0% or a division error: ' + JSON.stringify(rates));
+  console.log('FEATURE 328 PASSED: Cash Flow bar tooltips and legend totals, and savings-rate trend values 75/-10/No income, match hand calculations.');
 } finally { await app.close(); }
