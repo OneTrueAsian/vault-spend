@@ -45,7 +45,7 @@ export function TransactionSavedFilters({
         <button
           type="button"
           className="modal-secondary btn-sm"
-          aria-expanded={open}
+          aria-expanded={open || keepOpen.focused()}
           aria-controls="saved-filter-items"
           onClick={() => setOpen((v) => !v)}
         >

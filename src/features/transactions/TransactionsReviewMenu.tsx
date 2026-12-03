@@ -20,7 +20,6 @@ export function TransactionsReviewMenu({ items }: { items: ReviewMenuItem[] }) {
   const { open, setOpen, rootRef, triggerRef } = usePopover();
   const shown = items.filter((i) => i.count > 0 || i.active);
   if (shown.length === 0) return null;
-  const total = shown.reduce((sum, i) => sum + i.count, 0);
   return (
     <div className="account-filter review-menu" ref={rootRef}>
       <button
@@ -31,7 +30,7 @@ export function TransactionsReviewMenu({ items }: { items: ReviewMenuItem[] }) {
         aria-haspopup="true"
         aria-expanded={open}
       >
-        {total > 0 ? `Review (${total})` : "Review"}
+        Review
         <span className="account-filter-caret">▾</span>
       </button>
       {open && (

@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import "./FolderImports.css";
 import { ModalShell } from "../../shared/ui/Modal";
 import { formatDisplayDate, formatFullDate } from "../../shared/lib/format";
@@ -112,6 +112,17 @@ export function FolderActivityDialog({
   // Which collapsed runs of handled files are showing (by their first entry), and whether every recent row is.
   const [openGroups, setOpenGroups] = useState<Set<number>>(new Set());
   const [showAll, setShowAll] = useState(false);
+  // "Show more" goes away once clicked, so focus moves to the first row it revealed (its position in the list).
+  const listRef = useRef<HTMLUListElement>(null);
+  const revealIndex = useRef<number | null>(null);
+  useEffect(() => {
+    if (!showAll || revealIndex.current === null) return;
+    const row = listRef.current?.children[revealIndex.current] as HTMLElement | undefined;
+    revealIndex.current = null;
+    if (!row) return;
+    row.tabIndex = -1;
+    row.focus();
+  }, [showAll]);
   const stems = (state.data?.mappings ?? []).map((m) => m.stem);
   const pending = state.data?.pending ?? [];
   const disabled = busy || working;
@@ -260,7 +271,7 @@ export function FolderActivityDialog({
         {recent.length === 0 ? (
           <p className="modal-message-secondary">No files have been looked at yet. Only files whose names start with one of your export names are picked up.</p>
         ) : (
-          <ul className="folder-activity-list" data-folder-activity-list>
+          <ul className="folder-activity-list" data-folder-activity-list ref={listRef}>
             {visibleRows.map((row) => {
               if (row.kind === "handled") {
                 const first = row.entries[0].id;
@@ -279,6 +290,7 @@ export function FolderActivityDialog({
                           type="button"
                           className="modal-secondary"
                           aria-expanded={open}
+                          aria-label={`${open ? "Hide" : "Show"} ${row.entries.length} files already dealt with`}
                           onClick={() => setOpenGroups((all) => { const next = new Set(all); if (open) next.delete(first); else next.add(first); return next; })}
                           data-folder-handled-toggle
                         >
@@ -295,7 +307,15 @@ export function FolderActivityDialog({
           </ul>
         )}
         {hiddenRows > 0 && (
-          <button type="button" className="modal-secondary" onClick={() => setShowAll(true)} data-folder-show-more>
+          <button
+            type="button"
+            className="modal-secondary"
+            onClick={() => {
+              revealIndex.current = visibleRows.reduce((n, row) => n + (row.kind === "handled" && openGroups.has(row.entries[0].id) ? 1 + row.entries.length : 1), 0);
+              setShowAll(true);
+            }}
+            data-folder-show-more
+          >
             Show more
           </button>
         )}

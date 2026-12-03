@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import "./FolderImports.css";
@@ -91,6 +91,15 @@ export function FolderImportsSettings({
   const [confirming, setConfirming] = useState<string | null>(null);
   // Which saved name's fields are showing: the others are one summary line each. A new name is always open.
   const [openKey, setOpenKey] = useState<string | null>(null);
+  // Saving folds the name away and its Save button with it, so focus goes to the name's summary line (by mapping id).
+  const focusToggleId = useRef<number | null>(null);
+  useEffect(() => {
+    if (focusToggleId.current === null) return;
+    const toggle = document.querySelector<HTMLElement>(`[data-folder-toggle='${focusToggleId.current}']`);
+    if (!toggle) return;
+    focusToggleId.current = null;
+    if (document.activeElement === document.body) toggle.focus();
+  }, [drafts, openKey]);
 
   /** Reads the settings again. Names being edited or not saved yet are kept, except `justSaved`. */
   const load = useCallback(
@@ -143,7 +152,7 @@ export function FolderImportsSettings({
 
   async function save(d: Draft) {
     await run(async () => {
-      await client.saveMapping({
+      const savedId = await client.saveMapping({
         id: d.id,
         account_id: Number(d.accountId),
         stem: d.stem,
@@ -151,6 +160,7 @@ export function FolderImportsSettings({
         invert_amounts: d.invert,
         initial_cutoff: d.includeExisting ? null : d.cutoff,
       });
+      focusToggleId.current = savedId;
       setOpenKey(null);
       return "Saved. Exports with this name go to the account you chose.";
     }, d.key);

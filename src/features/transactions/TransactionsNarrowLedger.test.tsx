@@ -91,7 +91,7 @@ describe("TransactionsPageActions when narrow", () => {
 });
 
 describe("TransactionsReviewMenu", () => {
-  it("shows the total waiting and lists every queue with its count", () => {
+  it("lists every queue with its count and puts no summed total on the button, since queues overlap", () => {
     const onInbox = vi.fn();
     const onTransfers = vi.fn();
     render(
@@ -103,7 +103,8 @@ describe("TransactionsReviewMenu", () => {
         ]}
       />,
     );
-    const trigger = button("Review (6)")!;
+    const trigger = button("Review")!;
+    expect(trigger.textContent).not.toMatch(/[0-9]/);
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     act(() => trigger.click());
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
@@ -200,8 +201,11 @@ describe("TransactionFilterBar when narrow", () => {
     act(() => inside.focus());
     render(bar(true));
     expect(group().hidden).toBe(false);
+    expect(button("Filters")!.getAttribute("aria-expanded")).toBe("true");
     expect(document.activeElement).toBe(inside);
     act(() => inside.blur());
+    expect(group().hidden).toBe(true);
+    expect(button("Filters")!.getAttribute("aria-expanded")).toBe("false");
     act(() => button("Filters")!.click());
     act(() => button("Filters")!.click());
     expect(group().hidden).toBe(true);
@@ -217,6 +221,9 @@ describe("TransactionSavedFilters when narrow", () => {
     render(<TransactionSavedFilters narrow {...props} />);
     expect(container.querySelector<HTMLElement>("#saved-filter-items")!.hidden).toBe(false);
     expect(document.activeElement).toBe(inside);
+    act(() => inside.blur());
+    expect(container.querySelector<HTMLElement>("#saved-filter-items")!.hidden).toBe(true);
+    expect(button("Saved filters (1)")!.getAttribute("aria-expanded")).toBe("false");
   });
 
   const saved = { name: "Rent", filter: {} } as never;

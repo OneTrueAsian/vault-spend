@@ -61,6 +61,7 @@ function ImportReviewContent({
     leaveRestOfRowsUncategorized,
     confirmPendingImport,
     cancelPendingImport,
+    dismissFolderReview,
     flipFolderSigns,
     rememberSigns,
     setRememberSigns,
@@ -131,6 +132,11 @@ function ImportReviewContent({
           </button>
         )}
       </div>
+      {folder && nothingNewSelected && (
+        <button type="button" className="modal-secondary" onClick={dismissFolderReview} disabled={busy} data-import-dismiss>
+          Dismiss
+        </button>
+      )}
       <button type="button" className={nothingNewSelected ? undefined : "modal-secondary"} onClick={cancelPendingImport} disabled={busy} data-import-cancel>
         {folder ? "Review later" : nothingNewSelected ? "Done" : "Cancel"}
       </button>
