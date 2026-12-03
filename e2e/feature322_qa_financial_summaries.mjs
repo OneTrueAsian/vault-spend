@@ -42,7 +42,7 @@ try {
   const rateCard=()=>b.$('//div[contains(@class,"card")][.//span[text()="Savings rate trend"]]');
   const hit=await (await rateCard()).$$('svg rect[fill="transparent"]');
   assert.equal(hit.length,2,'old zero-activity month and current month');
-  for(const [index,expected] of [[0,'0%'],[1,'50%']]){
+  for(const [index,expected] of [[0,'No income'],[1,'50%']]){
     // mouseenter stops firing when another window takes OS focus, so retry only when focus was really lost.
     await withFocusRetry(b,async()=>{
       await hit[index].moveTo();
@@ -57,5 +57,5 @@ try {
   assert.equal(await b.$('[data-summary-rate]').getText(),'—');
   await openReportsTab(b,'income');
   assert.ok((await page()).includes('No income or spending in this range.'));
-  console.log('FEATURE 322 PASSED: mixed-account/Accounts totals, quiet-account notice, savings rate0/50%, populated-profile empty period.');
+  console.log('FEATURE 322 PASSED: mixed-account/Accounts totals, quiet-account notice, savings rate No income gap/50%, populated-profile empty period.');
 }finally{await app.close();}
