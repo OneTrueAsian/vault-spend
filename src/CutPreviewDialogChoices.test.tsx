@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { CutPreviewDialog, type CutPreviewScreen } from "./CutPreviewDialog";
@@ -29,6 +29,16 @@ function show(s: CutPreviewScreen) {
   const noop = () => {};
   act(() => root!.render(<CutPreviewDialog screen={s} onChoices={noop} onConfirm={noop} onRemoveCategory={noop} onEdit={noop} onRestart={noop} onClose={noop} />));
 }
+describe("VS-157 an unsupported savings question", () => {
+  it("offers supported questions and no Try again that would repeat it; a read failure keeps Try again", () => {
+    const onTry = vi.fn(), onRestart = vi.fn(), noop = () => {}, find = (label: string) => [...document.querySelectorAll("button")].find(b => b.textContent === label);
+    const render = (s: CutPreviewScreen) => { act(() => root?.unmount()); document.body.innerHTML = ""; const host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host);
+      act(() => root!.render(<CutPreviewDialog screen={s} onChoices={noop} onConfirm={noop} onRemoveCategory={noop} onEdit={noop} onRestart={onRestart} onClose={noop} onTry={onTry} />)); };
+    render({ stage: "error", message: "I can't do that kind of savings target.", suggest: true });
+    expect(find("Try again")).toBeUndefined(); act(() => find("What can I cut back on?")!.click()); expect(onTry).toHaveBeenCalledWith("What can I cut back on?");
+    render({ stage: "error", message: "I couldn't read those records." }); act(() => find("Try again")!.click()); expect(onRestart).toHaveBeenCalledTimes(1);
+  });
+});
 const review = () => [...document.querySelectorAll("button")].find(b => b.textContent === "Review the details")!;
 const missing = () => document.querySelector("[data-choices-missing]")?.textContent ?? "";
 

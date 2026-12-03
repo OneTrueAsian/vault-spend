@@ -409,9 +409,9 @@ function fake(handler: Handler): Fake {
 }
 const legacy = vi.fn((q: string) => (q.includes("net worth") ? { matched: true, answer: "Your net worth is $50,178.37." } : { matched: false, answer: "I couldn't match that." }));
 
-function mount(client: Fake, over: { dataKey?: unknown; ctx?: ParseContext; onOpenTransactions?: (f: { category: string; accountIds: number[]; from: string; to: string }) => void } = {}) {
+function mount(client: Fake, over: { dataKey?: unknown; ctx?: ParseContext; onOpenTransactions?: (f: { category: string; accountIds: number[]; from: string; to: string }) => void; onOpenAccounts?: () => void } = {}) {
   const element = (key: unknown, reload: unknown = "r1") => (
-    <AskVaultCard getContext={() => over.ctx ?? context} legacyAsk={legacy} dataKey={key} reloadKey={reload} accountNames={new Map([[1, "Everyday Checking"]])} onOpenTransactions={over.onOpenTransactions} createClient={() => client} />
+    <AskVaultCard getContext={() => over.ctx ?? context} legacyAsk={legacy} dataKey={key} reloadKey={reload} accountNames={new Map([[1, "Everyday Checking"]])} onOpenTransactions={over.onOpenTransactions} onOpenAccounts={over.onOpenAccounts} createClient={() => client} />
   );
   act(() => root.render(element(over.dataKey ?? "v1")));
   return { rerender: (key: unknown, reload?: unknown) => act(() => root.render(element(key, reload))) };
@@ -1136,5 +1136,35 @@ describe("spending scenarios in the Ask the Vault card", () => {
     expect(document.activeElement).toBe(input);
     expect(input.value).toBe(question);
     expect(client.askVault).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("VS-157 the retirement dialog's recovery actions reach the card", () => {
+  const withAccounts: ParseContext = { ...context, investmentAccounts: [{ id: 1, name: "Roth IRA" }] };
+  const limitClient = () => ({ ...fake(async () => snapshot()), askVaultRetirementAccounts: vi.fn(async () => { throw new TransactionError("too_many_accounts", "x"); }) });
+  const dialogButtons = () => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].map(b => b.textContent?.trim());
+
+  it("the fixed account-list limit offers Open Accounts, not Try again, and Open Accounts closes the dialog and leaves for the Accounts view", async () => {
+    const onOpenAccounts = vi.fn();
+    mount(limitClient() as never, { ctx: withAccounts, onOpenAccounts });
+    await ask("extra $50 a month for retirement");
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("more investment accounts than I can list");
+    expect(dialogButtons()).toEqual(["Close", "Open Accounts"]);
+    await click("Open Accounts");
+    expect(onOpenAccounts).toHaveBeenCalledTimes(1); expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+  it("without a way to open Accounts the limit card offers only Close", async () => {
+    mount(limitClient() as never, { ctx: withAccounts });
+    await ask("extra $50 a month for retirement");
+    expect(dialogButtons()).toEqual(["Close"]);
+  });
+  it("an unsupported retirement question offers a working example; picking it asks that question", async () => {
+    const client = { ...fake(async () => snapshot()), askVaultRetirementAccounts: vi.fn(async () => { throw new TransactionError("too_many_accounts", "x"); }) };
+    mount(client as never, { ctx: withAccounts, onOpenAccounts: vi.fn() });
+    await ask("how much income will I have in retirement");
+    expect(dialogButtons()).toContain("extra $50 a month for retirement");
+    await click("extra $50 a month for retirement");
+    expect(container.querySelector<HTMLInputElement>(".ledger-qa-card input")!.value).toBe("extra $50 a month for retirement");
+    expect(client.askVaultRetirementAccounts).toHaveBeenCalledTimes(1);
   });
 });

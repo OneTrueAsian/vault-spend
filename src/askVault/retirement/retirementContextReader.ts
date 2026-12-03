@@ -8,7 +8,7 @@ import type { ReadRetirementContext, RetirementContextClient, RetirementSource }
 import { validateRetirementContextRequest, validateRetirementContext, validateRetirementInflationCandidate } from "./retirementScenarioContract";
 
 export type RetirementClient = Pick<ReturnType<typeof createFinancialClient>, "askVault" | "dispose"> & Partial<Pick<ReturnType<typeof createFinancialClient>, "askVaultRetirementAccounts" | "askVaultRetirementContext">>;
-export type RetirementReadResult<T> = { status: "read"; value: T } | { status: "stale" | "error"; message: string } | { status: "cancelled" };
+export type RetirementReadResult<T> = { status: "read"; value: T } | { status: "stale" | "error"; message: string; limit?: true } | { status: "cancelled" };
 const CHANGED = CHANGED_BODY;
 const MISSING = "The investment accounts can't be read in this version of the app.";
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" &&

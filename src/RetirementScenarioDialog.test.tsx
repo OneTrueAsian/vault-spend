@@ -470,6 +470,73 @@ describe("D9 needs attention, not supported, changed and error", () => {
   });
 });
 
+describe("VS-157 a recovery action that matches the problem", () => {
+  const LIMIT = "You have more investment accounts than I can list (200), so I can't pick one yet.";
+  const settleTimers = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  it("the fixed account-list limit does not offer Try again: it offers Open Accounts, which leaves the dialog for the Accounts view", () => {
+    const onOpenAccounts = vi.fn(), h = mount({ stage: "error", message: LIMIT, limit: true }, live, { onOpenAccounts });
+    expect(text()).toContain(LIMIT); expect(hasButton("Try again")).toBe(false);
+    expect(dialog().querySelector("h2")!.textContent).not.toBe(RETIREMENT_ANNOUNCEMENTS.error.heading);
+    click(button("Open Accounts")); expect(onOpenAccounts).toHaveBeenCalledTimes(1); expect(h.onRestart).not.toHaveBeenCalled();
+    click(button("Close")); expect(h.onClose).toHaveBeenCalledTimes(1);
+  });
+  it("the limit card without a way to open Accounts offers only Close, never a retry that cannot work", () => {
+    mount({ stage: "error", message: LIMIT, limit: true }); expect(hasButton("Try again")).toBe(false); expect(hasButton("Open Accounts")).toBe(false); expect(hasButton("Close")).toBe(true);
+  });
+  it("a read failure that may pass keeps a real Try again and no Open Accounts", () => {
+    const h = mount({ stage: "error", message: "I couldn't read that account right now. Try again in a moment." }, live, { onOpenAccounts: vi.fn() });
+    expect(hasButton("Open Accounts")).toBe(false); click(button("Try again")); expect(h.onRestart).toHaveBeenCalledTimes(1);
+  });
+  it("an unsupported question offers a retirement example that works with this profile's accounts, and asks it when picked", () => {
+    const onTry = vi.fn(), h = mount({ stage: "unsupported", reason: retirementUnsupportedMessage("tax") }, live, { onTry });
+    click(button("extra $50 a month for retirement")); expect(onTry).toHaveBeenCalledWith("extra $50 a month for retirement");
+    expect(primary().textContent).toBe("Ask something else"); click(primary()); expect(h.onClose).toHaveBeenCalledTimes(1);
+  });
+  it("with no investment account there is no retirement example to offer: it offers Open Accounts instead", () => {
+    const onTry = vi.fn(), onOpenAccounts = vi.fn(), none: RetirementParseContext = { today: TODAY, investmentAccounts: [] };
+    mount({ stage: "unsupported", reason: retirementUnsupportedMessage("no-investment-account") }, none, { onTry, onOpenAccounts });
+    expect(hasButton("extra $50 a month for retirement")).toBe(false); click(button("Open Accounts")); expect(onOpenAccounts).toHaveBeenCalledTimes(1);
+  });
+  it("a refusal says what stays filled in and what to check", () => {
+    mount({ stage: "blocked", calculation: { kind: "refused", code: "unsupported-number", message: "Choose usable assumptions." } });
+    expect(text()).toContain("Your account, amount and how often stay filled in"); expect(primary().textContent).toBe("Change the details");
+  });
+  describe("choices reopened after a refusal", () => {
+    const six = rosterOf(6), carried = { accountId: 2, amount: "50", cadence: "monthly" as const };
+    const reopened = (accounts = live.investmentAccounts, carry: typeof carried | undefined = { ...carried, accountId: accounts[0].id }) =>
+      ({ ...choicesScreen(draftOf({ extra: { kind: null, amount: null }, retirementMonth: null }), accounts), carry }) as RetirementScreen;
+    it("fills in the account, amount and cadence, keeps every control, and enables Continue only through the same checks", () => {
+      const h = mount(reopened()); expect(option("Fictional IRA").checked).toBe(true); expect(field("Extra amount (dollars)").value).toBe("50"); expect(option("Every month").checked).toBe(true);
+      expect(primary().disabled).toBe(false); expect(text()).toContain("Nothing has been calculated yet"); click(primary());
+      expect(h.onChoices.mock.calls[0][0]).toMatchObject({ step: "account", draft: { accountId: 7, extra: { kind: "monthly", amount: "50" } } });
+    });
+    it("moves focus to the amount, the first detail to check, after the dialog has settled", async () => {
+      mount(reopened()); await settleTimers(); expect(document.activeElement).toBe(field("Extra amount (dollars)"));
+    });
+    it("with more than five accounts the carried account is selected in the themed menu and the amount is focused", async () => {
+      mount(reopened(six, { ...carried, accountId: 3 }), { today: TODAY, investmentAccounts: six }); await settleTimers();
+      expect(dialog().querySelector('button[aria-haspopup="menu"]')!.getAttribute("aria-label")).toContain("Account 3"); expect(document.activeElement).toBe(field("Extra amount (dollars)"));
+    });
+    it("an unusable carried amount is not trusted: the contract refuses the screen and the dialog shows its safe message", () => {
+      mount(reopened(live.investmentAccounts, { accountId: 7, amount: "-5", cadence: "monthly" } as never));
+      expect(text()).toContain(RETIREMENT_INVALID_SCREEN_MESSAGE); expect(hasField("Extra amount (dollars)")).toBe(false);
+    });
+    it("on the month card, focus goes to the month, because the refused month is never carried", async () => {
+      mount({ ...choicesScreen(draftOf({ accountId: 7, extra: { kind: "monthly", amount: "50" } })), carry: { accountId: 7, amount: "50", cadence: "monthly" } } as RetirementScreen);
+      await settleTimers(); expect(document.activeElement?.closest("[data-date-field]") ?? document.activeElement?.closest(".modal-field")).not.toBeNull();
+      expect(dialog().contains(document.activeElement)).toBe(true); expect((document.activeElement as HTMLInputElement).value).toBe("");
+    });
+    it("coming from the refusal card, focus ends on the amount even though the closing dialog hands focus back to the question box a tick later", async () => {
+      const question = document.createElement("input"); document.body.appendChild(question); question.focus();
+      const h = mount({ stage: "blocked", calculation: { kind: "refused", code: "unsupported-number", message: "Choose usable assumptions." } });
+      h.render(reopened()); await settleTimers(); expect(document.activeElement).toBe(field("Extra amount (dollars)")); question.remove();
+    });
+    it("without carried values nothing is focused by the card (the existing behaviour)", async () => {
+      mount(choicesScreen(draftOf())); await settleTimers(); expect(document.activeElement).toBe(dialog());
+    });
+  });
+});
+
 describe("D10 wording", () => {
   const screens = (): RetirementScreen[] => [
     choicesScreen(draftOf()), choicesScreen(draftOf({ accountId: 7, startDate: null }), live.investmentAccounts, "2050-06"), { stage: "reading", accountName: null }, { stage: "review", review: reviewOf() },
