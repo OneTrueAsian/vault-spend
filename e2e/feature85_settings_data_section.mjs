@@ -48,7 +48,7 @@ try {
     "Move data file",
     "Export a copy",
     "Use existing file",
-    "Saves a full copy of your data",
+    "saves a full copy of your data",
     "backs up once a day",
     "Back up now",
     "Browse",
