@@ -46,8 +46,8 @@ try {
   await (await b.$(".checklist-card [aria-current=step]")).click();
   await waitUntilOrDiagnose(b, async () => (await b.$("[role=dialog]").getText()).includes("New account"), { timeout: 5000, timeoutMsg: "the next step opens the new-account dialog" });
   await (await b.$("[role=dialog]").$("button=Cancel")).click();
-  await (await b.$(".checklist-card [aria-label='Dismiss checklist']")).click();
-  await (await b.$("button=Resume setup")).click();
+  // With no account yet there is nothing to dismiss: the card stays, whatever another profile did (DASH-2).
+  assert.equal(await b.$(".checklist-card [aria-label='Dismiss checklist']").isExisting(), false);
   assert.match(await b.$(".checklist-card [aria-current=step]").getText(), /Add an account/i);
   const firstName = first[0].name;
 

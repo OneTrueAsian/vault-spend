@@ -4,7 +4,7 @@
 // and directly under the title (owner decision: it is NOT shrunk or moved), Customize is chosen from
 // the Layout menu, and the Runway ring says what it is measuring against.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, type ComponentProps } from "react";
+import { act, useState, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { useDragDropManager } from "@dnd-kit/react";
 
@@ -188,8 +188,25 @@ it("puts the next setup task first and advances only when the profile data chang
   expect(container.querySelector(".page-top")!.nextElementSibling?.classList.contains("ledger-qa-card")).toBe(true);
 });
 
-it("allows an incomplete setup checklist to be dismissed and reopened", async () => {
+it("a profile with no accounts always shows the full Get started card, even when it was dismissed elsewhere (DASH-2)", async () => {
+  localStorage.setItem("meadow-checklist-dismissed", "1");
   await render(props({ accounts: [] }));
+  expect(container.querySelector(".checklist-card")).not.toBeNull();
+  expect(container.querySelector(".checklist-resume")).toBeNull();
+  // Nothing to dismiss yet: the card stays until there is an account, and the stored flag is left alone.
+  expect(container.querySelector('[aria-label="Dismiss checklist"]')).toBeNull();
+  expect(localStorage.getItem("meadow-checklist-dismissed")).toBe("1");
+});
+
+it("a dismissed checklist shows only Resume setup once the profile has accounts (DASH-2)", async () => {
+  localStorage.setItem("meadow-checklist-dismissed", "1");
+  await render(props({ accounts: [account({})] }));
+  expect(container.querySelector(".checklist-card")).toBeNull();
+  expect([...container.querySelectorAll(".checklist-resume button")].map((b) => b.textContent)).toEqual(["Resume setup"]);
+});
+
+it("allows an incomplete setup checklist to be dismissed and reopened", async () => {
+  await render(props({ accounts: [account({})] }));
   const card = container.querySelector(".checklist-card")!;
   act(() => card.querySelector<HTMLButtonElement>('[aria-label="Dismiss checklist"]')!.click());
   expect(container.querySelector(".checklist-card")).toBeNull();
@@ -1140,6 +1157,18 @@ describe("Customize at a narrow window: the reorder list (VS-151)", () => {
     expect(status()!.textContent).toBe("Moved Runway to position 1 of 4.");
   });
 
+  it("Remove on a row saves the layout without that card and says so (DASH-1)", async () => {
+    win = stubWindowWidth(500);
+    const p = props({ layoutWidgets: ORDER });
+    await render(p);
+    chooseLayoutOption("Customize");
+    await settle();
+    act(() => named("Remove Runway").click());
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_net_worth", "stat_cash", "trend_spending"]);
+    expect(status()!.textContent).toBe("Removed Runway.");
+  });
+
   it("with Safe to spend off, it is not listed and the spoken position leaves it out", async () => {
     win = stubWindowWidth(500);
     const layout: WidgetId[] = ["stat_net_worth", "safe_to_spend", "runway", "trend_spending"];
@@ -1512,5 +1541,28 @@ describe("watch tiles", () => {
     const saved = { name: "Treats", searchText: "", filterCategory: "Coffee", filterAccountIds: "all" as const, filterMemberIds: "all" as const, filterFrom: "2000-01-01", filterTo: "2000-01-31", filterTag: "all" };
     await render(props({ transactions: history, savedFilters: [saved], savedFiltersLoaded: true, layoutWidgets: ["watch:filter:Treats" as WidgetId] }));
     expect(tile("watch:filter:Treats").querySelector(".stat-value")?.textContent).toBe("$12.50");
+  });
+});
+
+// DASH-5: Safe to spend leaving the first slot re-creates its card; keyboard focus must stay on the arrow that was pressed.
+describe("Moving Safe to spend out of the first slot (DASH-5)", () => {
+  const forecast = { uses_recurring: false, start_balance: "1000.00", points: [], events: [], daily_baseline: "0", enough_history: true };
+  const START: WidgetId[] = ["safe_to_spend", "stat_net_worth", "runway"];
+  // Props are built once so the arrays handed to the view keep their identity; only the layout changes.
+  function Live() {
+    const [base] = useState(() => props({ safeToSpendEnabled: true, safeToSpendForecast: forecast }));
+    const [layout, setLayout] = useState<WidgetId[]>(START);
+    return <DashboardView {...base} layoutWidgets={layout} onSetLayoutWidgets={setLayout} />;
+  }
+  const arrow = (id: string, label: string) =>
+    container.querySelector<HTMLButtonElement>(`[data-widget-id="${id}"] .dashboard-widget-controls button[aria-label="${label}"]`)!;
+
+  it("keeps focus on the pressed Move down button after Safe to spend leaves the first slot", async () => {
+    await act(async () => root.render(<Live />));
+    chooseLayoutOption("Customize");
+    const down = arrow("safe_to_spend", "Move down");
+    down.focus();
+    act(() => down.click());
+    expect(document.activeElement).toBe(arrow("safe_to_spend", "Move down"));
   });
 });

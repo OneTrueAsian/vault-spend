@@ -29,19 +29,29 @@ type Control = "up" | "down" | "top" | "menu";
 // When the control just used has nothing left to do (To top on a card that is now first), focus moves to the next one that has.
 const FOCUS_FALLBACK: Control[] = ["down", "up", "menu"];
 
-export function ReorderList({ order, isHidden, labelOf, onCommit }: {
+export function ReorderList({ order, isHidden, labelOf, onCommit, onRemove }: {
   order: WidgetId[];
   isHidden: (id: WidgetId) => boolean;
   labelOf: (id: WidgetId) => string;
   onCommit: (next: WidgetId[], movedId: WidgetId) => void;
+  onRemove: (id: WidgetId) => void;
 }) {
   const listRef = useRef<HTMLUListElement>(null);
   const pendingFocus = useRef<{ id: WidgetId; control: Control } | null>(null);
+  // Where the removed row was: its Remove button is gone, so focus goes to whichever row now holds that place.
+  const pendingRemoveFocus = useRef<number | null>(null);
   const [, redraw] = useState(0);
   const visible = order.filter((id) => !isHidden(id));
 
   // A moved row is re-inserted in the page, which drops focus; put it back once the new order is drawn.
   useLayoutEffect(() => {
+    const removedAt = pendingRemoveFocus.current;
+    if (removedAt !== null) {
+      pendingRemoveFocus.current = null;
+      const buttons = Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>('[data-reorder-control="remove"]') ?? []);
+      (buttons[Math.min(removedAt, buttons.length - 1)] ?? listRef.current)?.focus();
+      return;
+    }
     const pending = pendingFocus.current;
     if (!pending) return;
     pendingFocus.current = null;
@@ -67,8 +77,14 @@ export function ReorderList({ order, isHidden, labelOf, onCommit }: {
     redraw((n) => n + 1);
   }
 
+  function remove(id: WidgetId) {
+    pendingRemoveFocus.current = visible.indexOf(id);
+    onRemove(id);
+    redraw((n) => n + 1);
+  }
+
   return (
-    <ul className="dashboard-reorder-list" ref={listRef} aria-label="Card order">
+    <ul className="dashboard-reorder-list" ref={listRef} aria-label="Card order" tabIndex={-1}>
       {visible.map((id) => {
         const title = labelOf(id);
         const canUp = moveByStep(order, id, -1, isHidden) !== order;
@@ -97,6 +113,9 @@ export function ReorderList({ order, isHidden, labelOf, onCommit }: {
                 triggerClassName="dashboard-reorder-menu"
                 triggerAttrs={{ "data-reorder-control": "menu" }}
               />
+              <button type="button" className="modal-secondary" data-reorder-control="remove" aria-label={`Remove ${title}`} onClick={() => remove(id)}>
+                Remove
+              </button>
             </div>
           </li>
         );

@@ -18,7 +18,7 @@ function loadChecklistDismissed(): boolean {
 export type ChecklistStep = { done: boolean; label: string; detail: string; onClick: () => void };
 
 /** The "Get started" card. Remembers (per viewer, in browser storage) that it was dismissed, and hides itself once every step is done. */
-export function FirstRunChecklist({ steps }: { steps: ChecklistStep[] }) {
+export function FirstRunChecklist({ steps, noAccounts = false }: { steps: ChecklistStep[]; noAccounts?: boolean }) {
   const [checklistDismissed, setChecklistDismissed] = useState(loadChecklistDismissed);
   const restoreFocus = useRef(false);
   const next = steps.find((step) => !step.done);
@@ -41,7 +41,9 @@ export function FirstRunChecklist({ steps }: { steps: ChecklistStep[] }) {
   }
 
   if (!next) return null;
-  if (checklistDismissed) return (
+  // The dismissed flag is shared by every profile, so a profile with no accounts ignores it: a new, empty profile
+  // always gets the full card (and has no Dismiss button until it has an account).
+  if (checklistDismissed && !noAccounts) return (
     <div className="checklist-resume">
       <button type="button" className="modal-secondary" ref={focusAfterToggle} onClick={() => setDismissed(false)}>
         Resume setup
@@ -52,9 +54,11 @@ export function FirstRunChecklist({ steps }: { steps: ChecklistStep[] }) {
     <div className="card checklist-card">
       <div className="card-head">
         <span className="reports-section-title">Get started</span>
-        <button type="button" className="status-dismiss" onClick={() => setDismissed(true)} aria-label="Dismiss checklist">
-          ×
-        </button>
+        {!noAccounts && (
+          <button type="button" className="status-dismiss" onClick={() => setDismissed(true)} aria-label="Dismiss checklist">
+            ×
+          </button>
+        )}
       </div>
       <ul className="checklist-list">
         {steps.map((step) => (

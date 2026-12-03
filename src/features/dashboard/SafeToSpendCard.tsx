@@ -6,7 +6,8 @@ import { safeToSpend } from "./safeToSpend";
 import { getCurrentGeneration, getProfileUiState, setProfileUiState } from "../../shared/lib/profileUiState";
 
 // The slider follows the redesign demo: $0 to $10,000 in $250 steps. A larger buffer saved earlier
-// (the old box took any amount) raises the top so the slider never shows a different value than the maths uses.
+// (the old box took any amount) raises the top so the slider can reach it. The thumb can only sit on a step, so the
+// amount beside it is what shows the exact value the maths uses.
 const BUFFER_STEP = 250;
 const BUFFER_MAX = 10000;
 
@@ -60,7 +61,8 @@ export function SafeToSpendCard({
   }, []);
 
   const bufferMax = Math.max(BUFFER_MAX, Math.ceil(buffer / BUFFER_STEP) * BUFFER_STEP);
-  const bufferAmount = "$" + buffer.toLocaleString("en-US", { maximumFractionDigits: 0 }); // whole dollars, as the demo shows it
+  // Whole dollars, as the demo shows it; an earlier buffer with cents keeps them, so this always agrees with the sum below.
+  const bufferAmount = "$" + buffer.toLocaleString("en-US", Number.isInteger(buffer) ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   // Saved once when the move is finished, not on every tick of a drag. The browser's own `change` event
   // is that moment for a mouse, touch, keys and assistive technology alike (React's onChange is `input`).
