@@ -87,17 +87,17 @@ export function isIncomeTransaction(t: Pick<Transaction, "amount" | "category" |
   return group !== "credit" && group !== "loan";
 }
 
-/** Whether a transaction dated `date` on `account` is at or before that
- * account's last balance checkpoint — a monthly rollover or a manual
- * "correct balance" (see `Store::account_balance_as_of` on the backend,
- * which reads `checkpoint_date` as `since_date`). A checkpoint's own value
- * already accounts for everything through its date, so a transaction dated
- * on or before it can't move `current_balance` — it still correctly
- * affects past "balance as of" lookups (sparklines, net worth history),
- * just not today's live number. Used by `NewTransactionDialog` to warn
- * before that's a silent surprise. */
-export function isBeforeAccountCheckpoint(account: Pick<Account, "checkpoint_date">, date: string): boolean {
-  return account.checkpoint_date !== null && date !== "" && date <= account.checkpoint_date;
+/** Whether a transaction dated `date` on `account` is at or before a
+ * balance the app will not add it to — one the person typed ("correct
+ * balance"), see `fixed_checkpoint_date`. That balance already accounts for
+ * everything through its date, so a transaction dated on or before it can't
+ * move `current_balance` — it still correctly affects past "balance as of"
+ * lookups (sparklines, net worth history), just not today's live number.
+ * A monthly rollover snapshot does not count: a late transaction is added
+ * to it. Used by `NewTransactionDialog` to warn before that's a silent
+ * surprise. */
+export function isBeforeAccountCheckpoint(account: Pick<Account, "fixed_checkpoint_date">, date: string): boolean {
+  return account.fixed_checkpoint_date != null && date !== "" && date <= account.fixed_checkpoint_date;
 }
 
 /** Which account Add transaction starts on: the one

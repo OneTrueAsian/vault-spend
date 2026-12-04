@@ -2026,3 +2026,34 @@ fn a_hidden_account_stays_hidden_in_a_backup_copy_and_after_reopening_it() {
     std::fs::remove_file(&source_path).unwrap();
     std::fs::remove_file(&backup_path).unwrap();
 }
+
+#[test]
+fn only_a_balance_the_app_will_not_adjust_blocks_a_late_transaction_from_counting() {
+    // A rollover snapshot is corrected when a late row arrives, so it must not warn that the row "won't count".
+    // A balance the person typed is never corrected, so a row dated on or before it still can't move today's balance.
+    let store = Store::open_in_memory().unwrap();
+    let rolled = store.get_or_create_account("Rolled", AccountType::Checking).unwrap();
+    store.set_account_starting_balance(rolled, "1000.00".parse().unwrap()).unwrap();
+    store.save_transactions(rolled, &[tx("2026-11-20", "Purchase", "-100.00")]).unwrap();
+    let typed = store.get_or_create_account("Typed", AccountType::Checking).unwrap();
+    store.set_account_starting_balance(typed, "1000.00".parse().unwrap()).unwrap();
+    store
+        .set_account_balance_override(typed, "1200.00".parse().unwrap(), "2026-12-02".parse().unwrap())
+        .unwrap();
+    store.roll_forward_monthly_balances("2026-12-04".parse().unwrap()).unwrap();
+
+    let accounts = store.list_accounts("2026-12-04".parse().unwrap()).unwrap();
+    let by_name = |name: &str| accounts.iter().find(|a| a.account.name == name).unwrap();
+    assert_eq!(by_name("Rolled").checkpoint_date, Some("2026-12-03".parse().unwrap()));
+    assert_eq!(
+        by_name("Rolled").fixed_checkpoint_date,
+        None,
+        "a rollover snapshot is adjusted, not fixed"
+    );
+    assert_eq!(by_name("Typed").checkpoint_date, Some("2026-12-03".parse().unwrap()));
+    assert_eq!(
+        by_name("Typed").fixed_checkpoint_date,
+        Some("2026-12-01".parse().unwrap()),
+        "the typed balance still stops rows dated on or before it from counting"
+    );
+}

@@ -109,6 +109,20 @@ impl Store {
         }
     }
 
+    /// The latest checkpoint at or before `as_of` that a late transaction cannot be added to: anything but a
+    /// recorded, trusted rollover snapshot (see `plan_account`, which corrects only those).
+    fn latest_fixed_checkpoint_date(&self, account_id: i64, as_of: NaiveDate) -> rusqlite::Result<Option<NaiveDate>> {
+        let date: Option<String> = self.conn.query_row(
+            "SELECT MAX(r.reset_date) FROM balance_resets r
+             LEFT JOIN balance_reset_versions v ON v.id = r.current_version_id
+             WHERE r.account_id = ?1 AND r.reset_date <= ?2
+               AND NOT (v.kind = 'automatic_recorded' AND v.integrity = 'trusted')",
+            params![account_id, as_of.to_string()],
+            |row| row.get(0),
+        )?;
+        date.map(|d| super::checkpoints::parse_date(&d)).transpose()
+    }
+
     /// The balance of one account as of `as_of`, honoring any monthly
     /// balance reset recorded for it (see `roll_forward_monthly_balances`):
     /// starts from the most recent reset at or before `as_of` (or the
@@ -386,6 +400,7 @@ impl Store {
             ) = row?;
             let starting_balance = Decimal::from_str(&starting_balance_str).expect("starting_balance stored by this crate must be valid");
             let checkpoint_date = self.latest_checkpoint(id, today)?.map(|(date, _)| date);
+            let fixed_checkpoint_date = self.latest_fixed_checkpoint_date(id, today)?;
             let mut current_balance = self.account_balance_as_of(id, &account_type, starting_balance, today)?;
             // An investment account's real worth is what it holds, not
             // whatever cash transactions happen to have touched the
@@ -419,6 +434,7 @@ impl Store {
                 member_id,
                 member_name,
                 checkpoint_date,
+                fixed_checkpoint_date,
                 icon_key,
                 import_flip_signs,
                 hidden,

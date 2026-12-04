@@ -153,6 +153,10 @@ export type Account = {
    * already accounts for everything through this date. `null` if neither
    * has ever happened for this account. */
   checkpoint_date: string | null;
+  /** A transaction dated on or before this still can't move `current_balance`: the latest balance the person
+   * typed, which a late transaction is never added to. Rollover snapshots don't count, because a late
+   * transaction is added to those. Missing or `null` when every late transaction counts. */
+  fixed_checkpoint_date?: string | null;
   /** An explicit icon override (see `AccountTypeIcon`'s `iconKey` prop) —
    * `null` means "keep guessing an icon from `account_type`." */
   icon_key: string | null;
