@@ -62,5 +62,5 @@
 
 @media(min-width:1200px) {
 :root[data-palette]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) [data-widget-id="needs_a_look"].dashboard-widget-customizing > .dashboard-widget-controls { grid-row:1; }
-:root[data-palette]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) [data-widget-id="needs_a_look"].dashboard-widget-customizing > .card { grid-row:2; }
+:root[data-palette]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) [data-widget-id="needs_a_look"].dashboard-widget-customizing > .card:is(:has(.todo-list),:has(.insights-list)) { grid-row:2; }
 }
