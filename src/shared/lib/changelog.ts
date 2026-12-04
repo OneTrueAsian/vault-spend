@@ -56,6 +56,7 @@ export const CHANGELOG: Record<string, ChangelogEntry> = {
       "Closing Vault Spend while it was still copying a backup to your second folder could leave an unfinished copy there. The next backup now removes it, and Settings lists it when you remove unprotected copies after turning on a password.",
       "Error details no longer show your Windows user name when your home folder is written in its short form, such as JOEYFA~1.",
       "Reports → Savings rate now leaves a gap, and says No income, for a month with spending but no income, instead of showing 0%.",
+      "Account balances now count transactions that arrive late. If a bank export or import brings in transactions dated before your first launch of the month, a credit card or checking balance now includes them, and deleting or restoring one updates the balance too. Before, a card you had paid off could still show an amount owed.",
     ],
   },
   "1.3.5": {
