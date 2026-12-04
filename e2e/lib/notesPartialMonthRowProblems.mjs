@@ -98,7 +98,7 @@ for back,income,expense in [(2,'800.00','-200.00'),(1,'800.00','-300.00'),(0,'80
     await section.waitForDisplayed({ timeout: 10000 });
     await waitUntilOrDiagnose(b, () => b.execute(() => !!document.querySelector("[data-report-savings] [data-partial-segment]") && !!document.querySelector("[data-report-savings] [data-partial-point]")), { timeoutMsg: "the unfinished month is a dashed segment and a hollow point" });
     const month = new Date().toLocaleDateString("en-US", { month: "long" });
-    assert.ok((await section.getText()).includes(`${month} isn't over yet, so its rate is only for the days so far.`), await section.getText());
+    assert.ok((await section.getText()).includes(`${month} is still in progress. Totals include entries dated through`), await section.getText());
     await shot(`${tag}-savings-rate`);
   }
   async function budget(tag) {

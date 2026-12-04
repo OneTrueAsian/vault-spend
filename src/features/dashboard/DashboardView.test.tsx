@@ -4,8 +4,9 @@
 // and directly under the title (owner decision: it is NOT shrunk or moved), Customize is chosen from
 // the Layout menu, and the Runway ring says what it is measuring against.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, type ComponentProps } from "react";
+import { act, useState, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { useDragDropManager } from "@dnd-kit/react";
 
 const invokeMock = vi.hoisted(() =>
   vi.fn(async (cmd: string) => {
@@ -23,7 +24,32 @@ vi.mock("../../AskVaultCard", async importOriginal => {
   } };
 });
 
+// Hands the test the real drag manager, so a drag can be started, hovered and stopped through the real library.
+const dragManager = vi.hoisted(() => ({ current: null as null | { actions: { start: (a: unknown) => unknown; setDropTarget: (id: string | null) => unknown; stop: (a?: unknown) => unknown } } }));
+vi.mock("./DashboardSortable", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./DashboardSortable")>();
+  function Grab() {
+    dragManager.current = useDragDropManager() as never;
+    return null;
+  }
+  return {
+    ...actual,
+    DashboardSortable: (p: ComponentProps<typeof actual.DashboardSortable>) => (
+      <actual.DashboardSortable {...p}>
+        {(drawn) => (
+          <>
+            <Grab />
+            {p.children(drawn)}
+          </>
+        )}
+      </actual.DashboardSortable>
+    ),
+  };
+});
+
 import { DashboardView } from "./DashboardView";
+import { installDragStubs, stubCardRects, stubWindowWidth } from "../../testSupport/dragJsdomStubs";
+import { startPrivacyMask } from "../../shared/lib/privacy";
 import * as vendor from "../../askVault/common/vendor";
 import { DEFAULT_LAYOUT, type WidgetId } from "../../shared/lib/dashboardLayout";
 import type { Account, Transaction } from "../../shared/lib/types";
@@ -119,6 +145,77 @@ async function render(p: Props) {
 }
 
 const layoutTrigger = () => container.querySelector<HTMLButtonElement>(".layout-select-toggle")!;
+const firstWidget = () => {
+  const first = container.querySelector(".page-top")!.nextElementSibling!;
+  return first.matches(".checklist-card") ? first.nextElementSibling! : first;
+};
+
+it("puts the next setup task first and advances only when the profile data changes", async () => {
+  const fresh = props({ accounts: [] });
+  await render(fresh);
+  const card = container.querySelector(".checklist-card")!;
+  const next = () => card.querySelector<HTMLButtonElement>('[aria-current="step"]')!;
+  expect(container.querySelector(".page-top")!.nextElementSibling).toBe(card);
+  expect(next().textContent).toContain("Add an account");
+  act(() => next().click());
+  expect(fresh.onAddAccount).toHaveBeenCalledTimes(1);
+  expect(next().textContent).toContain("Add an account");
+
+  await render({ ...fresh, accounts: [account({})] });
+  expect(next().textContent).toContain("Import or add transactions");
+  act(() => next().click());
+  expect(fresh.onOpenTransactions).toHaveBeenCalledTimes(1);
+
+  const withTransaction = {
+    ...fresh, accounts: [account({})],
+    transactions: [{
+      id: 1, transfer_counterpart_id: null, date: "2026-11-01", description: "Groceries", amount: "-10.00",
+      category: "Groceries", category_source: "user" as const, confidence: null, account_id: 1, account_name: "Everyday checking",
+      applied_to_debt: null, principal_amount: null, split_count: 0, tags: [], member_id: null, member_name: null,
+      notes: null, excluded_from_budget: false,
+    }],
+  };
+  await render(withTransaction);
+  expect(next().textContent).toContain("Set up your budget");
+  act(() => next().click());
+  expect(fresh.onOpenBudget).toHaveBeenCalledTimes(1);
+  expect(next().textContent).toContain("Set up your budget");
+  await render({ ...withTransaction, report: {
+    total_saved: "0", income_total: "0", month_label: "November 2026",
+    budget_actuals: [{ category: "Groceries", budget_group: "flexible", budgeted: "100.00", actual: "10.00", cap_enabled: false, rollover: "0", rollover_enabled: false }],
+  } });
+  expect(container.querySelector(".checklist-card, .checklist-resume")).toBeNull();
+  expect(container.querySelector(".page-top")!.nextElementSibling?.classList.contains("ledger-qa-card")).toBe(true);
+});
+
+it("a profile with no accounts always shows the full Get started card, even when it was dismissed elsewhere (DASH-2)", async () => {
+  localStorage.setItem("meadow-checklist-dismissed", "1");
+  await render(props({ accounts: [] }));
+  expect(container.querySelector(".checklist-card")).not.toBeNull();
+  expect(container.querySelector(".checklist-resume")).toBeNull();
+  // Nothing to dismiss yet: the card stays until there is an account, and the stored flag is left alone.
+  expect(container.querySelector('[aria-label="Dismiss checklist"]')).toBeNull();
+  expect(localStorage.getItem("meadow-checklist-dismissed")).toBe("1");
+});
+
+it("a dismissed checklist shows only Resume setup once the profile has accounts (DASH-2)", async () => {
+  localStorage.setItem("meadow-checklist-dismissed", "1");
+  await render(props({ accounts: [account({})] }));
+  expect(container.querySelector(".checklist-card")).toBeNull();
+  expect([...container.querySelectorAll(".checklist-resume button")].map((b) => b.textContent)).toEqual(["Resume setup"]);
+});
+
+it("allows an incomplete setup checklist to be dismissed and reopened", async () => {
+  await render(props({ accounts: [account({})] }));
+  const card = container.querySelector(".checklist-card")!;
+  act(() => card.querySelector<HTMLButtonElement>('[aria-label="Dismiss checklist"]')!.click());
+  expect(container.querySelector(".checklist-card")).toBeNull();
+  const resume = [...container.querySelectorAll("button")].find(btn => btn.textContent === "Resume setup")!;
+  expect(document.activeElement).toBe(resume);
+  act(() => resume.click());
+  expect(container.querySelector(".checklist-card [aria-current=step]")).toBe(document.activeElement);
+  expect(localStorage.getItem("meadow-checklist-dismissed")).toBeNull();
+});
 
 it("editing current property value changes the net-worth headline without rewriting historical trend amounts", async () => {
   const history = [
@@ -146,6 +243,24 @@ it("lets a very large tile figure break only after a thousands comma", async () 
   expect(value.textContent).toBe("-$9,999,999,002.99");
   expect(value.querySelectorAll("wbr")).toHaveLength(3);
   for (const wbr of value.querySelectorAll("wbr")) expect(wbr.previousSibling?.textContent).toBe(",");
+});
+
+// Hide amounts masks one text node at a time, so a tile figure split around its commas used to show ",678.17" unmasked.
+it("hides the whole tile figure, thousands groups and cents included, while Hide amounts is on", async () => {
+  const history = [{ month_label: "Oct 2026", as_of: "2026-10-27", value: "304678.17", cash: "45213.88", debt: "0.00", investments: "0.00" }];
+  document.documentElement.setAttribute("data-privacy", "on");
+  const stop = startPrivacyMask(document.body);
+  try {
+    await render(props({ netWorthHistory: history, layoutWidgets: ["stat_net_worth"] }));
+    expect(container.querySelector('[data-widget-id="stat_net_worth"] .stat-value')?.textContent).toBe("••••");
+    document.documentElement.removeAttribute("data-privacy");
+    stop();
+    await render(props({ netWorthHistory: history, layoutWidgets: ["stat_net_worth"] }));
+    expect(container.querySelector('[data-widget-id="stat_net_worth"] .stat-value')?.textContent).toBe("$304,678.17");
+  } finally {
+    document.documentElement.removeAttribute("data-privacy");
+    stop();
+  }
 });
 
 // VS-34: with no net-worth history yet, the Net worth trend card drew an empty chart whose axis read "$NaN".
@@ -180,6 +295,7 @@ function chooseLayoutOption(label: string) {
   if (!item) throw new Error(`no Layout option "${label}" (have: ${menuLabels().join(", ")})`);
   act(() => item.click());
 }
+installDragStubs();
 const widgetOrder = () => [...container.querySelectorAll<HTMLElement>("[data-widget-id]")].map((el) => el.dataset.widgetId);
 
 describe("Dashboard header", () => {
@@ -208,7 +324,7 @@ describe("Dashboard header", () => {
     await render(props());
 
     const pageTop = container.querySelector(".page-top")!;
-    const next = pageTop.nextElementSibling as HTMLElement;
+    const next = firstWidget();
     expect(next.classList.contains("ledger-qa-card")).toBe(true);
     expect(next.classList.contains("card")).toBe(true);
     expect(next.textContent).toContain("Ask the Vault");
@@ -232,6 +348,104 @@ describe("Dashboard header", () => {
     ]);
     act(() => actions.querySelector<HTMLButtonElement>("button")!.click());
     expect(p.onAddTransaction).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Safe to spend beside Ask the Vault (VS-149, owner decision: follow the demo)", () => {
+  const forecast = { uses_recurring: false, start_balance: "1000.00", points: [], events: [], daily_baseline: "0", enough_history: true };
+  const SAFE_FIRST: WidgetId[] = ["safe_to_spend", "stat_net_worth", "stat_cash", "stat_debt", "stat_investments", "needs_a_look"];
+  const SAFE_NOT_FIRST: WidgetId[] = ["stat_net_worth", "safe_to_spend", "needs_a_look"];
+  const hero = () => container.querySelector<HTMLElement>(".dashboard-hero-row");
+
+  it("puts Safe to spend and Ask the Vault in one top row when Safe to spend is on and first", async () => {
+    await render(props({ safeToSpendEnabled: true, safeToSpendForecast: forecast, layoutWidgets: SAFE_FIRST }));
+    const row = hero()!;
+    expect(row).not.toBeNull();
+    expect(row.querySelector('[data-widget-id="safe_to_spend"]')).not.toBeNull();
+    expect(row.querySelector(".ledger-qa-card")).not.toBeNull();
+    // Safe to spend comes first in reading order, Ask the Vault beside it, then the stat tiles below.
+    expect(row.firstElementChild!.getAttribute("data-widget-id")).toBe("safe_to_spend");
+    expect(row.compareDocumentPosition(container.querySelector(".dashboard-stat-row")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Ask the Vault is no longer a separate card under the title row, and Safe to spend is not drawn twice.
+    expect(container.querySelector(".page-top")!.nextElementSibling).not.toBe(container.querySelector(".ledger-qa-card"));
+    expect(container.querySelectorAll('[data-widget-id="safe_to_spend"]')).toHaveLength(1);
+    expect(container.querySelectorAll(".ledger-qa-card")).toHaveLength(1);
+  });
+
+  it("puts the Layout menu above the top row, as in the demo", async () => {
+    await render(props({ safeToSpendEnabled: true, safeToSpendForecast: forecast, layoutWidgets: SAFE_FIRST }));
+    const toolbar = container.querySelector(".dashboard-toolbar")!;
+    expect(toolbar.compareDocumentPosition(hero()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(firstWidget()).toBe(toolbar);
+  });
+
+  it("keeps Ask the Vault a full card under the title when Safe to spend is on but not first", async () => {
+    await render(props({ safeToSpendEnabled: true, safeToSpendForecast: forecast, layoutWidgets: SAFE_NOT_FIRST }));
+    expect(hero()).toBeNull();
+    expect(firstWidget().classList.contains("ledger-qa-card")).toBe(true);
+  });
+
+  it("keeps Ask the Vault a full card under the title when Safe to spend is off, even if it is first in the layout", async () => {
+    await render(props({ safeToSpendEnabled: false, layoutWidgets: SAFE_FIRST }));
+    expect(hero()).toBeNull();
+    expect(container.querySelector('[data-widget-id="safe_to_spend"]')).toBeNull();
+    expect(firstWidget().classList.contains("ledger-qa-card")).toBe(true);
+  });
+
+  it("keeps Ask the Vault a full card when there is no forecast to show yet", async () => {
+    await render(props({ safeToSpendEnabled: true, safeToSpendForecast: null, layoutWidgets: SAFE_FIRST }));
+    expect(hero()).toBeNull();
+    expect(firstWidget().classList.contains("ledger-qa-card")).toBe(true);
+  });
+
+  it("still gives Safe to spend its Customize controls, with Move up disabled because it is first", async () => {
+    await render(props({ safeToSpendEnabled: true, safeToSpendForecast: forecast, layoutWidgets: SAFE_FIRST }));
+    chooseLayoutOption("Customize");
+    const controls = hero()!.querySelector('[data-widget-id="safe_to_spend"] .dashboard-widget-controls')!;
+    expect(controls).not.toBeNull();
+    expect(controls.querySelector<HTMLButtonElement>('button[aria-label="Move up"]')!.disabled).toBe(true);
+    expect(controls.querySelector<HTMLButtonElement>('button[aria-label="Move down"]')!.disabled).toBe(false);
+  });
+});
+
+describe("Customize arrows step over a hidden Safe to spend (VS-149)", () => {
+  const control = (id: string, label: string) =>
+    container.querySelector<HTMLButtonElement>(`[data-widget-id="${id}"] .dashboard-widget-controls button[aria-label="${label}"]`)!;
+
+  it("with Safe to spend off, the first visible tile cannot move up (the hidden widget is first in the default layout)", async () => {
+    const p = props({ safeToSpendEnabled: false });
+    await render(p);
+    chooseLayoutOption("Customize");
+    expect(control("stat_net_worth", "Move up").disabled).toBe(true);
+    act(() => control("stat_net_worth", "Move up").click());
+    expect(p.onSetLayoutWidgets).not.toHaveBeenCalled();
+  });
+
+  it("moves past a hidden Safe to spend to the next visible widget, leaving the hidden one where it is", async () => {
+    const layout: WidgetId[] = ["stat_net_worth", "safe_to_spend", "runway"];
+    const p = props({ safeToSpendEnabled: false, layoutWidgets: layout });
+    await render(p);
+    chooseLayoutOption("Customize");
+    expect(control("runway", "Move up").disabled).toBe(false);
+    act(() => control("runway", "Move up").click());
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["runway", "safe_to_spend", "stat_net_worth"]);
+  });
+
+  it("with Safe to spend on, the first tile can still move up past it as before", async () => {
+    const forecast = { uses_recurring: false, start_balance: "1000.00", points: [], events: [], daily_baseline: "0", enough_history: true };
+    const layout: WidgetId[] = ["safe_to_spend", "stat_net_worth", "runway"];
+    const p = props({ safeToSpendEnabled: true, safeToSpendForecast: forecast, layoutWidgets: layout });
+    await render(p);
+    chooseLayoutOption("Customize");
+    act(() => control("stat_net_worth", "Move up").click());
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_net_worth", "safe_to_spend", "runway"]);
+  });
+
+  it("the last visible widget cannot move down when only a hidden Safe to spend follows it", async () => {
+    const layout: WidgetId[] = ["stat_net_worth", "runway", "safe_to_spend"];
+    await render(props({ safeToSpendEnabled: false, layoutWidgets: layout }));
+    chooseLayoutOption("Customize");
+    expect(control("runway", "Move down").disabled).toBe(true);
   });
 });
 
@@ -370,6 +584,656 @@ describe("Dashboard budget card colours", () => {
     expect(fill("income").style.background).toBe("");
     expect(fill("fixed").className).toBe("progress-fill over");
     expect(fill("flexible").className).toBe("progress-fill");
+  });
+});
+
+describe("To do rows say what to do next", () => {
+  it("shows the action beside each item and still opens the same screen when clicked", async () => {
+    const uncategorized = { id: 1, account_id: 1, date: "2026-08-01", description: "Mystery", amount: "-5.00", category: null, transfer_counterpart_id: null, account_name: "Everyday checking" } as unknown as Transaction;
+    const p = props({ transactions: [uncategorized], layoutWidgets: ["needs_a_look"] });
+    await render(p);
+    const row = [...container.querySelectorAll<HTMLButtonElement>(".todo-row")].find((r) => r.textContent?.includes("a category"))!;
+    expect(row.querySelector(".todo-action")!.textContent).toBe("Sort them");
+    // Another row (the month review offer) gets its own action.
+    expect(container.querySelectorAll(".todo-action").length).toBe(container.querySelectorAll(".todo-row").length);
+    expect(row.textContent).toContain("1 transaction needs a category");
+    act(() => row.click());
+    expect(p.onOpenUncategorized).toHaveBeenCalled();
+  });
+
+  it("Check accounts opens the idle-only Accounts list when the app offers one, and plain Accounts otherwise", async () => {
+    const quiet = { id: 1, name: "Everyday checking", account_type: "checking" } as unknown as ComponentProps<typeof DashboardView>["accounts"][number];
+    const old = { id: 1, account_id: 1, date: "2020-01-01", description: "Old", amount: "-5.00", category: "Groceries", transfer_counterpart_id: null, account_name: "Everyday checking" } as unknown as Transaction;
+    const row = () => [...container.querySelectorAll<HTMLButtonElement>(".todo-row")].find((r) => r.textContent?.includes("no activity"))!;
+    const withIdle = props({ transactions: [old], accounts: [quiet], layoutWidgets: ["needs_a_look"], onOpenIdleAccounts: vi.fn() });
+    await render(withIdle);
+    act(() => row().click());
+    expect(withIdle.onOpenIdleAccounts).toHaveBeenCalledTimes(1);
+    expect(withIdle.onOpenAccounts).not.toHaveBeenCalled();
+    const plain = props({ transactions: [old], accounts: [quiet], layoutWidgets: ["needs_a_look"] });
+    await render(plain);
+    act(() => row().click());
+    expect(plain.onOpenAccounts).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Customize layout: drag handle, drop marker and spoken moves", () => {
+  const ORDER: WidgetId[] = ["stat_net_worth", "stat_cash", "runway", "trend_spending"];
+  const item = (id: string) => container.querySelector<HTMLElement>(`[data-widget-id="${id}"]`)!;
+  const status = () => container.querySelector<HTMLElement>("[data-layout-announcer]");
+  const gripsIn = (el: Element) => el.querySelectorAll(".dashboard-widget-grip");
+  const pointer = (el: EventTarget, type: string, x: number, y: number) =>
+    act(() => {
+      el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 }));
+    });
+
+  it("(a) gives every card exactly one grip button while customizing, and no card is draggable", async () => {
+    await render(props({ layoutWidgets: ORDER }));
+    chooseLayoutOption("Customize");
+    expect(container.querySelectorAll(".dashboard-widget-grip").length).toBe(ORDER.length);
+    for (const id of ORDER) {
+      expect(gripsIn(item(id))).toHaveLength(1);
+      expect(gripsIn(item(id))[0].tagName).toBe("BUTTON");
+      expect(item(id).getAttribute("draggable")).not.toBe("true");
+    }
+    expect(container.querySelectorAll('[draggable="true"]')).toHaveLength(0);
+  });
+
+  it("(b) shows no grips and no draggable cards outside Customize", async () => {
+    await render(props({ layoutWidgets: ORDER }));
+    expect(container.querySelectorAll(".dashboard-widget-grip")).toHaveLength(0);
+    expect(container.querySelectorAll('[draggable="true"]')).toHaveLength(0);
+  });
+
+  it("(c) an arrow saves once and says where the card went", async () => {
+    const p = props({ layoutWidgets: ORDER });
+    await render(p);
+    chooseLayoutOption("Customize");
+    expect(status()!.textContent).toBe("");
+    const down = item("stat_cash").querySelector<HTMLButtonElement>('button[aria-label="Move down"]')!;
+    act(() => down.click());
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_net_worth", "runway", "stat_cash", "trend_spending"]);
+    expect(status()!.textContent).toBe("Moved Cash to position 3 of 4.");
+  });
+
+  it("(c2) the same spoken message twice in a row still changes the live region (D-029)", async () => {
+    const p = props({ layoutWidgets: ORDER });
+    await render(p);
+    chooseLayoutOption("Customize");
+    const down = () => item("stat_cash").querySelector<HTMLButtonElement>('button[aria-label="Move down"]')!;
+    act(() => down().click());
+    expect(status()!.textContent).toBe("Moved Cash to position 3 of 4.");
+    const region = status()!;
+    let mutations = 0;
+    const observer = new MutationObserver((records) => {
+      mutations += records.length;
+    });
+    observer.observe(region, { subtree: true, childList: true, characterData: true });
+    act(() => down().click());
+    mutations += observer.takeRecords().length;
+    observer.disconnect();
+    expect(status()).toBe(region);
+    expect(region.textContent).toBe("Moved Cash to position 3 of 4.");
+    expect(mutations).toBeGreaterThan(0);
+  });
+
+  it("(d) with Safe to spend off, the spoken position leaves it out of both numbers", async () => {
+    const layout: WidgetId[] = ["stat_net_worth", "safe_to_spend", "runway", "trend_spending"];
+    const p = props({ layoutWidgets: layout, safeToSpendEnabled: false });
+    await render(p);
+    chooseLayoutOption("Customize");
+    const up = item("trend_spending").querySelector<HTMLButtonElement>('button[aria-label="Move up"]')!;
+    act(() => up.click());
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_net_worth", "safe_to_spend", "trend_spending", "runway"]);
+    expect(status()!.textContent).toBe("Moved Trend & spending to position 2 of 3.");
+    expect(item("safe_to_spend")).toBeNull();
+  });
+
+  it("(e) removing a card leaves the other cards and their grips in place", async () => {
+    const p = props({ layoutWidgets: ORDER });
+    await render(p);
+    chooseLayoutOption("Customize");
+    act(() => item("runway").querySelector<HTMLButtonElement>('button[aria-label="Remove widget"]')!.click());
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_net_worth", "stat_cash", "trend_spending"]);
+    await render({ ...p, layoutWidgets: ["stat_net_worth", "stat_cash", "trend_spending"] });
+    expect(widgetOrder()).toEqual(["stat_net_worth", "stat_cash", "trend_spending"]);
+    expect(container.querySelectorAll(".dashboard-widget-grip")).toHaveLength(3);
+    expect(container.querySelector(".dashboard-widget-dragging")).toBeNull();
+  });
+
+  it("(f) with Hide amounts on, no grip label or spoken message carries a figure", async () => {
+    document.documentElement.setAttribute("data-privacy", "on");
+    const stop = startPrivacyMask(document.body);
+    try {
+      const layout: WidgetId[] = [...ORDER, "account:1"];
+      const p = props({ layoutWidgets: layout });
+      await render(p);
+      chooseLayoutOption("Customize");
+      // Grip labels are the card title only: no digit and no currency sign at all.
+      const grips = [...container.querySelectorAll(".dashboard-widget-grip")];
+      expect(grips).toHaveLength(layout.length);
+      for (const g of grips) {
+        const text = `${g.getAttribute("aria-label")} ${g.getAttribute("title")} ${g.textContent}`;
+        expect(text).not.toMatch(/\d/);
+        expect(text).not.toMatch(/[$€£¥]/);
+      }
+      // The spoken move names the card and counts positions. The position numbers are digits, so the rule is: no
+      // currency sign and no amount-looking value (a number with a decimal part or thousands comma), and nothing
+      // is left once "position N of M" is taken out.
+      act(() => item("stat_cash").querySelector<HTMLButtonElement>('button[aria-label="Move down"]')!.click());
+      const said = status()!.textContent!;
+      expect(said).toBe("Moved Cash to position 3 of 5.");
+      expect(said).not.toMatch(/[$€£¥]/);
+      expect(said).not.toMatch(/\d[\d,]*\.\d|\d,\d{3}/);
+      expect(said.replace(/position \d+ of \d+/, "")).not.toMatch(/\d/);
+    } finally {
+      document.documentElement.removeAttribute("data-privacy");
+      stop();
+    }
+  });
+
+  // jsdom has no PointerEvent, so the library never starts a drag here: these two prove nothing is saved by pointer
+  // events that reach the page, not that the grip starts a drag. Real mouse, touch and Esc are Task 6.
+  it("pressing a button or the card body never starts a drag or saves a layout (only the grip drags)", async () => {
+    const p = props({ layoutWidgets: ORDER });
+    await render(p);
+    chooseLayoutOption("Customize");
+    const targets = [
+      item("stat_cash").querySelector<HTMLElement>('button[aria-label="Move down"]')!,
+      item("stat_cash").querySelector<HTMLElement>('button[aria-label="Remove widget"]')!,
+      item("stat_cash"),
+    ];
+    for (const el of targets) {
+      pointer(el, "pointerdown", 10, 10);
+      pointer(document, "pointermove", 60, 10);
+      pointer(document, "pointermove", 160, 10);
+      expect(container.querySelector(".dashboard-widget-dragging")).toBeNull();
+      pointer(document, "pointerup", 160, 10);
+    }
+    expect(p.onSetLayoutWidgets).not.toHaveBeenCalled();
+  });
+
+  // jsdom has no PointerEvent, so the library never starts a drag here: these two prove nothing is saved by pointer
+  // events that reach the page, not that the grip starts a drag. Real mouse, touch and Esc are Task 6.
+  it("moving a held card over others saves nothing, and Esc ends the drag still saving nothing", async () => {
+    const p = props({ layoutWidgets: ORDER });
+    await render(p);
+    chooseLayoutOption("Customize");
+    const grip = gripsIn(item("stat_net_worth"))[0];
+    pointer(grip, "pointerdown", 10, 10);
+    pointer(document, "pointermove", 40, 10);
+    pointer(document, "pointermove", 200, 10);
+    pointer(document, "pointermove", 400, 60);
+    expect(p.onSetLayoutWidgets).not.toHaveBeenCalled();
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    pointer(document, "pointerup", 400, 60);
+    expect(p.onSetLayoutWidgets).not.toHaveBeenCalled();
+    expect(status()!.textContent).toBe("");
+  });
+
+  // A real drag through the real library and the real Dashboard (jsdom cannot press a grip, so the drag is started
+  // through the drag manager). Proves the Dashboard draws the live order, saves once on the drop, and speaks once.
+  // Not proven here: that the grip is what starts it, the pointer / touch / keyboard gestures, real geometry.
+  describe("a drag through the Dashboard", () => {
+    const settle = () =>
+      act(async () => {
+        await new Promise((r) => setTimeout(r, 30));
+      });
+    async function pickUp(id: string) {
+      await act(async () => {
+        dragManager.current!.actions.start({ source: id, coordinates: { x: 4, y: 4 } });
+      });
+      await settle();
+    }
+    async function hoverOver(id: string | null) {
+      await act(async () => {
+        void dragManager.current!.actions.setDropTarget(id);
+      });
+      await settle();
+    }
+    async function letGo(canceled: boolean) {
+      await act(async () => {
+        dragManager.current!.actions.stop({ canceled });
+      });
+      await settle();
+    }
+    beforeEach(() => stubCardRects([...ORDER, "safe_to_spend"]));
+
+    it("(g) draws the live order while a card is held, then saves once on the drop and says where it went", async () => {
+      const live = () => document.body.querySelectorAll('[role="status"], [role="alert"], [aria-live]:not([aria-live="off"])').length;
+      const p = props({ layoutWidgets: ORDER });
+      await render(p);
+      const liveBefore = live();
+      chooseLayoutOption("Customize");
+      await settle();
+      await pickUp("stat_net_worth");
+      await hoverOver("trend_spending");
+      expect(widgetOrder()).toEqual(["stat_cash", "runway", "trend_spending", "stat_net_worth"]);
+      expect(p.onSetLayoutWidgets).not.toHaveBeenCalled();
+      expect(status()!.textContent).toBe("");
+      await letGo(false);
+      expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
+      expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_cash", "runway", "trend_spending", "stat_net_worth"]);
+      expect(status()!.textContent).toBe("Moved Net Worth to position 4 of 4.");
+      expect(live()).toBe(liveBefore + 1); // the Dashboard's own announcer, and nothing from the library
+    });
+
+    it("(h) with Safe to spend off, the drop keeps its slot and the spoken position counts visible cards only", async () => {
+      const layout: WidgetId[] = ["stat_net_worth", "safe_to_spend", "runway", "trend_spending"];
+      const p = props({ layoutWidgets: layout, safeToSpendEnabled: false });
+      await render(p);
+      chooseLayoutOption("Customize");
+      await settle();
+      await pickUp("trend_spending");
+      await hoverOver("stat_net_worth");
+      await letGo(false);
+      expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
+      expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["trend_spending", "safe_to_spend", "stat_net_worth", "runway"]);
+      expect(status()!.textContent).toBe("Moved Trend & spending to position 1 of 3.");
+    });
+
+    it("(i) Esc / cancel puts the cards back, saves nothing and says nothing", async () => {
+      const p = props({ layoutWidgets: ORDER });
+      await render(p);
+      chooseLayoutOption("Customize");
+      await settle();
+      await pickUp("stat_net_worth");
+      await hoverOver("trend_spending");
+      expect(widgetOrder()).not.toEqual(ORDER);
+      await letGo(true);
+      expect(widgetOrder()).toEqual(ORDER);
+      expect(p.onSetLayoutWidgets).not.toHaveBeenCalled();
+      expect(status()!.textContent).toBe("");
+    });
+
+    it("(j) leaving Customize mid-drag ends the drag, saves nothing and keeps the Dashboard's own cards", async () => {
+      const p = props({ layoutWidgets: ORDER });
+      await render(p);
+      chooseLayoutOption("Customize");
+      await settle();
+      await pickUp("stat_net_worth");
+      await hoverOver("trend_spending");
+      chooseLayoutOption("Done customizing");
+      await settle();
+      expect(p.onSetLayoutWidgets).not.toHaveBeenCalled();
+      expect(widgetOrder()).toEqual(ORDER);
+      expect(container.querySelectorAll(".dashboard-widget-grip")).toHaveLength(0);
+    });
+
+    // D-017: what follows the pointer is the card's title and nothing else, with Hide amounts on and off.
+    describe("the drag preview is the title only (D-017)", () => {
+      const overlay = () => document.body.querySelector<HTMLElement>("[data-dnd-overlay]")!;
+      async function customizeWithFigures() {
+        await render(props({ layoutWidgets: [...ORDER, "account:1"], assetsTotal: 1234 }));
+        chooseLayoutOption("Customize");
+        await settle();
+      }
+      async function previewOf(id: string) {
+        await pickUp(id);
+        const html = overlay().innerHTML;
+        const text = overlay().textContent;
+        await letGo(true);
+        return { html, text };
+      }
+      it("shows the title only, with no figure, with Hide amounts off", async () => {
+        await customizeWithFigures();
+        const net = await previewOf("stat_net_worth");
+        expect(net.html).toBe('<div class="dashboard-drag-preview">Net Worth</div>');
+        const pinned = await previewOf("account:1");
+        expect(pinned.html).toBe('<div class="dashboard-drag-preview">Pinned card</div>');
+      });
+      it("shows the title only, with no figure, with Hide amounts on", async () => {
+        document.documentElement.setAttribute("data-privacy", "on");
+        const stop = startPrivacyMask(document.body);
+        try {
+          await customizeWithFigures();
+          for (const id of ["stat_net_worth", "stat_cash", "account:1"]) {
+            const shown = await previewOf(id);
+            expect(shown.html).toMatch(/^<div class="dashboard-drag-preview">[^<>\d$€£¥,.]+<\/div>$/);
+            expect(shown.text).not.toMatch(/[\d$€£¥]/);
+          }
+        } finally {
+          document.documentElement.removeAttribute("data-privacy");
+          stop();
+        }
+      });
+    });
+
+    // The list is the card rows only (D-015): letting a card go over the page title, the toolbar or Ask the Vault is
+    // letting it go outside the list. The test gives the card rows a box and the title row another, far from it.
+    describe("the list is the card rows only (D-015)", () => {
+      const boxes = (selectorToBox: Record<string, [number, number, number, number]>) => {
+        const slots = [...ORDER, "safe_to_spend"];
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+          for (const [selector, [l, t, r, b]] of Object.entries(selectorToBox)) {
+            if (this.matches(selector)) return { x: l, y: t, left: l, top: t, right: r, bottom: b, width: r - l, height: b - t, toJSON() {} } as DOMRect;
+          }
+          const x = Math.max(slots.indexOf(this.getAttribute("data-widget-id") ?? ""), 0) * 10;
+          return { x, y: 0, left: x, top: 0, right: x + 8, bottom: 8, width: 8, height: 8, toJSON() {} } as DOMRect;
+        });
+      };
+      async function dragFrom(point: { x: number; y: number }) {
+        await act(async () => {
+          dragManager.current!.actions.start({ source: "stat_net_worth", coordinates: point });
+        });
+        await settle();
+        await hoverOver("trend_spending");
+      }
+      const BOXES = { ".dashboard-card-rows": [0, 0, 100, 100], ".page-top": [250, 250, 350, 350], ".dashboard-toolbar": [250, 400, 350, 450], ".reports-view": [0, 0, 1000, 1000] } as Record<string, [number, number, number, number]>;
+
+      it("a card let go over the page title or the toolbar saves nothing and the cards go back", async () => {
+        boxes(BOXES);
+        const p = props({ layoutWidgets: ORDER });
+        await render(p);
+        chooseLayoutOption("Customize");
+        await settle();
+        await dragFrom({ x: 300, y: 300 });
+        expect(widgetOrder()).not.toEqual(ORDER);
+        await letGo(false);
+        expect(p.onSetLayoutWidgets).not.toHaveBeenCalled();
+        expect(widgetOrder()).toEqual(ORDER);
+        expect(status()!.textContent).toBe("");
+        await dragFrom({ x: 300, y: 425 });
+        await letGo(false);
+        expect(p.onSetLayoutWidgets).not.toHaveBeenCalled();
+        expect(widgetOrder()).toEqual(ORDER);
+      });
+
+      it("a card let go over Ask the Vault (under the title) saves nothing", async () => {
+        const p = props({ layoutWidgets: ORDER });
+        await render(p);
+        boxes({ ...BOXES, ".ledger-qa-card": [250, 500, 350, 550] });
+        chooseLayoutOption("Customize");
+        await settle();
+        await dragFrom({ x: 300, y: 525 });
+        await letGo(false);
+        expect(p.onSetLayoutWidgets).not.toHaveBeenCalled();
+        expect(widgetOrder()).toEqual(ORDER);
+      });
+
+      it("a card let go inside the rows saves once", async () => {
+        boxes(BOXES);
+        const p = props({ layoutWidgets: ORDER });
+        await render(p);
+        chooseLayoutOption("Customize");
+        await settle();
+        await dragFrom({ x: 50, y: 50 });
+        await letGo(false);
+        expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
+        expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_cash", "runway", "trend_spending", "stat_net_worth"]);
+      });
+    });
+
+    // The hero row (Safe to spend beside Ask the Vault) is drawn from the same live order as every other row (D-013),
+    // so the screen follows the held card in and out of the hero slot and the saved result is what the screen showed.
+    describe("with Safe to spend as the hero card (D-013)", () => {
+      const forecast = { uses_recurring: false, start_balance: "1000.00", points: [], events: [], daily_baseline: "0", enough_history: true };
+      const HERO: WidgetId[] = ["safe_to_spend", "stat_net_worth", "runway", "trend_spending"];
+      const hero = () => container.querySelector<HTMLElement>(".dashboard-hero-row");
+      const heroProps = () => props({ layoutWidgets: HERO, safeToSpendEnabled: true, safeToSpendForecast: forecast });
+      async function customize(p: Props) {
+        await render(p);
+        chooseLayoutOption("Customize");
+        await settle();
+      }
+
+      it("H1: hover Trend then Runway then drop saves exactly the order the screen showed", async () => {
+        const p = heroProps();
+        await customize(p);
+        expect(hero()).not.toBeNull();
+        await pickUp("safe_to_spend");
+        await hoverOver("trend_spending");
+        expect(widgetOrder()).toEqual(["stat_net_worth", "runway", "trend_spending", "safe_to_spend"]);
+        expect(hero()).toBeNull();
+        await hoverOver("runway");
+        const shown = widgetOrder();
+        expect(shown).toEqual(["stat_net_worth", "safe_to_spend", "runway", "trend_spending"]);
+        expect(hero()).toBeNull();
+        await letGo(false);
+        expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
+        expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(shown);
+      });
+
+      it("H2: hover Runway only then drop saves exactly the order the screen showed", async () => {
+        const p = heroProps();
+        await customize(p);
+        await pickUp("safe_to_spend");
+        await hoverOver("runway");
+        const shown = widgetOrder();
+        expect(shown).toEqual(["stat_net_worth", "runway", "safe_to_spend", "trend_spending"]);
+        expect(hero()).toBeNull();
+        await letGo(false);
+        expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
+        expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(shown);
+      });
+
+      it("H3: dragging Runway onto the hero slot changes the hero row during the drag, and the drop saves what was shown", async () => {
+        const p = heroProps();
+        await customize(p);
+        await pickUp("runway");
+        expect(hero()!.querySelector('[data-widget-id="safe_to_spend"]')).not.toBeNull();
+        await hoverOver("safe_to_spend");
+        const shown = widgetOrder();
+        expect(shown).toEqual(["runway", "safe_to_spend", "stat_net_worth", "trend_spending"]);
+        // Safe to spend is no longer first: the hero row is gone and Ask the Vault is back under the title.
+        expect(hero()).toBeNull();
+        expect(container.querySelector(".dashboard-toolbar")!.previousElementSibling!.classList.contains("ledger-qa-card")).toBe(true);
+        await hoverOver("stat_net_worth");
+        // Runway leaves the first slot again: Safe to spend is the hero card again, as it was and will be saved.
+        expect(widgetOrder()).toEqual(["safe_to_spend", "stat_net_worth", "runway", "trend_spending"]);
+        expect(hero()!.querySelector('[data-widget-id="safe_to_spend"]')).not.toBeNull();
+        await hoverOver("safe_to_spend");
+        expect(hero()).toBeNull();
+        await letGo(false);
+        expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
+        expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(shown);
+      });
+
+      // Ask the Vault is rebuilt when the hero row appears or disappears, so DashboardView owns its typed text, open
+      // Tips panel and placeholder (VS-151 D-013).
+      it("keeps what was typed into Ask the Vault when the hero row appears and disappears mid-drag", async () => {
+        const p = heroProps();
+        await customize(p);
+        const input = () => container.querySelector<HTMLInputElement>(".ledger-qa-card input")!;
+        const tips = () => container.querySelector<HTMLButtonElement>(".ledger-qa-card button[aria-expanded]")!;
+        await act(async () => {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input(), "Costco last month");
+          input().dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(async () => tips().click());
+        expect(tips().getAttribute("aria-expanded")).toBe("true");
+        const placeholder = input().placeholder;
+        const same = () => {
+          expect(input().value).toBe("Costco last month");
+          expect(input().placeholder).toBe(placeholder);
+          expect(tips().getAttribute("aria-expanded")).toBe("true");
+        };
+        await pickUp("runway");
+        await hoverOver("safe_to_spend");
+        expect(hero()).toBeNull();
+        same();
+        await hoverOver("stat_net_worth");
+        expect(hero()).not.toBeNull();
+        same();
+        await letGo(true);
+        same();
+      });
+    });
+  });
+
+  it("clears the spoken message when customizing ends", async () => {
+    await render(props({ layoutWidgets: ORDER }));
+    chooseLayoutOption("Customize");
+    act(() => item("stat_cash").querySelector<HTMLButtonElement>('button[aria-label="Move down"]')!.click());
+    expect(status()!.textContent).not.toBe("");
+    chooseLayoutOption("Done customizing");
+    chooseLayoutOption("Customize");
+    expect(status()!.textContent).toBe("");
+  });
+
+  it("has exactly one live region while customizing, and the library adds none", async () => {
+    const live = () => document.body.querySelectorAll('[role="status"], [role="alert"], [aria-live]:not([aria-live="off"])').length;
+    await render(props({ layoutWidgets: ORDER }));
+    const before = live();
+    chooseLayoutOption("Customize");
+    // The library sets its own live region up on the next animation frame, so wait for it before counting.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(live()).toBe(before + 1);
+    expect(document.body.querySelectorAll("[data-layout-announcer]")).toHaveLength(1);
+  });
+});
+
+// VS-151 Task 5: at phone width, Customize shows a title-only list of Up / Down / To top / Move before... in place of the
+// cards. Not proven here: how it looks (spacing, 44px targets, wrapping) or a real window being resized; those need a screenshot.
+describe("Customize at a narrow window: the reorder list (VS-151)", () => {
+  const ORDER: WidgetId[] = ["stat_net_worth", "stat_cash", "runway", "trend_spending"];
+  const status = () => container.querySelector<HTMLElement>("[data-layout-announcer]");
+  const listIds = () => [...container.querySelectorAll<HTMLElement>("[data-reorder-id]")].map((el) => el.dataset.reorderId);
+  const cardIds = () => [...container.querySelectorAll<HTMLElement>("[data-widget-id]")].map((el) => el.dataset.widgetId);
+  const named = (name: string) => [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.getAttribute("aria-label") === name)!;
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+  let win: ReturnType<typeof stubWindowWidth>;
+  const resize = (px: number) => act(() => win.setWidth(px));
+  beforeEach(() => {
+    stubCardRects([...ORDER, "safe_to_spend"]);
+    win = stubWindowWidth(1000);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps the cards, grips and arrows at a wide window, in Customize and out of it", async () => {
+    await render(props({ layoutWidgets: ORDER }));
+    expect(listIds()).toEqual([]);
+    chooseLayoutOption("Customize");
+    expect(listIds()).toEqual([]);
+    expect(cardIds()).toEqual(ORDER);
+    expect(container.querySelectorAll(".dashboard-widget-grip")).toHaveLength(ORDER.length);
+    expect(container.querySelectorAll('button[aria-label="Move down"]')).toHaveLength(ORDER.length);
+  });
+
+  it("shows no list at a narrow window until Customize is on", async () => {
+    win = stubWindowWidth(500);
+    await render(props({ layoutWidgets: ORDER }));
+    expect(listIds()).toEqual([]);
+    expect(cardIds()).toEqual(ORDER);
+    chooseLayoutOption("Customize");
+    expect(listIds()).toEqual(ORDER);
+    chooseLayoutOption("Done customizing");
+    expect(listIds()).toEqual([]);
+    expect(cardIds()).toEqual(ORDER);
+  });
+
+  it("replaces the cards with title-only rows, no figures even with Hide amounts off", async () => {
+    win = stubWindowWidth(500);
+    await render(props({ layoutWidgets: ORDER }));
+    chooseLayoutOption("Customize");
+    expect(cardIds()).toEqual([]);
+    expect(container.querySelectorAll(".dashboard-widget-grip")).toHaveLength(0);
+    const list = container.querySelector<HTMLElement>(".dashboard-reorder-list")!;
+    expect(list.textContent).not.toMatch(/[$0-9]/);
+    expect([...list.querySelectorAll(".dashboard-reorder-title")].map((t) => t.textContent)).toEqual(["Net Worth", "Cash", "Runway", "Trend & spending"]);
+  });
+
+  it("an action saves once and speaks through the one live region with the arrows' wording", async () => {
+    const live = () => document.body.querySelectorAll('[role="status"], [role="alert"], [aria-live]:not([aria-live="off"])').length;
+    win = stubWindowWidth(500);
+    const p = props({ layoutWidgets: ORDER });
+    await render(p);
+    const liveBefore = live();
+    chooseLayoutOption("Customize");
+    await settle();
+    act(() => named("Move Net Worth down").click());
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_cash", "stat_net_worth", "runway", "trend_spending"]);
+    expect(status()!.textContent).toBe("Moved Net Worth to position 2 of 4.");
+    expect(document.body.querySelectorAll("[data-layout-announcer]")).toHaveLength(1);
+    expect(live()).toBe(liveBefore + 1);
+    act(() => named("Move Runway to top").click());
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(2);
+    expect(status()!.textContent).toBe("Moved Runway to position 1 of 4.");
+  });
+
+  it("Remove on a row saves the layout without that card and says so (DASH-1)", async () => {
+    win = stubWindowWidth(500);
+    const p = props({ layoutWidgets: ORDER });
+    await render(p);
+    chooseLayoutOption("Customize");
+    await settle();
+    act(() => named("Remove Runway").click());
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_net_worth", "stat_cash", "trend_spending"]);
+    expect(status()!.textContent).toBe("Removed Runway.");
+  });
+
+  it("with Safe to spend off, it is not listed and the spoken position leaves it out", async () => {
+    win = stubWindowWidth(500);
+    const layout: WidgetId[] = ["stat_net_worth", "safe_to_spend", "runway", "trend_spending"];
+    const p = props({ layoutWidgets: layout, safeToSpendEnabled: false });
+    await render(p);
+    chooseLayoutOption("Customize");
+    expect(listIds()).toEqual(["stat_net_worth", "runway", "trend_spending"]);
+    act(() => named("Move Trend & spending to top").click());
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["trend_spending", "stat_net_worth", "safe_to_spend", "runway"]);
+    expect(status()!.textContent).toBe("Moved Trend & spending to position 1 of 3.");
+  });
+
+  // D-020: Move before... onto the card right after the moved one (or the next visible one past a hidden card) is a no-op.
+  it("Move before... that changes nothing saves nothing and speaks nothing (D-020)", async () => {
+    win = stubWindowWidth(500);
+    const layout: WidgetId[] = ["stat_net_worth", "safe_to_spend", "runway", "trend_spending"];
+    const p = props({ layoutWidgets: layout, safeToSpendEnabled: false });
+    await render(p);
+    chooseLayoutOption("Customize");
+    const pickFirstOption = async (id: WidgetId) => {
+      await act(async () => container.querySelector<HTMLButtonElement>(`[data-reorder-id="${id}"] .menu-select-toggle`)!.click());
+      await act(async () => document.querySelector<HTMLButtonElement>("[role='menuitemradio']")!.click());
+    };
+    // Net Worth's first option is Runway, which is already next visible card (hidden Safe to spend sits between).
+    await pickFirstOption("stat_net_worth");
+    expect(p.onSetLayoutWidgets).not.toHaveBeenCalled();
+    expect(status()!.textContent).toBe("");
+    expect(listIds()).toEqual(["stat_net_worth", "runway", "trend_spending"]);
+  });
+
+  // Review Focus 5: resizing across the breakpoint mid-Customize, or mid-drag, loses and duplicates nothing.
+  it("crossing the breakpoint and back with an unsaved Customize loses and duplicates nothing", async () => {
+    const p = props({ layoutWidgets: ORDER });
+    await render(p);
+    chooseLayoutOption("Customize");
+    expect(cardIds()).toEqual(ORDER);
+    await resize(500);
+    expect(listIds()).toEqual(ORDER);
+    await resize(1000);
+    expect(listIds()).toEqual([]);
+    expect(cardIds()).toEqual(ORDER);
+    expect(new Set(cardIds()).size).toBe(ORDER.length);
+    expect(container.querySelectorAll(".dashboard-widget-grip")).toHaveLength(ORDER.length);
+    expect(p.onSetLayoutWidgets).not.toHaveBeenCalled();
+  });
+
+  it("crossing the breakpoint with a card held ends the drag, saves nothing and keeps every card in order", async () => {
+    const p = props({ layoutWidgets: ORDER });
+    await render(p);
+    chooseLayoutOption("Customize");
+    await settle();
+    await act(async () => { dragManager.current!.actions.start({ source: "stat_net_worth", coordinates: { x: 4, y: 4 } }); });
+    await settle();
+    await act(async () => { void dragManager.current!.actions.setDropTarget("trend_spending"); });
+    await settle();
+    expect(cardIds()).not.toEqual(ORDER);
+    await resize(500);
+    await settle();
+    expect(listIds()).toEqual(ORDER);
+    await resize(1000);
+    await settle();
+    expect(cardIds()).toEqual(ORDER);
+    expect(new Set(cardIds()).size).toBe(ORDER.length);
+    expect(p.onSetLayoutWidgets).not.toHaveBeenCalled();
+    expect(status()!.textContent).toBe("");
   });
 });
 
@@ -677,5 +1541,28 @@ describe("watch tiles", () => {
     const saved = { name: "Treats", searchText: "", filterCategory: "Coffee", filterAccountIds: "all" as const, filterMemberIds: "all" as const, filterFrom: "2000-01-01", filterTo: "2000-01-31", filterTag: "all" };
     await render(props({ transactions: history, savedFilters: [saved], savedFiltersLoaded: true, layoutWidgets: ["watch:filter:Treats" as WidgetId] }));
     expect(tile("watch:filter:Treats").querySelector(".stat-value")?.textContent).toBe("$12.50");
+  });
+});
+
+// DASH-5: Safe to spend leaving the first slot re-creates its card; keyboard focus must stay on the arrow that was pressed.
+describe("Moving Safe to spend out of the first slot (DASH-5)", () => {
+  const forecast = { uses_recurring: false, start_balance: "1000.00", points: [], events: [], daily_baseline: "0", enough_history: true };
+  const START: WidgetId[] = ["safe_to_spend", "stat_net_worth", "runway"];
+  // Props are built once so the arrays handed to the view keep their identity; only the layout changes.
+  function Live() {
+    const [base] = useState(() => props({ safeToSpendEnabled: true, safeToSpendForecast: forecast }));
+    const [layout, setLayout] = useState<WidgetId[]>(START);
+    return <DashboardView {...base} layoutWidgets={layout} onSetLayoutWidgets={setLayout} />;
+  }
+  const arrow = (id: string, label: string) =>
+    container.querySelector<HTMLButtonElement>(`[data-widget-id="${id}"] .dashboard-widget-controls button[aria-label="${label}"]`)!;
+
+  it("keeps focus on the pressed Move down button after Safe to spend leaves the first slot", async () => {
+    await act(async () => root.render(<Live />));
+    chooseLayoutOption("Customize");
+    const down = arrow("safe_to_spend", "Move down");
+    down.focus();
+    act(() => down.click());
+    expect(document.activeElement).toBe(arrow("safe_to_spend", "Move down"));
   });
 });

@@ -5,7 +5,7 @@ import { MonthField } from "./shared/ui/MonthField";
 import "./SpendingScenarioDialog.css";
 import "./RetirementScenarioDialog.css";
 import {
-  RETIREMENT_ANNOUNCEMENTS, RETIREMENT_CHOICE_COPY, RETIREMENT_COPY, RETIREMENT_FIELDS, RETIREMENT_INVALID_SCREEN_MESSAGE, RETIREMENT_PRIMARY_ACTION, RETIREMENT_PROBLEMS, RETIREMENT_TABLE_HEADERS,
+  RETIREMENT_ANNOUNCEMENTS, RETIREMENT_CHOICE_COPY, RETIREMENT_COPY, RETIREMENT_FIELDS, RETIREMENT_INVALID_SCREEN_MESSAGE, RETIREMENT_PRIMARY_ACTION, RETIREMENT_PROBLEMS, RETIREMENT_RECOVERY, RETIREMENT_TABLE_HEADERS,
   buildExploreConfirmation, buildRetirementConfirmation, retirementAccountLabels, retirementChoicePrompts, retirementChoicesIntro, retirementCompleteEvent, retirementDepositsOnlyContent, retirementDraftWithAnswers,
   retirementExploreContent, retirementMonthUsable, retirementReadingMessage, retirementResultContent, retirementReviewChoices, retirementReviewContent, retirementSavedMonthLimitMessage, retirementUsePlanMonth, validateRetirementChoicesEvent,
   validateRetirementScreen, withRetirementMonth,
@@ -21,7 +21,7 @@ import { traceReviewCommit } from "./askVault/retirement/retirementStageTrace";
  */
 
 type Stage<S extends RetirementScreen["stage"]> = Extract<RetirementScreen, { stage: S }>;
-type Callbacks = Pick<RetirementDialogProps, "onChoices" | "onConfirm" | "onExplore" | "onBack" | "onEdit" | "onRestart" | "onClose">;
+type Callbacks = Pick<RetirementDialogProps, "onChoices" | "onConfirm" | "onExplore" | "onBack" | "onEdit" | "onRestart" | "onClose" | "onOpenAccounts" | "onTry">;
 
 /** A quantity of accounts above which a list of radios is replaced by the app's themed menu. */
 const MAX_RADIO_ACCOUNTS = 5;
@@ -55,9 +55,9 @@ function Option({ name, label, checked, type = "radio", onChange }: { name: stri
   );
 }
 
-function TextField({ label, value, onChange, readOnly, autoFocus }: { label: string; value: string; onChange?: (value: string) => void; readOnly?: boolean; autoFocus?: boolean }) {
+function TextField({ label, value, onChange, readOnly, autoFocus, attention }: { label: string; value: string; onChange?: (value: string) => void; readOnly?: boolean; autoFocus?: boolean; attention?: boolean }) {
   return (
-    <label className="modal-field">
+    <label className="modal-field" data-attention={attention || undefined}>
       <span>{label}</span>
       <input inputMode="decimal" autoComplete="off" autoFocus={autoFocus} value={value} readOnly={readOnly} aria-readonly={readOnly || undefined} onChange={(event) => onChange?.(event.target.value)} />
     </label>
@@ -123,8 +123,20 @@ type ChoicesForm = { accountId: number | null; amount: string; amountTouched: bo
 
 function ChoicesCard({ screen, live, onChoices, onClose }: { screen: Stage<"choices">; live: RetirementDialogProps["live"] } & Pick<Callbacks, "onChoices" | "onClose">) {
   const group = useId();
-  const { draft, accounts, monthCandidate, savedMonthLimit } = screen;
-  const [form, setForm] = useState<ChoicesForm>({ accountId: null, amount: "", amountTouched: false, cadence: null, startToday: false, month: "", monthSource: null });
+  const { draft, accounts, monthCandidate, savedMonthLimit, carry } = screen;
+  // After a refusal the account, amount and cadence the person had are filled in again (the controller only offers values still valid for this profile); the card's own checks still decide Continue.
+  const [form, setForm] = useState<ChoicesForm>(() => {
+    const kept = (item: (typeof draft.missing)[number]) => carry !== undefined && draft.missing.includes(item);
+    return { accountId: kept("account") ? carry!.accountId : null, amount: kept("extra-amount") ? carry!.amount : "", amountTouched: false, cadence: kept("cadence") ? carry!.cadence : null, startToday: false, month: "", monthSource: null };
+  });
+  // The previous dialog hands focus back a tick after it closes and the shell then moves it to the panel; the first detail to check is focused after both.
+  const anchor = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!carry) return;
+    const timer = window.setTimeout(() => anchor.current?.closest('[role="dialog"]')?.querySelector<HTMLElement>("[data-attention] input")?.focus(), 0);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when this card opens
+  }, []);
   const [sent, once] = useOnce();
   const set = (patch: Partial<ChoicesForm>) => setForm((current) => ({ ...current, ...patch }));
   // Half-typed text in the month box leaves the last good month in the form, so Continue waits for it.
@@ -162,7 +174,9 @@ function ChoicesCard({ screen, live, onChoices, onClose }: { screen: Stage<"choi
   return (
     <Shell stage="choices" title={RETIREMENT_ANNOUNCEMENTS.choices.heading!} onCancel={onClose} wide dismissOnOverlayClick={false}
       footer={<Actions><CloseButton onClose={onClose} /><button type="button" disabled={event === null || sent || !monthTextUsable} onClick={() => event && monthTextUsable && once(() => onChoices(event!))}>{RETIREMENT_PRIMARY_ACTION.choices}</button></Actions>}>
+      <span ref={anchor} hidden />
       <Banner>{retirementChoicesIntro(draft)}</Banner>
+      {carry && <Banner>{asksAmount ? RETIREMENT_RECOVERY.carriedNotice : RETIREMENT_RECOVERY.monthNotice}</Banner>}
       {prompts.map(({ choice, prompt }) => {
         if (choice === "retirement-month" && !asksMonth) return null;
         return (
@@ -173,7 +187,7 @@ function ChoicesCard({ screen, live, onChoices, onClose }: { screen: Stage<"choi
                 value={form.accountId === null ? "" : String(form.accountId)} onChange={(value) => set({ accountId: Number(value) })} />
             ) : labels.map((a) => <Option key={a.id} name={`${group}-account`} label={a.label} checked={form.accountId === a.id} onChange={() => set({ accountId: a.id })} />))}
             {choice === "extra-amount" && asksAmount && (
-              <TextField label={RETIREMENT_CHOICE_COPY.extraAmount} value={form.amount} onChange={(value) => set({ amount: value, amountTouched: true })} />
+              <TextField attention label={RETIREMENT_CHOICE_COPY.extraAmount} value={form.amount} onChange={(value) => set({ amount: value, amountTouched: true })} />
             )}
             {choice === "cadence" && asksCadence && (
               <>
@@ -186,7 +200,7 @@ function ChoicesCard({ screen, live, onChoices, onClose }: { screen: Stage<"choi
               <>
                 {savedMonthLimit !== null && <p className="modal-message modal-message-secondary">{retirementSavedMonthLimitMessage(savedMonthLimit)}</p>}
                 {monthCandidate !== null && <button type="button" className="modal-secondary" onClick={() => set({ month: monthCandidate, monthSource: "plan-candidate" })}>{retirementUsePlanMonth(monthCandidate)}</button>}
-                <div className="modal-field">
+                <div className="modal-field" data-attention={carry !== undefined || undefined}>
                   <label htmlFor={monthId}>{RETIREMENT_FIELDS.retirementMonth}</label>
                   <MonthField id={monthId} aria-label={RETIREMENT_FIELDS.retirementMonth} value={form.month} min={live.today.slice(0, 7)} max="2100-12" onChange={(value) => set({ month: value, monthSource: value ? "typed" : null })} onValidityChange={setMonthTextUsable} />
                 </div>
@@ -340,30 +354,49 @@ function BlockedCard({ screen, onEdit, onClose }: { screen: Stage<"blocked"> } &
       footer={<Actions><CloseButton onClose={onClose} /><button type="button" onClick={() => onEdit()}>{RETIREMENT_PRIMARY_ACTION.blocked}</button></Actions>}>
       <Banner tone="error" role="alert">{screen.calculation.message}</Banner>
       <p>{RETIREMENT_COPY.nothingCalculated}</p>
+      <p>{RETIREMENT_RECOVERY.blockedHelp}</p>
     </Shell>
   );
 }
 
-function UnsupportedCard({ screen, onClose }: { screen: Stage<"unsupported"> } & Pick<Callbacks, "onClose">) {
+function UnsupportedCard({ screen, live, onTry, onOpenAccounts, onClose }: { screen: Stage<"unsupported">; live: RetirementDialogProps["live"] } & Pick<Callbacks, "onTry" | "onOpenAccounts" | "onClose">) {
+  // An example is only offered where it can work: it needs an investment account. Without one, the useful next step is the Accounts view.
+  const hasAccounts = live.investmentAccounts.length > 0;
   return (
     <Shell stage="unsupported" title={RETIREMENT_ANNOUNCEMENTS.unsupported.heading!} onCancel={onClose} wide
       footer={<Actions><CloseButton onClose={onClose} /><button type="button" onClick={onClose}>{RETIREMENT_PRIMARY_ACTION.unsupported}</button></Actions>}>
       <p role="status">{screen.reason}</p>
+      {hasAccounts && onTry && (
+        <div className="retirement-actions-inline">
+          <p className="modal-message-secondary">{RETIREMENT_RECOVERY.tryIntro}</p>
+          <button type="button" className="modal-secondary" onClick={() => onTry(RETIREMENT_RECOVERY.example)}>{RETIREMENT_RECOVERY.example}</button>
+        </div>
+      )}
+      {!hasAccounts && onOpenAccounts && (
+        <div className="retirement-actions-inline">
+          <p className="modal-message-secondary">{RETIREMENT_RECOVERY.noAccountHelp}</p>
+          <button type="button" className="modal-secondary" onClick={onOpenAccounts}>{RETIREMENT_RECOVERY.openAccounts}</button>
+        </div>
+      )}
     </Shell>
   );
 }
 
-function MessageCard({ stage, message, onRestart, onClose }: { stage: "stale" | "error"; message: string } & Pick<Callbacks, "onRestart" | "onClose">) {
+function MessageCard({ stage, message, limit, onRestart, onOpenAccounts, onClose }: { stage: "stale" | "error"; message: string; limit?: boolean } & Pick<Callbacks, "onRestart" | "onOpenAccounts" | "onClose">) {
+  // The list limit does not pass by waiting, so it gets a way to the Accounts view instead of Try again.
   return (
-    <Shell stage={stage} title={RETIREMENT_ANNOUNCEMENTS[stage].heading!} onCancel={onClose} wide
-      footer={<Actions><CloseButton onClose={onClose} /><button type="button" onClick={onRestart}>{RETIREMENT_PRIMARY_ACTION[stage]}</button></Actions>}>
+    <Shell stage={stage} title={limit ? RETIREMENT_RECOVERY.limitHeading : RETIREMENT_ANNOUNCEMENTS[stage].heading!} onCancel={onClose} wide
+      footer={<Actions><CloseButton onClose={onClose} />{limit
+        ? onOpenAccounts && <button type="button" onClick={onOpenAccounts}>{RETIREMENT_RECOVERY.openAccounts}</button>
+        : <button type="button" onClick={onRestart}>{RETIREMENT_PRIMARY_ACTION[stage]}</button>}</Actions>}>
       <Banner tone={stage === "stale" ? "warn" : "error"} role="alert">{message}</Banner>
+      {limit && <p>{RETIREMENT_RECOVERY.limitHelp}</p>}
     </Shell>
   );
 }
 
 // ---- the dialog ---------------------------------------------------------------------------------------------------------------------------------------------------
-export function RetirementScenarioDialog({ screen, live, openReturnChoice = false, onChoices, onConfirm, onExplore, onBack, onEdit, onRestart, onClose }: RetirementDialogProps) {
+export function RetirementScenarioDialog({ screen, live, openReturnChoice = false, onChoices, onConfirm, onExplore, onBack, onEdit, onRestart, onClose, onOpenAccounts, onTry }: RetirementDialogProps) {
   // Only what the contract validates against the live context is ever shown. A result is re-checked against the calculator once per screen, not on every keystroke.
   const verdict = useMemo(() => {
     try { return validateRetirementScreen(screen, live).ok; } catch { return false; }
@@ -382,7 +415,7 @@ export function RetirementScenarioDialog({ screen, live, openReturnChoice = fals
     case "explore": return <ExploreCard key={key} screen={screen} onConfirm={onConfirm} onBack={onBack} onClose={onClose} />;
     case "deposits-only": return <DepositsCard key={key} screen={screen} onEdit={onEdit} onClose={onClose} />;
     case "blocked": return <BlockedCard key={key} screen={screen} onEdit={onEdit} onClose={onClose} />;
-    case "unsupported": return <UnsupportedCard key={key} screen={screen} onClose={onClose} />;
-    case "stale": case "error": return <MessageCard key={key} stage={screen.stage} message={screen.message} onRestart={onRestart} onClose={onClose} />;
+    case "unsupported": return <UnsupportedCard key={key} screen={screen} live={live} onTry={onTry} onOpenAccounts={onOpenAccounts} onClose={onClose} />;
+    case "stale": case "error": return <MessageCard key={key} stage={screen.stage} message={screen.message} limit={screen.stage === "error" && screen.limit === true} onRestart={onRestart} onOpenAccounts={onOpenAccounts} onClose={onClose} />;
   }
 }

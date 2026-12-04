@@ -106,29 +106,33 @@ describe("isIncomeTransaction", () => {
   });
 });
 
-// A transaction dated on or before an account's last checkpoint can't move
-// its current_balance (see Store::account_balance_as_of's `since_date` on
-// the backend) — NewTransactionDialog uses this to warn before that's a
-// silent surprise.
+// A transaction dated on or before a balance the person typed can't move the
+// account's current_balance (see Store::account_balance_as_of's `since_date`
+// on the backend) — NewTransactionDialog uses this to warn before that's a
+// silent surprise. A rollover snapshot is not "fixed": late rows are added to it.
 describe("isBeforeAccountCheckpoint", () => {
   it("is true for a date exactly on the checkpoint", () => {
-    expect(isBeforeAccountCheckpoint(account({ checkpoint_date: "2026-09-09" }), "2026-09-09")).toBe(true);
+    expect(isBeforeAccountCheckpoint(account({ fixed_checkpoint_date: "2026-09-09" }), "2026-09-09")).toBe(true);
   });
 
   it("is true for a date before the checkpoint", () => {
-    expect(isBeforeAccountCheckpoint(account({ checkpoint_date: "2026-09-09" }), "2026-09-02")).toBe(true);
+    expect(isBeforeAccountCheckpoint(account({ fixed_checkpoint_date: "2026-09-09" }), "2026-09-02")).toBe(true);
   });
 
   it("is false for a date after the checkpoint", () => {
-    expect(isBeforeAccountCheckpoint(account({ checkpoint_date: "2026-09-09" }), "2026-09-10")).toBe(false);
+    expect(isBeforeAccountCheckpoint(account({ fixed_checkpoint_date: "2026-09-09" }), "2026-09-10")).toBe(false);
   });
 
-  it("is false when the account has no checkpoint yet", () => {
-    expect(isBeforeAccountCheckpoint(account({ checkpoint_date: null }), "2020-01-01")).toBe(false);
+  it("is false when the account has no fixed checkpoint", () => {
+    expect(isBeforeAccountCheckpoint(account({ fixed_checkpoint_date: null }), "2020-01-01")).toBe(false);
+  });
+
+  it("is false when the latest checkpoint is only a rollover snapshot", () => {
+    expect(isBeforeAccountCheckpoint(account({ checkpoint_date: "2026-09-09" }), "2026-09-02")).toBe(false);
   });
 
   it("is false for an empty date (nothing picked yet)", () => {
-    expect(isBeforeAccountCheckpoint(account({ checkpoint_date: "2026-09-09" }), "")).toBe(false);
+    expect(isBeforeAccountCheckpoint(account({ fixed_checkpoint_date: "2026-09-09" }), "")).toBe(false);
   });
 });
 

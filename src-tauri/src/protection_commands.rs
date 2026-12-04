@@ -30,8 +30,7 @@ const PASSWORD_SAVED_REOPEN_FAILED: &str =
     "Your new password is saved, but Vault Spend couldn't reopen the profile. Unlock it with your new password.";
 const RECOVERY_KEY_SAVED_REOPEN_FAILED: &str =
     "Your new recovery key is saved, but Vault Spend couldn't reopen the profile. Unlock it with your password.";
-const PROTECTION_ON_REOPEN_FAILED: &str =
-    "Password protection is on, but Vault Spend couldn't reopen the profile. Unlock it with your new password.";
+const PROTECTION_ON_REOPEN_FAILED: &str = "Password protection is on, but Vault Spend couldn't reopen the profile. Unlock it with your new password.";
 const PROTECTION_REMOVED_REOPEN_FAILED: &str =
     "Password protection is off, but Vault Spend couldn't reopen the profile. Open it again from this list.";
 
@@ -108,7 +107,14 @@ fn after_failed_reopen(
 ) {
     use tauri::Manager;
     eprintln!("the change is saved but its new file couldn't be opened: {reason}");
-    close_after_failed_reopen(&app.state::<AppPaths>(), &app.state::<AppStateHandle>(), profile_id, session_generation, new_db_path, change);
+    close_after_failed_reopen(
+        &app.state::<AppPaths>(),
+        &app.state::<AppStateHandle>(),
+        profile_id,
+        session_generation,
+        new_db_path,
+        change,
+    );
     if let Some(generation) = session_generation {
         app.state::<crate::auto_lock::AutoLockController>().disarm(profile_id, generation);
     }
@@ -191,11 +197,13 @@ pub fn select_profile(
     status: tauri::State<LaunchStatus>,
     device: tauri::State<DeviceSettingsStore>,
 ) -> Result<StartupState, String> {
+    let _timer = crate::open_timing::begin("select_profile");
     let target = profiles::registered_profiles_strict(&paths.config_path)
         .map_err(|p| p.reason)?
         .into_iter()
         .find(|p| p.id == id)
         .ok_or_else(|| "That profile no longer exists.".to_string())?;
+    crate::open_timing::mark("read_profiles");
 
     if target.protection.is_some() {
         runtime.lock_profile(&id);
@@ -206,8 +214,10 @@ pub fn select_profile(
     match startup::open_registered_profile(&paths.config_path, &id) {
         Ok((_, opened)) => {
             let _ = device.update(|s| s.note_last_used(&id));
+            crate::open_timing::mark("save_last_used");
             startup::activate(&app, opened);
             startup::broadcast_state(&app);
+            crate::open_timing::mark("broadcast");
             Ok(StartupState::Open)
         }
         Err(e) => Err(e),
@@ -223,6 +233,7 @@ pub fn unlock_profile(
     device: tauri::State<DeviceSettingsStore>,
     sessions: tauri::State<Sessions>,
 ) -> Result<StartupState, String> {
+    let _timer = crate::open_timing::begin("unlock_profile");
     let expected_generation = paths.current_generation();
     let target = profiles::registered_profiles_strict(&paths.config_path)
         .map_err(|p| p.reason)?
@@ -235,8 +246,11 @@ pub fn unlock_profile(
     }
     let key_file_path = budget_core::protection::keyfile::key_file_path_for(&target.db_path);
     let key_file = KeyFile::read(&key_file_path).map_err(|e| e.to_string())?;
+    crate::open_timing::mark("read_key_file");
     let dek = sessions.check_password(&key_file, &password)?;
+    crate::open_timing::mark("check_password");
     let state = AppState::open_with_key(&target.db_path, DatabaseKey::Raw(dek.as_bytes())).map_err(|e| e.to_string())?;
+    crate::open_timing::mark("open_database");
     if paths.current_generation() != expected_generation {
         return Err("The active profile changed before this profile could be unlocked.".into());
     }
@@ -289,6 +303,7 @@ pub fn enable_profile_protection_with_recovery(
     paths: tauri::State<AppPaths>,
     runtime: tauri::State<AppStateHandle>,
 ) -> Result<String, String> {
+    crate::backups::wait_for_background_copies_or_stop()?;
     crate::protection::password_rules::check_new_password(&password)?;
     enable_profile_protection_unchecked(password, recovery_code, app, paths, runtime)
 }
@@ -326,7 +341,14 @@ pub(crate) fn enable_profile_protection_unchecked(
         .and_then(|dek| AppState::open_with_key(&target_path, DatabaseKey::Raw(dek.as_bytes())).map_err(|e| e.to_string()));
     match reopen_failpoint(reopened) {
         Ok(state) => startup::activate(&app, startup::OpenedProfile { state, db_path: target_path }),
-        Err(reason) => after_failed_reopen(&app, &profile_id, Some(session_generation), &target_path, Committed::ProtectionOn, &reason),
+        Err(reason) => after_failed_reopen(
+            &app,
+            &profile_id,
+            Some(session_generation),
+            &target_path,
+            Committed::ProtectionOn,
+            &reason,
+        ),
     }
     startup::broadcast_state(&app);
     Ok(recovery_code.display())
@@ -362,6 +384,7 @@ pub fn change_password(
     runtime: tauri::State<AppStateHandle>,
     sessions: tauri::State<Sessions>,
 ) -> Result<String, String> {
+    crate::backups::wait_for_background_copies_or_stop()?;
     let (new_password, recovery_code, expected_generation) = sessions.take_verified_setup(&token, &answers, SetupKind::Password)?;
     if paths.current_generation() != expected_generation {
         return Err("The active profile changed before the password could be changed.".to_string());
@@ -463,7 +486,14 @@ pub fn commit_regenerate_recovery(
                 crate::protection::password_rules::below_minimum(&current_password),
             );
         }
-        Err(reason) => after_failed_reopen(&app, &profile_id, Some(expected_generation), &target_path, Committed::RecoveryKey, &reason),
+        Err(reason) => after_failed_reopen(
+            &app,
+            &profile_id,
+            Some(expected_generation),
+            &target_path,
+            Committed::RecoveryKey,
+            &reason,
+        ),
     }
     if let Err(reason) = crate::protection::lifecycle::complete_committed_rotation(&paths.config_path) {
         eprintln!("recovery key rotation committed; old-file cleanup will resume on restart: {reason}");
@@ -481,6 +511,7 @@ pub fn remove_protection(
     runtime: tauri::State<AppStateHandle>,
     sessions: tauri::State<Sessions>,
 ) -> Result<(), String> {
+    crate::backups::wait_for_background_copies_or_stop()?;
     if paths.current_generation() != expected_generation {
         return Err("The active profile changed before protection could be removed.".to_string());
     }
@@ -503,7 +534,14 @@ pub fn remove_protection(
     };
     match reopen_failpoint(AppState::open(&target_path).map_err(|e| e.to_string())) {
         Ok(state) => startup::activate(&app, startup::OpenedProfile { state, db_path: target_path }),
-        Err(reason) => after_failed_reopen(&app, &profile_id, Some(expected_generation), &target_path, Committed::ProtectionOff, &reason),
+        Err(reason) => after_failed_reopen(
+            &app,
+            &profile_id,
+            Some(expected_generation),
+            &target_path,
+            Committed::ProtectionOff,
+            &reason,
+        ),
     }
     if let Err(reason) = crate::protection::lifecycle::complete_committed_removal(&paths.config_path) {
         eprintln!("protection removal committed; encrypted-file cleanup will resume on restart: {reason}");
@@ -577,6 +615,7 @@ pub fn commit_recovery(
     paths: tauri::State<AppPaths>,
     sessions: tauri::State<Sessions>,
 ) -> Result<String, String> {
+    crate::backups::wait_for_background_copies_or_stop()?;
     let (new_password, new_recovery_code, expected_generation) = sessions.take_verified_setup(&token, &answers, SetupKind::Recovery)?;
     if paths.current_generation() != expected_generation {
         return Err("Something else changed before recovery could finish.".to_string());
@@ -660,6 +699,7 @@ pub fn commit_protection_setup(
     status: tauri::State<LaunchStatus>,
     sessions: tauri::State<Sessions>,
 ) -> Result<StartupState, String> {
+    crate::backups::wait_for_background_copies_or_stop()?;
     let (password, recovery_code, expected_generation) = sessions.take_verified_setup(&token, &answers, SetupKind::Password)?;
     if paths.current_generation() != expected_generation {
         return Err("The active profile changed before setup could finish.".to_string());
@@ -723,6 +763,7 @@ pub fn delete_protection_leftovers(
     device: tauri::State<DeviceSettingsStore>,
     runtime: tauri::State<AppStateHandle>,
 ) -> Result<Vec<String>, String> {
+    crate::backups::wait_for_background_copies_or_stop()?;
     let _open = runtime.lock()?;
     ensure_cleanup_origin(&paths, &expected_profile_id, expected_generation)?;
     let db_path = current_db_path(&paths);
@@ -796,8 +837,16 @@ mod tests {
         let (id, old_db, paths, runtime) = open_protected(&dir, "old password 123");
         let (_key_file, _code, new_db) = {
             let session = runtime.lock().unwrap();
-            crate::protection::lifecycle::rotate_password(&paths.config_path, &id, &old_db, &session.store, "old password 123", "brand new password!!", now())
-                .unwrap()
+            crate::protection::lifecycle::rotate_password(
+                &paths.config_path,
+                &id,
+                &old_db,
+                &session.store,
+                "old password 123",
+                "brand new password!!",
+                now(),
+            )
+            .unwrap()
         };
         let backups_dir = crate::backups::backups_dir_for(&new_db, true);
         let backups_before = file_count(&backups_dir);
@@ -808,7 +857,11 @@ mod tests {
         assert_eq!(paths.current_generation(), 8, "requests from the old session must be refused");
         assert_eq!(*paths.db_path.lock().unwrap(), new_db);
         assert_eq!(runtime.gate_notice().as_deref(), Some(PASSWORD_SAVED_REOPEN_FAILED));
-        assert_eq!(file_count(&backups_dir), backups_before, "no backup may be written with the old database key");
+        assert_eq!(
+            file_count(&backups_dir),
+            backups_before,
+            "no backup may be written with the old database key"
+        );
         crate::protection::lifecycle::complete_committed_rotation(&paths.config_path).unwrap();
         assert!(!old_db.exists(), "the old file closes, so the old password stops opening anything");
         assert!(!budget_core::protection::keyfile::key_file_path_for(&old_db).exists());

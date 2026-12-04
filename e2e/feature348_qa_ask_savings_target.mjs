@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { launchApp, chooseMenuOption, waitUntilOrDiagnose } from "./harness.mjs";
 import { seedFixture } from "./lib/seed.mjs";
 import { askHelpers } from "./lib/askRetirement.mjs";
-import { lastDayOfMonth, monthlyEquivalent, monthsLeftInYear, scheduleMonths } from "./lib/savingsTargetMonths.mjs";
+import { allocateTarget, lastDayOfMonth, monthlyEquivalent, monthsLeftInYear, scheduleMonths } from "./lib/savingsTargetMonths.mjs";
 import { setDateInput } from "./lib/statementUi.mjs";
 import { dateInMonth } from "./lib/dates.mjs";
 
@@ -17,7 +17,8 @@ const left = monthsLeftInYear(new Date());
 const own = { from: dateInMonth(1, 15), to: lastDayOfMonth(2) }; // part-way through next month to the end of the month after: one part month, one whole month
 const ownMonths = scheduleMonths(own.from, own.to);
 const usd = c => `$${c / 100n}.${String(c % 100n).padStart(2, "0")}`;
-const split = (months, ...cases) => cases.map(([name, allocated, usual]) => { const e = monthlyEquivalent(allocated, usual, months); return [name, usd(allocated), usd(e.cut), usd(e.limit)]; });
+// The target is the cases' allocations added up; how it is shared depends on the month count (a part month cuts each category's room to whole cents), so the shares are worked out, not typed in.
+const split = (months, ...cases) => { const shares = allocateTarget(cases.reduce((sum, c) => sum + c[1], 0n), cases.map(c => c[2]), months); return cases.map(([name, , usual], i) => { const e = monthlyEquivalent(shares[i], usual, months); return [name, usd(shares[i]), usd(e.cut), usd(e.limit)]; }); };
 const CATEGORIES = [["Dining Out", 4000n, 9000n], ["Groceries", 13333n, 30000n], ["Shopping", 2667n, 6000n]];
 
 const dbDir = await seedFixture(`

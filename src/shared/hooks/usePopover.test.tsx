@@ -143,4 +143,47 @@ describe("usePopover placement", () => {
       if (realScroll) Object.defineProperty(HTMLElement.prototype, "scrollHeight", realScroll);
     }
   });
+
+  // VS-158: a sibling label outside the popover (the toolbar's "Filters" button) can change while the panel is
+  // open, rewrapping the toolbar and moving the trigger. The panel is placed again, or it keeps an offset
+  // worked out for the old position and ends up under the sidebar.
+  it("is placed again when something beside it changes the toolbar while it is open", async () => {
+    let panelLeft = 1052;
+    function Toolbar() {
+      const { open, setOpen, rootRef, triggerRef } = usePopover();
+      const [label, setLabel] = useState("Filters");
+      return (
+        <div data-scroller style={{ overflowX: "auto" }}>
+          <button type="button" data-label onClick={() => setLabel("Filters (1 applied)")}>
+            {label}
+          </button>
+          <div ref={rootRef}>
+            <button ref={triggerRef} type="button" data-trigger onClick={() => setOpen((v) => !v)}>
+              Open
+            </button>
+            {open && <div className="account-filter-panel">filters</div>}
+          </div>
+        </div>
+      );
+    }
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1280 });
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      const box = this.hasAttribute("data-trigger") ? { top: 100, bottom: 136, left: 1120, right: 1223 }
+        : this.hasAttribute("data-scroller") ? { top: 0, bottom: 800, left: 264, right: 1280 }
+        : this.classList.contains("account-filter-panel") ? { top: 142, bottom: 400, left: panelLeft, right: panelLeft + 220 }
+        : { top: 0, bottom: 0, left: 0, right: 0 };
+      return { ...box, width: box.right - box.left, height: box.bottom - box.top, x: box.left, y: box.top, toJSON() {} } as DOMRect;
+    };
+    act(() => root.render(<Toolbar />));
+    Object.defineProperty(container.querySelector("[data-scroller]")!, "clientWidth", { configurable: true, value: 999 });
+    act(() => container.querySelector<HTMLButtonElement>("[data-trigger]")!.click());
+    const panel = container.querySelector<HTMLDivElement>(".account-filter-panel")!;
+    expect(panel.style.left).toBe("-17px");
+    panelLeft = 600;
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>("[data-label]")!.click();
+      await Promise.resolve();
+    });
+    expect(panel.style.left).toBe("");
+  });
 });

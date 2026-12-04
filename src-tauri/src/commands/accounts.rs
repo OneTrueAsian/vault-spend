@@ -22,6 +22,9 @@ pub struct AccountDto {
     /// (see `StoredAccount::checkpoint_date`) — `None` if the account has
     /// never had a monthly rollover or manual balance correction.
     pub checkpoint_date: Option<String>,
+    /// A transaction dated on or before this still can't move `current_balance`
+    /// (see `StoredAccount::fixed_checkpoint_date`) - `None` when every late row counts.
+    pub fixed_checkpoint_date: Option<String>,
     /// An explicit icon override (see `StoredAccount::icon_key`) — `None`
     /// means "keep guessing an icon from `account_type`."
     pub icon_key: Option<String>,
@@ -101,6 +104,7 @@ pub(super) fn account_dto(a: budget_core::store::StoredAccount) -> AccountDto {
         member_id: a.member_id,
         member_name: a.member_name,
         checkpoint_date: a.checkpoint_date.map(|d| d.to_string()),
+        fixed_checkpoint_date: a.fixed_checkpoint_date.map(|d| d.to_string()),
         icon_key: a.icon_key,
         import_flip_signs: a.import_flip_signs,
         hidden: a.hidden,

@@ -57,7 +57,9 @@ impl NameProblem {
 /// A saved stem compared the way a file's is: trimmed, any trailing `_` or ` - ` separator dropped,
 /// any case.
 pub fn normalize_stem(stem: &str) -> String {
-    stem.trim().trim_end_matches(|c: char| c == '_' || c == '-' || c.is_whitespace()).to_lowercase()
+    stem.trim()
+        .trim_end_matches(|c: char| c == '_' || c == '-' || c.is_whitespace())
+        .to_lowercase()
 }
 
 /// The lower-case extension of `file_name`, if it has one.
@@ -81,7 +83,10 @@ fn iso_date(s: &str) -> Option<NaiveDate> {
 /// Whether `s` has the shape `dddd-dd-dd` (not necessarily a real date).
 fn date_shaped(s: &str) -> bool {
     let b = s.as_bytes();
-    b.len() == 10 && b.iter().enumerate().all(|(i, c)| if i == 4 || i == 7 { *c == b'-' } else { c.is_ascii_digit() })
+    b.len() == 10
+        && b.iter()
+            .enumerate()
+            .all(|(i, c)| if i == 4 || i == 7 { *c == b'-' } else { c.is_ascii_digit() })
 }
 
 /// `s` split before its last `n` bytes, if that falls on a character boundary.
@@ -112,7 +117,20 @@ fn iso_dates(base: &str) -> Option<ReadDates<'_>> {
 
 /// A month's number from its name: short (`Nov`, also `Sept`) or full (`November`), any case.
 fn month_number(word: &str) -> Option<u32> {
-    const MONTHS: [&str; 12] = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+    const MONTHS: [&str; 12] = [
+        "january",
+        "february",
+        "march",
+        "april",
+        "may",
+        "june",
+        "july",
+        "august",
+        "september",
+        "october",
+        "november",
+        "december",
+    ];
     let word = word.to_ascii_lowercase();
     if word == "sept" {
         return Some(9);
@@ -197,7 +215,9 @@ pub fn match_export_name(stem: &str, extensions: &[String], file_name: &str) -> 
 pub enum Eligibility {
     Eligible,
     /// Strictly older than the cutoff or the last successful import's export date.
-    Older { limit: NaiveDate },
+    Older {
+        limit: NaiveDate,
+    },
 }
 
 /// An export is skipped when its end date is strictly before both limits' later one. A same-date
@@ -223,7 +243,9 @@ pub fn is_temporary_name(file_name: &str) -> bool {
     let lower = file_name.to_lowercase();
     lower.starts_with('.')
         || lower.starts_with("~$")
-        || [".crdownload", ".part", ".partial", ".tmp", ".download"].iter().any(|s| lower.ends_with(s))
+        || [".crdownload", ".part", ".partial", ".tmp", ".download"]
+            .iter()
+            .any(|s| lower.ends_with(s))
 }
 
 #[cfg(test)]
@@ -242,7 +264,14 @@ mod tests {
     fn stem_with_or_without_its_trailing_underscore_matches_a_single_date() {
         for stem in ["Bank Max Checking", "Bank Max Checking_", "  bank max checking_  "] {
             let dates = match_export_name(stem, &exts(), "Bank Max Checking_2026-11-18.csv").unwrap();
-            assert_eq!(dates, ExportDates { start: d("2026-11-18"), end: d("2026-11-18") }, "{stem}");
+            assert_eq!(
+                dates,
+                ExportDates {
+                    start: d("2026-11-18"),
+                    end: d("2026-11-18")
+                },
+                "{stem}"
+            );
         }
     }
 
@@ -265,8 +294,14 @@ mod tests {
             match_export_name("Bank Max Checking", &["csv".to_string()], "Bank Max Checking_2026-11-18.xlsx"),
             Err(NameProblem::NotThisMapping)
         );
-        assert_eq!(match_export_name("Bank Max Checking", &exts(), "Bank Max Checking_2026-11-18.ofx"), Err(NameProblem::NotThisMapping));
-        assert_eq!(match_export_name("Bank Max Checking", &exts(), "Bank Max Checking_2026-11-18"), Err(NameProblem::NotThisMapping));
+        assert_eq!(
+            match_export_name("Bank Max Checking", &exts(), "Bank Max Checking_2026-11-18.ofx"),
+            Err(NameProblem::NotThisMapping)
+        );
+        assert_eq!(
+            match_export_name("Bank Max Checking", &exts(), "Bank Max Checking_2026-11-18"),
+            Err(NameProblem::NotThisMapping)
+        );
     }
 
     #[test]
@@ -290,18 +325,35 @@ mod tests {
             "Max Checking_2026-11-18.csv",
             "Other Bank Max Checking_2026-11-18.csv",
         ] {
-            assert_eq!(match_export_name("Bank Max Checking", &exts(), name), Err(NameProblem::NotThisMapping), "{name}");
+            assert_eq!(
+                match_export_name("Bank Max Checking", &exts(), name),
+                Err(NameProblem::NotThisMapping),
+                "{name}"
+            );
         }
     }
 
     #[test]
     fn names_with_accents_or_other_characters_never_panic() {
-        for name in ["Café Checking.csv", "xéaaaaaaaaa.csv", "é.csv", "Ünïcödé Bänk_2026-11-18.csv", "Bank Max Checkingé_to_2026-11-18.csv"] {
-            assert_eq!(match_export_name("Bank Max Checking", &exts(), name), Err(NameProblem::NotThisMapping), "{name}");
+        for name in [
+            "Café Checking.csv",
+            "xéaaaaaaaaa.csv",
+            "é.csv",
+            "Ünïcödé Bänk_2026-11-18.csv",
+            "Bank Max Checkingé_to_2026-11-18.csv",
+        ] {
+            assert_eq!(
+                match_export_name("Bank Max Checking", &exts(), name),
+                Err(NameProblem::NotThisMapping),
+                "{name}"
+            );
         }
         assert!(match_export_name("Café Checking", &exts(), "Café Checking_2026-11-18.csv").is_ok());
         assert!(match_export_name("Café Checking", &exts(), "café checking_2026-11-11_to_2026-11-18.csv").is_ok());
-        assert_eq!(match_export_name("Café Checking", &exts(), "Café Checking_ünknown.csv"), Err(NameProblem::BadDate));
+        assert_eq!(
+            match_export_name("Café Checking", &exts(), "Café Checking_ünknown.csv"),
+            Err(NameProblem::BadDate)
+        );
     }
 
     #[test]
@@ -314,7 +366,10 @@ mod tests {
 
     #[test]
     fn another_export_name_that_starts_with_this_stem_is_not_this_mappings() {
-        assert_eq!(match_export_name("Chase", &exts(), "Chase_Savings_2026-11-18.csv"), Err(NameProblem::NotThisMapping));
+        assert_eq!(
+            match_export_name("Chase", &exts(), "Chase_Savings_2026-11-18.csv"),
+            Err(NameProblem::NotThisMapping)
+        );
         // A browser's duplicate copy is this mapping's, with a name that needs fixing.
         assert_eq!(match_export_name("Chase", &exts(), "Chase_2026-11-18 (1).csv"), Err(NameProblem::BadDate));
         assert!(NameProblem::BadDate.reason().contains("(1)"));
@@ -324,8 +379,17 @@ mod tests {
 
     #[test]
     fn a_dash_separated_name_with_an_iso_range_joined_by_to_matches() {
-        for stem in [LMCU, "Lake Michigan Credit Union - Household (02) -", "lake michigan credit union - household (02)"] {
-            let dates = match_export_name(stem, &exts(), "Lake Michigan Credit Union - Household (02) - 2026-11-16 to 2026-11-23.csv").unwrap();
+        for stem in [
+            LMCU,
+            "Lake Michigan Credit Union - Household (02) -",
+            "lake michigan credit union - household (02)",
+        ] {
+            let dates = match_export_name(
+                stem,
+                &exts(),
+                "Lake Michigan Credit Union - Household (02) - 2026-11-16 to 2026-11-23.csv",
+            )
+            .unwrap();
             assert_eq!((dates.start, dates.end), (d("2026-11-16"), d("2026-11-23")), "{stem}");
         }
         let single = match_export_name(LMCU, &exts(), "Lake Michigan Credit Union - Household (02) - 2026-11-23.csv").unwrap();
@@ -335,13 +399,37 @@ mod tests {
     #[test]
     fn month_name_dates_match_with_the_year_on_the_end_only_or_on_both() {
         let cases = [
-            ("Lake Michigan Credit Union - Household (02) - Nov 16 to Nov 23, 2026.csv", "2026-11-16", "2026-11-23"),
-            ("Lake Michigan Credit Union - Household (02) - November 16 to November 23, 2026.csv", "2026-11-16", "2026-11-23"),
-            ("Lake Michigan Credit Union - Household (02) - nov 16, 2026 to NOV 23, 2026.CSV", "2026-11-16", "2026-11-23"),
-            ("Lake Michigan Credit Union - Household (02) - Nov 23, 2026.csv", "2026-11-23", "2026-11-23"),
-            ("Lake Michigan Credit Union - Household (02) - Sept 5 to Sep 12, 2026.csv", "2026-09-05", "2026-09-12"),
+            (
+                "Lake Michigan Credit Union - Household (02) - Nov 16 to Nov 23, 2026.csv",
+                "2026-11-16",
+                "2026-11-23",
+            ),
+            (
+                "Lake Michigan Credit Union - Household (02) - November 16 to November 23, 2026.csv",
+                "2026-11-16",
+                "2026-11-23",
+            ),
+            (
+                "Lake Michigan Credit Union - Household (02) - nov 16, 2026 to NOV 23, 2026.CSV",
+                "2026-11-16",
+                "2026-11-23",
+            ),
+            (
+                "Lake Michigan Credit Union - Household (02) - Nov 23, 2026.csv",
+                "2026-11-23",
+                "2026-11-23",
+            ),
+            (
+                "Lake Michigan Credit Union - Household (02) - Sept 5 to Sep 12, 2026.csv",
+                "2026-09-05",
+                "2026-09-12",
+            ),
             // A range across New Year: the start without a year is in the year before.
-            ("Lake Michigan Credit Union - Household (02) - Dec 28 to Jan 4, 2027.csv", "2026-12-28", "2027-01-04"),
+            (
+                "Lake Michigan Credit Union - Household (02) - Dec 28 to Jan 4, 2027.csv",
+                "2026-12-28",
+                "2027-01-04",
+            ),
         ];
         for (name, start, end) in cases {
             let dates = match_export_name(LMCU, &exts(), name).unwrap_or_else(|e| panic!("{name}: {e:?}"));
@@ -360,7 +448,11 @@ mod tests {
             Err(NameProblem::ReversedRange)
         );
         assert_eq!(
-            match_export_name(LMCU, &exts(), "Lake Michigan Credit Union - Household (02) - Nov 16 to Nov 23, 2026 (1).csv"),
+            match_export_name(
+                LMCU,
+                &exts(),
+                "Lake Michigan Credit Union - Household (02) - Nov 16 to Nov 23, 2026 (1).csv"
+            ),
             Err(NameProblem::BadDate),
             "a browser's copy of this name"
         );
@@ -374,19 +466,34 @@ mod tests {
 
     #[test]
     fn age_uses_the_later_of_cutoff_and_watermark_and_same_date_stays_eligible() {
-        assert_eq!(eligibility(d("2026-11-10"), Some(d("2026-11-15")), None), Eligibility::Older { limit: d("2026-11-15") });
+        assert_eq!(
+            eligibility(d("2026-11-10"), Some(d("2026-11-15")), None),
+            Eligibility::Older { limit: d("2026-11-15") }
+        );
         assert_eq!(eligibility(d("2026-11-15"), Some(d("2026-11-15")), None), Eligibility::Eligible);
         assert_eq!(
             eligibility(d("2026-11-16"), Some(d("2026-11-01")), Some(d("2026-11-18"))),
             Eligibility::Older { limit: d("2026-11-18") }
         );
-        assert_eq!(eligibility(d("2026-11-18"), Some(d("2026-11-01")), Some(d("2026-11-18"))), Eligibility::Eligible);
-        assert_eq!(eligibility(d("2001-01-01"), None, None), Eligibility::Eligible, "include-existing setup has no cutoff");
+        assert_eq!(
+            eligibility(d("2026-11-18"), Some(d("2026-11-01")), Some(d("2026-11-18"))),
+            Eligibility::Eligible
+        );
+        assert_eq!(
+            eligibility(d("2001-01-01"), None, None),
+            Eligibility::Eligible,
+            "include-existing setup has no cutoff"
+        );
     }
 
     #[test]
     fn temporary_and_hidden_names_are_never_exports() {
-        for name in ["~$Bank Max Checking_2026-11-18.xlsx", "Bank Max Checking_2026-11-18.csv.crdownload", ".Bank_2026-11-18.csv", "x.tmp"] {
+        for name in [
+            "~$Bank Max Checking_2026-11-18.xlsx",
+            "Bank Max Checking_2026-11-18.csv.crdownload",
+            ".Bank_2026-11-18.csv",
+            "x.tmp",
+        ] {
             assert!(is_temporary_name(name), "{name}");
         }
         assert!(!is_temporary_name("Bank Max Checking_2026-11-18.csv"));

@@ -206,7 +206,9 @@ pub struct ImportSignCounts {
 /// that one (it was edited or swapped after the choice), so positions are never applied to a different layout.
 fn check_chosen_headers(path: &str, loaded: &LoadResult, column_map: Option<&ColumnMap>, chosen_from: Option<&[String]>) -> Result<(), String> {
     match (column_map, chosen_from) {
-        (Some(_), Some(chosen)) if importer::has_columns(path) && loaded.headers != chosen => Err("This file changed. Start the import again.".to_string()),
+        (Some(_), Some(chosen)) if importer::has_columns(path) && loaded.headers != chosen => {
+            Err("This file changed. Start the import again.".to_string())
+        }
         _ => Ok(()),
     }
 }
@@ -525,7 +527,12 @@ pub(crate) struct StagedCommit {
 /// `commit_import` for either source (`req.path` is not used; the source says where the rows
 /// are). A saved export is written, finished and receipted in one transaction, and its account's
 /// remembered sign answer is left alone: the folder mapping owns its own amount convention.
-pub(crate) fn commit_source(state: &mut AppState, source: &ImportSource, staged: Option<StagedCommit>, req: CommitImportRequest) -> Result<ImportSummary, String> {
+pub(crate) fn commit_source(
+    state: &mut AppState,
+    source: &ImportSource,
+    staged: Option<StagedCommit>,
+    req: CommitImportRequest,
+) -> Result<ImportSummary, String> {
     use budget_core::import_resolution::Automatic;
     use budget_core::store::{ImportAccount, ImportBatch, ImportBatchRow, RowCategory};
 
@@ -615,7 +622,11 @@ pub(crate) fn commit_source(state: &mut AppState, source: &ImportSource, staged:
     }
 
     let mut batch = ImportBatch {
-        sign_preference: if staged.is_some() { None } else { Some((req.default_account_id, req.invert_amounts)) },
+        sign_preference: if staged.is_some() {
+            None
+        } else {
+            Some((req.default_account_id, req.invert_amounts))
+        },
         ..ImportBatch::default()
     };
     // Remember the person's column choice for the account, by header name. A choice that can't be

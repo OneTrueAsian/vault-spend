@@ -723,6 +723,14 @@ body {
   gap: 6px;
 }
 
+.backup-restore-warning-line {
+  display: block;
+}
+
+.backup-restore-warning-line + .backup-restore-warning-line {
+  margin-top: 4px;
+}
+
 .backup-file-label, .backup-restore-warning {
   display: block;
   white-space: normal;

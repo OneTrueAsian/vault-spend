@@ -22,7 +22,16 @@ mod tests {
             assert!(valid_icon_key(ok), "{ok} should be accepted");
         }
         let too_long = "a".repeat(65);
-        for bad in ["", "constructor()", "__proto__", "A", too_long.as_str(), "../x", "key with space", "-lead"] {
+        for bad in [
+            "",
+            "constructor()",
+            "__proto__",
+            "A",
+            too_long.as_str(),
+            "../x",
+            "key with space",
+            "-lead",
+        ] {
             assert!(!valid_icon_key(bad), "{bad} should be rejected");
         }
         assert!(valid_icon_key(&"a".repeat(64)));

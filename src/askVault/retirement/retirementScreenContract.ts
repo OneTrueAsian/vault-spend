@@ -30,7 +30,9 @@ export type RetirementScreen =
   /** `monthCandidate` is the plan's saved month, offered only after the account was read and only while the question gave no month. */
   | { stage: "choices"; draft: RetirementDraft; accounts: readonly { id: number; name: string }[]; today: string; monthCandidate: string | null;
       /** The plan's saved month when it is well formed but beyond what can be calculated: explained, never offered. Null otherwise, and always null when there is a candidate. */
-      savedMonthLimit: string | null }
+      savedMonthLimit: string | null;
+      /** Set only when the choices reopen after a refused calculation: what is still safe to fill in. The refused month and return are never carried. */
+      carry?: RetirementCarry }
   | { stage: "reading"; accountName: string | null }
   | { stage: "review"; review: RetirementReview }
   | { stage: "result"; calculation: PreviewCalculation }
@@ -38,7 +40,10 @@ export type RetirementScreen =
   | { stage: "blocked"; calculation: RefusedCalculation }
   | { stage: "explore"; calculation: PreviewCalculation }
   | { stage: "unsupported"; reason: string }
-  | { stage: "stale" | "error"; message: string };
+  /** `limit` marks the fixed investment-account list limit: trying again cannot help, so the card offers a way to the Accounts view instead. */
+  | { stage: "stale"; message: string } | { stage: "error"; message: string; limit?: true };
+/** The terms of a refused calculation that remain valid for the same profile and data: the account (still on the roster), the amount and how often. */
+export type RetirementCarry = { accountId: number; amount: string; cadence: "monthly" | "once" };
 export type RetirementStage = RetirementScreen["stage"];
 export type RetirementChoices = {
   view: "balances" | "extra-deposits-only";
@@ -72,6 +77,10 @@ export type RetirementDialogProps = {
   onEdit: (request?: { chooseReturn: true }) => void;
   onRestart: () => void;
   onClose: () => void;
+  /** VS-157: leaves the dialog for the Accounts view. Offered where the problem is the accounts themselves (the list limit, or none to use). */
+  onOpenAccounts?: () => void;
+  /** VS-157: asks a supported example after an unsupported question. */
+  onTry?: (question: string) => void;
 };
 
 export const RETIREMENT_STAGES: readonly RetirementStage[] = ["choices", "reading", "review", "result", "deposits-only", "blocked", "explore", "unsupported", "stale", "error"];
@@ -106,6 +115,9 @@ const keys = (v: Row, names: readonly string[]) => Reflect.ownKeys(v).length ===
 const fail = (reason: string): RetirementValidation => ({ ok: false, code: "invalid-shape", reason });
 const text = (v: unknown, max = 300): v is string => typeof v === "string" && !!v.trim() && [...v].length <= max;
 const liveOf = (context: RetirementContext) => ({ today: context.source.asOf, source: context.source, investmentAccounts: [{ id: context.account.id, name: context.account.name }] });
+const CARRY_AMOUNT = /^(0|[1-9][0-9]*)([.][0-9]{1,2})?$/;
+const validCarry = (value: unknown, accounts: { id: number }[]): boolean =>
+  record(value) && keys(value, ["accountId", "amount", "cadence"]) && accounts.some(a => a.id === value.accountId) && typeof value.amount === "string" && CARRY_AMOUNT.test(value.amount) && (value.cadence === "monthly" || value.cadence === "once");
 const positiveId = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
 /** A list of accounts exactly as it arrived: a plain array of { id, name } rows with a positive integer id, a non-blank name and no extra, hidden or symbol fields; ids unique. */
 function accountList(v: unknown): v is { id: number; name: string }[] {
@@ -173,7 +185,8 @@ export function validateRetirementScreen(screen: unknown, parse: RetirementParse
   if (!record(screen) || typeof screen.stage !== "string" || !RETIREMENT_STAGES.includes(screen.stage as RetirementStage)) return fail("Choose one of the supported screens.");
   switch (screen.stage as RetirementStage) {
     case "choices": {
-      if (!keys(screen, ["stage", "draft", "accounts", "today", "monthCandidate", "savedMonthLimit"]) || screen.today !== parse.today || !sameRoster(screen.accounts, parse.investmentAccounts)) return fail("The choices must match the current accounts and date.");
+      if (!keys(screen, ["stage", "draft", "accounts", "today", "monthCandidate", "savedMonthLimit", ...("carry" in screen ? ["carry"] : [])]) || screen.today !== parse.today || !sameRoster(screen.accounts, parse.investmentAccounts)) return fail("The choices must match the current accounts and date.");
+      if ("carry" in screen && !validCarry(screen.carry, screen.accounts as { id: number }[])) return fail("Carry only an account on the list, a plain amount and how often.");
       const draft = validateRetirementDraft(screen.draft, parse); if (!draft.ok) return draft;
       const candidate = screen.monthCandidate, steps = typeof candidate === "string" && MONTH_TEXT.test(candidate) && !dateOutOfRange(candidate + "-01") ? monthsUntil(parse.today, candidate) : -1;
       if (candidate !== null && (steps < 0 || steps > 1200 || (screen.draft as RetirementDraft).retirementMonth !== null)) return fail("Offer the plan's month only when it is this month or later and the question gave none.");
@@ -186,7 +199,7 @@ export function validateRetirementScreen(screen: unknown, parse: RetirementParse
     case "deposits-only": return keys(screen, ["stage", "calculation"]) ? checkCalculation(screen, "extra-deposits-only", parse) : fail("Keep the result.");
     case "blocked": return keys(screen, ["stage", "calculation"]) ? checkCalculation(screen, "refused", parse) : fail("Keep the reason.");
     case "unsupported": return keys(screen, ["stage", "reason"]) && text(screen.reason) ? { ok: true } : fail("Say plainly what is not supported.");
-    case "stale": case "error": return keys(screen, ["stage", "message"]) && text(screen.message) ? { ok: true } : fail("Say plainly what happened.");
+    case "stale": case "error": return keys(screen, ["stage", "message", ...("limit" in screen ? ["limit"] : [])]) && text(screen.message) && (!("limit" in screen) || (screen.stage === "error" && screen.limit === true)) ? { ok: true } : fail("Say plainly what happened.");
   }
 }
 
@@ -544,6 +557,13 @@ const UNSUPPORTED_MESSAGES: Record<UnsupportedCode, string> = {
   "question-too-long": "That question is longer than 512 characters. Please shorten it.",
   "amount-precision": "Amounts can have at most two decimal places, like $50.25, so they stay in whole cents.",
 };
+/** VS-157: wording for the recovery actions. */
+export const RETIREMENT_RECOVERY = {
+  limitHeading: "I can't list your accounts", openAccounts: "Open Accounts", limitHelp: "Nothing was calculated. Open Accounts to see your investment accounts.",
+  tryIntro: "Try something like:", noAccountHelp: "I need an investment account to answer this. Open Accounts to see or add one.", example: "extra $50 a month for retirement",
+  blockedHelp: "Your account, amount and how often stay filled in when you change the details. Check the amount and the retirement month.",
+  carriedNotice: "I kept your account, amount and how often. Check the amount, then press Continue.", monthNotice: "Choose the retirement month again, then press Continue.",
+} as const;
 export const retirementUnsupportedMessage = (code: UnsupportedCode): string => UNSUPPORTED_MESSAGES[code] ?? "I can't help with that question yet.";
 export const retirementExploreContent = () => ({
   heading: RETIREMENT_COPY.explore,

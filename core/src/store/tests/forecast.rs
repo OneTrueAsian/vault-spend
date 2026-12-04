@@ -465,17 +465,32 @@ fn a_twelve_month_forecast_stops_the_everyday_estimate_after_ninety_days_and_sti
     // 280 out over the 14 days of history = 20 a day of everyday spending.
     store.save_transactions(account, &[tx("2026-08-06", "Grocery Run", "-280.00")]).unwrap();
     store
-        .create_recurring("Car Insurance", None, "-1200.00".parse().unwrap(), "annual", day("2027-06-15"), Some(account))
+        .create_recurring(
+            "Car Insurance",
+            None,
+            "-1200.00".parse().unwrap(),
+            "annual",
+            day("2027-06-15"),
+            Some(account),
+        )
         .unwrap();
 
     let forecast = store.bill_aware_forecast(day(TODAY), 365).unwrap();
 
     assert_eq!(forecast.daily_baseline, "-20".parse::<Decimal>().unwrap());
     assert_eq!(forecast.points.len(), 366, "today plus one point per day");
-    assert_eq!(forecast.points[90].balance, "2920.00".parse::<Decimal>().unwrap(), "4720 less 90 days at 20");
+    assert_eq!(
+        forecast.points[90].balance,
+        "2920.00".parse::<Decimal>().unwrap(),
+        "4720 less 90 days at 20"
+    );
     assert_eq!(forecast.points[91].balance, forecast.points[90].balance, "no everyday guess after day 90");
     assert_eq!(balance_on(&forecast, "2027-06-14"), "2920.00".parse::<Decimal>().unwrap());
-    assert_eq!(balance_on(&forecast, "2027-06-15"), "1720.00".parse::<Decimal>().unwrap(), "the yearly bill lands on its date");
+    assert_eq!(
+        balance_on(&forecast, "2027-06-15"),
+        "1720.00".parse::<Decimal>().unwrap(),
+        "the yearly bill lands on its date"
+    );
     assert_eq!(forecast.points[365].date, day("2027-08-20"));
     assert_eq!(forecast.points[365].balance, "1720.00".parse::<Decimal>().unwrap());
 }
@@ -485,13 +500,20 @@ fn the_trend_forecast_also_stops_after_ninety_days() {
     let store = Store::open_in_memory().unwrap();
     let account = checking_with_balance(&store, "5000.00");
     store
-        .save_transactions(account, &[tx("2026-08-06", "Opening", "100.00"), tx("2026-08-19", "Grocery Run", "-280.00")])
+        .save_transactions(
+            account,
+            &[tx("2026-08-06", "Opening", "100.00"), tx("2026-08-19", "Grocery Run", "-280.00")],
+        )
         .unwrap();
 
     let points = store.cash_flow_forecast(day(TODAY), 365).unwrap();
 
     assert_eq!(points.len(), 366);
-    assert_eq!(points[90].balance - points[0].balance, "-1800".parse::<Decimal>().unwrap(), "20 a day for 90 days");
+    assert_eq!(
+        points[90].balance - points[0].balance,
+        "-1800".parse::<Decimal>().unwrap(),
+        "20 a day for 90 days"
+    );
     assert_eq!(points[365].balance, points[90].balance, "flat after day 90");
 }
 
@@ -517,7 +539,14 @@ fn a_twelve_month_forecast_places_every_occurrence_of_many_recurring_items() {
     for i in 0..200 {
         let cadence = ["weekly", "biweekly", "monthly", "annual"][i % 4];
         store
-            .create_recurring(&format!("Bill {i}"), None, "-1.00".parse().unwrap(), cadence, day("2026-08-21"), Some(account))
+            .create_recurring(
+                &format!("Bill {i}"),
+                None,
+                "-1.00".parse().unwrap(),
+                cadence,
+                day("2026-08-21"),
+                Some(account),
+            )
             .unwrap();
     }
 
@@ -527,5 +556,8 @@ fn a_twelve_month_forecast_places_every_occurrence_of_many_recurring_items() {
 
     // From 21 Aug 2026 to 20 Aug 2027 (364 days later): 53 weekly, 27 biweekly, 12 monthly and 1 annual occurrence, 50 items each.
     assert_eq!(forecast.events.len(), 50 * (53 + 27 + 12 + 1));
-    assert_eq!(forecast.points[365].balance, "100000.00".parse::<Decimal>().unwrap() - Decimal::from(50 * (53 + 27 + 12 + 1)));
+    assert_eq!(
+        forecast.points[365].balance,
+        "100000.00".parse::<Decimal>().unwrap() - Decimal::from(50 * (53 + 27 + 12 + 1))
+    );
 }

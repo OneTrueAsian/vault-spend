@@ -57,7 +57,13 @@ try {
   if (text.includes("1,850")) throw new Error("the rent due AFTER payday must not be subtracted");
 
   // A buffer comes off the top.
-  await (await card.$("input[aria-label='Buffer to keep']")).setValue("500");
+  // The buffer is a slider ($250 steps). WebDriver cannot type into a range, so set it the way the browser does and finish the move.
+  await browser.execute(() => {
+    const slider = document.querySelector("input[aria-label='Buffer to keep']");
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(slider, "500");
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+    slider.dispatchEvent(new Event("change", { bubbles: true }));
+  });
   await browser.waitUntil(async () => (await card.getText()).includes("$2,309.51"), { timeout: 10000, timeoutMsg: "a $500 buffer should leave $2,309.51" });
 
   // ---- Cash Flow > Forecast

@@ -1,8 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { PRIVACY_MASK, isPrivacyOn, subscribePrivacy } from "../../shared/lib/privacy";
 import type { BillAwareForecast } from "../../shared/lib/types";
 import { formatAmount, formatDisplayDate, toLocalIsoDate } from "../../shared/lib/format";
 import { safeToSpend } from "./safeToSpend";
 import { getCurrentGeneration, getProfileUiState, setProfileUiState } from "../../shared/lib/profileUiState";
+
+// The slider follows the redesign demo: $0 to $10,000 in $250 steps. A larger buffer saved earlier
+// (the old box took any amount) raises the top so the slider can reach it. The thumb can only sit on a step, so the
+// amount beside it is what shows the exact value the maths uses.
+const BUFFER_STEP = 250;
+const BUFFER_MAX = 10000;
 
 function parseBuffer(stored: string | null): number {
   const parsed = parseFloat(stored ?? "");
@@ -38,24 +45,35 @@ export function SafeToSpendCard({
   forecast: BillAwareForecast;
   onOpenRecurring: () => void;
 }) {
-  const [bufferText, setBufferText] = useState("");
+  const [buffer, setBuffer] = useState(0);
+  // The Hide amounts mask only rewrites visible text, so the spoken value is masked here.
+  const hidden = useSyncExternalStore(subscribePrivacy, isPrivacyOn, () => false);
+  const bufferId = useId();
 
   useEffect(() => {
     let cancelled = false;
     loadBuffer().then((saved) => {
-      if (!cancelled && saved > 0) setBufferText(String(saved));
+      if (!cancelled && saved > 0) setBuffer(saved);
     });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const buffer = Math.max(0, parseFloat(bufferText) || 0);
+  const bufferMax = Math.max(BUFFER_MAX, Math.ceil(buffer / BUFFER_STEP) * BUFFER_STEP);
+  // Whole dollars, as the demo shows it; an earlier buffer with cents keeps them, so this always agrees with the sum below.
+  const bufferAmount = "$" + buffer.toLocaleString("en-US", Number.isInteger(buffer) ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-  function changeBuffer(text: string) {
-    setBufferText(text);
-    saveBuffer(Math.max(0, parseFloat(text) || 0));
-  }
+  // Saved once when the move is finished, not on every tick of a drag. The browser's own `change` event
+  // is that moment for a mouse, touch, keys and assistive technology alike (React's onChange is `input`).
+  const slider = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const el = slider.current;
+    if (!el) return;
+    const finished = () => saveBuffer(Math.max(0, parseFloat(el.value) || 0));
+    el.addEventListener("change", finished);
+    return () => el.removeEventListener("change", finished);
+  }, [forecast.uses_recurring]);
 
   const cash = parseFloat(forecast.start_balance);
   const result = useMemo(
@@ -99,17 +117,24 @@ export function SafeToSpendCard({
         {result.bills.length} bill{result.bills.length === 1 ? "" : "s"} due before then
         {buffer > 0 && ` − ${formatAmount(buffer.toFixed(2))} buffer`}
       </p>
-      <label className="safe-buffer">
-        Keep a buffer of $
+      <div className="safe-buffer">
+        <label htmlFor={bufferId}>Keep a buffer of</label>
         <input
-          className="text-input"
-          inputMode="decimal"
-          value={bufferText}
-          onChange={(e) => changeBuffer(e.target.value)}
-          placeholder="0"
+          id={bufferId}
+          type="range"
+          min={0}
+          max={bufferMax}
+          step={BUFFER_STEP}
+          value={buffer}
           aria-label="Buffer to keep"
+          aria-valuetext={hidden ? PRIVACY_MASK : bufferAmount}
+          onChange={(e) => setBuffer(Math.max(0, parseFloat(e.target.value) || 0))}
+          ref={slider}
         />
-      </label>
+        <output htmlFor={bufferId} className="safe-buffer-amount">
+          {bufferAmount}
+        </output>
+      </div>
     </div>
   );
 }

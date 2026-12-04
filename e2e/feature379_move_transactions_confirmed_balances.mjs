@@ -125,6 +125,8 @@ try {
   await (await b.$("[data-account-move-history]")).click();
   await b.$("[data-move-history-record]").waitForExist({ timeout: 10000 });
   await (await b.$("[data-move-history-record] summary")).click();
+  // The record's details fill in just after the summary opens; an immediate read under load came back empty.
+  await waitUntilOrDiagnose(b, async () => /Current balances confirmed by you/.test(await b.$("[role='dialog']").getText()), { timeout: 10000, timeoutMsg: "the move history record should show its confirmed balances" });
   const history = await b.$("[role='dialog']").getText();
   assert.match(history, /Current balances confirmed by you/);
   assert.match(history, /Balance \$990\.00 → \$1,030\.00/);

@@ -45,8 +45,8 @@ pub use self::categories::{CategoryCounts, ImportCategoryChoice, ImportCategoryE
 mod family;
 mod folder_imports;
 pub use self::folder_imports::{
-    ActivityEntry, BatchStatus, FolderImportBatch, FolderImportError, FolderImportMapping, FolderImportMappingInput, FolderImportSettings, StageInput,
-    StageOutcome,
+    ActivityEntry, BatchStatus, FolderImportBatch, FolderImportError, FolderImportMapping, FolderImportMappingInput, FolderImportSettings,
+    StageInput, StageOutcome,
 };
 mod imports;
 pub use self::imports::{ImportAccount, ImportBatch, ImportBatchError, ImportBatchOutcome, ImportBatchRow, RowCategory};
@@ -161,6 +161,10 @@ pub struct StoredAccount {
     /// `current_balance` (no rollover or manual correction has happened
     /// yet).
     pub checkpoint_date: Option<NaiveDate>,
+    /// The latest checkpoint at or before "today" that a late transaction can never move: one the person typed,
+    /// or one whose record cannot be relied on. A transaction dated on or before this still cannot change
+    /// `current_balance`. Rollover snapshots the app recorded are not fixed, because a late row is added to them.
+    pub fixed_checkpoint_date: Option<NaiveDate>,
     /// An explicit icon choice (one of the keys `accountIcons.tsx`'s picker
     /// offers, e.g. `"mortgage"`/`"crypto"`/`"joint-account"`) overriding the
     /// icon otherwise guessed from `account_type` — same convention as

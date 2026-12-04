@@ -132,7 +132,7 @@ export function NewTransactionDialog({
           <DateField id={dateId} value={date} onChange={setDate} ariaLabel="Date" required onValidityChange={setDateUsable} />
           {backdated && selectedAccount && (
             <span className="field-hint field-warning">
-              {selectedAccount.name}'s balance was last locked in as of {formatDisplayDate(selectedAccount.checkpoint_date ?? "")} — this
+              {selectedAccount.name}'s balance was last locked in as of {formatDisplayDate(selectedAccount.fixed_checkpoint_date ?? "")} — this
               transaction won't change today's balance shown on the Accounts page (it still counts in past balance
               history).
             </span>

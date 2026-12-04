@@ -9,6 +9,9 @@
 .retirement-table td { white-space: normal; overflow-wrap: anywhere; }
 .retirement-money { font-variant-numeric: tabular-nums; }
 .retirement-actions-inline { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 14px; }
+/* A sentence above an action (the recovery examples) takes its own line, and a long action label wraps instead of widening the dialog. */
+.retirement-actions-inline > p { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }
+.retirement-actions-inline > button { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
 .retirement-details summary { cursor: pointer; margin: 6px 0; }
 .retirement-details ul { margin: 6px 0 0 18px; padding: 0; }
 .retirement-inline-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }

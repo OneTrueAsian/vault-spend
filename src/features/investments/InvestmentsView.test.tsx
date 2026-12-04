@@ -147,7 +147,8 @@ describe("tabs", () => {
   // VS-63: the hint used to send people to the Reports tab, which can't add accounts.
   it("points to the Accounts page to add an investment account before adding holdings", () => {
     show([], { accounts: [] });
-    expect(panel("holdings").textContent).toContain("Add an investment account on the Accounts page first, then add holdings here.");
+    expect(mix().textContent).toContain("Add an investment account first, then add holdings here.");
+    expect(panel("holdings").textContent).toContain("Import holdings");
     expect(panel("holdings").textContent).not.toContain("Reports tab");
   });
 
@@ -206,10 +207,19 @@ describe("What your investments are in", () => {
     expect(mix().querySelectorAll(".segment-bar-seg")).toHaveLength(0);
   });
 
-  it("says so in words with no holdings", () => {
+  it("offers Add holding inside the empty summary when there is an investment account", () => {
     show([]);
-    expect(mix().textContent).toContain("No holdings yet. Add one under Holdings to see what your investments are in.");
+    expect(mix().textContent).toContain("No holdings yet. Add a holding to see what your investments are in.");
     expect(mix().querySelectorAll(".segment-bar-seg")).toHaveLength(0);
+    click([...mix().querySelectorAll("button")].find((b) => b.textContent === "Add holding")!);
+    expect(mix().querySelector(".labeled-field-form")).not.toBeNull();
+  });
+
+  it("points to Accounts if a holding cannot be added yet", () => {
+    const openAccounts = vi.fn();
+    show([], { accounts: [], onOpenAccounts: openAccounts });
+    click([...mix().querySelectorAll("button")].find((b) => b.textContent === "Go to Accounts")!);
+    expect(openAccounts).toHaveBeenCalledTimes(1);
   });
 
   it("keeps amounts out of every attribute, and hides every amount when amounts are hidden", () => {

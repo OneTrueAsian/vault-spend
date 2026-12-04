@@ -58,6 +58,7 @@ import { SidebarControls } from "../shared/ui/SidebarControls";
 import { useResolvedTheme } from "../shared/hooks/useResolvedTheme";
 import { HelpLink } from "../shared/ui/HelpLink";
 import { TransactionsPageActions } from "../features/transactions/TransactionsPageActions";
+import { TransactionsReviewMenu } from "../features/transactions/TransactionsReviewMenu";
 import { TransactionBulkActionsBar } from "../features/transactions/TransactionBulkActionsBar";
 import { TransactionFilterBar } from "../features/transactions/TransactionFilterBar";
 import { SetupImportReviewDialog } from "../features/imports/SetupImportReviewDialog";
@@ -116,6 +117,7 @@ import {
   type WidgetId,
 } from "../shared/lib/dashboardLayout";
 import { watchLedgerFilter, watchMonths } from "../features/dashboard/watchlist";
+import { idleAccountDays } from "../features/dashboard/needsAttention";
 import { ProfileSwitcher } from "../features/profiles/ProfileSwitcher";
 import { MobilePairingPrompt } from "../mobile/MobilePairingPrompt";
 import { lockCurrentProfile, unlockProfile } from "../shared/lib/protection";
@@ -225,12 +227,12 @@ import type {
   YoyCashFlow,
 } from "../shared/lib/types";
 import { MenuSelect } from "../shared/ui/MenuSelect";
-import { errorMessage, errorMessageWithDetail } from "../shared/lib/errorMessage";
+import { errorMessage, errorMessageWithDetail, withRecovery } from "../shared/lib/errorMessage";
 import { sumMoney } from "../shared/lib/money";
 import { holdingCount } from "../features/investments/holdingImport";
 import { StatusBanner } from "./StatusBanner";
 import { statusLifetimeMs } from "./statusLifetime";
-import { transactionColumnCount as computeTransactionColumnCount } from "../features/transactions/transactionHelpers";
+import { shouldShowMemberColumn, transactionColumnCount as computeTransactionColumnCount } from "../features/transactions/transactionHelpers";
 import {
   NAV_ORDER_STORAGE_KEY,
   getLastUsedAccountId,
@@ -678,7 +680,7 @@ function App({
       const newPath = await invoke<string>("relocate_data_file", { newDir: dir });
       onDataFileChanged(`Data file moved to ${newPath} — your old file was left in place, untouched.`);
     } catch (e) {
-      setStatus(errorMessageWithDetail(e));
+      setStatus(withRecovery(errorMessageWithDetail(e), "Choose another empty folder and try again."));
     }
   }
 
@@ -697,7 +699,7 @@ function App({
       await invoke("export_database", { destination: path });
       setStatus(`Exported a copy to ${path}.`, "success");
     } catch (e) {
-      setStatus(errorMessageWithDetail(e));
+      setStatus(withRecovery(errorMessageWithDetail(e), "Your current data wasn't changed. Choose another location and try again."));
     }
   }
 
@@ -1009,8 +1011,8 @@ function App({
     handleLinkTransfers,
     handleMarkAutoLinksReviewed,
   } = useTransactionTransfers({ data: transactionData, transactions, active: activeTab === "ledger", list: { selectedPairForLink, setSelectedIds }, onStatus: setStatus });
-  // The Member column earns its space only when there's more than one person to choose between.
-  const showMemberCol = familyMembers.length >= 2;
+  // The Member column shows as soon as there is a person to assign.
+  const showMemberCol = shouldShowMemberColumn(familyMembers.length);
   // select, date, description, amount, actions — plus, when not narrow, account, [member], category
   // and source. Debt payments live under the description and in the row's ⋯ menu, not a column.
   const transactionColumnCount = computeTransactionColumnCount(transactionsNarrow, showMemberCol);
@@ -1757,13 +1759,20 @@ function App({
   const [detailReturnTab, setDetailReturnTab] = useState<Tab | null>(null);
   // Set when an account row's "Reconcile with a statement" opened the page: it opens at that card.
   const [detailFocus, setDetailFocus] = useState<"reconcile" | null>(null);
+  // Set when the To do "Check accounts" row opened Accounts: list only the idle accounts until "Show all accounts".
+  const [accountsIdleOnly, setAccountsIdleOnly] = useState(false);
   useEffect(() => {
     // The account page belongs to the Accounts tab; leaving it closes the page.
     if (activeTab !== "accounts") {
       setAccountDetailId(null);
       setDetailReturnTab(null);
+      setAccountsIdleOnly(false);
     }
   }, [activeTab]);
+  const idleAccountDaysById = useMemo(
+    () => Object.fromEntries(idleAccountDays(accounts, transactions, new Date())),
+    [accounts, transactions],
+  );
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
@@ -2212,6 +2221,8 @@ function App({
             activeTab={activeTab}
             dragNavTab={dragNavTab}
             onSelect={(tab) => {
+              // The sidebar's Accounts always shows every account, even when the idle-only list is already open.
+              if (tab === "accounts") setAccountsIdleOnly(false);
               setActiveTab(tab);
               setSidebarExpanded(false);
             }}
@@ -2339,6 +2350,10 @@ function App({
                   setActiveTab("reports");
                 }}
                 onOpenAccounts={() => setActiveTab("accounts")}
+                onOpenIdleAccounts={() => {
+                  setAccountsIdleOnly(true);
+                  setActiveTab("accounts");
+                }}
                 onOpenBuckets={() => setActiveTab("buckets")}
                 onOpenUncategorized={() => {
                   setFilterCategory(UNCATEGORIZED_FILTER);
@@ -2387,12 +2402,41 @@ function App({
                 </p>
               </div>
               <div className="page-actions">
-                {inboxCount > 0 && (
+                {!transactionsNarrow && inboxCount > 0 && (
                   <button type="button" className="modal-secondary" onClick={openInbox} data-inbox-open>
                     {inboxButtonLabel(inboxCount)}
                   </button>
                 )}
                 <TransactionsPageActions
+                  narrow={transactionsNarrow}
+                  reviewMenu={
+                    <TransactionsReviewMenu
+                      items={[
+                        { id: "inbox", label: "Review transactions", count: inboxCount, onSelect: openInbox, attrs: { "data-inbox-open": "" } },
+                        {
+                          id: "needs-category",
+                          label: "Needs a category",
+                          activeLabel: "Show all transactions",
+                          count: stats?.uncategorized ?? 0,
+                          active: filterCategory === UNCATEGORIZED_FILTER,
+                          onSelect: () => setFilterCategory((c) => (c === UNCATEGORIZED_FILTER ? "all" : UNCATEGORIZED_FILTER)),
+                          attrs: { "data-needs-category": "" },
+                        },
+                        { id: "transfers", label: "Possible transfers", count: transferCandidatePairs.length, onSelect: () => setTransferReviewOpen(true) },
+                        { id: "auto-linked", label: "Auto-linked transfers", count: autoLinkedPairs.length, onSelect: () => setAutoLinkReviewOpen(true), attrs: { "data-autolink-review": "" } },
+                        ...(folderImports.configured
+                          ? [{
+                              id: "folder-activity",
+                              label: "Folder activity",
+                              count: folderImports.pendingCount,
+                              disabled: busy || importReview.pendingImport !== null || !dataLoaded,
+                              onSelect: openFolderActivity,
+                              attrs: { "data-folder-activity-open": "" },
+                            }]
+                          : []),
+                      ]}
+                    />
+                  }
                   busy={busy}
                   importReview={importReview}
                   folderActivity={folderImports.configured ? { pendingCount: folderImports.pendingCount, onOpen: openFolderActivity } : null}
@@ -2428,27 +2472,6 @@ function App({
             />
           )}
 
-          {activeTab === "ledger" && !importReview.pendingImport && folderImports.pendingCount > 0 && (
-            <div className="folder-import-notice" role="status" data-folder-pending-notice>
-              <span>
-                {folderImports.pendingCount === 1
-                  ? `A new bank export is waiting for review: ${folderImports.data?.pending[0]?.file_name ?? ""}`
-                  : `${folderImports.pendingCount} new bank exports are waiting for review.`}
-              </span>
-              <button
-                type="button"
-                disabled={busy}
-                data-folder-notice-review
-                onClick={() => {
-                  const only = folderImports.data?.pending[0];
-                  if (folderImports.pendingCount === 1 && only) void openFolderReview(only);
-                  else openFolderActivity();
-                }}
-              >
-                {folderImports.pendingCount === 1 ? "Review" : "Review exports"}
-              </button>
-            </div>
-          )}
           {activeTab === "ledger" && !importReview.pendingImport && folderImports.pendingCount === 0 && folderImports.skippedSinceSeen > 0 && (
             <div className="folder-import-notice" role="status" data-folder-skipped-notice>
               <span>
@@ -2496,7 +2519,7 @@ function App({
             />
           )}
 
-          {activeTab === "ledger" && stats && (
+          {activeTab === "ledger" && stats && !transactionsNarrow && (
             <TransactionsNeedsCategory
               count={stats.uncategorized}
               active={filterCategory === UNCATEGORIZED_FILTER}
@@ -2506,6 +2529,7 @@ function App({
 
           {activeTab === "ledger" && (
             <TransactionFilterBar
+              narrow={transactionsNarrow}
               searchText={searchText}
               setSearchText={setSearchText}
               categoryFilterOptions={categoryFilterOptions}
@@ -2529,6 +2553,7 @@ function App({
 
           {activeTab === "ledger" && (
             <TransactionSavedFilters
+              narrow={transactionsNarrow}
               savedFilters={savedFilters}
               applySavedFilter={applySavedFilter}
               deleteSavedFilter={deleteSavedFilter}
@@ -2693,6 +2718,11 @@ function App({
               setExpandedSplitId={setExpandedSplitId}
               filteredTransactions={filteredTransactions}
               transactions={transactions}
+              emptyAction={transactions.length === 0
+                ? accounts.length === 0
+                  ? { label: "Add an account", onClick: handleNewAccount, disabled: busy }
+                  : { label: "Import transactions", onClick: handleImport, disabled: busy || importReview.pendingImport !== null }
+                : { label: "Clear filters", onClick: () => openLedgerFiltered({ category: "all", accountIds: [], from: "", to: "" }) }}
             />
             </>
           )}
@@ -2839,6 +2869,7 @@ function App({
               <InvestmentsView
                 initialTab={pageStartTab.investments}
                 onOpenHelp={openHelpFor}
+                onOpenAccounts={() => setActiveTab("accounts")}
                 holdings={holdings}
                 accounts={accounts}
                 onCreate={handleCreateHolding}
@@ -2881,6 +2912,7 @@ function App({
               <CashFlowView
                 initialTab={pageStartTab.cashflow}
                 onOpenHelp={openHelpFor}
+                onOpenTransactionSetup={transactions.length === 0 ? () => setActiveTab("ledger") : undefined}
                 cashFlow={cashFlow}
                 range={cashFlowRange}
                 onSetRange={setCashFlowRange}
@@ -2935,6 +2967,9 @@ function App({
               <AccountsView
                 onOpenHelp={openHelpFor}
                 accounts={accounts}
+                idleDays={idleAccountDaysById}
+                idleOnly={accountsIdleOnly}
+                onShowAllAccounts={() => setAccountsIdleOnly(false)}
                 manualAssetsTotal={sumMoney(assets.map((a) => a.value))}
                 netWorthHistory={netWorthHistory}
                 accountContributionDeltas={accountContributionDeltas}
@@ -2972,6 +3007,7 @@ function App({
                   openLedgerFiltered(drillLedgerFilter(drill));
                 }}
                 onOpenHelp={openHelpFor}
+                onOpenTransactionSetup={() => setActiveTab("ledger")}
                 accounts={accounts}
                 transactions={transactions}
                 assets={assets}

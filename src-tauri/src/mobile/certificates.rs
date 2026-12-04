@@ -208,7 +208,8 @@ pub fn trust_upgrade_due(store: &dyn SecretStore, now: i64) -> bool {
     let Ok(Some(bytes)) = store.read() else {
         return false;
     };
-    serde_json::from_slice::<CertificateBundle>(&bytes).is_ok_and(|bundle| bundle.validate(now).is_ok() && (bundle.needs_trust_upgrade() || bundle.root_expires <= now + ROOT_RENEW_DAYS * DAY))
+    serde_json::from_slice::<CertificateBundle>(&bytes)
+        .is_ok_and(|bundle| bundle.validate(now).is_ok() && (bundle.needs_trust_upgrade() || bundle.root_expires <= now + ROOT_RENEW_DAYS * DAY))
 }
 /// Desktop-only explicit trust replacement; callers stop delivery and revoke all grants first.
 pub fn reset_identity(store: &dyn SecretStore, ipv4: Ipv4Addr, now: i64) -> Result<CertificateBundle, String> {
@@ -218,7 +219,14 @@ pub fn reset_identity(store: &dyn SecretStore, ipv4: Ipv4Addr, now: i64) -> Resu
 fn create_identity(store: &dyn SecretStore, ipv4: Ipv4Addr, now: i64) -> Result<CertificateBundle, String> {
     // Loopback is allowed only in debug builds, so the 127.0.0.1 test fixtures and E2E keep working;
     // a release root never vouches for it.
-    build_identity(store, ipv4, now, RootShape::Computer { include_loopback: cfg!(debug_assertions) })
+    build_identity(
+        store,
+        ipv4,
+        now,
+        RootShape::Computer {
+            include_loopback: cfg!(debug_assertions),
+        },
+    )
 }
 enum RootShape {
     /// Limited to this computer's names and private ranges, valid 730 days.
@@ -276,7 +284,12 @@ pub fn legacy_identity(store: &dyn SecretStore, ipv4: Ipv4Addr, now: i64) -> Res
 /// Test seed: a current-shape root that has only `days_left` days before it expires.
 #[cfg(test)]
 pub fn near_expiry_identity(store: &dyn SecretStore, ipv4: Ipv4Addr, now: i64, days_left: i64) -> Result<CertificateBundle, String> {
-    build_identity(store, ipv4, now - (730 - days_left) * DAY, RootShape::Computer { include_loopback: false })
+    build_identity(
+        store,
+        ipv4,
+        now - (730 - days_left) * DAY,
+        RootShape::Computer { include_loopback: false },
+    )
 }
 #[cfg(test)]
 #[derive(Default)]
@@ -341,12 +354,22 @@ mod trust_tests {
     const NOW: i64 = 1_800_000_000;
     fn check(root_pem: &str, leaf_pem: &str, name: ServerName<'_>) -> Result<(), rustls::Error> {
         let mut roots = rustls::RootCertStore::empty();
-        roots.add(rustls::pki_types::CertificateDer::from_pem_slice(root_pem.as_bytes()).unwrap()).unwrap();
+        roots
+            .add(rustls::pki_types::CertificateDer::from_pem_slice(root_pem.as_bytes()).unwrap())
+            .unwrap();
         let provider = Arc::new(rustls::crypto::ring::default_provider());
-        let verifier = rustls::client::WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider).build().unwrap();
+        let verifier = rustls::client::WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider)
+            .build()
+            .unwrap();
         let leaf = rustls::pki_types::CertificateDer::from_pem_slice(leaf_pem.as_bytes()).unwrap();
         verifier
-            .verify_server_cert(&leaf, &[], &name, &[], UnixTime::since_unix_epoch(std::time::Duration::from_secs(NOW as u64 + 1)))
+            .verify_server_cert(
+                &leaf,
+                &[],
+                &name,
+                &[],
+                UnixTime::since_unix_epoch(std::time::Duration::from_secs(NOW as u64 + 1)),
+            )
             .map(|_| ())
     }
     fn ip(bundle: &CertificateBundle) -> ServerName<'static> {
@@ -362,7 +385,13 @@ mod trust_tests {
     }
     #[test]
     fn new_root_only_vouches_for_this_installation() {
-        let bundle = build_identity(&MemorySecrets::default(), "192.168.1.20".parse().unwrap(), NOW, RootShape::Computer { include_loopback: true }).unwrap();
+        let bundle = build_identity(
+            &MemorySecrets::default(),
+            "192.168.1.20".parse().unwrap(),
+            NOW,
+            RootShape::Computer { include_loopback: true },
+        )
+        .unwrap();
         assert_eq!(bundle.root_expires - NOW, 730 * DAY);
         assert!(!bundle.needs_trust_upgrade());
         check(&bundle.root_pem, &bundle.leaf_pem, ip(&bundle)).unwrap();
@@ -382,7 +411,10 @@ mod trust_tests {
     #[test]
     fn release_roots_exclude_loopback_and_debug_roots_allow_it() {
         let id = "a".repeat(32);
-        let loopback = |list: &[GeneralSubtree]| list.iter().any(|s| matches!(s, GeneralSubtree::IpAddress(CidrSubnet::V4(a, _)) if a[0] == 127));
+        let loopback = |list: &[GeneralSubtree]| {
+            list.iter()
+                .any(|s| matches!(s, GeneralSubtree::IpAddress(CidrSubnet::V4(a, _)) if a[0] == 127))
+        };
         assert!(!loopback(&permitted_subtrees(&id, false)));
         assert!(loopback(&permitted_subtrees(&id, true)));
         assert_eq!(permitted_subtrees(&id, false).len(), 4);
@@ -401,7 +433,12 @@ mod trust_tests {
         assert_eq!(first.installation_id, next.installation_id);
         assert_eq!(first.root_pem, next.root_pem);
         assert!(!next.needs_trust_upgrade());
-        check(&next.root_pem, &next.leaf_pem, ServerName::try_from(next.hostname.clone().unwrap()).unwrap()).unwrap();
+        check(
+            &next.root_pem,
+            &next.leaf_pem,
+            ServerName::try_from(next.hostname.clone().unwrap()).unwrap(),
+        )
+        .unwrap();
     }
     #[test]
     fn an_outdated_root_is_detected_and_only_when_it_validates() {

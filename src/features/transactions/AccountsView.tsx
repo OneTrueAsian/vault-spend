@@ -12,6 +12,7 @@ import { AccountTypeIcon, ACCOUNT_ICON_OPTIONS, isAccountIconKey, IconPicker, us
 import { HelpLink } from "../../shared/ui/HelpLink";
 import type { Tab } from "../../shared/native/appTypes";
 import { hiddenAccountCount } from "../../shared/lib/hiddenAccounts";
+import { STALE_ACCOUNT_DAYS } from "../dashboard/needsAttention";
 
 /** Lets a user override the type-guessed icon (`icons/accountIcons.tsx`)
  * with an explicit choice — floats below the type badge that opens it
@@ -80,8 +81,11 @@ function AccountCard({
   onOpenDetail,
   onDelete,
   onSetHidden,
+  idleDays,
 }: {
   account: Account;
+  /** Days since this account's last transaction, when it has gone quiet (see `idleAccountDays`). */
+  idleDays?: number;
   editing: EditingBalance | null;
   setEditing: (v: EditingBalance | null) => void;
   onSetStartingBalance: (accountId: number, balance: string) => void;
@@ -174,6 +178,11 @@ function AccountCard({
           <button type="button" className="account-card-open" data-account-details={a.id} title={`Open details for ${a.name}`} onClick={() => onOpenDetail(a.id)}>{a.name}</button>
         </div>
         <span className="sub account-name-detail-static">{detailLine}</span>
+        {idleDays !== undefined && (
+          <span className="account-idle-chip" data-account-idle>
+            No activity in {idleDays} days
+          </span>
+        )}
       </div>
       <div className="account-card-end">
         {editing?.id === a.id && editing.mode === "balance" ? (
@@ -278,7 +287,15 @@ export function AccountsView({
   onSetAssetMember,
   onDeleteAsset,
   onOpenHelp,
+  idleDays = {},
+  idleOnly = false,
+  onShowAllAccounts,
 }: {
+  /** Days since the last transaction, by account id, for accounts that have gone quiet. Each gets a chip. */
+  idleDays?: Record<number, number>;
+  /** Arrived from the To do item: list only the idle accounts, with a way back to all of them. */
+  idleOnly?: boolean;
+  onShowAllAccounts?: () => void;
   onOpenAccountDetail: (accountId: number, focus?: "reconcile") => void;
   /** Property & Valuables — manually tracked things that aren't accounts. */
   assets: Asset[];
@@ -403,6 +420,7 @@ export function AccountsView({
     onOpenDetail: onOpenAccountDetail,
     onSetHidden: onSetAccountHidden,
   };
+  const idleCount = accounts.filter((a) => idleDays[a.id] !== undefined).length;
   const hiddenCount = hiddenAccountCount(accounts);
   const hiddenAccounts = accounts.filter((a) => a.hidden).sort((a, b) => a.name.localeCompare(b.name));
   const accountCount = `${accounts.length} account${accounts.length === 1 ? "" : "s"}${hiddenCount > 0 ? ` (${hiddenCount} hidden)` : ""}`;
@@ -432,6 +450,7 @@ export function AccountsView({
       </div>
 
       <div className="stats" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
+        {idleOnly && <h2 className="reports-section-title account-summary-scope">All accounts and property</h2>}
         <button
           type="button"
           className={
@@ -467,7 +486,7 @@ export function AccountsView({
 
       {hiddenCount > 0 && (
         <p className="field-hint hidden-accounts-note">
-          Includes {hiddenCount} hidden account{hiddenCount === 1 ? "" : "s"}, listed at the bottom of this page.
+          Includes {hiddenCount} hidden account{hiddenCount === 1 ? "" : "s"}{idleOnly ? "." : ", listed at the bottom of this page."}
         </p>
       )}
 
@@ -487,9 +506,13 @@ export function AccountsView({
       <section className="card own-owe" data-own-owe>
         <div className="card-head">
           <span className="reports-section-title">What you own and owe</span>
+          {idleOnly && <span className="field-hint">All accounts and property</span>}
         </div>
         {accounts.length === 0 && manualAssetsTotal === 0 ? (
-          <p className="empty-state">Add an account to see what you own and owe.</p>
+          <div className="empty-state">
+            <p>No accounts yet. Add one to see what you own and owe.</p>
+            <button type="button" className="modal-secondary" onClick={onAddAccount}>Add an account</button>
+          </div>
         ) : (
           <>
             <SegmentBar
@@ -514,6 +537,19 @@ export function AccountsView({
         )}
       </section>
 
+      {idleOnly && (
+        <div className="idle-only-note" data-idle-only-note>
+          <h2 className="reports-section-title">
+            {idleCount === 0
+              ? "No inactive accounts to show"
+              : `Showing ${idleCount} ${idleCount === 1 ? "account" : "accounts"} with no activity in ${STALE_ACCOUNT_DAYS}+ days`}
+          </h2>
+          <button type="button" className="modal-secondary" onClick={onShowAllAccounts}>
+            Show all accounts
+          </button>
+        </div>
+      )}
+
       {/* One card per group, as in the UI mockup: its name and total on top, then one row per account,
           the biggest balance first. A card or loan group's total is the amount owed. */}
       <div className="accounts-groups">
@@ -528,7 +564,7 @@ export function AccountsView({
         const inGroup = accounts.filter((a) => (groups as readonly string[]).includes(groupOf(a.account_type)));
         // Hidden accounts leave the rows (they are in the Hidden accounts section) but not the total.
         const groupAccounts = inGroup
-          .filter((a) => !a.hidden)
+          .filter((a) => (idleOnly ? idleDays[a.id] !== undefined : !a.hidden))
           .sort((a, b) => Math.abs(netWorthContribution(b)) - Math.abs(netWorthContribution(a)) || a.name.localeCompare(b.name));
         if (groupAccounts.length === 0) return null;
         const subtotal = inGroup.reduce((s, a) => s + netWorthContribution(a), 0);
@@ -537,17 +573,20 @@ export function AccountsView({
           <section key={id} className={`account-group account-group-${id}`}>
             <div className="account-group-head">
               <h2>{label}</h2>
-              <span className="account-group-total">{owedGroup ? `${formatAmount(-subtotal)} owed` : formatAmount(subtotal)}</span>
+              <div className="account-group-subtotal">
+                <span className="account-group-total">{owedGroup ? `${formatAmount(-subtotal)} owed` : formatAmount(subtotal)}</span>
+                {idleOnly && <div className="field-hint">All accounts in this group</div>}
+              </div>
             </div>
             <div className="account-cards">
               {groupAccounts.map((a) => (
-                <AccountCard key={a.id} account={a} {...rowProps} />
+                <AccountCard key={a.id} account={a} idleDays={idleDays[a.id]} {...rowProps} />
               ))}
             </div>
           </section>
         );
       })}
-      {columnIndex === 1 && <PropertyAssetsSection
+      {columnIndex === 1 && !idleOnly && <PropertyAssetsSection
         assets={assets}
         familyMembers={familyMembers}
         onCreate={onCreateAsset}
@@ -557,9 +596,14 @@ export function AccountsView({
       />}
       </div>)}
       </div>
-      {accounts.length === 0 && <p className="empty-state">No accounts yet.</p>}
+      {accounts.length === 0 && manualAssetsTotal !== 0 && (
+        <div className="empty-state">
+          <p>No accounts yet.</p>
+          <button type="button" className="modal-secondary" onClick={onAddAccount}>Add an account</button>
+        </div>
+      )}
 
-      {hiddenCount > 0 && (
+      {hiddenCount > 0 && !idleOnly && (
         <section className="account-group account-group-hidden">
           <div className="account-group-head">
             <button

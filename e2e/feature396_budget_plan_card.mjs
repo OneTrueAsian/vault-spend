@@ -156,7 +156,7 @@ try {
 
   // ---- Month navigation: last month has no budget, so the card says so in words.
   await b.execute(() => document.querySelector("button[aria-label='Previous month']").click());
-  await waitUntilOrDiagnose(b, async () => ((await readCard())?.text ?? "").includes("Nothing is planned for spending in"), { timeout: 10000, timeoutMsg: "an empty month says so in words", extra: readCard });
+  await waitUntilOrDiagnose(b, async () => ((await readCard())?.text ?? "").includes("No budget lines yet."), { timeout: 10000, timeoutMsg: "an empty month says so in words", extra: readCard });
   const empty = await readCard();
   assert.equal(empty.rows.length, 0);
   assert.equal(empty.total, null);

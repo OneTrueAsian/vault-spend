@@ -141,6 +141,7 @@ pub fn open_registered_profile(config_path: &Path, id: &str) -> Result<(String, 
         .into_iter()
         .find(|p| p.id == id)
         .ok_or_else(|| "That profile no longer exists.".to_string())?;
+    crate::open_timing::mark("registry_reread");
     if !target.db_path.exists() {
         return Err(format!(
             "{}'s data file wasn't found at {} — was it moved, or is a removable drive disconnected?",
@@ -148,8 +149,11 @@ pub fn open_registered_profile(config_path: &Path, id: &str) -> Result<(String, 
             target.db_path.display()
         ));
     }
+    crate::open_timing::mark("check_data_file");
     let state = AppState::open(&target.db_path).map_err(|e| format!("Couldn't open {}: {e}", target.name))?;
+    crate::open_timing::mark("open_database");
     config::write_db_location_config(config_path, &target.db_path).map_err(|e| e.to_string())?;
+    crate::open_timing::mark("write_config");
     Ok((
         target.name,
         OpenedProfile {
@@ -235,16 +239,29 @@ pub fn after_profile_opened(
 ) -> MaintenanceSummary {
     let profile_id = profiles::profile_id_for(config_path, db_path);
     take_over_legacy_settings(&profile_id, store, device);
+    crate::open_timing::mark("takeover_settings");
     // Before the backup, so the copy taken on open already includes this month's roll-forward.
     let summary = crate::maintenance::run_open_profile_maintenance(store, now.date());
+    crate::open_timing::mark("housekeeping");
     if crate::background::refresh_reminder_index(config_path, db_path, store, device, now.date()).is_err() {
         eprintln!("Could not refresh bill reminders after opening the profile.");
     }
+    crate::open_timing::mark("reminders");
     let copy_dir = device.snapshot().backup_mirror_dir(&profile_id).map(PathBuf::from);
+    crate::open_timing::note_bool("mirror_folder_set", copy_dir.is_some());
     let backups_dir = crate::backups::backups_dir_for(db_path, store.is_encrypted());
-    if let Err(e) = crate::backups::create_backup_if_due(store, db_path, &backups_dir, copy_dir.as_deref(), now) {
-        eprintln!("automatic backup failed (continuing anyway): {e}");
+    // Only the local backup is made here. A second folder can be on a drive that is slow to wake, and
+    // opening the profile must not wait for it: that copy is made in the background.
+    match crate::backups::create_backup_if_due_copy_later(store, db_path, &backups_dir, copy_dir.as_deref(), now) {
+        Ok(Some(second_copy)) => second_copy.start_in_background(),
+        // Nothing due: finish the last copy if the app closed before it was done.
+        Ok(None) => crate::backups::retry_unfinished_copy(&backups_dir, copy_dir.as_deref()),
+        Err(e) => {
+            eprintln!("automatic backup failed (continuing anyway): {e}");
+            crate::open_timing::note_bool("backup_failed", true);
+        }
     }
+    crate::open_timing::mark("backup_done");
     summary
 }
 
@@ -412,8 +429,11 @@ pub fn activate(app: &tauri::AppHandle, opened: OpenedProfile) {
     runtime.install(opened.state);
     runtime.set_notice(summary);
     status.clear();
+    crate::open_timing::mark("install_runtime");
     crate::auto_lock::arm_current_profile(app);
+    crate::open_timing::mark("arm_auto_lock");
     crate::background::sync_tray_with_settings(app);
+    crate::open_timing::mark("tray_sync");
 }
 
 /// Ends every review held in memory (holding import previews and the statement review, with the
@@ -714,7 +734,11 @@ mod tests {
         );
         let backups = crate::backups::list_backups(&crate::backups::backups_dir_for(&db_path, false), false).unwrap();
         assert_eq!(backups.len(), 1, "a launch with no backup yet takes the automatic one");
-        assert!(second.join(&backups[0].filename).exists(), "and copies it to the second folder");
+        crate::backups::wait_for_background_copies();
+        assert!(
+            second.join(&backups[0].filename).exists(),
+            "and copies it to the second folder, in the background"
+        );
     }
 
     #[test]

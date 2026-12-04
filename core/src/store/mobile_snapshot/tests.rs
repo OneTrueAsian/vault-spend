@@ -722,7 +722,9 @@ fn mobile_snapshot_budget_leaves_marked_rows_out() {
     let er = tx(&store, account, "2026-09-03", "-3000", Some("Medical"), "City ER");
     tx(&store, account, "2026-09-05", "-50", Some("Medical"), "Pharmacy");
     let split = tx(&store, account, "2026-09-10", "-90", None, "Clinic");
-    store.set_transaction_splits(split, &[("Medical".into(), Decimal::from(-90), None)]).unwrap();
+    store
+        .set_transaction_splits(split, &[("Medical".into(), Decimal::from(-90), None)])
+        .unwrap();
     store.set_transactions_excluded_from_budget(&[er, split], true).unwrap();
     let spent = |store: &Store| {
         let snapshot = store.build_mobile_snapshot(&context(), today()).unwrap();

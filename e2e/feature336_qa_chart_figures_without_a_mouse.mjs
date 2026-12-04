@@ -1,6 +1,6 @@
 // UAT-119 / QA-OBS-002: the Cash Flow bars and the Reports savings-rate trend show their figures in a hover-only tooltip. Each also carries a visually
 // hidden table of the same figures (src/shared/ui/charts.tsx), so a keyboard or screen-reader user can read them. Same fixture and hand calculations as feature328.
-// Months (relative to today): -2 income 800 expense 200 -> 75%; -1 income 800 expense 880 -> -10%; current month expense 100, no income -> 0%.
+// Months (relative to today): -2 income 800 expense 200 -> 75%; -1 income 800 expense 880 -> -10%; current month expense 100, no income -> a gap labelled "No income".
 import assert from "node:assert/strict";
 import { launchApp, waitUntilOrDiagnose } from "./harness.mjs";
 import { seedFixture } from "./lib/seed.mjs";
@@ -66,6 +66,6 @@ try {
   const rate = back => rates.rows.find(([label]) => label.startsWith(short(back)))?.[1];
   assert.equal(rate(2), '75%', JSON.stringify(rates.rows));
   assert.equal(rate(1), '-10%', JSON.stringify(rates.rows));
-  assert.equal(rate(0), '0%', 'a month with no income is 0%, not a division error: ' + JSON.stringify(rates.rows));
+  assert.equal(rate(0), 'No income', 'a month with no income is a "No income" gap, not 0% or a division error: ' + JSON.stringify(rates.rows));
   console.log('FEATURE 336 PASSED: Cash Flow and savings-rate chart figures are readable from a hidden table in the accessibility tree and match hand calculations.');
 } finally { await app.close(); }

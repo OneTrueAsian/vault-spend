@@ -1,7 +1,12 @@
 import type * as React from "react";
+import type { ReactNode } from "react";
 import type { ImportReview } from "../imports/useImportReview";
 
 interface TransactionsPageActionsProps {
+  /** Narrow window (VS-158): only Add transaction stays beside the title; Import, Folder activity and Manage categories move into the More menu (Folder activity is also in the Review menu while files are waiting). */
+  narrow?: boolean;
+  /** Narrow window: the Review menu, shown right after Add transaction. */
+  reviewMenu?: ReactNode;
   busy: boolean;
   importReview: ImportReview;
   dataLoaded: boolean;
@@ -25,6 +30,8 @@ interface TransactionsPageActionsProps {
 /** The Transactions page's own buttons, beside its title: Import, Folder activity (once folder imports are set up), Add, Manage categories, and the ⋯ menu. Import and Add each ask
  * which account they are for, so nothing here stands for an account. */
 export function TransactionsPageActions({
+  narrow = false,
+  reviewMenu = null,
   busy,
   importReview,
   dataLoaded,
@@ -42,12 +49,15 @@ export function TransactionsPageActions({
   openAccountMoveHistory,
   folderActivity = null,
 }: TransactionsPageActionsProps) {
+  const unavailable = busy || importReview.pendingImport !== null || !dataLoaded;
   return (
     <div className="import-controls">
-      <button onClick={handleImport} disabled={busy || importReview.pendingImport !== null || !dataLoaded}>
-        {busy ? "Importing…" : "Import transactions"}
-      </button>
-      {folderActivity && (
+      {!narrow && (
+        <button onClick={handleImport} disabled={unavailable}>
+          {busy ? "Importing…" : "Import transactions"}
+        </button>
+      )}
+      {!narrow && folderActivity && (
         <button
           type="button"
           className="modal-secondary"
@@ -65,13 +75,12 @@ export function TransactionsPageActions({
       >
         Add transaction
       </button>
-      <button
-        className="modal-secondary"
-        onClick={openManageCategories}
-        disabled={busy || importReview.pendingImport !== null || !dataLoaded}
-      >
-        Manage categories
-      </button>
+      {narrow && reviewMenu}
+      {!narrow && (
+        <button className="modal-secondary" onClick={openManageCategories} disabled={unavailable}>
+          Manage categories
+        </button>
+      )}
       <div className="more-menu" ref={moreMenuRef}>
         <button
           type="button"
@@ -83,10 +92,48 @@ export function TransactionsPageActions({
           aria-haspopup="true"
           aria-expanded={moreMenuOpen}
         >
-          ⋯
+          {narrow ? "More" : "⋯"}
         </button>
         {moreMenuShouldRender && (
           <div className={moreMenuClosing ? "more-menu-panel more-menu-panel-closing" : "more-menu-panel"}>
+            {narrow && (
+              <>
+                <button
+                  type="button"
+                  className="more-menu-item"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    void handleImport();
+                  }}
+                >
+                  Import transactions
+                </button>
+                <button
+                  type="button"
+                  className="more-menu-item"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    openManageCategories();
+                  }}
+                >
+                  Manage categories
+                </button>
+                {folderActivity && (
+                  <button
+                    type="button"
+                    className="more-menu-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      folderActivity.onOpen();
+                    }}
+                    data-folder-activity-open
+                  >
+                    {folderActivity.pendingCount > 0 ? `Folder activity (${folderActivity.pendingCount})` : "Folder activity"}
+                  </button>
+                )}
+                <div className="more-menu-divider"></div>
+              </>
+            )}
             <button
               type="button"
               className="more-menu-item"

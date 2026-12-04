@@ -1,10 +1,10 @@
 import { isIncomeTransaction } from "../../shared/lib/accountGroups";
 import type { Account, Transaction } from "../../shared/lib/types";
 
-export type SavingsRatePoint = { month: string; label: string; value: number; partial: boolean };
+export type SavingsRatePoint = { month: string; label: string; value: number | null; partial: boolean };
 
 /** Savings rate, (income - expenses) / income as a percentage, for each month in
- * `months` that has at least one transaction. Income uses `isIncomeTransaction`
+ * `months` that has at least one transaction; `null` for a month with no income (a gap, not 0%). Income uses `isIncomeTransaction`
  * (the rule Cash Flow's own income figure uses); an expense is any negative amount
  * except "Transfer" (money moving between the household's own accounts). The
  * `currentMonth` point, still in progress, is marked partial and labelled "so far". */
@@ -25,6 +25,6 @@ export function savingsRateByMonth(transactions: Transaction[], accounts: Accoun
       const { income, expense } = monthly.get(month)!;
       const short = new Date(`${month}-01T00:00:00`).toLocaleDateString("en-US", { month: "short" });
       const partial = month === currentMonth;
-      return { month, label: partial ? `${short} so far` : short, value: income > 0 ? ((income - expense) / income) * 100 : 0, partial };
+      return { month, label: partial ? `${short} so far` : short, value: income > 0 ? ((income - expense) / income) * 100 : null, partial };
     });
 }

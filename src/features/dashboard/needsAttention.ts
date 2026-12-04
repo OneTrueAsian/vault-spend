@@ -13,6 +13,16 @@ export type AttentionItem = {
   detail?: string;
 };
 
+/** What each To do item asks of you, in plain words. Shown at the right of its row; the row still opens the same screen. */
+export const ATTENTION_ACTION: Record<AttentionKind, string> = {
+  month_review: "Start review",
+  uncategorized: "Sort them",
+  bills_missed: "Check bills",
+  price_changes: "Review prices",
+  bills_due: "See bills",
+  stale_accounts: "Check accounts",
+};
+
 /** Same window App.tsx's native bill notification uses — a bill counts as
  * "due soon" from today through this many days out. */
 export const DUE_SOON_DAYS = 3;
@@ -40,6 +50,26 @@ function daysBetween(from: Date, to: Date): number {
 
 function plural(n: number, singular: string, pluralForm = `${singular}s`): string {
   return n === 1 ? singular : pluralForm;
+}
+
+/** The everyday accounts that have gone quiet, with how many days since their last transaction. The To do
+ * item counts exactly these, and the Accounts page marks exactly these. */
+export function idleAccountDays(accounts: Account[], transactions: Transaction[], today: Date): Map<number, number> {
+  const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const lastActivity = new Map<number, string>();
+  for (const t of transactions) {
+    const seen = lastActivity.get(t.account_id);
+    if (seen === undefined || t.date > seen) lastActivity.set(t.account_id, t.date);
+  }
+  const idle = new Map<number, number>();
+  for (const a of accounts) {
+    if (!ACTIVITY_EXPECTED_TYPES.has(a.account_type)) continue;
+    const last = lastActivity.get(a.id);
+    if (last === undefined) continue; // never used — the first-run checklist's job, not a stale alarm
+    const days = daysBetween(parseLocalDate(last), todayMidnight);
+    if (days >= STALE_ACCOUNT_DAYS) idle.set(a.id, days);
+  }
+  return idle;
 }
 
 /** "A, B, +1 more" — names shown up to two, then a count of the rest. */
@@ -135,17 +165,8 @@ export function attentionItems({
     });
   }
 
-  const lastActivity = new Map<number, string>();
-  for (const t of transactions) {
-    const seen = lastActivity.get(t.account_id);
-    if (seen === undefined || t.date > seen) lastActivity.set(t.account_id, t.date);
-  }
-  const stale = accounts.filter((a) => {
-    if (!ACTIVITY_EXPECTED_TYPES.has(a.account_type)) return false;
-    const last = lastActivity.get(a.id);
-    if (last === undefined) return false; // never used — the first-run checklist's job, not a stale alarm
-    return daysBetween(parseLocalDate(last), todayMidnight) >= STALE_ACCOUNT_DAYS;
-  });
+  const idle = idleAccountDays(accounts, transactions, today);
+  const stale = accounts.filter((a) => idle.has(a.id));
   if (stale.length > 0) {
     items.push({
       kind: "stale_accounts",

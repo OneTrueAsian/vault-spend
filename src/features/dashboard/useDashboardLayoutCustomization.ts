@@ -2,10 +2,9 @@ import { useEffect, useState } from "react";
 import { loadCustomLayoutPresets, saveCustomLayoutPresets, type SavedLayoutPreset, type WidgetId } from "../../shared/lib/dashboardLayout";
 import { ensureUiStateMigrated } from "../../shared/lib/profileUiState";
 
-/** Customize mode, drag state and the saved-layout presets for the Dashboard. State lives for as long as DashboardView is mounted. */
+/** Customize mode and the saved-layout presets for the Dashboard. State lives for as long as DashboardView is mounted. */
 export function useDashboardLayoutCustomization(layoutWidgets: WidgetId[]) {
   const [customizeMode, setCustomizeMode] = useState(false);
-  const [dragWidgetId, setDragWidgetId] = useState<WidgetId | null>(null);
   const [customPresets, setCustomPresets] = useState<SavedLayoutPreset[]>([]);
   const [savingLayout, setSavingLayout] = useState(false);
   const [newLayoutName, setNewLayoutName] = useState("");
@@ -48,5 +47,5 @@ export function useDashboardLayoutCustomization(layoutWidgets: WidgetId[]) {
     saveCustomLayoutPresets(next);
   }
 
-  return { customizeMode, setCustomizeMode, dragWidgetId, setDragWidgetId, customPresets, savingLayout, setSavingLayout, newLayoutName, setNewLayoutName, saveCurrentLayout, deleteCustomLayout };
+  return { customizeMode, setCustomizeMode, customPresets, savingLayout, setSavingLayout, newLayoutName, setNewLayoutName, saveCurrentLayout, deleteCustomLayout };
 }

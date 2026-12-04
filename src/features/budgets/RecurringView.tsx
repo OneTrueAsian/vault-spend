@@ -1,5 +1,5 @@
 import { pickableAccounts } from "../../shared/lib/hiddenAccounts";
-import { FormEvent, useState } from "react";
+import { FormEvent, RefObject, useLayoutEffect, useRef, useState } from "react";
 import type { Account, FamilyMember, Recurring, RecurringCandidate, RecurringMatch, RecurringTotals } from "../../shared/lib/types";
 import { formatAmount, formatDisplayDate, toLocalIsoDate } from "../../shared/lib/format";
 import { amountTextProblem } from "../../shared/lib/amountProblem";
@@ -97,52 +97,139 @@ export function projectOccurrencesInMonth(item: { anchor_date: string; cadence: 
   return occurrences;
 }
 
+/** A recurring charge whose posted price differs from the amount on file. */
+type SuggestedPriceChange = {
+  recurring: Recurring;
+  from: string;
+  to: string;
+  pendingAction?: "ignore" | "update";
+  onIgnore: () => void;
+  onUpdate: () => void;
+};
+
 function SuggestedRecurringSection({
   candidates,
+  priceChanges,
   categoryIconMap,
   onAdd,
   onDismiss,
+  pageTitle,
 }: {
   candidates: RecurringCandidate[];
+  priceChanges: SuggestedPriceChange[];
+  /** Where focus goes when the last suggestion is resolved and the section is gone. */
+  pageTitle: RefObject<HTMLElement | null>;
   categoryIconMap: Record<string, string | null>;
   onAdd: (candidate: RecurringCandidate) => void;
   onDismiss: (candidate: RecurringCandidate) => void;
 }) {
-  if (candidates.length === 0) return null;
+  const priceChangesHeading = useRef<HTMLHeadingElement>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const candidatesHeading = useRef<HTMLHeadingElement>(null);
+  const shownPriceIds = useRef<number[]>([]);
+  const priceIds = priceChanges.map((p) => p.recurring.id);
+  // Ignore and Update remove their row, which would drop keyboard focus to the page body.
+  // When a price change disappears and focus was lost with it, hand focus on to the next one.
+  useLayoutEffect(() => {
+    const before = shownPriceIds.current;
+    shownPriceIds.current = priceIds;
+    const removedAt = before.findIndex((id) => !priceIds.includes(id));
+    const active = document.activeElement;
+    if (removedAt < 0 || (active && active !== document.body && active.isConnected)) return;
+    const rows = card.current?.querySelectorAll<HTMLElement>("[data-suggested-price-change]");
+    const next = rows && rows.length > 0 ? rows[Math.min(removedAt, rows.length - 1)].querySelector<HTMLElement>("button:not(:disabled)") : null;
+    (next ?? candidatesHeading.current ?? pageTitle.current)?.focus();
+  }, [priceIds.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (candidates.length === 0 && priceChanges.length === 0) return null;
 
   return (
-    <div className="card">
-      <div className="card-head">
-        <span className="reports-section-title">Suggested</span>
-      </div>
-      <p className="modal-message-secondary">
-        Detected from your transactions — a merchant and amount that's repeated on a consistent schedule but isn't on your list
-        here yet.
-      </p>
-      {candidates.map((c) => (
-        <div className="suggested-row" key={`${c.merchant}|${c.amount}|${c.cadence}`}>
-          <span className="row-icon-badge">
-            <CategoryIcon category={c.category} iconKey={c.category ? categoryIconMap[c.category] : null} />
+    <>
+      {priceChanges.length > 0 && (
+        <div className="price-alert" data-price-alerts>
+          <span role="status">
+            <strong>{priceChanges.length} price {priceChanges.length === 1 ? "change" : "changes"} to review</strong>
           </span>
-          <div className="suggested-info">
-            <div className="suggested-name">{c.merchant}</div>
-            <div className="suggested-meta">
-              {cadenceLabel(c.cadence)} · seen {c.occurrence_count} times
-              {c.category && ` · ${c.category}`}
+          <button
+            type="button"
+            className="modal-secondary"
+            aria-controls="recurring-price-changes"
+            onClick={() => priceChangesHeading.current?.focus()}
+          >
+            Review price changes
+          </button>
+        </div>
+      )}
+      <div className="card" ref={card}>
+        <div className="card-head">
+          <h2 className="reports-section-title">Suggested</h2>
+        </div>
+        {priceChanges.length > 0 && (
+          <h3 className="suggested-group-title" id="recurring-price-changes" ref={priceChangesHeading} tabIndex={-1}>
+            Price changes
+          </h3>
+        )}
+        {priceChanges.map((p) => {
+          const from = formatAmount(Math.abs(parseFloat(p.from)));
+          const to = formatAmount(Math.abs(parseFloat(p.to)));
+          return (
+            <div className="suggested-row" key={`price-${p.recurring.id}`} data-suggested-price-change={p.recurring.merchant}>
+              <span className="row-icon-badge">
+                <CategoryIcon category={p.recurring.category} iconKey={p.recurring.category ? categoryIconMap[p.recurring.category] : null} />
+              </span>
+              <div className="suggested-info">
+                <div className="suggested-name">{p.recurring.merchant}</div>
+                <div className="suggested-meta">
+                  Price changed from <span className="suggested-price">{from}</span> to <span className="suggested-price">{to}</span>
+                </div>
+              </div>
+              <div className="suggested-actions">
+                <button
+                  type="button"
+                  className="modal-secondary btn-sm"
+                  disabled={p.pendingAction !== undefined}
+                  title="Keep the current amount and stop suggesting this change"
+                  onClick={p.onIgnore}
+                >
+                  {p.pendingAction === "ignore" ? "Ignoring…" : "Ignore"}
+                </button>
+                <button type="button" className="btn-sm" disabled={p.pendingAction !== undefined} onClick={p.onUpdate}>
+                  {p.pendingAction === "update" ? "Updating…" : `Update to ${to}`}
+                </button>
+              </div>
+            </div>
+          );
+        })}
+        {candidates.length > 0 && (
+          <>
+            <h3 className="suggested-group-title" ref={candidatesHeading} tabIndex={-1}>New recurring suggestions</h3>
+            <p className="modal-message-secondary">These payments repeat in your transactions and aren’t on your recurring list yet.</p>
+          </>
+        )}
+        {candidates.map((c) => (
+          <div className="suggested-row" key={`${c.merchant}|${c.amount}|${c.cadence}`}>
+            <span className="row-icon-badge">
+              <CategoryIcon category={c.category} iconKey={c.category ? categoryIconMap[c.category] : null} />
+            </span>
+            <div className="suggested-info">
+              <div className="suggested-name">{c.merchant}</div>
+              <div className="suggested-meta">
+                {cadenceLabel(c.cadence)} · seen {c.occurrence_count} times
+                {c.category && ` · ${c.category}`}
+              </div>
+            </div>
+            <span className="suggested-amt">{formatAmount(c.amount)}</span>
+            <div className="suggested-actions">
+              <button type="button" className="modal-secondary btn-sm" onClick={() => onDismiss(c)}>
+                Dismiss
+              </button>
+              <button type="button" className="btn-sm" onClick={() => onAdd(c)}>
+                Add
+              </button>
             </div>
           </div>
-          <span className="suggested-amt">{formatAmount(c.amount)}</span>
-          <div className="suggested-actions">
-            <button type="button" className="modal-secondary btn-sm" onClick={() => onDismiss(c)}>
-              Dismiss
-            </button>
-            <button type="button" className="btn-sm" onClick={() => onAdd(c)}>
-              Add
-            </button>
-          </div>
-        </div>
-      ))}
-    </div>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -450,7 +537,7 @@ export function RecurringView({
     anchorDate: string,
     accountId: number | null,
     memberId: number | null,
-  ) => void;
+  ) => void | Promise<void>;
   onDelete: (id: number) => void;
   onSetStatus: (id: number, status: "keep" | "reviewing" | "canceled") => void;
   onAddCandidate: (candidate: RecurringCandidate) => void;
@@ -462,15 +549,16 @@ export function RecurringView({
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<number | null>(null);
   useAutoCancelDelete(confirmingDeleteId, () => setConfirmingDeleteId(null));
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [ignoringIds, setIgnoringIds] = useState<Set<number>>(new Set());
+  const pageTitle = useRef<HTMLHeadingElement>(null);
+  const [pendingPriceActions, setPendingPriceActions] = useState<Map<number, "ignore" | "update">>(new Map());
 
-  async function ignorePriceChange(id: number, from: string, to: string) {
-    setIgnoringIds((ids) => new Set(ids).add(id));
+  async function resolvePriceChange(id: number, action: "ignore" | "update", save: () => void | Promise<void>) {
+    setPendingPriceActions((actions) => new Map(actions).set(id, action));
     try {
-      await onIgnorePriceChange(id, from, to);
+      await save();
     } finally {
-      setIgnoringIds((ids) => {
-        const next = new Set(ids);
+      setPendingPriceActions((actions) => {
+        const next = new Map(actions);
         next.delete(id);
         return next;
       });
@@ -479,10 +567,20 @@ export function RecurringView({
 
   const matchById = new Map(matches.map((m) => [m.recurring_id, m]));
   // A price change the amount on file already reflects has been dealt with.
-  const priceAlerts = recurring.filter((r) => {
+  const priceChanges = recurring.flatMap<SuggestedPriceChange>((r) => {
     const change = matchById.get(r.id)?.price_change;
-    return r.status !== "canceled" && change != null && Math.abs(parseFloat(r.amount) - parseFloat(change.to)) >= 0.005;
+    if (r.status === "canceled" || !change || !(Math.abs(parseFloat(r.amount) - parseFloat(change.to)) >= 0.005)) return [];
+    return [{
+      recurring: r,
+      from: change.from,
+      to: change.to,
+      pendingAction: pendingPriceActions.get(r.id),
+      onIgnore: () => void resolvePriceChange(r.id, "ignore", () => onIgnorePriceChange(r.id, change.from, change.to)),
+      onUpdate: () => void resolvePriceChange(r.id, "update", () =>
+        onUpdate(r.id, r.merchant, r.category, change.to, r.cadence, r.anchor_date, r.account_id, r.member_id)),
+    }];
   });
+  const suggestionCount = candidates.length + priceChanges.length;
 
   // `recurring` already arrives sorted by next-due date — see
   // `Store::list_recurring`'s own doc comment — so no client-side sort is
@@ -549,13 +647,13 @@ export function RecurringView({
       <div className="page-top">
         <div>
           <div className="view-title-row">
-            <h1 className="view-title">Recurring</h1>
+            <h1 className="view-title" ref={pageTitle} tabIndex={-1}>Recurring</h1>
             {onOpenHelp && <HelpLink tab="recurring" onOpen={onOpenHelp} />}
           </div>
           <p className="view-sub">
             {recurring.length} known bill{recurring.length === 1 ? "" : "s"} and income
-            {candidates.length > 0
-              ? ` — ${candidates.length} suggestion${candidates.length === 1 ? "" : "s"} to review.`
+            {suggestionCount > 0
+              ? ` — ${suggestionCount} suggestion${suggestionCount === 1 ? "" : "s"} to review.`
               : " — nothing flagged for review."}
           </p>
         </div>
@@ -583,46 +681,12 @@ export function RecurringView({
 
       <SuggestedRecurringSection
         candidates={candidates}
+        priceChanges={priceChanges}
         categoryIconMap={categoryIconMap}
         onAdd={onAddCandidate}
         onDismiss={onDismissCandidate}
+        pageTitle={pageTitle}
       />
-
-      {priceAlerts.length > 0 && (
-        <div className="price-alerts" data-price-alerts>
-          {priceAlerts.map((r) => {
-            const change = matchById.get(r.id)!.price_change!;
-            const from = formatAmount(Math.abs(parseFloat(change.from)));
-            const to = formatAmount(Math.abs(parseFloat(change.to)));
-            return (
-              <div className="price-alert" key={r.id} data-price-alert={r.merchant}>
-                <span>
-                  <strong>{r.merchant}</strong> went from {from} to {to}.
-                </span>
-                <div className="price-alert-actions">
-                  <button
-                    type="button"
-                    className="modal-secondary"
-                    disabled={ignoringIds.has(r.id)}
-                    title="Keep the current amount and stop suggesting this change"
-                    onClick={() => void ignorePriceChange(r.id, change.from, change.to)}
-                  >
-                    {ignoringIds.has(r.id) ? "Ignoring…" : "Ignore"}
-                  </button>
-                  <button
-                    type="button"
-                    className="modal-secondary"
-                    disabled={ignoringIds.has(r.id)}
-                    onClick={() => onUpdate(r.id, r.merchant, r.category, change.to, r.cadence, r.anchor_date, r.account_id, r.member_id)}
-                  >
-                    Update to {to}
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
 
       <div className="view-toggle" role="group" aria-label="List or calendar view">
         <button type="button" className={view === "list" ? "view-toggle-active" : ""} onClick={() => setView("list")}>
@@ -773,7 +837,7 @@ export function RecurringView({
           {recurring.length === 0 && (
             <tr>
               <td colSpan={7} className="empty-state">
-                No recurring items yet.
+                No recurring items yet. Add a regular bill or payday to see what's coming up.
               </td>
             </tr>
           )}

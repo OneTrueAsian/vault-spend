@@ -397,6 +397,7 @@ pub fn lock_profile(
     expected_generation: u64,
     _reason: LockReason,
 ) -> Result<StartupState, String> {
+    let _timer = crate::open_timing::begin("lock_profile");
     let paths = app.state::<AppPaths>();
     let runtime = app.state::<AppStateHandle>();
     let device = app.state::<DeviceSettingsStore>();
@@ -405,6 +406,7 @@ pub fn lock_profile(
     let profile_id = transition_runtime(&paths, &runtime, expected_profile_id, expected_generation, |state| {
         take_final_backup(state, &db_path, copy_dir.as_deref(), chrono::Local::now().naive_local())
     })?;
+    crate::open_timing::mark("final_backup_and_swap");
     app.state::<AutoLockController>().disarm(&profile_id, expected_generation);
     let status = app.state::<startup::LaunchStatus>();
     let next = startup::startup_state_for_registry(&paths.config_path, &runtime, &status, Some(&profile_id));

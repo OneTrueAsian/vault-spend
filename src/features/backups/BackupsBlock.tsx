@@ -44,7 +44,7 @@ function BackupCopySection({
       {copyDir ? (
         <>
           <p className="modal-message-secondary">
-            Every backup is also copied to <strong data-backup-copy-dir>{copyDir}</strong>.
+            Every backup is also copied to <strong data-backup-copy-dir>{copyDir}</strong>. This is an extra copy for safekeeping: Restore lists only the backups kept beside your data file. Copies already there are left alone if you stop.
           </p>
           <div className="backup-copy-actions">
             <button type="button" className="modal-secondary" onClick={() => { feedback.begin(); onBrowse(); }}>
@@ -59,7 +59,7 @@ function BackupCopySection({
         <>
           <p className="modal-message-secondary">
             Also keep a copy of each backup in another folder, like a cloud folder (OneDrive, Dropbox) or a USB drive.
-            Then one failed disk can't take your data and its backups together.
+            Then one failed disk can't take your data and its backups together. This doesn't move your data file. Choosing a folder saves your latest backup there right away if you already have one; otherwise it starts with your next backup.
           </p>
           <form className="backup-copy-form" onSubmit={handleSubmit}>
             <input
@@ -135,7 +135,7 @@ export function BackupsBlock({
           <SettingStar id="backup-history" />
         </div>
         <p className="modal-message-secondary">
-          Restoring backs up your current data first, then reloads it. No restart needed.
+          Go back to an earlier backup. Your current data is saved as a new backup first, so you can come back to it. No restart needed.
         </p>
       <table className="ledger">
         <thead>
@@ -151,7 +151,7 @@ export function BackupsBlock({
               {/* The confirmation takes the whole row: in the narrow actions cell it wrapped to a few characters a line on small windows. */}
               <td colSpan={3}>
                 <div className="backup-restore-confirm">
-                  <span className="backup-restore-warning" role="alert">Replace your current data with {b.filename}? Your current data will be backed up first.</span>
+                  <span className="backup-restore-warning" role="alert"><span className="backup-restore-warning-line">Replace your current data with the backup from {formatDisplayDateTime(b.created_at)} ({b.filename})? Your current data is backed up first.</span><span className="backup-restore-warning-line">Vault Spend then switches to this backup as a new file in the same folder. Your current file stays there but is no longer used. Its new backup appears in this list, so you can restore it again.{isProtected && " You'll be asked for the password this backup was made with."}</span></span>
                   <span className="backup-restore-actions">
                     <button
                       type="button"

@@ -41,6 +41,14 @@ try {
   assert.equal(first[0].is_password_protected, false, "nothing is protected unless the person turns it on");
   const dashboard = await b.execute(() => document.querySelector(".main")?.innerText ?? document.body.innerText);
   assert.ok(/Add an account/i.test(dashboard), "the empty dashboard points to the first step: " + dashboard.slice(0, 400));
+  await b.$(".checklist-card [aria-current=step]").waitForDisplayed({ timeout: 5000 });
+  assert.equal(await b.execute(() => document.querySelector(".page-top")?.nextElementSibling?.classList.contains("checklist-card")), true);
+  await (await b.$(".checklist-card [aria-current=step]")).click();
+  await waitUntilOrDiagnose(b, async () => (await b.$("[role=dialog]").getText()).includes("New account"), { timeout: 5000, timeoutMsg: "the next step opens the new-account dialog" });
+  await (await b.$("[role=dialog]").$("button=Cancel")).click();
+  // With no account yet there is nothing to dismiss: the card stays, whatever another profile did (DASH-2).
+  assert.equal(await b.$(".checklist-card [aria-label='Dismiss checklist']").isExisting(), false);
+  assert.match(await b.$(".checklist-card [aria-current=step]").getText(), /Add an account/i);
   const firstName = first[0].name;
 
   // --- a second profile from Settings ---------------------------------------------------------------------------------------------------------------------------------

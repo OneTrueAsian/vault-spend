@@ -663,8 +663,10 @@ impl Store {
                 .execute("ALTER TABLE transactions ADD COLUMN excluded_from_budget INTEGER NOT NULL DEFAULT 0", [])?;
         }
         if !columns_of("app_settings")?.iter().any(|c| c == "budget_exclusion_enabled") {
-            self.conn
-                .execute("ALTER TABLE app_settings ADD COLUMN budget_exclusion_enabled INTEGER NOT NULL DEFAULT 0", [])?;
+            self.conn.execute(
+                "ALTER TABLE app_settings ADD COLUMN budget_exclusion_enabled INTEGER NOT NULL DEFAULT 0",
+                [],
+            )?;
         }
         Ok(())
     }

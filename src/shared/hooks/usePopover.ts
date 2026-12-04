@@ -76,6 +76,10 @@ export function usePopover() {
     // panel's own style changes, made here, don't.
     const contents = new MutationObserver(placePanel);
     contents.observe(panel, { childList: true, subtree: true, characterData: true });
+    // The toolbar around the trigger counts too (VS-158): a label beside it that changes ("Filters (1 applied)")
+    // can rewrap the toolbar and move the trigger, and the panel follows it.
+    const toolbar = rootRef.current?.parentElement;
+    if (toolbar) contents.observe(toolbar, { childList: true, subtree: true, characterData: true });
     window.addEventListener("resize", placePanel);
     document.addEventListener("scroll", onScroll, true);
     return () => {

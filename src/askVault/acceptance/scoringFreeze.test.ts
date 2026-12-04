@@ -323,16 +323,38 @@ if (process.env.M6_WRITE_FREEZE_V16 === "1") {
   }, null, 2) + "\n");
 }
 
-// Owner-authorized organization only, 10 November 2026. Historical checkpoints and JSON scoring inputs remain immutable.
-describe("M6 source organization freeze version 16", () => {
-  const live = JSON.parse(readFileSync(`${DIR}/scoringFreeze.json`, "utf8"));
+// One-time successor writer (version 17): refuses to overwrite an existing successor or a changed predecessor.
+if (process.env.M6_WRITE_FREEZE_V17 === "1") {
+  const old = readFileSync(`${DIR}/scoringFreeze.v16.json`, "utf8");
+  if (sha(old) !== "ca88b6e7b5ab7efed5e983e756e5457612a70232fd44dcc7b295ec2e4289c309" || readFileSync(`${DIR}/scoringFreeze.json`, "utf8") !== old) throw Error("Cannot overwrite a successor or changed v16");
+  const prior = JSON.parse(old);
+  const actual = computeFreeze();
+  for (const name of Object.keys(prior.files).filter(f => f.endsWith(".json"))) {
+    if (actual.files[name] !== prior.files[name]) throw Error(`Scoring JSON changed: ${name}`);
+  }
+  const changed = Object.keys(actual.files).filter(name => actual.files[name] !== prior.files[name]);
+  // The help-claims map, plus the two freeze tests that this successor itself edits (the freeze pins its own tests).
+  if (changed.length !== 3 || !changed.every(name => /(helpClaims\.ts|combinedAcceptance\.test\.tsx|scoringFreeze\.test\.ts)$/.test(name))) throw Error(`Expected only the help-claims map and the two freeze tests to differ, got: ${changed.join(", ")}`);
+  writeFileSync(`${DIR}/scoringFreeze.json`, JSON.stringify({ ...prior, ...actual,
+    version: "m6-acceptance-scoring-freeze-17", signedOn: "2026-11-28", signedAt: new Date().toISOString(),
+    preparedAndSignedBy: "Claude Code (Claude Sonnet 5.5); owner-authorized Ask the Vault tips change, 2026-11-28",
+    supersedes: { version: prior.version, file: "scoringFreeze.v16.json", sha256: sha(old) },
+    scope: "The Tips panel no longer carries the long explanation, so the five claims that cited it were removed from helpClaims.ts. No scoring corpus, gold, population, family, seed, context, proof or gate change.",
+    reason: "On 28 November 2026 the owner asked for the Ask the Vault Tips panel to show four or five examples and no long text, and then authorized signing a version-17 freeze when asked. Help already states every removed claim (H1-08, H1-09 and the what-if, savings-target and retirement entries), so only helpClaims.ts changes. Preserve v1-v16 records and every JSON corpus, reference, proof, rule and fixture byte.",
+    disclosure: "Same-author implementation, preparation and signing by Claude Code before any version-17 grading; no independent review or passing score is implied. The version-16 freeze test failed (RED) after the claims were removed and before this signature. Historical failures remain retained."
+  }, null, 2) + "\n");
+}
+
+// Version 16 is archived and immutable: its record, signature and predecessor link are kept exactly as signed (owner-authorized organization only, 10 November 2026).
+describe("M6 source organization freeze version 16 (archived, immutable)", () => {
+  const live = JSON.parse(readFileSync(`${DIR}/scoringFreeze.v16.json`, "utf8"));
   const prior = JSON.parse(readFileSync(`${DIR}/scoringFreeze.v15.json`, "utf8"));
-  it("binds current bytes with a disclosed author and the unchanged predecessor", () => {
+  it("is kept byte for byte with its disclosed author and the unchanged predecessor", () => {
+    expect(sha(readFileSync(`${DIR}/scoringFreeze.v16.json`, "utf8"))).toBe("ca88b6e7b5ab7efed5e983e756e5457612a70232fd44dcc7b295ec2e4289c309");
     expect(live.version).toBe("m6-acceptance-scoring-freeze-16");
     expect(live.preparedAndSignedBy).toBe("Codex /root; owner-authorized Ask the Vault organization, 2026-11-10");
     expect(live.disclosure).toMatch(/same.author/i);
     expect(live.supersedes).toEqual({ version: prior.version, file: "scoringFreeze.v15.json", sha256: "53d8fe5aba020767f302fb08fa92b73c6e4bef73343475faca494ed15627a5b3" });
-    for(const [key,value] of Object.entries(computeFreeze()))expect(live[key],key).toEqual(value);
   });
   it("preserves every scoring JSON input, population, membership and rule", () => {
     for (const key of ["populationLabels", "familyRegistry", "requiredFamilyRegistry", "seedContextMembership", "packageMembership", "routingObligations", "typoClassificationLock", "countingKey"]) expect(live[key], key).toEqual(prior[key]);
@@ -344,5 +366,27 @@ describe("M6 source organization freeze version 16", () => {
     expect(Object.keys(live.files).sort()).toEqual([...names, "sourcePaths.ts"].sort());
     expect(live.sourceRelocations).toEqual(ASK_VAULT_SOURCE_MOVES);
     expect(new Set(Object.values(ASK_VAULT_SOURCE_MOVES)).size).toBe(Object.keys(ASK_VAULT_SOURCE_MOVES).length);
+  });
+});
+
+// Owner-authorized, 28 November 2026: the live freeze. Only the help-claims map differs from version 16.
+describe("M6 tips-panel freeze version 17", () => {
+  const live = JSON.parse(readFileSync(`${DIR}/scoringFreeze.json`, "utf8"));
+  const prior = JSON.parse(readFileSync(`${DIR}/scoringFreeze.v16.json`, "utf8"));
+  it("binds current bytes with a disclosed author and the unchanged predecessor", () => {
+    expect(live.version).toBe("m6-acceptance-scoring-freeze-17");
+    expect(live.preparedAndSignedBy).toMatch(/^Claude Code .*owner-authorized/);
+    expect(live.disclosure).toMatch(/same.author/i);
+    expect(live.supersedes).toEqual({ version: prior.version, file: "scoringFreeze.v16.json", sha256: sha(readFileSync(`${DIR}/scoringFreeze.v16.json`, "utf8")) });
+    for (const [key, value] of Object.entries(computeFreeze())) expect(live[key], key).toEqual(value);
+  });
+  it("preserves every scoring JSON input, population, membership and rule from version 16", () => {
+    for (const key of ["populationLabels", "familyRegistry", "requiredFamilyRegistry", "seedContextMembership", "packageMembership", "routingObligations", "typoClassificationLock", "countingKey", "sourceRelocations"]) expect(live[key], key).toEqual(prior[key]);
+    for (const name of Object.keys(prior.files).filter(f => f.endsWith(".json"))) expect(live.files[name], name).toBe(prior.files[name]);
+  });
+  it("differs from version 16 only in the help-claims map and the two freeze tests that this successor edits", () => {
+    expect(Object.keys(live.files).sort()).toEqual(Object.keys(prior.files).sort());
+    const changed = Object.keys(live.files).filter(name => live.files[name] !== prior.files[name]).map(name => name.replace(/^.*\//, "")).sort();
+    expect(changed).toEqual(["combinedAcceptance.test.tsx", "helpClaims.ts", "scoringFreeze.test.ts"]);
   });
 });

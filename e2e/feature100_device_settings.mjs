@@ -42,7 +42,10 @@ try {
   if (device.tray_enabled !== true || device.tray_settings_migrated !== true || device.backup_mirror_dirs.default !== copyDir) {
     throw new Error(`device-settings.json should hold the taken-over values: ${JSON.stringify(device)}`);
   }
-  const mirrored = fs.readdirSync(copyDir).filter((f) => /^vaultspend-.*\.db$/.test(f));
+  const mirroredFiles = () => fs.readdirSync(copyDir).filter((f) => /^vaultspend-.*\.db$/.test(f));
+  // The launch backup is copied to the second folder in the background, so give it a moment to arrive.
+  await browser.waitUntil(() => mirroredFiles().length > 0, { timeout: 15000, timeoutMsg: "the automatic backup at launch should have been copied to the second folder" });
+  const mirrored = mirroredFiles();
   if (mirrored.length !== 1) throw new Error(`the automatic backup at launch should have been copied to the second folder, found ${mirrored.length} files`);
 
   // 2. Turning the tray off here is saved on this computer.

@@ -9,6 +9,7 @@
 import { chooseRowAction, launchApp, reclaimWindowFocus, chooseMenuOption } from "./harness.mjs";
 import { seedFixture } from "./lib/seed.mjs";
 import { openReportsTab } from "./lib/reportsTabs.mjs";
+import { openLedgerFilters } from "./lib/ledgerMenus.mjs";
 
 const dbDir = await seedFixture(`
 import datetime
@@ -87,6 +88,8 @@ try {
 
   // The member filter dropdown should now offer Alex, and unchecking her
   // should hide the transaction.
+  // At 800px the filters sit behind the Filters button.
+  await openLedgerFilters(app.browser);
   const filterToggle = await app.browser.$("button*=All members");
   await filterToggle.waitForExist({ timeout: 5000 });
   await filterToggle.click();

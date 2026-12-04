@@ -28,6 +28,11 @@ async function setMode(app, theme) {
     document.documentElement.dataset.theme = t;
   }, theme);
   await app.browser.pause(250); // `.nav-item` and buttons transition their colors
+  // A fixed pause can end mid-transition, when a half-finished color reads back as `rgba(...)`. Wait until none are running.
+  await app.browser.waitUntil(() => app.browser.execute(() => document.getAnimations().length === 0), {
+    timeout: 5000,
+    timeoutMsg: "the color transitions should finish after switching Light/Dark",
+  });
 }
 
 // Reads a few computed styles for the first element matching each selector, normalised to rgb strings.

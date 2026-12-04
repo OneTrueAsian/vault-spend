@@ -36,10 +36,9 @@ import type { ReportDrill } from "./reportReturn";
  * "Income vs. expenses" chart shows one month's totals in dollars; this is the
  * trend those totals form over time, as a rate. The current month is still
  * filling in, so it is drawn as partial and labelled "so far". */
-function SavingsRateTrendSection({ transactions, accounts, months, currentMonth }: { transactions: Transaction[]; accounts: Account[]; months: string[]; currentMonth: string }) {
+function SavingsRateTrendSection({ transactions, accounts, months, currentMonth, periodNote }: { transactions: Transaction[]; accounts: Account[]; months: string[]; currentMonth: string; periodNote: string | null }) {
   const points = savingsRateByMonth(transactions, accounts, months, currentMonth);
   const partial = points.length > 0 && points[points.length - 1].partial;
-  const partialMonthName = new Date(`${currentMonth}-01T00:00:00`).toLocaleDateString("en-US", { month: "long" });
 
   return (
     <div className="card" data-report-savings>
@@ -53,9 +52,9 @@ function SavingsRateTrendSection({ transactions, accounts, months, currentMonth 
           <p className="modal-message-secondary">
             (Income − expenses) ÷ income, by month — a rate can go negative in a month spending outpaced income.
           </p>
-          <LineChart points={points} height={180} formatValue={(v) => `${v.toFixed(0)}%`} caption="Savings rate by month" partialLast={partial} />
+          <LineChart points={points} height={180} formatValue={(v) => `${v.toFixed(0)}%`} caption="Savings rate by month" partialLast={partial} gapText="No income" />
           {partial && (
-            <p className="modal-message-secondary">{partialMonthName} isn't over yet, so its rate is only for the days so far.</p>
+            <p className="modal-message-secondary">{periodNote}</p>
           )}
         </>
       )}
@@ -165,7 +164,12 @@ function sankeyNodeColor(node: SankeyNode, categoryOrder: string[]): string {
  * decorative shapes; the actual numbers live in a visually-hidden table
  * right below it, which is real DOM text `startPrivacyMask` can find and
  * mask like everywhere else. */
-function SankeySection({ income, categoryTotals, loading }: { income: number; categoryTotals: { category: string; amount: number }[]; loading: boolean }) {
+function SankeySection({ income, categoryTotals, loading, onOpenTransactionSetup }: {
+  income: number;
+  categoryTotals: { category: string; amount: number }[];
+  loading: boolean;
+  onOpenTransactionSetup?: () => void;
+}) {
   const data = buildSankeyData(
     income,
     categoryTotals.map((c) => ({ label: c.category, amount: c.amount })),
@@ -207,7 +211,10 @@ function SankeySection({ income, categoryTotals, loading }: { income: number; ca
       {loading ? (
         <p className="empty-state">Loading…</p>
       ) : data.nodes.length === 0 ? (
-        <p className="empty-state">No income or spending in this range.</p>
+        <div className="empty-state">
+          <p>No income or spending in this range.</p>
+          {onOpenTransactionSetup && <button type="button" className="modal-secondary" onClick={onOpenTransactionSetup}>Go to Transactions</button>}
+        </div>
       ) : (
         <>
           <ScrollRegion className="table-scroll" label="Income to spending diagram">
@@ -448,6 +455,7 @@ export function ReportsOverview({
   onPrint,
   onSavePdf,
   onOpenBudget,
+  onOpenTransactionSetup,
   layoutWidgets,
   onPinWidget,
   initialTab = "income",
@@ -466,6 +474,7 @@ export function ReportsOverview({
   /** Present where the app can write the PDF itself (Windows); see ReportPrintActions. */
   onSavePdf?: () => void | Promise<void>;
   onOpenBudget: () => void;
+  onOpenTransactionSetup?: () => void;
   layoutWidgets: WidgetId[];
   onPinWidget: (id: WidgetId) => void;
   initialTab?: ReportsTab;
@@ -481,9 +490,17 @@ export function ReportsOverview({
   const [preset, setPreset] = useState<RangePreset>(initialPreset ?? "last_6");
   const [tab, setTab] = useState<ReportsTab>(initialTab);
   const [printing, setPrinting] = useState(false);
-  const { from, to } = presetRange(preset, new Date());
+  const today = new Date();
+  const todayIso = toLocalIsoDate(today);
+  const currentMonth = todayIso.slice(0, 7);
+  const { from, to } = presetRange(preset, today);
   const months = monthKeys(from, to);
   const rangeKey = `${months[0]}..${months[months.length - 1]}`;
+  const rangeEnd = monthEndDate(to);
+  // The report queries whole months, including any entries dated later this month.
+  const periodNote = rangeEnd.slice(0, 7) === currentMonth
+    ? `${today.toLocaleDateString("en-US", { month: "long" })} is still in progress. Totals include entries dated through ${formatDisplayDate(rangeEnd, today)}.`
+    : null;
 
   const reportRead = useFinancialRead<ReportSnapshot>();
   const loadReport = reportRead.refresh;
@@ -556,7 +573,7 @@ export function ReportsOverview({
   // whose "to" month is the current one (every preset but "last month")
   // would otherwise pad out the rest of this month with meaningless zeros.
   const heatmapFrom = monthStartDate(from);
-  const heatmapTo = [monthEndDate(to), toLocalIsoDate()].sort()[0];
+  const heatmapTo = [rangeEnd, todayIso].sort()[0];
 
   const inRange = transactions.filter((t) => inMonthRange(t.date, from, to));
   const memberRows = spendingByMember(inRange);
@@ -574,7 +591,8 @@ export function ReportsOverview({
   const sectionsFor = (id: (typeof SECTION_TABS)[number], active: boolean): ReactNode => {
     switch (id) {
       case "income":
-        return <SankeySection income={income} categoryTotals={categoryTotals} loading={loading} />;
+        return <SankeySection income={income} categoryTotals={categoryTotals} loading={loading}
+          onOpenTransactionSetup={!printing && transactions.length === 0 ? onOpenTransactionSetup : undefined} />;
       case "categories":
         return (
           <div className="card" data-report-table>
@@ -704,7 +722,7 @@ export function ReportsOverview({
           </>
         );
       case "savings":
-        return <SavingsRateTrendSection transactions={inRange} accounts={accounts} months={months} currentMonth={toLocalIsoDate().slice(0, 7)} />;
+        return <SavingsRateTrendSection transactions={inRange} accounts={accounts} months={months} currentMonth={currentMonth} periodNote={periodNote} />;
       case "years":
         return (
           <div className="card" data-report-years>
@@ -717,20 +735,35 @@ export function ReportsOverview({
                   <th>Year</th>
                   <th className="amount-col">Income</th>
                   <th className="amount-col">Spending</th>
-                  <th className="amount-col">Net</th>
+                  <th className="amount-col">Income minus spending</th>
                   <th className="amount-col">Savings rate</th>
                 </tr>
               </thead>
               <tbody>
-                {years.map((y) => (
-                  <tr key={y.year} data-report-year={y.year}>
-                    <td>{y.year}</td>
-                    <td className="amount-col">{formatAmount(y.income.toFixed(2))}</td>
-                    <td className="amount-col">{formatAmount(y.expense.toFixed(2))}</td>
-                    <td className={y.net < 0 ? "amount-col report-over-budget" : "amount-col"}>{formatAmount(y.net.toFixed(2))}</td>
-                    <td className="amount-col">{y.savingsRate === null ? "—" : `${y.savingsRate.toFixed(0)}%`}</td>
-                  </tr>
-                ))}
+                {years.map((y) => {
+                  const startMonth = y.year === from.year ? from.month : 1;
+                  const endMonth = y.year === to.year ? to.month : 12;
+                  const partialYear = startMonth !== 1 || endMonth !== 12 || (periodNote !== null && y.year === to.year);
+                  const yearReference = new Date(y.year, 0, 1);
+                  return (
+                    <tr key={y.year} data-report-year={y.year}>
+                      <td>
+                        {y.year}
+                        {partialYear && (
+                          <div className="field-hint">
+                            {formatDisplayDate(monthStartDate({ year: y.year, month: startMonth }), yearReference)}
+                            {" – "}
+                            {formatDisplayDate(monthEndDate({ year: y.year, month: endMonth }), yearReference)}
+                          </div>
+                        )}
+                      </td>
+                      <td className="amount-col">{formatAmount(y.income.toFixed(2))}</td>
+                      <td className="amount-col">{formatAmount(y.expense.toFixed(2))}</td>
+                      <td className={y.net < 0 ? "amount-col report-over-budget" : "amount-col"}>{formatAmount(y.net.toFixed(2))}</td>
+                      <td className="amount-col">{y.savingsRate === null ? "No income" : `${y.savingsRate.toFixed(0)}%`}</td>
+                    </tr>
+                  );
+                })}
                 {years.length === 0 && (
                   <tr>
                     <td colSpan={5} className="empty-state">
@@ -780,6 +813,7 @@ export function ReportsOverview({
 
         {snapshot && (
           <div className="stats" data-report-summary style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
+            {periodNote && <p className="field-hint" style={{ gridColumn: "1 / -1", margin: 0 }}>{periodNote}</p>}
             <div className="stat tint-blue">
               <span className="stat-value" data-summary-income>
                 {loading ? "…" : formatAmount(income.toFixed(2))}
@@ -796,13 +830,14 @@ export function ReportsOverview({
               <span className={net < 0 ? "stat-value report-over-budget" : "stat-value"} data-summary-net>
                 {loading ? "…" : formatAmount(net.toFixed(2))}
               </span>
-              <span className="stat-label">Net</span>
+              <span className="stat-label">Income minus spending</span>
             </div>
             <div className="stat tint-teal">
               <span className="stat-value" data-summary-rate>
                 {loading ? "…" : savingsRate === null ? "—" : `${savingsRate.toFixed(0)}%`}
               </span>
               <span className="stat-label">Savings rate</span>
+              {savingsRate === null && <span className="stat-sub">No income in this period</span>}
             </div>
           </div>
         )}

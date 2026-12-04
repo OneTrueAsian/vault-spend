@@ -47,9 +47,15 @@ export function describeDeleteImpact(amount: string, account: Account | undefine
   return `Deleting this will ${direction} ${account.name}'s ${label} by ${formatAmount(Math.abs(parsed).toFixed(2))}.`;
 }
 
+/** The ledger shows its Member column as soon as there is someone to assign (owner decision, 28 Nov 2026: Member stays a
+ * column, as in production, and is also shown with a single family member). */
+export function shouldShowMemberColumn(memberCount: number): boolean {
+  return memberCount >= 1;
+}
+
 /** How many columns the Transactions table has, for full-width rows (`colSpan`): select, date,
  * description, amount and actions always; account, category and "Set by" when not narrow; and the
- * member column only when it shows (wide, and two or more family members). */
+ * member column only when it shows (wide, and at least one family member). */
 export function transactionColumnCount(narrow: boolean, showMemberCol: boolean): number {
   if (narrow) return 5;
   return 8 + (showMemberCol ? 1 : 0);

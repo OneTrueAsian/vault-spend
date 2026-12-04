@@ -78,7 +78,9 @@ where
             },
             _ => None,
         };
+        let queued = std::time::Instant::now();
         queue.run(Box::new(move || {
+            crate::open_timing::set_queue_wait(queued.elapsed());
             let _session = crate::request_session::enter(expected);
             let outcome = catch_unwind(AssertUnwindSafe(|| handler(invoke)));
             match outcome {

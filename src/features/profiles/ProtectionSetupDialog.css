@@ -39,13 +39,6 @@
   min-width: 0;
 }
 
-.price-alert-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-left: auto;
-}
-
 .protection-setup-step {
   margin: 0 0 16px;
   color: var(--text-muted);

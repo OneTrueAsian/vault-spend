@@ -46,7 +46,15 @@ where
 {
     move |invoke: Invoke<R>| {
         let Some(log) = perf_log() else {
-            return handler(invoke);
+            // No VAULTSPEND_PERF_LOG: still time commands for the 30 seconds after a profile opens.
+            if !crate::open_timing::command_window_active() {
+                return handler(invoke);
+            }
+            let cmd = invoke.message.command().to_string();
+            let started = Instant::now();
+            let handled = handler(invoke);
+            crate::open_timing::record_command(&cmd, started.elapsed());
+            return handled;
         };
         let cmd = invoke.message.command().to_string();
         // A count identifies full versus targeted reads without recording financial identifiers.

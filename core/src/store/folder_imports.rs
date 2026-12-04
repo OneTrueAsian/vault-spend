@@ -112,7 +112,10 @@ pub struct StageInput<'a> {
 pub enum StageOutcome {
     Queued(i64),
     /// The same content for the same account was seen before (pending, imported or dismissed).
-    AlreadyKnown { batch_id: i64, status: BatchStatus },
+    AlreadyKnown {
+        batch_id: i64,
+        status: BatchStatus,
+    },
     /// Too many exports are already waiting.
     QueueFull,
 }
@@ -154,11 +157,17 @@ impl std::fmt::Display for FolderImportError {
             FolderImportError::EmptyStem => write!(f, "Type the start of the file name your bank uses, before the date."),
             FolderImportError::BadExtensions => write!(f, "Choose CSV, Excel workbook (.xlsx) or both."),
             FolderImportError::StemInUse(stem) => {
-                write!(f, "Another account already uses the file name \"{stem}\". Each export name can go to one account.")
+                write!(
+                    f,
+                    "Another account already uses the file name \"{stem}\". Each export name can go to one account."
+                )
             }
             FolderImportError::UnknownMapping => write!(f, "That export name was removed. Refresh and try again."),
             FolderImportError::UnknownBatch => write!(f, "That export is no longer saved. Refresh and try again."),
-            FolderImportError::Stale => write!(f, "This export changed since you opened it. Review it again before importing. Nothing was imported."),
+            FolderImportError::Stale => write!(
+                f,
+                "This export changed since you opened it. Review it again before importing. Nothing was imported."
+            ),
             FolderImportError::ContentGone => write!(
                 f,
                 "The saved copy of this export was cleared to save space. Put the file back in the folder, or import it with Import transactions."
@@ -285,15 +294,23 @@ impl Store {
     pub fn folder_import_settings(&self) -> rusqlite::Result<FolderImportSettings> {
         let row = self
             .conn
-            .query_row("SELECT enabled, revision, seen_activity_id FROM folder_import_settings WHERE id = 1", [], |r| {
-                Ok(FolderImportSettings {
-                    enabled: r.get(0)?,
-                    revision: r.get(1)?,
-                    seen_activity_id: r.get(2)?,
-                })
-            })
+            .query_row(
+                "SELECT enabled, revision, seen_activity_id FROM folder_import_settings WHERE id = 1",
+                [],
+                |r| {
+                    Ok(FolderImportSettings {
+                        enabled: r.get(0)?,
+                        revision: r.get(1)?,
+                        seen_activity_id: r.get(2)?,
+                    })
+                },
+            )
             .optional()?;
-        Ok(row.unwrap_or(FolderImportSettings { enabled: false, revision: 0, seen_activity_id: 0 }))
+        Ok(row.unwrap_or(FolderImportSettings {
+            enabled: false,
+            revision: 0,
+            seen_activity_id: 0,
+        }))
     }
 
     /// Folder activity was read up to `through`. Never moves back.
@@ -397,7 +414,11 @@ impl Store {
         if folder_import::normalize_stem(&stem).is_empty() {
             return Err(FolderImportError::EmptyStem);
         }
-        let mut extensions: Vec<String> = input.extensions.iter().map(|e| e.trim().trim_start_matches('.').to_ascii_lowercase()).collect();
+        let mut extensions: Vec<String> = input
+            .extensions
+            .iter()
+            .map(|e| e.trim().trim_start_matches('.').to_ascii_lowercase())
+            .collect();
         extensions.sort();
         extensions.dedup();
         if extensions.is_empty() || extensions.iter().any(|e| !folder_import::FOLDER_EXTENSIONS.contains(&e.as_str())) {
@@ -533,23 +554,26 @@ impl Store {
     /// Keeps the saved bytes under `MAX_STAGED_BYTES` by clearing the oldest finished batches'
     /// copies. Pending copies are never cleared; receipts are never touched.
     fn prune_folder_import_content(&self) -> rusqlite::Result<()> {
-        let total: i64 = self
-            .conn
-            .query_row("SELECT COALESCE(SUM(size), 0) FROM folder_import_batches WHERE content IS NOT NULL", [], |r| r.get(0))?;
+        let total: i64 = self.conn.query_row(
+            "SELECT COALESCE(SUM(size), 0) FROM folder_import_batches WHERE content IS NOT NULL",
+            [],
+            |r| r.get(0),
+        )?;
         let mut over = total - MAX_STAGED_BYTES;
         if over <= 0 {
             return Ok(());
         }
-        let mut stmt = self.conn.prepare(
-            "SELECT id, size FROM folder_import_batches WHERE content IS NOT NULL AND status <> 'pending' ORDER BY updated_at, id",
-        )?;
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, size FROM folder_import_batches WHERE content IS NOT NULL AND status <> 'pending' ORDER BY updated_at, id")?;
         let finished: Vec<(i64, i64)> = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
         drop(stmt);
         for (id, size) in finished {
             if over <= 0 {
                 break;
             }
-            self.conn.execute("UPDATE folder_import_batches SET content = NULL WHERE id = ?1", params![id])?;
+            self.conn
+                .execute("UPDATE folder_import_batches SET content = NULL WHERE id = ?1", params![id])?;
             over -= size;
         }
         Ok(())
@@ -567,7 +591,11 @@ impl Store {
 
     pub fn folder_import_batch(&self, id: i64) -> rusqlite::Result<Option<FolderImportBatch>> {
         self.conn
-            .query_row(&format!("SELECT {BATCH_COLUMNS} FROM folder_import_batches WHERE id = ?1"), params![id], batch_from_row)
+            .query_row(
+                &format!("SELECT {BATCH_COLUMNS} FROM folder_import_batches WHERE id = ?1"),
+                params![id],
+                batch_from_row,
+            )
             .optional()
     }
 
@@ -575,7 +603,9 @@ impl Store {
     pub fn folder_import_batch_content(&self, id: i64) -> rusqlite::Result<Option<Vec<u8>>> {
         Ok(self
             .conn
-            .query_row("SELECT content FROM folder_import_batches WHERE id = ?1", params![id], |r| r.get::<_, Option<Vec<u8>>>(0))
+            .query_row("SELECT content FROM folder_import_batches WHERE id = ?1", params![id], |r| {
+                r.get::<_, Option<Vec<u8>>>(0)
+            })
             .optional()?
             .flatten())
     }
@@ -685,7 +715,15 @@ impl Store {
             1 => "Imported 1 transaction".to_string(),
             n => format!("Imported {n} transactions"),
         };
-        self.record_folder_import_activity_inner(staged.mapping_id, Some(staged.account_id), &staged.file_name, "imported", &reason, Some(batch_id), now)?;
+        self.record_folder_import_activity_inner(
+            staged.mapping_id,
+            Some(staged.account_id),
+            &staged.file_name,
+            "imported",
+            &reason,
+            Some(batch_id),
+            now,
+        )?;
         sql_tx.commit()?;
         Ok(outcome)
     }
@@ -859,18 +897,33 @@ mod tests {
             invert_amounts: false,
             initial_cutoff: None,
         };
-        assert!(matches!(store.save_folder_import_mapping(&base), Err(FolderImportError::StemInUse(_))), "same stem, any underscore/case");
-        let other = FolderImportMappingInput { stem: "Card".to_string(), ..base.clone() };
+        assert!(
+            matches!(store.save_folder_import_mapping(&base), Err(FolderImportError::StemInUse(_))),
+            "same stem, any underscore/case"
+        );
+        let other = FolderImportMappingInput {
+            stem: "Card".to_string(),
+            ..base.clone()
+        };
         assert!(matches!(
-            store.save_folder_import_mapping(&FolderImportMappingInput { account_id: 999, ..other.clone() }),
+            store.save_folder_import_mapping(&FolderImportMappingInput {
+                account_id: 999,
+                ..other.clone()
+            }),
             Err(FolderImportError::UnknownAccount)
         ));
         assert!(matches!(
-            store.save_folder_import_mapping(&FolderImportMappingInput { extensions: vec!["ofx".to_string()], ..other.clone() }),
+            store.save_folder_import_mapping(&FolderImportMappingInput {
+                extensions: vec!["ofx".to_string()],
+                ..other.clone()
+            }),
             Err(FolderImportError::BadExtensions)
         ));
         assert!(matches!(
-            store.save_folder_import_mapping(&FolderImportMappingInput { stem: " _ ".to_string(), ..other }),
+            store.save_folder_import_mapping(&FolderImportMappingInput {
+                stem: " _ ".to_string(),
+                ..other
+            }),
             Err(FolderImportError::EmptyStem)
         ));
         let before = store.folder_import_settings().unwrap().revision;
@@ -887,22 +940,36 @@ mod tests {
         assert_eq!(ledger_count(&store), 0, "pending content is financially inert");
         assert_eq!(
             stage(&store, account, mapping, "aaa", "2026-11-19"),
-            StageOutcome::AlreadyKnown { batch_id: id, status: BatchStatus::Pending },
+            StageOutcome::AlreadyKnown {
+                batch_id: id,
+                status: BatchStatus::Pending
+            },
             "a renamed copy of the same bytes is the same export"
         );
-        assert!(matches!(stage(&store, account, mapping, "bbb", "2026-11-18"), StageOutcome::Queued(_)), "same date, other content");
+        assert!(
+            matches!(stage(&store, account, mapping, "bbb", "2026-11-18"), StageOutcome::Queued(_)),
+            "same date, other content"
+        );
         assert_eq!(store.list_folder_import_batches(true).unwrap().len(), 2);
-        assert_eq!(store.folder_import_batch_content(id).unwrap().unwrap(), b"Date,Description,Amount\n2026-11-18,Cafe,-4.00\n");
+        assert_eq!(
+            store.folder_import_batch_content(id).unwrap().unwrap(),
+            b"Date,Description,Amount\n2026-11-18,Cafe,-4.00\n"
+        );
     }
 
     #[test]
     fn dismissal_survives_re_adding_and_review_again_reuses_the_one_batch() {
         let (store, account, mapping) = setup();
-        let StageOutcome::Queued(id) = stage(&store, account, mapping, "aaa", "2026-11-18") else { panic!() };
+        let StageOutcome::Queued(id) = stage(&store, account, mapping, "aaa", "2026-11-18") else {
+            panic!()
+        };
         store.dismiss_folder_import(id, NOW).unwrap();
         assert_eq!(
             stage(&store, account, mapping, "aaa", "2026-11-18"),
-            StageOutcome::AlreadyKnown { batch_id: id, status: BatchStatus::Dismissed }
+            StageOutcome::AlreadyKnown {
+                batch_id: id,
+                status: BatchStatus::Dismissed
+            }
         );
         assert_eq!(receipts(&store), vec!["dismissed"]);
         let again = store.requeue_folder_import(id, NOW).unwrap();
@@ -917,7 +984,9 @@ mod tests {
     #[test]
     fn commit_writes_rows_receipt_status_and_watermark_together() {
         let (store, account, mapping) = setup();
-        let StageOutcome::Queued(id) = stage(&store, account, mapping, "aaa", "2026-11-18") else { panic!() };
+        let StageOutcome::Queued(id) = stage(&store, account, mapping, "aaa", "2026-11-18") else {
+            panic!()
+        };
         let version = store.folder_import_batch(id).unwrap().unwrap().row_version;
         let outcome = store.commit_staged_import(&rows(account, 2), id, version, NOW).unwrap();
         assert_eq!(outcome.inserted_ids.len(), 2);
@@ -926,7 +995,10 @@ mod tests {
         assert_eq!(receipts(&store), vec!["imported"]);
         assert_eq!(store.folder_import_mapping(mapping).unwrap().unwrap().watermark, Some(d("2026-11-18")));
         assert!(
-            matches!(store.commit_staged_import(&rows(account, 2), id, version, NOW), Err(FolderImportError::Stale)),
+            matches!(
+                store.commit_staged_import(&rows(account, 2), id, version, NOW),
+                Err(FolderImportError::Stale)
+            ),
             "a second approval of the same review imports nothing"
         );
         assert_eq!(ledger_count(&store), 2);
@@ -935,11 +1007,21 @@ mod tests {
     #[test]
     fn an_older_export_imported_later_never_moves_the_watermark_back_and_zero_rows_never_move_it() {
         let (store, account, mapping) = setup();
-        let StageOutcome::Queued(older) = stage(&store, account, mapping, "aaa", "2026-11-10") else { panic!() };
-        let StageOutcome::Queued(newer) = stage(&store, account, mapping, "bbb", "2026-11-18") else { panic!() };
-        let StageOutcome::Queued(empty) = stage(&store, account, mapping, "ccc", "2026-11-25") else { panic!() };
+        let StageOutcome::Queued(older) = stage(&store, account, mapping, "aaa", "2026-11-10") else {
+            panic!()
+        };
+        let StageOutcome::Queued(newer) = stage(&store, account, mapping, "bbb", "2026-11-18") else {
+            panic!()
+        };
+        let StageOutcome::Queued(empty) = stage(&store, account, mapping, "ccc", "2026-11-25") else {
+            panic!()
+        };
         store.commit_staged_import(&rows(account, 1), newer, 1, NOW).unwrap();
-        assert_eq!(store.list_folder_import_batches(true).unwrap().len(), 2, "the older pending batch is kept");
+        assert_eq!(
+            store.list_folder_import_batches(true).unwrap().len(),
+            2,
+            "the older pending batch is kept"
+        );
         store.commit_staged_import(&rows(account, 1), older, 1, NOW).unwrap();
         store.commit_staged_import(&rows(account, 0), empty, 1, NOW).unwrap();
         assert_eq!(store.folder_import_mapping(mapping).unwrap().unwrap().watermark, Some(d("2026-11-18")));
@@ -949,13 +1031,27 @@ mod tests {
     #[test]
     fn a_failure_at_any_write_leaves_the_ledger_batch_receipt_and_watermark_as_they_were() {
         for (label, trigger) in [
-            ("ledger row", "CREATE TEMP TRIGGER fail BEFORE INSERT ON transactions WHEN NEW.description = 'Cafe 1' BEGIN SELECT RAISE(ABORT, 'injected'); END;"),
-            ("receipt", "CREATE TEMP TRIGGER fail BEFORE INSERT ON folder_import_receipts BEGIN SELECT RAISE(ABORT, 'injected'); END;"),
-            ("watermark", "CREATE TEMP TRIGGER fail BEFORE UPDATE OF watermark ON folder_import_mappings BEGIN SELECT RAISE(ABORT, 'injected'); END;"),
-            ("activity", "CREATE TEMP TRIGGER fail BEFORE INSERT ON folder_import_activity WHEN NEW.outcome = 'imported' BEGIN SELECT RAISE(ABORT, 'injected'); END;"),
+            (
+                "ledger row",
+                "CREATE TEMP TRIGGER fail BEFORE INSERT ON transactions WHEN NEW.description = 'Cafe 1' BEGIN SELECT RAISE(ABORT, 'injected'); END;",
+            ),
+            (
+                "receipt",
+                "CREATE TEMP TRIGGER fail BEFORE INSERT ON folder_import_receipts BEGIN SELECT RAISE(ABORT, 'injected'); END;",
+            ),
+            (
+                "watermark",
+                "CREATE TEMP TRIGGER fail BEFORE UPDATE OF watermark ON folder_import_mappings BEGIN SELECT RAISE(ABORT, 'injected'); END;",
+            ),
+            (
+                "activity",
+                "CREATE TEMP TRIGGER fail BEFORE INSERT ON folder_import_activity WHEN NEW.outcome = 'imported' BEGIN SELECT RAISE(ABORT, 'injected'); END;",
+            ),
         ] {
             let (store, account, mapping) = setup();
-            let StageOutcome::Queued(id) = stage(&store, account, mapping, "aaa", "2026-11-18") else { panic!() };
+            let StageOutcome::Queued(id) = stage(&store, account, mapping, "aaa", "2026-11-18") else {
+                panic!()
+            };
             store.conn.execute_batch(trigger).unwrap();
             assert!(store.commit_staged_import(&rows(account, 2), id, 1, NOW).is_err(), "{label}");
             assert_eq!(ledger_count(&store), 0, "{label}: no rows without a receipt");
@@ -972,10 +1068,15 @@ mod tests {
     #[test]
     fn a_deleted_or_hidden_account_blocks_the_commit_without_finishing_the_batch() {
         let (store, account, mapping) = setup();
-        let StageOutcome::Queued(id) = stage(&store, account, mapping, "aaa", "2026-11-18") else { panic!() };
+        let StageOutcome::Queued(id) = stage(&store, account, mapping, "aaa", "2026-11-18") else {
+            panic!()
+        };
         store.delete_account(account).unwrap();
         assert!(!store.folder_import_account_usable(account).unwrap());
-        assert!(matches!(store.commit_staged_import(&rows(account, 1), id, 1, NOW), Err(FolderImportError::Import(_))));
+        assert!(matches!(
+            store.commit_staged_import(&rows(account, 1), id, 1, NOW),
+            Err(FolderImportError::Import(_))
+        ));
         assert_eq!(store.folder_import_batch(id).unwrap().unwrap().status, BatchStatus::Pending);
     }
 
@@ -984,12 +1085,22 @@ mod tests {
         let (store, account, mapping) = setup();
         for _ in 0..3 {
             store
-                .record_folder_import_activity(Some(mapping), Some(account), "Bank Max Checking_2026-10-01.csv", "older", "Older export", None, NOW)
+                .record_folder_import_activity(
+                    Some(mapping),
+                    Some(account),
+                    "Bank Max Checking_2026-10-01.csv",
+                    "older",
+                    "Older export",
+                    None,
+                    NOW,
+                )
                 .unwrap();
         }
         assert_eq!(store.list_folder_import_activity(50).unwrap().len(), 1);
         for i in 0..(MAX_ACTIVITY_ROWS + 5) {
-            store.record_folder_import_activity(None, None, &format!("f{i}.csv"), "bad_name", "x", None, NOW).unwrap();
+            store
+                .record_folder_import_activity(None, None, &format!("f{i}.csv"), "bad_name", "x", None, NOW)
+                .unwrap();
         }
         assert_eq!(store.list_folder_import_activity(1000).unwrap().len() as i64, MAX_ACTIVITY_ROWS);
     }
@@ -997,10 +1108,16 @@ mod tests {
     #[test]
     fn changing_a_names_account_moves_its_waiting_exports_but_not_finished_ones() {
         let (store, account, mapping) = setup();
-        let StageOutcome::Queued(done) = stage(&store, account, mapping, "aaa", "2026-11-10") else { panic!() };
+        let StageOutcome::Queued(done) = stage(&store, account, mapping, "aaa", "2026-11-10") else {
+            panic!()
+        };
         store.dismiss_folder_import(done, NOW).unwrap();
-        let StageOutcome::Queued(waiting) = stage(&store, account, mapping, "bbb", "2026-11-12") else { panic!() };
-        let StageOutcome::Queued(already) = stage(&store, account, mapping, "ccc", "2026-11-14") else { panic!() };
+        let StageOutcome::Queued(waiting) = stage(&store, account, mapping, "bbb", "2026-11-12") else {
+            panic!()
+        };
+        let StageOutcome::Queued(already) = stage(&store, account, mapping, "ccc", "2026-11-14") else {
+            panic!()
+        };
         let card = store.create_account("Max Card", AccountType::Credit).unwrap().unwrap();
         // The new account already dismissed this content: it isn't queued for it again.
         let other = store
@@ -1013,7 +1130,9 @@ mod tests {
                 initial_cutoff: None,
             })
             .unwrap();
-        let StageOutcome::Queued(card_copy) = stage(&store, card, other, "ccc", "2026-11-14") else { panic!() };
+        let StageOutcome::Queued(card_copy) = stage(&store, card, other, "ccc", "2026-11-14") else {
+            panic!()
+        };
         store.dismiss_folder_import(card_copy, NOW).unwrap();
         let before = store.folder_import_batch(waiting).unwrap().unwrap();
 
@@ -1031,19 +1150,36 @@ mod tests {
 
         let moved = store.folder_import_batch(waiting).unwrap().unwrap();
         assert_eq!(moved.account_id, card, "a waiting export goes to the name's new account");
-        assert!(moved.row_version > before.row_version, "a review opened for the old account can't be approved");
-        assert_eq!(store.folder_import_batch(done).unwrap().unwrap().account_id, account, "finished exports keep their history");
-        assert!(store.folder_import_batch(already).unwrap().is_none(), "content the new account already had isn't queued twice");
-        assert_eq!(store.list_folder_import_batches(true).unwrap().iter().map(|b| b.id).collect::<Vec<_>>(), vec![waiting]);
+        assert!(
+            moved.row_version > before.row_version,
+            "a review opened for the old account can't be approved"
+        );
+        assert_eq!(
+            store.folder_import_batch(done).unwrap().unwrap().account_id,
+            account,
+            "finished exports keep their history"
+        );
+        assert!(
+            store.folder_import_batch(already).unwrap().is_none(),
+            "content the new account already had isn't queued twice"
+        );
+        assert_eq!(
+            store.list_folder_import_batches(true).unwrap().iter().map(|b| b.id).collect::<Vec<_>>(),
+            vec![waiting]
+        );
     }
 
     #[test]
     fn changing_a_names_account_does_not_queue_its_imported_or_dismissed_exports_again() {
         let (store, account, mapping) = setup();
-        let StageOutcome::Queued(done) = stage(&store, account, mapping, "aaa", "2026-11-10") else { panic!() };
+        let StageOutcome::Queued(done) = stage(&store, account, mapping, "aaa", "2026-11-10") else {
+            panic!()
+        };
         let version = store.folder_import_batch(done).unwrap().unwrap().row_version;
         store.commit_staged_import(&rows(account, 2), done, version, NOW).unwrap();
-        let StageOutcome::Queued(dismissed) = stage(&store, account, mapping, "bbb", "2026-11-12") else { panic!() };
+        let StageOutcome::Queued(dismissed) = stage(&store, account, mapping, "bbb", "2026-11-12") else {
+            panic!()
+        };
         store.dismiss_folder_import(dismissed, NOW).unwrap();
         let card = store.create_account("Max Card", AccountType::Credit).unwrap().unwrap();
         let m = store.folder_import_mapping(mapping).unwrap().unwrap();
@@ -1061,33 +1197,58 @@ mod tests {
 
         assert_eq!(
             stage(&store, card, mapping, "aaa", "2026-11-10"),
-            StageOutcome::AlreadyKnown { batch_id: done, status: BatchStatus::Imported }
+            StageOutcome::AlreadyKnown {
+                batch_id: done,
+                status: BatchStatus::Imported
+            }
         );
         assert_eq!(
             stage(&store, card, mapping, "bbb", "2026-11-12"),
-            StageOutcome::AlreadyKnown { batch_id: dismissed, status: BatchStatus::Dismissed }
+            StageOutcome::AlreadyKnown {
+                batch_id: dismissed,
+                status: BatchStatus::Dismissed
+            }
         );
-        assert!(matches!(stage(&store, card, mapping, "ccc", "2026-11-14"), StageOutcome::Queued(_)), "new content still queues");
+        assert!(
+            matches!(stage(&store, card, mapping, "ccc", "2026-11-14"), StageOutcome::Queued(_)),
+            "new content still queues"
+        );
         assert_eq!(ledger_count(&store), ledger);
     }
 
     #[test]
     fn waiting_copies_are_kept_under_the_saved_bytes_limit_too() {
         let (store, account, mapping) = setup();
-        let StageOutcome::Queued(first) = stage(&store, account, mapping, "aaa", "2026-11-10") else { panic!() };
+        let StageOutcome::Queued(first) = stage(&store, account, mapping, "aaa", "2026-11-10") else {
+            panic!()
+        };
         store
             .conn
-            .execute("UPDATE folder_import_batches SET size = ?1 WHERE id = ?2", params![MAX_STAGED_BYTES - 10, first])
+            .execute(
+                "UPDATE folder_import_batches SET size = ?1 WHERE id = ?2",
+                params![MAX_STAGED_BYTES - 10, first],
+            )
             .unwrap();
-        assert_eq!(stage(&store, account, mapping, "bbb", "2026-11-12"), StageOutcome::QueueFull, "no room left for its bytes");
+        assert_eq!(
+            stage(&store, account, mapping, "bbb", "2026-11-12"),
+            StageOutcome::QueueFull,
+            "no room left for its bytes"
+        );
         store.dismiss_folder_import(first, NOW).unwrap();
-        assert!(matches!(stage(&store, account, mapping, "bbb", "2026-11-12"), StageOutcome::Queued(_)), "a finished copy makes room");
+        assert!(
+            matches!(stage(&store, account, mapping, "bbb", "2026-11-12"), StageOutcome::Queued(_)),
+            "a finished copy makes room"
+        );
     }
 
     #[test]
     fn recording_says_whether_it_added_anything_and_a_folder_problem_is_noted_again_after_it_recovers() {
         let (store, _, _) = setup();
-        let note = |outcome: &str, reason: &str| store.record_folder_import_activity(None, None, "Exports", outcome, reason, None, NOW).unwrap();
+        let note = |outcome: &str, reason: &str| {
+            store
+                .record_folder_import_activity(None, None, "Exports", outcome, reason, None, NOW)
+                .unwrap()
+        };
         assert!(!note("folder_ok", "The folder can be read again."), "nothing to recover from");
         assert!(note("folder_problem", "can't be found"));
         assert!(!note("folder_problem", "can't be found"), "a repeat adds nothing");
@@ -1108,7 +1269,9 @@ mod tests {
     #[test]
     fn the_newest_imported_date_can_be_cleared_and_a_reviews_sign_choice_remembered() {
         let (store, account, mapping) = setup();
-        let StageOutcome::Queued(id) = stage(&store, account, mapping, "aaa", "2026-11-18") else { panic!() };
+        let StageOutcome::Queued(id) = stage(&store, account, mapping, "aaa", "2026-11-18") else {
+            panic!()
+        };
         let batch = store.folder_import_batch(id).unwrap().unwrap();
         store.commit_staged_import(&rows(account, 1), id, batch.row_version, NOW).unwrap();
         assert_eq!(store.folder_import_mapping(mapping).unwrap().unwrap().watermark, Some(d("2026-11-18")));
@@ -1124,21 +1287,34 @@ mod tests {
     #[test]
     fn pruning_clears_only_finished_copies_and_requeue_then_needs_the_original() {
         let (store, account, mapping) = setup();
-        let StageOutcome::Queued(old) = stage(&store, account, mapping, "aaa", "2026-11-10") else { panic!() };
+        let StageOutcome::Queued(old) = stage(&store, account, mapping, "aaa", "2026-11-10") else {
+            panic!()
+        };
         store.dismiss_folder_import(old, NOW).unwrap();
-        let StageOutcome::Queued(pending) = stage(&store, account, mapping, "bbb", "2026-11-12") else { panic!() };
+        let StageOutcome::Queued(pending) = stage(&store, account, mapping, "bbb", "2026-11-12") else {
+            panic!()
+        };
         // Pretend the saved bytes are already at the limit.
         store
             .conn
-            .execute("UPDATE folder_import_batches SET size = ?1 WHERE id = ?2", params![MAX_STAGED_BYTES, pending])
+            .execute(
+                "UPDATE folder_import_batches SET size = ?1 WHERE id = ?2",
+                params![MAX_STAGED_BYTES, pending],
+            )
             .unwrap();
         store.prune_folder_import_content().unwrap();
-        assert!(store.folder_import_batch_content(pending).unwrap().is_some(), "pending copies are never cleared");
+        assert!(
+            store.folder_import_batch_content(pending).unwrap().is_some(),
+            "pending copies are never cleared"
+        );
         assert!(store.folder_import_batch_content(old).unwrap().is_none());
         assert!(matches!(store.requeue_folder_import(old, NOW), Err(FolderImportError::ContentGone)));
         assert_eq!(
             stage(&store, account, mapping, "aaa", "2026-11-10"),
-            StageOutcome::AlreadyKnown { batch_id: old, status: BatchStatus::Dismissed },
+            StageOutcome::AlreadyKnown {
+                batch_id: old,
+                status: BatchStatus::Dismissed
+            },
             "the receipt still suppresses it"
         );
     }

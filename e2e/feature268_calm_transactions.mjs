@@ -1,7 +1,7 @@
 // E2E test: a calmer Transactions table (UI review s1), on the tidy two-person household data.
 //
-// - With one family member (no Member column), each row's ⋯ menu offers "Belongs to Jordan", its label
-//   lined up with the other items' labels (UAT s1.1).
+// - With one family member, the Member column shows and each row's ⋯ menu has no "Belongs to" item (removed in
+//   the redesign, owner decision 28 Nov 2026); its labels still line up (UAT s1.1).
 // - At 1440x1000 at least 12 rows fit in one window height of the table (the review measured 7).
 // - Every amount's right edge lines up within 1px.
 // - The ⋯ menu on the last visible row opens upward and stays inside the window, in Default,
@@ -142,8 +142,8 @@ try {
   assert.ok(rights.length > 20, `expected amount cells, got ${rights.length}`);
   const spread = Math.max(...rights) - Math.min(...rights);
   assert.ok(spread <= 1, `expected every amount's right edge to line up within 1px, spread ${spread}px: ${JSON.stringify(rights.slice(0, 10))}`);
-  // The household has two people but only one family member, so the Member column stays hidden.
-  assert.equal(await browser.$("table.ledger .member-col").isExisting(), false, "one family member: no Member column");
+  // The household has two people but only one family member; the Member column shows with a single member too (owner decision, 28 Nov 2026).
+  assert.equal(await browser.$("table.ledger .member-col").isExisting(), true, "one family member: the Member column shows");
   console.log(`amounts: ${rights.length} right edges within ${spread.toFixed(1)}px`);
 
   // ---- 3. The last visible row's menu opens upward, inside the window, in every style -----------
@@ -166,10 +166,9 @@ try {
       assert.ok(id, `${label} ${mode}: expected a visible row with a ⋯ menu`);
       const g = await openMenuAndMeasure(id);
       assertOpensUpwardInside(g, `${label} ${mode}`);
-      // One family member, so no Member column: the menu says whether the row belongs to Jordan.
-      assert.ok(g.items.includes("Belongs to Jordan"), `${label} ${mode}: expected a "Belongs to Jordan" item, got ${JSON.stringify(g.items)}`);
-      // UAT s1.1: "Belongs to Jordan" starts where the other items' labels start; its tick (when set)
-      // comes after the label, at the right.
+      // One family member: the Member column shows and the menu no longer assigns a member.
+      assert.ok(!g.items.some((item) => item.startsWith("Belongs to")), `${label} ${mode}: the row menu should not offer "Belongs to", got ${JSON.stringify(g.items)}`);
+      // UAT s1.1: every item's label starts at the same place.
       const starts = await browser.execute(() =>
         [...document.querySelectorAll(".row-menu-panel [role^='menuitem']")].map((item) => {
           const range = document.createRange();

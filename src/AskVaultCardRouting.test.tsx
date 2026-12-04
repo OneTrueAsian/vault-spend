@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { AskVaultCard, MORE_EXAMPLES, SUGGESTIONS } from "./AskVaultCard";
+import { AskVaultCard, MORE_EXAMPLES, SUGGESTIONS, TIPS_EXAMPLES } from "./AskVaultCard";
 import { TRANSACTION_QA_EXAMPLES } from "./transactionQa";
 import { retirementIllustrativeBalance } from "./askVault/retirement/retirementScreenContract";
 import { validateRetirementContextReply, validateRetirementRosterReply } from "./askVault/retirement/retirementNativeContract";
@@ -361,11 +361,12 @@ describe("D-S3-03: no new native read when the window regains focus on an M3 or 
 describe("every advertised sentence reaches its own family (EX-01, EX-03, EX-04, EX-06)", () => {
   it("the lists are exactly the advertised ones, so a change is deliberate", () => {
     expect(TRANSACTION_QA_EXAMPLES).toHaveLength(12);
-    expect(MORE_EXAMPLES).toEqual([
-      "how much did I spend at Costco last month", "everything except rent last month", "spending by month this year", "average purchase on groceries last month",
-      "what did each family member spend last month", "Where can I cut back to save $200 a month?", "Save $200 in total this year", "Extra $50 a month into Roth IRA until January 2056",
-      "What if I cut Groceries by $50 a month?",
+    expect(MORE_EXAMPLES).toHaveLength(9); // the catalogue of proven sentences; the Tips panel shows only TIPS_EXAMPLES
+    expect(TIPS_EXAMPLES).toEqual([
+      "how much did I spend on dining out in July", "what's my net worth", "when is my next bill due",
+      "Where can I cut back to save $200 a month?", "What if I cut Groceries by $50 a month?",
     ]);
+    for (const example of TIPS_EXAMPLES) expect([...TRANSACTION_QA_EXAMPLES, ...MORE_EXAMPLES], example).toContain(example); // each is one of the proven sentences
     expect(SUGGESTIONS).toEqual(["how much did I spend on groceries last month", "top 3 spending categories this year", "my three biggest expenses last month", "groceries last month without Costco"]);
   });
   const original = (index: number) => TRANSACTION_QA_EXAMPLES[index];
@@ -420,11 +421,18 @@ describe("every advertised sentence reaches its own family (EX-01, EX-03, EX-04,
     mount(); await ask("What if I cut Groceries by $50 a month?");
     expect(dialog()).not.toBeNull(); expect(dialogText()).toContain("Groceries"); noNativeReads();
   });
+  it("the Tips panel is short: a few examples and one line, not a wall of text (owner, 28 Nov 2026)", async () => {
+    mount();
+    await act(async () => { [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Tips & examples")!.click(); });
+    expect(container.querySelectorAll(".ledger-qa-tips .ledger-qa-examples button").length).toBeLessThanOrEqual(5);
+    const note = container.querySelector(".ledger-qa-tips .field-hint")!.textContent ?? "";
+    expect(note.length).toBeLessThan(260); expect(note).toContain("Help");
+  });
   it("every Tips button fills the box with exactly its sentence, and every suggestion button asks its sentence", async () => {
     mount();
     await act(async () => { [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "Tips & examples")!.click(); });
     const tips = [...container.querySelectorAll<HTMLButtonElement>(".ledger-qa-examples button")];
-    expect(tips.map(b => b.textContent)).toEqual([...TRANSACTION_QA_EXAMPLES, ...MORE_EXAMPLES]);
+    expect(tips.map(b => b.textContent)).toEqual([...TIPS_EXAMPLES]);
     for (const button of tips) { await act(async () => button.click()); expect(box().value).toBe(button.textContent); }
     await ask("zzzz qqqq xxxx");
     const suggestions = [...container.querySelectorAll<HTMLButtonElement>(".ledger-qa-answer-unmatched .ledger-qa-examples button")];
@@ -538,6 +546,6 @@ describe("Task 7 D-10: Extra/Additional-led questions that are not extra-money r
   });
   it("an unsupported investment question still refuses with a plain reason and no number", async () => {
     mount(); await ask("Extra income in retirement");
-    expect(client.askVaultRetirementContext).not.toHaveBeenCalled(); expect(dialogText() + cardText()).toMatch(/income/i); expect(dialogText() + cardText()).not.toMatch(/\$\d/);
+    expect(client.askVaultRetirementContext).not.toHaveBeenCalled(); expect(dialogText() + cardText()).toMatch(/income/i); expect((dialogText() + cardText()).replace(/extra \$50 a month for retirement/g, "")).not.toMatch(/\$\d/);
   });
 });

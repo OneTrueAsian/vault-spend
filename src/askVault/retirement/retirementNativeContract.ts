@@ -162,12 +162,12 @@ export function retirementFreshness(source: RetirementSource, live: { source: Re
 
 const PROFILE_MOVED = new Set(["stale_profile", "profile_locked", "no_profile_open", "superseded"]);
 /** Plain-language outcome for any failure; says whether it retires the review. */
-export function explainRetirementFailure(failure: unknown): { status: "stale" | "error"; message: string } {
+export function explainRetirementFailure(failure: unknown): { status: "stale" | "error"; message: string; limit?: true } {
   const error = transactionError(failure);
   if (PROFILE_MOVED.has(error.code)) return { status: "stale", message: CHANGED_BODY };
   if (error.code === "stale_data") return { status: "stale", message: CHANGED_BODY };
   if (error.code === "account_unavailable") return { status: "stale", message: `${CHANGED_BODY} That investment account is no longer available. Choose an account when you ask again.` };
   if (error.code === "invalid_argument" || error.code === "invalid_response") return { status: "error", message: error.message };
-  if (error.code === "too_many_accounts") return { status: "error", message: `You have more investment accounts than I can list (${RETIREMENT_ROSTER_LIMIT}), so I can't pick one yet.` };
+  if (error.code === "too_many_accounts") return { status: "error", message: `You have more investment accounts than I can list (${RETIREMENT_ROSTER_LIMIT}), so I can't pick one yet.`, limit: true };
   return { status: "error", message: "I couldn't read that account right now. Try again in a moment." };
 }

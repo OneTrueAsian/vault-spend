@@ -24,8 +24,10 @@ fn invalid(message: &str) -> std::io::Error {
 
 const NOT_A_WORKBOOK: &str = "This file can't be opened as an Excel workbook. If it has a password, remove it in Excel; otherwise save it again as an Excel Workbook (.xlsx) or CSV UTF-8 and import that.";
 const HAS_FORMULAS: &str = "This workbook has formulas, and Vault Spend only imports plain values. In Excel, copy the sheet and paste it as values (or save it as CSV UTF-8), then import that file.";
-const HAS_MACROS: &str = "This workbook contains macros, so it isn't imported. Save it as an Excel Workbook (.xlsx) without macros, or as CSV UTF-8, and import that.";
-const TOO_BIG: &str = "This workbook is too big to import (over 10 MB, or it expands to more than 64 MB). Export a shorter date range from your bank and import that.";
+const HAS_MACROS: &str =
+    "This workbook contains macros, so it isn't imported. Save it as an Excel Workbook (.xlsx) without macros, or as CSV UTF-8, and import that.";
+const TOO_BIG: &str =
+    "This workbook is too big to import (over 10 MB, or it expands to more than 64 MB). Export a shorter date range from your bank and import that.";
 const TOO_WIDE: &str = "This workbook has something in a cell far to the right of the transactions. Delete the extra columns in Excel (or save it as CSV UTF-8) and import that.";
 const NO_SHEET: &str = "This workbook has no worksheet with rows to import.";
 
@@ -246,7 +248,10 @@ pub(crate) mod tests {
     fn the_1904_date_system_is_honoured() {
         // 44881 in the 1904 system is 2026-11-17 (1462 days fewer than the 1900 serial).
         let bytes = workbook(
-            &[vec![C::T("Date"), C::T("Description"), C::T("Amount")], vec![C::D(44881), C::T("Cafe"), C::N("-4")]],
+            &[
+                vec![C::T("Date"), C::T("Description"), C::T("Amount")],
+                vec![C::D(44881), C::T("Cafe"), C::N("-4")],
+            ],
             true,
             &[],
         );
@@ -279,15 +284,26 @@ pub(crate) mod tests {
     #[test]
     fn formulas_macros_and_non_workbooks_are_refused_with_guidance() {
         let formula = workbook(
-            &[vec![C::T("Date"), C::T("Description"), C::T("Amount")], vec![C::T("2026-11-17"), C::T("Cafe"), C::F("1+1", "2")]],
+            &[
+                vec![C::T("Date"), C::T("Description"), C::T("Amount")],
+                vec![C::T("2026-11-17"), C::T("Cafe"), C::F("1+1", "2")],
+            ],
             false,
             &[],
         );
         assert!(load_xlsx_bytes(&formula, false, None).unwrap_err().to_string().contains("formulas"));
         let macros = workbook(&[vec![C::T("Date")]], false, &[("xl/vbaProject.bin", b"macro")]);
         assert!(load_xlsx_bytes(&macros, false, None).unwrap_err().to_string().contains("macros"));
-        for junk in [&b"Date,Description,Amount\n"[..], b"\xD0\xCF\x11\xE0 an old or password-protected workbook"] {
-            assert!(load_xlsx_bytes(junk, false, None).unwrap_err().to_string().contains("can't be opened as an Excel workbook"));
+        for junk in [
+            &b"Date,Description,Amount\n"[..],
+            b"\xD0\xCF\x11\xE0 an old or password-protected workbook",
+        ] {
+            assert!(
+                load_xlsx_bytes(junk, false, None)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("can't be opened as an Excel workbook")
+            );
         }
     }
 
@@ -322,7 +338,10 @@ pub(crate) mod tests {
     #[test]
     fn inspection_offers_the_headers_for_column_matching() {
         let bytes = workbook(
-            &[vec![C::T("Posted"), C::T("Memo"), C::T("Amt")], vec![C::T("2026-11-17"), C::T("Cafe"), C::N("-4")]],
+            &[
+                vec![C::T("Posted"), C::T("Memo"), C::T("Amt")],
+                vec![C::T("2026-11-17"), C::T("Cafe"), C::N("-4")],
+            ],
             false,
             &[],
         );

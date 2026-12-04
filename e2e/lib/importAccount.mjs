@@ -1,4 +1,5 @@
 import { chooseMenuOption } from "../harness.mjs";
+import { clickMoreAction } from "./ledgerMenus.mjs";
 
 // "Import transactions" always asks which account the file is from before it opens the file picker
 // (src/features/imports/ChooseImportAccountDialog.tsx); it never starts on the account the page is showing.
@@ -7,7 +8,7 @@ import { chooseMenuOption } from "../harness.mjs";
 /** Clicks "Import transactions" and picks `accountName` in the account question. Stops at the file
  * picker (stubbed by `stubFilePicker`), so the caller carries on with whatever the import asks next. */
 export async function startImportInto(browser, accountName) {
-  await (await browser.$("button=Import transactions")).click();
+  await clickMoreAction(browser, "Import transactions");
   const trigger = await browser.$("button[data-import-account]");
   await trigger.waitForDisplayed({ timeout: 10000, timeoutMsg: "the import should ask which account first" });
   if ((await trigger.getAttribute("data-value")) !== "" || (await (await browser.$("button=Continue")).isEnabled())) {

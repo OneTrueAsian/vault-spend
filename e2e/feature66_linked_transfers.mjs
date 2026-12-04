@@ -84,7 +84,11 @@ try {
   if (details.length !== 2) throw new Error("each suggested pair must offer transaction details");
   for (const detail of details) await (await detail.$("summary")).click();
   let detailText = "";
-  for (const detail of details) detailText += `${await (await detail.$(".transfer-review-transactions")).getText()}\n`;
+  for (const detail of details) {
+    const box = await detail.$(".transfer-review-transactions");
+    await browser.waitUntil(async () => (await box.getText()).trim() !== "", { timeout: 10000, timeoutMsg: "opened transaction details stayed empty" });
+    detailText += `${await box.getText()}\n`;
+  }
   for (const description of ["Move to savings", "Deposit from checking", "Sent to brother", "Brother paid me back"]) {
     if (!detailText.includes(description)) throw new Error(`missing transaction detail: ${description}`);
   }

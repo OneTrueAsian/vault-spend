@@ -16,7 +16,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { launchApp, waitUntilOrDiagnose, stubFilePicker, openSettingsGroup } from "./harness.mjs";
+import { launchApp, waitUntilOrDiagnose, stubFilePicker, openSettingsGroup, withFocusRetry } from "./harness.mjs";
 import { seedFixture } from "./lib/seed.mjs";
 import { makeTempDir } from "./lib/tempDir.mjs";
 import { minimalXlsx } from "./lib/practice-data/xlsxPractice.mjs";
@@ -135,26 +135,28 @@ try {
   await nav("Transactions");
   await (await browser.$("table.ledger")).waitForExist({ timeout: 15000 });
   await invoke("scan_folder_imports_now");
-  await waitUntilOrDiagnose(browser, async () => (await text("[data-folder-pending-notice]"))?.includes("2 new bank exports are waiting"), {
+  // The Folder activity button carries the count; there is no separate "new exports are waiting" notice (owner decision 28 Nov 2026).
+  await waitUntilOrDiagnose(browser, async () => /Folder activity \(2\)/.test((await text("[data-folder-activity-open]")) ?? ""), {
     timeout: 20000,
     timeoutMsg: "the two new exports should be queued without picking a file",
-    extra: () => text("[data-folder-pending-notice]"),
+    extra: () => text("[data-folder-activity-open]"),
   });
+  assert.equal(await browser.$("[data-folder-pending-notice]").isExisting(), false, "no separate notice says exports are waiting");
   const ledgerBefore = await ledgerDescriptions();
   assert.equal(ledgerBefore.length, 160, "queued exports are not in the ledger");
   const geometry = await browser.execute(() => {
     const top = (s) => document.querySelector(s)?.getBoundingClientRect().top ?? null;
-    return { notice: top("[data-folder-pending-notice]"), button: top("[data-folder-activity-open]"), table: top("table.ledger") };
+    return { button: top("[data-folder-activity-open]"), table: top("table.ledger") };
   });
   assert.ok(geometry.button !== null && geometry.button < geometry.table && geometry.button < 300, `Folder activity is above the ledger: ${JSON.stringify(geometry)}`);
-  assert.ok(geometry.notice < geometry.table, "the notice is above the ledger");
   assert.match(await text("[data-folder-activity-open]"), /Folder activity \(2\)/);
   await shot("02-ledger-notice");
 
   await click("[data-folder-activity-open]");
   await waitForDialog("Folder activity", "Folder activity should open from the toolbar");
   const activity = await text("[data-folder-activity-list]");
-  assert.ok(activity.includes(olderName) && activity.includes("Older export — not queued"), `the older export is explained: ${activity}`);
+  // The row leads with the account and the rest of the name after the export name (the full name is its title).
+  assert.ok(activity.includes(`${iso(30)}.csv`) && activity.includes("Older export — not queued"), `the older export is explained: ${activity}`);
   assert.ok(!activity.includes("holiday notes"), "other files are ignored");
   await shot("03-activity");
 
@@ -193,10 +195,10 @@ try {
   // The usual post-import review of new rows may open; close it.
   if ((await dialogTitle()) !== null) await browser.keys("Escape");
   await waitUntilOrDiagnose(browser, async () => (await dialogTitle()) === null, { timeoutMsg: "no dialog should stay open after importing" });
-  await waitUntilOrDiagnose(browser, async () => (await text("[data-folder-pending-notice]"))?.includes(bookName), {
+  await waitUntilOrDiagnose(browser, async () => /Folder activity \(1\)/.test((await text("[data-folder-activity-open]")) ?? ""), {
     timeout: 15000,
     timeoutMsg: "one export (the workbook) should still be waiting",
-    extra: () => text("[data-folder-pending-notice]"),
+    extra: () => text("[data-folder-activity-open]"),
   });
 
   await click("[data-folder-activity-open]");
@@ -207,6 +209,8 @@ try {
   });
   const olderEntry = (await invoke("list_folder_import_activity")).find((e) => e.file_name === olderName && e.outcome === "older");
   assert.ok(olderEntry?.can_review_again, "an older export can be reviewed again on purpose");
+  // Several handled files in a row are one line until shown: open any such line first.
+  await browser.execute(() => document.querySelectorAll("[data-folder-handled-toggle][aria-expanded='false']").forEach((b) => b.click()));
   await click(`[data-folder-review-again='${olderEntry.id}']`);
   await waitForDialog("Import 1 transaction into Max Checking", "Review again should open the older file's review in one click");
   assert.ok((await text("[data-folder-import-note]")).includes(olderName), "it is that file's review");
@@ -221,8 +225,14 @@ try {
 
   // ---- 6. Narrow window -------------------------------------------------------------------------
   await browser.setWindowSize(800, 600);
-  await waitUntilOrDiagnose(browser, async () => (await browser.$("[data-folder-activity-open]")).isDisplayed(), {
-    timeoutMsg: "Folder activity stays reachable at 800x600",
+  // Narrow ledger: Folder activity is in the More menu (and in the Review menu while files wait).
+  await withFocusRetry(browser, async () => {
+    const more = await browser.$(".more-menu > button[aria-label='More actions']");
+    await more.click();
+    await waitUntilOrDiagnose(browser, async () => (await browser.$(".more-menu-panel [data-folder-activity-open]")).isDisplayed(), {
+      timeoutMsg: "Folder activity stays reachable at 800x600",
+    });
+    await more.click();
   });
   const overflow = await browser.execute(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert.ok(overflow <= 1, `no sideways page scroll at 800x600 (${overflow}px)`);

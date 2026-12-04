@@ -434,8 +434,9 @@ mod tests {
 
     #[test]
     fn a_checkpoint_changes_only_by_what_the_flip_changed() {
-        // The month roll freezes a checkpoint: a row added later with an earlier date does not move it. The
-        // flip must not pull such a row in either — only the flipped rows' own sign change counts.
+        // The month roll freezes a checkpoint, and a row added later with an earlier date is counted into it once
+        // (1020 - 100 = 920). The flip must not count that row a second time — only the flipped rows' own sign
+        // change moves the checkpoint (920 - 40 = 880).
         let store = Store::open_in_memory().unwrap();
         let (account, ids) = card(&store, "1000", &[tx("2026-08-10", "HULU", "20.00")]);
         store.roll_forward_monthly_balances(d("2026-09-02")).unwrap(); // 1020
@@ -443,7 +444,7 @@ mod tests {
 
         store.flip_transaction_signs(&ids).unwrap();
 
-        assert_eq!(resets(&store, account), vec![("2026-09".to_string(), "980.00".to_string())]);
+        assert_eq!(resets(&store, account), vec![("2026-09".to_string(), "880.00".to_string())]);
     }
 
     #[test]

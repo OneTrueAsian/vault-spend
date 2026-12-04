@@ -18,6 +18,7 @@ mod live_prices;
 mod maintenance;
 mod mobile;
 mod mobile_commands;
+mod open_timing;
 mod perf_log;
 mod profiles;
 mod protection;
@@ -91,6 +92,7 @@ pub fn run() {
                 None => app.path().app_data_dir()?,
             };
             std::fs::create_dir_all(&default_dir)?;
+            open_timing::init(&default_dir);
             // Global, nonfinancial update cache remains independent of profile lock/switch.
             app.manage(updater::service::UpdateService::new(&default_dir.join("updates")));
             // Only against a real install's real AppData folder — never a

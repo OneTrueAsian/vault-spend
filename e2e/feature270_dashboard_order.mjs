@@ -1,12 +1,15 @@
 // E2E test: the Dashboard in a clearer order (UI review s6), on the tidy two-person household data
 // with no saved layout (what a new profile sees).
 //
-// - "Ask the Vault" is still the big card directly under the title row, and its question field is
-//   at least half the page wide (owner decision: it is not shrunk into the title row).
+// - Safe to spend is on and first (the new default, VS-149, owner decision following the demo), so it
+//   sits on the left of the top row with "Ask the Vault" beside it, the stat tiles below. Ask the Vault's
+//   question field stays usable (at least 300px). Below 1200px wide the two stack, Ask the Vault first,
+//   and the question field is at least half the page wide. Moving Safe to spend down in Customize puts
+//   Ask the Vault back as the full card directly under the title row (and moving it up restores the row).
 // - The page's actions (+ Add transaction, + Add account, Set budget, Update goals) are in the
 //   title row.
 // - The four money tiles together fill at least 95% of their row.
-// - The To do card comes before Safe to spend and before Runway (this data has all three).
+// - Safe to spend comes before the To do card, and To do before Runway (this data has all three).
 // - The Runway card says "Goal: 6 months" under its ring, and the ring names itself for screen
 //   readers.
 // - The Layout menu reads "Layout: …", and Customize in it turns on customizing. While customizing,
@@ -66,7 +69,7 @@ const readDashboard = () =>
     const rect = (el) => (el ? el.getBoundingClientRect() : null);
     const page = document.querySelector(".page");
     const pageTop = document.querySelector(".page-top");
-    const qa = pageTop?.nextElementSibling;
+    const qa = document.querySelector(".ledger-qa-card");
     const qaInput = qa?.querySelector("form input");
     const inputRect = rect(qaInput);
     const row = document.querySelector(".dashboard-stat-row");
@@ -75,11 +78,23 @@ const readDashboard = () =>
     const tilesSpan = tiles.length ? Math.max(...tiles.map((t) => t.right)) - Math.min(...tiles.map((t) => t.left)) : 0;
     const todo = [...document.querySelectorAll(".card")].find((c) => c.querySelector(".card-head .reports-section-title")?.textContent === "To do") ?? null;
     const safe = document.querySelector(".safe-to-spend-card");
+    const hero = document.querySelector(".dashboard-hero-row");
+    const safeRect = rect(safe);
+    const qaRect = rect(qa);
+    const heroRect = rect(hero);
     const runway = document.querySelector(".runway-card");
     const before = (a, b) => !a || !b || Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     const trigger = document.querySelector(".layout-select-toggle");
     return {
-      qaIsAskTheVault: Boolean(qa?.classList.contains("ledger-qa-card") && qa.textContent.includes("Ask the Vault")),
+      qaIsAskTheVault: Boolean(qa && qa.textContent.includes("Ask the Vault")),
+      qaDirectlyUnderTitle: Boolean(qa && pageTop?.nextElementSibling === qa),
+      qaInHero: Boolean(qa && hero?.contains(qa)),
+      safeInHero: Boolean(safe && hero?.contains(safe)),
+      qaWidth: inputRect ? inputRect.width : 0,
+      sideBySide: Boolean(safeRect && qaRect && safeRect.right <= qaRect.left + 1 && Math.abs(safeRect.top - qaRect.top) <= 6),
+      leftOfAsk: Boolean(safeRect && qaRect && safeRect.right <= qaRect.left + 1),
+      stacked: Boolean(safeRect && qaRect && Math.abs(safeRect.left - qaRect.left) <= 2 && qaRect.top < safeRect.top),
+      tilesBelowHero: Boolean(heroRect && tiles.length && Math.min(...tiles.map((t) => t.top)) >= heroRect.bottom - 1),
       qaInputShown: Boolean(qaInput && inputRect.width > 0 && inputRect.height > 0 && getComputedStyle(qaInput).visibility !== "hidden"),
       qaShare: page && inputRect ? inputRect.width / page.getBoundingClientRect().width : 0,
       actions: [...(pageTop?.querySelectorAll(".page-actions button") ?? [])].map((b) => b.textContent.trim()),
@@ -89,7 +104,7 @@ const readDashboard = () =>
       hasTodo: Boolean(todo),
       hasSafe: Boolean(safe),
       hasRunway: Boolean(runway),
-      todoBeforeSafe: before(todo, safe),
+      safeBeforeTodo: before(safe, todo),
       todoBeforeRunway: before(todo, runway),
       runwayText: runway?.innerText.replace(/\s+/g, " ") ?? null,
       ringLabel: runway?.querySelector("svg[role='img']")?.getAttribute("aria-label") ?? null,
@@ -104,12 +119,15 @@ try {
   const d = await settled(
     readDashboard,
     (v) => v.qaIsAskTheVault && v.qaInputShown && v.hasTodo && v.hasSafe && v.hasRunway && v.layoutText?.startsWith("Layout:"),
-    "expected Ask the Vault under the title, the To do, Safe to spend and Runway cards, and the Layout menu",
+    "expected Ask the Vault, the To do, Safe to spend and Runway cards, and the Layout menu",
   );
   console.log("dashboard:", JSON.stringify(d));
 
-  // Ask the Vault keeps its size and place (owner rule).
-  assert.ok(d.qaShare >= 0.5, `Ask the Vault's question field should be at least half the page wide, was ${(d.qaShare * 100).toFixed(1)}%`);
+  // Safe to spend and Ask the Vault share the top row, side by side, with the stat tiles below (VS-149).
+  assert.ok(d.safeInHero && d.qaInHero, `Safe to spend and Ask the Vault should share the top row: ${JSON.stringify({ safe: d.safeInHero, ask: d.qaInHero })}`);
+  assert.ok(d.sideBySide, "at 1280 wide Safe to spend and Ask the Vault sit side by side");
+  assert.ok(d.qaWidth >= 300, `Ask the Vault's question field should stay usable, was ${Math.round(d.qaWidth)}px wide`);
+  assert.ok(d.tilesBelowHero, "the stat tiles come below the top row");
 
   // The page's actions moved into the title row.
   assert.deepEqual(d.actions, ["+ Add transaction", "+ Add account", "Set budget", "Update goals"]);
@@ -119,10 +137,10 @@ try {
   assert.ok(d.tileShare >= 0.95, `the four money tiles should fill at least 95% of their row, filled ${(d.tileShare * 100).toFixed(1)}%`);
   assert.equal(d.tileTops, 1, "at 1280 wide the four tiles sit on one line");
 
-  // To do first, then Safe to spend and Runway.
+  // Safe to spend first, then To do, then Runway.
   // All three must be on screen, or the order checks below would pass without comparing anything.
   assert.ok(d.hasTodo && d.hasSafe && d.hasRunway, `the household data should show To do, Safe to spend and Runway: ${JSON.stringify({ todo: d.hasTodo, safe: d.hasSafe, runway: d.hasRunway })}`);
-  assert.ok(d.todoBeforeSafe, "the To do card should come before Safe to spend");
+  assert.ok(d.safeBeforeTodo, "Safe to spend should come before the To do card");
   assert.ok(d.todoBeforeRunway, "the To do card should come before Runway");
 
   // The ring says what it measures against.
@@ -146,6 +164,20 @@ try {
   await (await browser.$(".dashboard-toolbar > button[data-customize-done]")).click();
   await settled(() => browser.execute(() => document.querySelectorAll(".dashboard-widget-controls").length), (n) => n === 0, "the Done button should end customizing");
   await settled(toolbarButtons, (labels) => !labels.includes("Done"), "the Done button goes away once customizing ends");
+
+  // Safe to spend is no longer first: Ask the Vault goes back to being the full card under the title row.
+  const safeControl = (label) => browser.$(`[data-widget-id="safe_to_spend"] .dashboard-widget-controls button[aria-label="${label}"]`);
+  await chooseMenuOption(trigger, { label: "Customize" });
+  await settled(() => browser.execute(() => document.querySelectorAll(".dashboard-widget-controls").length), (n) => n > 4, "Customize should show the widget controls");
+  assert.equal(await (await safeControl("Move up")).isEnabled(), false, "Safe to spend is first, so it cannot move up");
+  await (await safeControl("Move down")).click();
+  const moved = await settled(readDashboard, (v) => !v.qaInHero && v.qaDirectlyUnderTitle, "moving Safe to spend down puts Ask the Vault back directly under the title row");
+  assert.ok(moved.qaShare >= 0.5, `Ask the Vault's question field should be at least half the page wide again, was ${(moved.qaShare * 100).toFixed(1)}%`);
+  await browser.saveScreenshot(path.join(shotsDir, "dashboard-safe-moved-down-1280.png"));
+  await (await safeControl("Move up")).click();
+  await settled(readDashboard, (v) => v.safeInHero && v.qaInHero && v.leftOfAsk, "moving Safe to spend back up restores the shared top row");
+  await chooseMenuOption(trigger, { label: "Done customizing" });
+  await settled(() => browser.execute(() => document.querySelectorAll(".dashboard-widget-controls").length), (n) => n === 0, "Done customizing should hide the controls");
 
   // Every style, light and dark, for a look by eye; nothing scrolls sideways in any of them.
   for (const [label, palette] of [
@@ -178,11 +210,11 @@ try {
   }
   await chooseStyle(browser, "Default", "transparent");
 
-  // Narrow: the title row's actions wrap rather than push the page sideways, and Ask the Vault keeps
-  // its share of the page.
+  // Narrow: the title row's actions wrap rather than push the page sideways, and below 1200px the top row stacks
+  // with Ask the Vault first, keeping its share of the page.
   await browser.setWindowSize(720, 520);
   await openDashboard();
-  const narrow = await settled(readDashboard, (v) => v.sideways <= 1 && v.qaShare >= 0.5 && v.tileShare >= 0.95, "at 800 wide: nothing scrolls sideways, Ask the Vault and the tiles keep their width");
+  const narrow = await settled(readDashboard, (v) => v.sideways <= 1 && v.qaShare >= 0.5 && v.tileShare >= 0.95 && v.stacked, "at 720 wide: nothing scrolls sideways, the top row is stacked with Ask the Vault first, and Ask the Vault and the tiles keep their width");
   console.log("narrow:", JSON.stringify({ sideways: narrow.sideways, qaShare: narrow.qaShare, tileShare: narrow.tileShare, tileLines: narrow.tileTops }));
   await browser.saveScreenshot(path.join(shotsDir, "dashboard-720.png"));
   await browser.$('[data-privacy-toggle]').click();

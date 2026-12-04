@@ -301,7 +301,11 @@ fn restore_brings_back_folder_import_queue_receipts_and_settings() {
     let restored_path = restore_backup(&store, &backups_dir, None, &filename, &live_path).unwrap();
     let restored = Store::open(&restored_path).unwrap();
     let pending = restored.list_folder_import_batches(true).unwrap();
-    assert_eq!(pending.iter().map(|b| b.id).collect::<Vec<_>>(), vec![waiting], "the backed-up queue comes back");
+    assert_eq!(
+        pending.iter().map(|b| b.id).collect::<Vec<_>>(),
+        vec![waiting],
+        "the backed-up queue comes back"
+    );
     assert_eq!(
         restored.folder_import_batch_content(waiting).unwrap().unwrap(),
         b"Date,Description,Amount\n2026-11-18,Cafe aaa,4.00\n",
@@ -1101,7 +1105,10 @@ fn a_restore_that_cannot_be_verified_says_so_in_plain_words_and_changes_nothing(
     let result = restore_backup(&store, &backups_dir, None, &filename, &live);
 
     CORRUPT_FAILPOINT.with(|c| c.set(None));
-    assert_eq!(crate::error_detail::plain_part(&result.err().expect("an unverifiable restore must fail")), RESTORE_NOT_VERIFIED);
+    assert_eq!(
+        crate::error_detail::plain_part(&result.expect_err("an unverifiable restore must fail")),
+        RESTORE_NOT_VERIFIED
+    );
     assert_eq!(std::fs::read(&live).unwrap(), live_bytes_before, "the live database is untouched");
     let leftovers: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
@@ -1149,8 +1156,14 @@ fn assert_plain(message: &str) {
     for technical in ["os error", "Os {", "code:", "\\", "No such file", "Access is denied"] {
         assert!(!plain.contains(technical), "{message}");
     }
-    if let (Some(detail), Ok(home)) = (crate::error_detail::detail_part(message), std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" })) {
-        assert!(!detail.to_lowercase().contains(&home.to_lowercase()), "the home folder is redacted: {detail}");
+    if let (Some(detail), Ok(home)) = (
+        crate::error_detail::detail_part(message),
+        std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }),
+    ) {
+        assert!(
+            !detail.to_lowercase().contains(&home.to_lowercase()),
+            "the home folder is redacted: {detail}"
+        );
     }
 }
 
@@ -1191,7 +1204,10 @@ fn a_second_copy_that_cannot_be_made_says_so_in_plain_words() {
     assert_plain(&message);
     assert_cause_follows(&message, "(os error");
     // Points to the card where the second folder is chosen, by the names Settings shows.
-    assert!(crate::error_detail::plain_part(&message).ends_with("(Settings → Data → Automatic backups)."), "{message}");
+    assert!(
+        crate::error_detail::plain_part(&message).ends_with("(Settings → Data → Automatic backups)."),
+        "{message}"
+    );
 }
 
 #[test]
@@ -1227,7 +1243,11 @@ fn a_restore_that_cannot_open_the_backup_says_so_in_plain_words() {
     let live = dir.join("live.db");
     let backups_dir = dir.join("backups");
     std::fs::create_dir_all(&backups_dir).unwrap();
-    std::fs::write(backups_dir.join("vaultspend-20260101-000000.db"), b"this is not a database at all, just text").unwrap();
+    std::fs::write(
+        backups_dir.join("vaultspend-20260101-000000.db"),
+        b"this is not a database at all, just text",
+    )
+    .unwrap();
 
     let message = restore_backup(&store, &backups_dir, None, "vaultspend-20260101-000000.db", &live).unwrap_err();
 
@@ -1247,7 +1267,7 @@ fn a_restore_whose_safety_backup_fails_says_so_and_leaves_no_restored_file() {
     let result = restore_backup(&store, &backups_dir, None, &filename, &live);
 
     CORRUPT_FAILPOINT.with(|c| c.set(None));
-    let message = result.err().expect("must fail");
+    let message = result.expect_err("must fail");
     assert_eq!(crate::error_detail::plain_part(&message), RESTORE_SAFETY_BACKUP_FAILED);
     let leftovers: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
@@ -1296,4 +1316,278 @@ fn choosing_a_second_folder_that_cannot_receive_the_latest_backup_says_so_in_pla
 
     assert_eq!(crate::error_detail::plain_part(&message), CHOSEN_FOLDER_COPY_FAILED);
     assert_plain(&message);
+}
+
+fn saved_backups(dir: &Path) -> Vec<String> {
+    list_backup_filenames(dir).unwrap_or_default()
+}
+
+#[test]
+fn creating_a_due_backup_with_the_copy_left_for_later_saves_only_the_local_backup_at_first() {
+    let dir = temp_dir("copy-later");
+    let store = seeded_store(&dir);
+    let backups_dir = dir.join("backups");
+    let copy_dir = dir.join("second");
+    std::fs::create_dir_all(&copy_dir).unwrap();
+
+    let pending = create_backup_if_due_copy_later(&store, &dir.join("live.db"), &backups_dir, Some(&copy_dir), dt("2026-09-18 10:00:00"))
+        .unwrap()
+        .expect("a backup was due and a second folder is set, so a copy is waiting");
+
+    assert_eq!(saved_backups(&backups_dir).len(), 1, "the local backup is already saved");
+    assert!(saved_backups(&copy_dir).is_empty(), "nothing has been copied yet");
+
+    pending.start_in_background();
+    wait_for_background_copies();
+
+    let local = saved_backups(&backups_dir);
+    assert_eq!(saved_backups(&copy_dir), local, "the copy arrives once the background copy has run");
+    assert!(
+        std::fs::read(copy_dir.join(&local[0])).unwrap() == std::fs::read(backups_dir.join(&local[0])).unwrap(),
+        "and it is byte for byte the local backup"
+    );
+}
+
+#[test]
+fn creating_a_due_backup_with_no_second_folder_leaves_no_copy_waiting() {
+    let dir = temp_dir("copy-later-none");
+    let store = seeded_store(&dir);
+    let backups_dir = dir.join("backups");
+
+    let pending = create_backup_if_due_copy_later(&store, &dir.join("live.db"), &backups_dir, None, dt("2026-09-18 10:00:00")).unwrap();
+
+    assert!(pending.is_none());
+    assert_eq!(saved_backups(&backups_dir).len(), 1, "the local backup is still saved");
+}
+
+#[test]
+fn a_backup_that_is_not_due_leaves_nothing_to_copy_and_makes_nothing() {
+    let dir = temp_dir("copy-later-not-due");
+    let store = seeded_store(&dir);
+    let backups_dir = dir.join("backups");
+    let copy_dir = dir.join("second");
+    std::fs::create_dir_all(&copy_dir).unwrap();
+    let live = dir.join("live.db");
+    create_backup(&store, &live, &backups_dir, None, dt("2026-09-18 06:00:00")).unwrap();
+
+    let pending = create_backup_if_due_copy_later(&store, &live, &backups_dir, Some(&copy_dir), dt("2026-09-18 12:00:00")).unwrap();
+
+    assert!(pending.is_none());
+    assert_eq!(saved_backups(&backups_dir).len(), 1, "no second local backup within 24 hours");
+    assert!(saved_backups(&copy_dir).is_empty());
+}
+
+fn one_due_copy(name: &str) -> (PathBuf, PathBuf, PendingCopy) {
+    let dir = temp_dir(name);
+    let store = seeded_store(&dir);
+    let backups_dir = dir.join("backups");
+    let copy_dir = dir.join("second");
+    std::fs::create_dir_all(&copy_dir).unwrap();
+    let pending = create_backup_if_due_copy_later(&store, &dir.join("live.db"), &backups_dir, Some(&copy_dir), dt("2026-09-18 10:00:00"))
+        .unwrap()
+        .expect("a backup was due and a second folder is set");
+    (backups_dir, copy_dir, pending)
+}
+
+#[test]
+fn a_second_copy_that_never_finished_is_retried_on_the_next_open() {
+    let (backups_dir, copy_dir, pending) = one_due_copy("retry-unfinished");
+    let filename = saved_backups(&backups_dir)[0].clone();
+    // What starting the copy records first. The app then closes before the copy gets to run.
+    pending.remember();
+    assert!(second_copy_marker_path(&backups_dir).exists());
+    assert!(saved_backups(&copy_dir).is_empty());
+
+    retry_unfinished_copy(&backups_dir, Some(&copy_dir));
+    wait_for_background_copies();
+
+    assert_eq!(saved_backups(&copy_dir), vec![filename]);
+    assert!(!second_copy_marker_path(&backups_dir).exists(), "a finished copy clears the reminder");
+}
+
+#[test]
+fn a_second_copy_that_finishes_leaves_no_reminder_behind() {
+    let (backups_dir, copy_dir, pending) = one_due_copy("no-reminder-after-copy");
+
+    pending.start_in_background();
+    wait_for_background_copies();
+
+    assert_eq!(saved_backups(&copy_dir).len(), 1);
+    assert!(!second_copy_marker_path(&backups_dir).exists());
+}
+
+#[test]
+fn nothing_is_retried_or_touched_when_no_copy_was_left_unfinished() {
+    let dir = temp_dir("retry-nothing");
+    let backups_dir = dir.join("backups");
+    std::fs::create_dir_all(&backups_dir).unwrap();
+    let not_created = dir.join("a-drive-that-must-not-be-touched");
+
+    retry_unfinished_copy(&backups_dir, Some(&not_created));
+    wait_for_background_copies();
+
+    assert!(!not_created.exists(), "with nothing unfinished the second folder is never even looked at");
+}
+
+#[test]
+fn a_reminder_for_a_backup_that_no_longer_exists_is_dropped() {
+    let dir = temp_dir("retry-gone");
+    let backups_dir = dir.join("backups");
+    let copy_dir = dir.join("second");
+    std::fs::create_dir_all(&backups_dir).unwrap();
+    std::fs::create_dir_all(&copy_dir).unwrap();
+    std::fs::write(second_copy_marker_path(&backups_dir), "vaultspend-20200101-000000.db").unwrap();
+
+    retry_unfinished_copy(&backups_dir, Some(&copy_dir));
+    wait_for_background_copies();
+
+    assert!(!second_copy_marker_path(&backups_dir).exists());
+    assert!(saved_backups(&copy_dir).is_empty());
+}
+
+#[test]
+fn the_reminder_is_dropped_when_the_second_folder_is_turned_off() {
+    let (backups_dir, _copy_dir, pending) = one_due_copy("retry-folder-off");
+    pending.remember();
+
+    retry_unfinished_copy(&backups_dir, None);
+
+    assert!(!second_copy_marker_path(&backups_dir).exists());
+}
+
+#[test]
+fn waiting_for_background_copies_gives_up_at_the_limit_on_a_stuck_copy_and_finishes_once_it_is_freed() {
+    let (backups_dir, copy_dir, pending) = one_due_copy("wait-stuck");
+    let stuck = MIRROR_ONE_AT_A_TIME.lock().unwrap();
+
+    pending.start_in_background();
+    assert!(
+        !wait_for_background_copies_up_to(std::time::Duration::from_millis(150)),
+        "a copy that cannot get going must not hold the caller forever"
+    );
+    drop(stuck);
+
+    assert!(
+        wait_for_background_copies_up_to(std::time::Duration::from_secs(30)),
+        "it finishes once nothing holds it"
+    );
+    assert_eq!(saved_backups(&copy_dir), saved_backups(&backups_dir));
+}
+
+fn write_staging_file(dir: &Path, name: &str, age: std::time::Duration) -> PathBuf {
+    let path = dir.join(name);
+    std::fs::write(&path, b"SQLite format 3\0plain").unwrap();
+    let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+    file.set_modified(std::time::SystemTime::now() - age).unwrap();
+    path
+}
+
+#[test]
+fn a_retry_removes_an_earlier_abandoned_partial_copy_but_leaves_a_recent_one_and_other_files_alone() {
+    let (backups_dir, copy_dir, pending) = one_due_copy("retry-orphan-partial");
+    let filename = saved_backups(&backups_dir)[0].clone();
+    pending.remember();
+    let hour = std::time::Duration::from_secs(3600);
+    let orphan = write_staging_file(&copy_dir, ".vaultspend-backup-4000000-111-0.partial", hour);
+    let orphan_key = keyfile::key_file_path_for(&orphan);
+    std::fs::write(&orphan_key, b"{}").unwrap();
+    let live = write_staging_file(&copy_dir, ".vaultspend-backup-4000001-222-0.partial", std::time::Duration::ZERO);
+    let someone_elses = write_staging_file(&copy_dir, "holiday.partial", hour);
+    let lookalike = write_staging_file(&copy_dir, ".vaultspend-backup-notes.partial", hour);
+
+    retry_unfinished_copy(&backups_dir, Some(&copy_dir));
+    wait_for_background_copies();
+
+    assert_eq!(saved_backups(&copy_dir), vec![filename], "the copy itself still arrives");
+    assert!(
+        !orphan.exists() && !orphan_key.exists(),
+        "the abandoned partial copy and its key are gone"
+    );
+    assert!(
+        live.exists(),
+        "a partial copy that may still be being written by another Vault Spend is left alone"
+    );
+    assert!(
+        someone_elses.exists() && lookalike.exists(),
+        "files that are not clearly ours are never touched"
+    );
+}
+
+#[test]
+fn a_partial_copy_left_by_this_same_run_is_removed_before_the_next_copy() {
+    let (backups_dir, copy_dir, pending) = one_due_copy("retry-own-partial");
+    pending.remember();
+    let name = format!(".vaultspend-backup-{}-333-0.partial", std::process::id());
+    let own = write_staging_file(&copy_dir, &name, std::time::Duration::ZERO);
+
+    retry_unfinished_copy(&backups_dir, Some(&copy_dir));
+    wait_for_background_copies();
+
+    assert!(
+        !own.exists(),
+        "copies run one at a time, so an earlier partial file of this run is never in use"
+    );
+}
+
+#[test]
+fn a_second_copy_that_fails_keeps_the_reminder_so_the_next_open_tries_again() {
+    let (backups_dir, copy_dir, pending) = one_due_copy("failed-copy-keeps-reminder");
+    std::fs::remove_dir_all(&copy_dir).unwrap();
+
+    pending.start_in_background();
+    wait_for_background_copies();
+
+    assert!(second_copy_marker_path(&backups_dir).exists(), "the copy failed, so the reminder stays");
+}
+
+#[test]
+fn a_reminder_holding_a_path_is_rejected_and_dropped() {
+    let (backups_dir, copy_dir, _pending) = one_due_copy("reminder-with-path");
+    std::fs::create_dir_all(backups_dir.join("vaultspend-1")).unwrap();
+    std::fs::write(backups_dir.join("vaultspend-1").join("x.db"), b"SQLite format 3\0plain").unwrap();
+    std::fs::write(second_copy_marker_path(&backups_dir), "vaultspend-1/x.db").unwrap();
+
+    retry_unfinished_copy(&backups_dir, Some(&copy_dir));
+    wait_for_background_copies();
+
+    assert!(!second_copy_marker_path(&backups_dir).exists());
+    assert!(!copy_dir.join("x.db").exists() && !copy_dir.join("vaultspend-1").exists());
+}
+
+#[test]
+fn a_finished_copy_leaves_a_newer_copys_reminder_in_place() {
+    let (backups_dir, _copy_dir, older) = one_due_copy("reminder-not-shared");
+    older.remember();
+    std::fs::write(second_copy_marker_path(&backups_dir), "vaultspend-20260919-090000.db").unwrap();
+
+    older.forget();
+
+    assert_eq!(
+        std::fs::read_to_string(second_copy_marker_path(&backups_dir)).unwrap(),
+        "vaultspend-20260919-090000.db",
+        "the older copy finishing must not clear the newer copy's reminder"
+    );
+}
+
+#[test]
+fn a_finished_copy_clears_its_own_reminder() {
+    let (backups_dir, _copy_dir, pending) = one_due_copy("reminder-cleared");
+    pending.remember();
+
+    pending.forget();
+
+    assert!(!second_copy_marker_path(&backups_dir).exists());
+}
+
+#[test]
+fn waiting_that_runs_out_of_time_stops_with_a_plain_message_instead_of_carrying_on() {
+    let (_backups_dir, _copy_dir, pending) = one_due_copy("wait-stuck-message");
+    let stuck = MIRROR_ONE_AT_A_TIME.lock().unwrap();
+
+    pending.start_in_background();
+    let result = wait_for_background_copies_or_stop_within(std::time::Duration::from_millis(150));
+    drop(stuck);
+    wait_for_background_copies_up_to(std::time::Duration::from_secs(30));
+
+    assert_eq!(result, Err("A backup copy is still being made. Try again in a minute.".to_string()));
 }

@@ -37,6 +37,8 @@ const today = new Date();
 const left = monthsLeftInYear(today);
 const partDays = left.partDays;
 const wholeMonths = left.whole; // the months counted whole: those after this one, plus this one when today is the 1st
+const onlyPart = left.asksPartMonth && left.whole === 0; // December after the 1st: from now is one part month, so whole-months-only has nothing to count and own dates are used for that choice
+let wholeOnlyMonths = wholeMonths; // the months the whole-months-only choice counts
 const monthYear = back => new Date(today.getFullYear(), today.getMonth() - back, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" }); // the month `back` months before this one
 const monthName = (d, n = 0) => new Date(d.getFullYear(), d.getMonth() + n, 1).toLocaleDateString("en-US", { month: "long" });
 
@@ -73,12 +75,22 @@ try {
   assert.ok((await h.text()).includes("(3 months)"), "valid own dates state how many months: " + (await h.text()));
   // From now: after the 1st the current month is a part month and the person chooses how to count it; on the 1st there is no part month to ask about.
   await radio("From now until");
-  if (left.asksPartMonth) {
+  if (left.asksPartMonth && !onlyPart) {
     await h.waitText("Your schedule starts part-way through " + monthName(today), "from now asks about the part month");
     t = await h.text();
     assert.ok(t.includes("Count only whole months") && t.includes("Count the part month by the day"), t);
     assert.ok(t.includes(`${partDays} of ${daysIn(today)} days`), "the by-the-day wording shows the day count: " + t);
     // Whole months, then by the day: the result differs by exactly the part month.
+    await radio("Count only whole months");
+  } else if (onlyPart) {
+    await h.waitText("Your schedule covers only part of " + monthName(today), "from now is only part of this month");
+    t = await h.text();
+    assert.ok(t.includes("That leaves no whole month in your dates.") && t.includes(`${partDays} of ${daysIn(today)} days`), "the part month is explained by the day count: " + t);
+    await radio("Dates I choose");
+    await setDateInput(b, 'input[aria-label="Schedule start"]', dateInMonth(1, 5));
+    await setDateInput(b, 'input[aria-label="Schedule end"]', dateInMonth(3, 20));
+    await h.waitText("Your schedule starts part-way through", "own dates start part-way through a month");
+    wholeOnlyMonths = Number(scheduleMonths(dateInMonth(1, 5), dateInMonth(3, 20)).wholeOnly.num);
     await radio("Count only whole months");
   } else {
     await waitUntilOrDiagnose(b, async () => (await (await h.dialog()).$("button=Review the details")).isEnabled(), { timeoutMsg: "from the 1st there is no part month, so the details can be reviewed without a question", extra: h.text });
@@ -94,7 +106,7 @@ try {
   for (const needle of ["$300.00", "$320.00", "$280.00", "A usual month of Groceries: $300.00. That is the three months added up and divided by three."]) assert.ok(t.includes(needle), `history shows ${needle}: ${t}`);
   await h.clickButton("Show what I would save"); await h.waitText("What you would save", "result");
   t = await h.text();
-  assert.deepEqual(await tableTotal(), usd(50 * wholeMonths), `whole months only: ${wholeMonths} months x $50: ${t}`);
+  assert.deepEqual(await tableTotal(), usd(50 * wholeOnlyMonths), `whole months only: ${wholeOnlyMonths} months x $50: ${t}`);
   assert.ok(t.includes("Your Groceries limit would be $250.00 a month instead of a usual $300.00."), t);
   assert.ok(t.includes("Nothing in your data was changed."), t);
 

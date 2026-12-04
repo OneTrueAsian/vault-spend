@@ -76,12 +76,10 @@ impl Store {
     }
 
     /// The most recent `balance_resets` checkpoint for an account at or
-    /// before `as_of`, if any — shared by `account_balance_as_of` (which
+    /// before `as_of`, if any — shared by `account_balance_as_of`, which
     /// needs both the checkpoint's `balance` as its new baseline and its
     /// `reset_date` as the cutoff for which transactions still count on
-    /// top of it) and `list_accounts` (which exposes just the date, so the
-    /// UI can warn before a backdated transaction silently has no effect
-    /// on today's balance).
+    /// top of it.
     ///
     /// `reset_date DESC` alone isn't enough: a manual override and the
     /// automatic monthly rollover both anchor to "the day before whenever
@@ -109,6 +107,20 @@ impl Store {
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
             Err(e) => Err(e),
         }
+    }
+
+    /// The latest checkpoint at or before `as_of` that a late transaction cannot be added to: anything but a
+    /// recorded, trusted rollover snapshot (see `plan_account`, which corrects only those).
+    fn latest_fixed_checkpoint_date(&self, account_id: i64, as_of: NaiveDate) -> rusqlite::Result<Option<NaiveDate>> {
+        let date: Option<String> = self.conn.query_row(
+            "SELECT MAX(r.reset_date) FROM balance_resets r
+             LEFT JOIN balance_reset_versions v ON v.id = r.current_version_id
+             WHERE r.account_id = ?1 AND r.reset_date <= ?2
+               AND NOT (v.kind = 'automatic_recorded' AND v.integrity = 'trusted')",
+            params![account_id, as_of.to_string()],
+            |row| row.get(0),
+        )?;
+        date.map(|d| super::checkpoints::parse_date(&d)).transpose()
     }
 
     /// The balance of one account as of `as_of`, honoring any monthly
@@ -388,6 +400,7 @@ impl Store {
             ) = row?;
             let starting_balance = Decimal::from_str(&starting_balance_str).expect("starting_balance stored by this crate must be valid");
             let checkpoint_date = self.latest_checkpoint(id, today)?.map(|(date, _)| date);
+            let fixed_checkpoint_date = self.latest_fixed_checkpoint_date(id, today)?;
             let mut current_balance = self.account_balance_as_of(id, &account_type, starting_balance, today)?;
             // An investment account's real worth is what it holds, not
             // whatever cash transactions happen to have touched the
@@ -421,6 +434,7 @@ impl Store {
                 member_id,
                 member_name,
                 checkpoint_date,
+                fixed_checkpoint_date,
                 icon_key,
                 import_flip_signs,
                 hidden,
@@ -556,11 +570,13 @@ impl Store {
     ///
     /// Applies uniformly to every account, not just manually-tracked
     /// ones — harmless for an actively-imported account too, since
-    /// nothing is deleted. One accepted edge case: a transaction
-    /// imported *later* with a date before the most recent reset won't
-    /// affect *today's* balance, only past point-in-time lookups — a
-    /// known limitation, same spirit as the top-merchants
-    /// raw-description grouping documented on `top_merchants` (`store/reports.rs`).
+    /// nothing is deleted. A transaction saved *later* with a date before
+    /// the most recent reset is counted into the checkpoints that recorded
+    /// what they counted (see `count_late_rows_in_saved_balances`), so a
+    /// late bank export still reaches today's balance. One remaining edge
+    /// case: a checkpoint that can't be corrected without guessing (a
+    /// typed or legacy balance) is left as it is, and deleting or editing
+    /// a row already inside a checkpoint still doesn't move it.
     ///
     /// Returns `(account_id, account_name, new_balance)` for every
     /// account that got a *fresh* reset in this call, so the caller can

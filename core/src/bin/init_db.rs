@@ -31,8 +31,13 @@ fn protect(plain: &Path, dest: &Path, password: &str, params: &KdfParams) -> Str
     let store = Store::open(plain).expect("failed to open the practice database");
     let now = chrono::Utc::now().to_rfc3339();
     let protection = create_protection(password, params, &now).expect("failed to create protection");
-    store.export_encrypted_copy(dest, protection.dek.as_bytes()).expect("failed to write the protected copy");
-    protection.key_file.write_to(&key_file_path_for(dest)).expect("failed to write the key file");
+    store
+        .export_encrypted_copy(dest, protection.dek.as_bytes())
+        .expect("failed to write the protected copy");
+    protection
+        .key_file
+        .write_to(&key_file_path_for(dest))
+        .expect("failed to write the key file");
     drop(store);
     std::fs::remove_file(plain).expect("failed to remove the plaintext copy");
     protection.recovery_code.display()

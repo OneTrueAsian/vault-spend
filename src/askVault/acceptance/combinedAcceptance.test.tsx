@@ -16,7 +16,7 @@ describe("M6 complete combined acceptance, not a representative sample", () => {
   });
   it("grades all required original texts, contexts and seeds only after the successor freeze is signed", async () => {
     const freeze = JSON.parse(readFileSync("src/testSupport/askVaultM6/scoringFreeze.json","utf8"));
-    expect(freeze.version).toBe("m6-acceptance-scoring-freeze-16");
+    expect(freeze.version).toBe("m6-acceptance-scoring-freeze-17");
     for (const [key,value] of Object.entries(computeFreeze())) expect(freeze[key],key).toEqual(value);
     const packages = loadAcceptancePackages();
     const save = (status: string, error?: string) => {

@@ -538,7 +538,10 @@ pub fn bulk_set_transaction_member(ids: Vec<i64>, member_id: Option<i64>, state:
 #[tauri::command]
 pub fn set_transactions_excluded_from_budget(ids: Vec<i64>, excluded: bool, state: tauri::State<AppStateHandle>) -> Result<usize, String> {
     let state = state.lock()?;
-    state.store.set_transactions_excluded_from_budget(&ids, excluded).map_err(|e| e.to_string())
+    state
+        .store
+        .set_transactions_excluded_from_budget(&ids, excluded)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

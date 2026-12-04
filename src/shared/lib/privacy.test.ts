@@ -82,4 +82,13 @@ describe("startPrivacyMask", () => {
     expect((document.getElementById("t") as HTMLTextAreaElement).value).toBe("$5.00");
     expect(document.querySelector("[data-privacy-ignore]")!.textContent).toBe("$7.00");
   });
+
+  // A chart's <title> (for example a donut slice) is shown by Chromium as a hover tooltip, so it must be masked too.
+  it("masks the amount in a chart's <title> text, so a hover tooltip cannot show it", () => {
+    document.body.innerHTML = `<svg><title id="s">Cash: $3k over 6 months</title><polyline points="0,0 1,1"/></svg>`;
+
+    stop = startPrivacyMask(document.body);
+
+    expect(document.getElementById("s")!.textContent).toBe(`Cash: ${PRIVACY_MASK} over 6 months`);
+  });
 });

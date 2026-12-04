@@ -34,4 +34,15 @@ describe("DonutChart", () => {
     act(() => root.render(<DonutChart data={[{ label: "Groceries", value: 5, color: "red" }]} />));
     expect(host.querySelector("circle")?.getAttribute("aria-label")).toBeNull();
   });
+
+  // Hover values (redesign): resting the pointer on a slice names it, its amount and its share. Hide amounts masks the
+  // amount in this text like any other.
+  it("gives every slice a hover title with its name, amount and share, selectable or not", () => {
+    const data = [{ label: "Groceries", value: 75, color: "red" }, { label: "Rent", value: 25, color: "blue" }];
+    act(() => root.render(<DonutChart data={data} />));
+    expect([...host.querySelectorAll("circle title")].map((t) => t.textContent)).toEqual(["Groceries: $75.00 (75%)", "Rent: $25.00 (25%)"]);
+    act(() => root.render(<DonutChart data={data} onSelect={() => {}} />));
+    expect(host.querySelectorAll("circle title")).toHaveLength(2);
+  });
+
 });

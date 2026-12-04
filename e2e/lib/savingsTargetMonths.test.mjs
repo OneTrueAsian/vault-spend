@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lastDayOfMonth, monthlyEquivalent, monthsLeftInYear, scheduleMonths } from "./savingsTargetMonths.mjs";
+import { allocateTarget, lastDayOfMonth, monthlyEquivalent, monthsLeftInYear, scheduleMonths } from "./savingsTargetMonths.mjs";
 
 describe("monthsLeftInYear", () => {
   // From now until December 31. The 1st has no part month: this month counts whole and nothing is asked. Every other day
@@ -69,5 +69,20 @@ describe("monthlyEquivalent", () => {
   });
   it("uses another date's month count", () => {
     expect(monthlyEquivalent(4000n, 9000n, { num: 12n, den: 1n })).toEqual({ cut: 333n, limit: 8667n });
+  });
+});
+
+describe("allocateTarget", () => {
+  // Each category can give up its usual month times the month count, cut down to whole cents; the target is shared out in proportion to that
+  // room and the spare cents go to the largest remainders (Ask the Vault does the same, so a part month can move a cent between categories).
+  const usual = [9000n, 30000n, 6000n];
+  it("shares $200 over whole months in the same ratio as the usual months", () => {
+    expect(allocateTarget(20000n, usual, { num: 2n, den: 1n })).toEqual([4000n, 13333n, 2667n]);
+  });
+  it("lets the cut-down room move a cent when the month count is a fraction (29/31 of a month)", () => {
+    expect(allocateTarget(20000n, usual, { num: 29n, den: 31n })).toEqual([4000n, 13334n, 2666n]);
+  });
+  it("allocates no more than the room there is", () => {
+    expect(allocateTarget(1000000n, usual, { num: 1n, den: 1n })).toEqual(usual);
   });
 });

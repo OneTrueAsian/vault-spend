@@ -98,7 +98,10 @@ pub enum NameMatch<'a> {
     /// Not any mapping's export name: ignored without a note.
     None,
     One(&'a MappingView, folder_import::ExportDates),
-    Problem { mapping: &'a MappingView, problem: NameProblem },
+    Problem {
+        mapping: &'a MappingView,
+        problem: NameProblem,
+    },
     Ambiguous,
 }
 
@@ -142,14 +145,17 @@ pub fn older_reason(limit: NaiveDate) -> String {
 /// checked to still be inside the folder.
 fn folder_files(root: &Path) -> Result<Vec<(PathBuf, String, std::fs::Metadata)>, String> {
     let canonical_root = std::fs::canonicalize(root).map_err(|_| "The watched folder can't be found. Choose it again in Settings.".to_string())?;
-    let entries = std::fs::read_dir(&canonical_root).map_err(|_| "Vault Spend can't read the watched folder. Check that it still exists and you can open it.".to_string())?;
+    let entries = std::fs::read_dir(&canonical_root)
+        .map_err(|_| "Vault Spend can't read the watched folder. Check that it still exists and you can open it.".to_string())?;
     let mut files = Vec::new();
     for entry in entries.flatten() {
         let Ok(kind) = entry.file_type() else { continue };
         if kind.is_symlink() || !kind.is_file() {
             continue;
         }
-        let Some(name) = entry.file_name().to_str().map(str::to_string) else { continue };
+        let Some(name) = entry.file_name().to_str().map(str::to_string) else {
+            continue;
+        };
         let path = entry.path();
         match std::fs::canonicalize(&path) {
             Ok(real) if real.parent() == Some(canonical_root.as_path()) => {}
@@ -204,7 +210,12 @@ pub fn plan_scan(root: &Path, mappings: &[MappingView], observations: &mut Obser
         let (view, dates) = match match_name(&name, mappings) {
             NameMatch::None => continue,
             NameMatch::Ambiguous => {
-                plan.notes.push(note(None, &name, "bad_name", "More than one export name matches this file, so it isn't queued. Make the names in Settings distinct.".to_string()));
+                plan.notes.push(note(
+                    None,
+                    &name,
+                    "bad_name",
+                    "More than one export name matches this file, so it isn't queued. Make the names in Settings distinct.".to_string(),
+                ));
                 observations.files.insert(path, Observed { done: true, ..seen });
                 continue;
             }
@@ -216,12 +227,18 @@ pub fn plan_scan(root: &Path, mappings: &[MappingView], observations: &mut Obser
             NameMatch::One(view, dates) => (view, dates),
         };
         if !view.usable {
-            plan.notes.push(note(Some(view), &name, "needs_account", "The account for this export name was deleted or hidden. Choose an account in Settings.".to_string()));
+            plan.notes.push(note(
+                Some(view),
+                &name,
+                "needs_account",
+                "The account for this export name was deleted or hidden. Choose an account in Settings.".to_string(),
+            ));
             observations.files.insert(path, Observed { done: true, ..seen });
             continue;
         }
         if folder_import::dated_in_future(dates.end, chrono::DateTime::<chrono::Local>::from(now).date_naive()) {
-            plan.notes.push(note(Some(view), &name, "future_date", folder_import::FUTURE_REASON.to_string()));
+            plan.notes
+                .push(note(Some(view), &name, "future_date", folder_import::FUTURE_REASON.to_string()));
             observations.files.insert(path, Observed { done: true, ..seen });
             continue;
         }
@@ -231,12 +248,20 @@ pub fn plan_scan(root: &Path, mappings: &[MappingView], observations: &mut Obser
             continue;
         }
         if seen.len > MAX_FILE_BYTES {
-            plan.notes.push(note(Some(view), &name, "too_large", "This file is over 10 MB, so it isn't read. Export a shorter date range from your bank.".to_string()));
+            plan.notes.push(note(
+                Some(view),
+                &name,
+                "too_large",
+                "This file is over 10 MB, so it isn't read. Export a shorter date range from your bank.".to_string(),
+            ));
             observations.files.insert(path, Observed { done: true, ..seen });
             continue;
         }
         let unchanged = previous.is_some_and(|p| p.len == seen.len && p.modified == seen.modified);
-        let old_enough = seen.modified.and_then(|m| now.duration_since(m).ok()).is_some_and(|age| age >= SETTLED_AFTER);
+        let old_enough = seen
+            .modified
+            .and_then(|m| now.duration_since(m).ok())
+            .is_some_and(|age| age >= SETTLED_AFTER);
         if !(unchanged || old_enough) {
             observations.files.insert(path, seen);
             continue;
@@ -265,7 +290,12 @@ pub fn plan_scan(root: &Path, mappings: &[MappingView], observations: &mut Obser
                 observations.files.insert(path, seen);
             }
             Err(_) => {
-                plan.notes.push(note(Some(view), &name, "unreadable", "Vault Spend couldn't read this file. It may still be downloading or open in another app; it will be tried again.".to_string()));
+                plan.notes.push(note(
+                    Some(view),
+                    &name,
+                    "unreadable",
+                    "Vault Spend couldn't read this file. It may still be downloading or open in another app; it will be tried again.".to_string(),
+                ));
                 observations.files.insert(path, seen);
             }
         }
@@ -296,23 +326,31 @@ pub fn apply_plan(store: &Store, plan: ScanPlan, observations: &mut Observations
         })?;
         let (kind, reason, batch) = match outcome {
             StageOutcome::Queued(id) => ("queued", "Waiting for your review".to_string(), Some(id)),
-            StageOutcome::AlreadyKnown { batch_id, status: BatchStatus::Pending } => {
+            StageOutcome::AlreadyKnown {
+                batch_id,
+                status: BatchStatus::Pending,
+            } => {
                 // The waiting file itself is rescanned after every settings change: only a different name is news.
                 match store.folder_import_batch(batch_id)?.filter(|b| b.file_name != c.file_name) {
                     Some(waiting) => (
                         "already_pending",
-                        format!("Same file as \"{}\", which is already waiting for review — not queued twice", waiting.file_name),
+                        format!(
+                            "Same file as \"{}\", which is already waiting for review — not queued twice",
+                            waiting.file_name
+                        ),
                         Some(batch_id),
                     ),
                     None => continue,
                 }
             }
-            StageOutcome::AlreadyKnown { batch_id, status: BatchStatus::Imported } => {
-                ("already_imported", "Already imported — not queued again".to_string(), Some(batch_id))
-            }
-            StageOutcome::AlreadyKnown { batch_id, status: BatchStatus::Dismissed } => {
-                ("already_dismissed", "Dismissed earlier — not queued again".to_string(), Some(batch_id))
-            }
+            StageOutcome::AlreadyKnown {
+                batch_id,
+                status: BatchStatus::Imported,
+            } => ("already_imported", "Already imported — not queued again".to_string(), Some(batch_id)),
+            StageOutcome::AlreadyKnown {
+                batch_id,
+                status: BatchStatus::Dismissed,
+            } => ("already_dismissed", "Dismissed earlier — not queued again".to_string(), Some(batch_id)),
             StageOutcome::QueueFull => {
                 // Found by name: the scan keys files by the folder's canonical path spelling.
                 let file_name = std::ffi::OsStr::new(&c.file_name);
@@ -396,19 +434,27 @@ fn scan_once(app: &tauri::AppHandle) {
 
     // 1. What to look for, under a short lock.
     let captured = {
+        let asked = std::time::Instant::now();
         let Ok(state) = runtime.lock() else {
             observations.files.clear();
             return;
         };
+        let (waited, got) = (asked.elapsed(), std::time::Instant::now());
         let session = runtime.current_revision();
         let Ok(settings) = state.store.folder_import_settings() else { return };
         if !settings.enabled {
             return;
         }
-        let Some(root) = device.snapshot().folder_import_dir(&crate::commands::active_profile_id(&paths)).map(PathBuf::from) else {
+        let Some(root) = device
+            .snapshot()
+            .folder_import_dir(&crate::commands::active_profile_id(&paths))
+            .map(PathBuf::from)
+        else {
             return;
         };
-        let Ok(mappings) = state.store.list_folder_import_mappings() else { return };
+        let Ok(mappings) = state.store.list_folder_import_mappings() else {
+            return;
+        };
         let views: Vec<MappingView> = mappings
             .into_iter()
             .map(|mapping| MappingView {
@@ -416,6 +462,7 @@ fn scan_once(app: &tauri::AppHandle) {
                 mapping,
             })
             .collect();
+        crate::open_timing::record_lock_use("folder_scan_read", waited, got.elapsed());
         (session, settings.revision, root, views)
     };
     let (session, revision, root, views) = captured;
@@ -427,21 +474,22 @@ fn scan_once(app: &tauri::AppHandle) {
         Ok(mut plan) => {
             if std::mem::take(&mut observations.folder_unsure) {
                 // Recorded only when the folder's latest note is a problem.
-                plan.notes.push(note(None, &folder_name, "folder_ok", "The folder can be read again.".to_string()));
+                plan.notes
+                    .push(note(None, &folder_name, "folder_ok", "The folder can be read again.".to_string()));
             }
             plan
         }
         Err(problem) => {
             observations.folder_unsure = true;
             ScanPlan {
-            notes: vec![Note {
-                mapping_id: None,
-                account_id: None,
-                file_name: folder_name,
-                outcome: "folder_problem",
-                reason: problem,
-            }],
-            candidates: Vec::new(),
+                notes: vec![Note {
+                    mapping_id: None,
+                    account_id: None,
+                    file_name: folder_name,
+                    outcome: "folder_problem",
+                    reason: problem,
+                }],
+                candidates: Vec::new(),
             }
         }
     };
@@ -451,24 +499,28 @@ fn scan_once(app: &tauri::AppHandle) {
 
     // 3. Save only into the same open session, under the same settings.
     let changed = {
+        let asked = std::time::Instant::now();
         let Ok(state) = runtime.lock() else {
             observations.files.clear();
             return;
         };
-        let still_same = runtime.current_revision() == session
-            && state.store.folder_import_settings().is_ok_and(|s| s.enabled && s.revision == revision);
+        let (waited, got) = (asked.elapsed(), std::time::Instant::now());
+        let still_same =
+            runtime.current_revision() == session && state.store.folder_import_settings().is_ok_and(|s| s.enabled && s.revision == revision);
         if !still_same {
             observations.files.clear();
             return;
         }
-        match apply_plan(&state.store, plan, &mut observations, &now_text()) {
+        let outcome = match apply_plan(&state.store, plan, &mut observations, &now_text()) {
             Ok(changed) => changed,
             Err(e) => {
                 eprintln!("folder imports: saving what was found failed: {e}");
                 observations.files.clear();
                 false
             }
-        }
+        };
+        crate::open_timing::record_lock_use("folder_scan_save", waited, got.elapsed());
+        outcome
     };
     if changed {
         let _ = app.emit(CHANGED_EVENT, session);
@@ -574,9 +626,15 @@ mod tests {
         std::fs::write(&path, "Date,Description,Amount\n").unwrap();
         let mut obs = Observations::default();
         let now = SystemTime::now();
-        assert!(plan_scan(&dir, &views, &mut obs, now).unwrap().candidates.is_empty(), "first sight of a fresh file waits");
+        assert!(
+            plan_scan(&dir, &views, &mut obs, now).unwrap().candidates.is_empty(),
+            "first sight of a fresh file waits"
+        );
         std::fs::write(&path, CSV).unwrap();
-        assert!(plan_scan(&dir, &views, &mut obs, now).unwrap().candidates.is_empty(), "it changed since: wait again");
+        assert!(
+            plan_scan(&dir, &views, &mut obs, now).unwrap().candidates.is_empty(),
+            "it changed since: wait again"
+        );
         let plan = plan_scan(&dir, &views, &mut obs, now).unwrap();
         assert_eq!(plan.candidates.len(), 1, "unchanged across two passes: read");
         assert_eq!(plan.candidates[0].bytes, CSV.as_bytes());
@@ -590,7 +648,11 @@ mod tests {
         let mut obs = Observations::default();
         let plan = plan_scan(&dir, &views, &mut obs, later()).unwrap();
         apply_plan(&store, plan, &mut obs, "t").unwrap();
-        std::fs::rename(dir.join("Bank Max Checking_2026-11-18.csv"), dir.join("Bank Max Checking_2026-11-11_to_2026-11-18.csv")).unwrap();
+        std::fs::rename(
+            dir.join("Bank Max Checking_2026-11-18.csv"),
+            dir.join("Bank Max Checking_2026-11-11_to_2026-11-18.csv"),
+        )
+        .unwrap();
         std::fs::write(dir.join("Bank Max Checking_ 2026-11-18.csv"), CSV).unwrap();
         let plan = plan_scan(&dir, &views, &mut obs, later()).unwrap();
         apply_plan(&store, plan, &mut obs, "t").unwrap();
@@ -598,7 +660,11 @@ mod tests {
         std::fs::write(dir.join("Bank Max Checking_2026-11-18.csv"), format!("{CSV}2026-11-18,Bus,-2.00\n")).unwrap();
         let plan = plan_scan(&dir, &views, &mut obs, later()).unwrap();
         apply_plan(&store, plan, &mut obs, "t").unwrap();
-        assert_eq!(store.list_folder_import_batches(true).unwrap().len(), 2, "same date, different bytes: its own review");
+        assert_eq!(
+            store.list_folder_import_batches(true).unwrap().len(),
+            2,
+            "same date, different bytes: its own review"
+        );
     }
 
     #[test]
@@ -623,7 +689,10 @@ mod tests {
         assert!(plan.candidates.is_empty());
         let outcomes: Vec<_> = plan.notes.iter().map(|n| (n.file_name.as_str(), n.outcome)).collect();
         assert!(outcomes.contains(&("Bank Max Checking_2026-11-31.csv", "bad_name")), "{outcomes:?}");
-        assert!(outcomes.contains(&("Bank Max Checking_2026-11-18_to_2026-11-01.csv", "bad_name")), "{outcomes:?}");
+        assert!(
+            outcomes.contains(&("Bank Max Checking_2026-11-18_to_2026-11-01.csv", "bad_name")),
+            "{outcomes:?}"
+        );
         store.delete_account(card).unwrap();
         let dir2 = temp_dir("needs-account");
         std::fs::write(dir2.join("Bank Max Checking_2026-11-18_2026-11-20.csv"), CSV).unwrap();
@@ -641,7 +710,11 @@ mod tests {
         std::fs::write(dir.join(format!("Bank Max Checking_{next_year}.csv")), CSV).unwrap();
         std::fs::write(dir.join(format!("Bank Max Checking_{tomorrow}.csv")), CSV).unwrap();
         let plan = plan_scan(&dir, &views, &mut Observations::default(), later()).unwrap();
-        assert_eq!(plan.candidates.iter().map(|c| c.end).collect::<Vec<_>>(), vec![tomorrow], "a day ahead is a time zone, not a typo");
+        assert_eq!(
+            plan.candidates.iter().map(|c| c.end).collect::<Vec<_>>(),
+            vec![tomorrow],
+            "a day ahead is a time zone, not a typo"
+        );
         assert_eq!(plan.notes.len(), 1);
         assert_eq!(plan.notes[0].outcome, "future_date");
         assert!(plan.notes[0].reason.contains("in the future"), "{}", plan.notes[0].reason);
@@ -661,7 +734,10 @@ mod tests {
             end: d("2026-11-18"),
         };
         let apply = |name: &str| {
-            let plan = ScanPlan { notes: Vec::new(), candidates: vec![candidate(name)] };
+            let plan = ScanPlan {
+                notes: Vec::new(),
+                candidates: vec![candidate(name)],
+            };
             apply_plan(&store, plan, &mut Observations::default(), "t").unwrap();
         };
         apply("Bank Max Checking_2026-11-18.csv");
@@ -678,7 +754,11 @@ mod tests {
         let count = entries.len();
         apply("Bank Max Checking_2026-11-18.csv");
         apply("Bank Max Checking_2026-11-18 (1).csv");
-        assert_eq!(store.list_folder_import_activity(100).unwrap().len(), count, "neither the waiting file nor the repeat adds an entry");
+        assert_eq!(
+            store.list_folder_import_activity(100).unwrap().len(),
+            count,
+            "neither the waiting file nor the repeat adds an entry"
+        );
     }
 
     #[test]
@@ -712,7 +792,11 @@ mod tests {
         let retry = plan_scan(&dir, &views, &mut obs, later()).unwrap();
         assert_eq!(retry.candidates.len(), 1, "the full queue's file is read again once there is room");
         apply_plan(&store, retry, &mut obs, "t").unwrap();
-        assert!(store.list_folder_import_batches(true).unwrap().iter().any(|b| b.file_name == "Bank Max Checking_2026-11-18.csv"));
+        assert!(store
+            .list_folder_import_batches(true)
+            .unwrap()
+            .iter()
+            .any(|b| b.file_name == "Bank Max Checking_2026-11-18.csv"));
     }
 
     #[test]
@@ -732,9 +816,13 @@ mod tests {
     fn one_pass_reads_a_bounded_amount_and_leaves_the_rest_for_the_next() {
         let dir = temp_dir("pass-bytes");
         let (_store, views) = store_with_mapping(None);
-        let big = format!("Date,Description,Amount
-{}", "2026-11-17,Cafe,-4.00
-".repeat(9 * 1024 * 1024 / 22));
+        let big = format!(
+            "Date,Description,Amount
+{}",
+            "2026-11-17,Cafe,-4.00
+"
+            .repeat(9 * 1024 * 1024 / 22)
+        );
         for day in ["2026-11-15", "2026-11-16", "2026-11-17", "2026-11-18"] {
             std::fs::write(dir.join(format!("Bank Max Checking_{day}.csv")), &big).unwrap();
         }
@@ -742,7 +830,10 @@ mod tests {
         let first = plan_scan(&dir, &views, &mut obs, later()).unwrap();
         assert_eq!(first.candidates.len(), 3, "about 27 MB fits; a fourth would pass the limit");
         let second = plan_scan(&dir, &views, &mut obs, later()).unwrap();
-        assert_eq!(second.candidates.iter().map(|c| c.end.to_string()).collect::<Vec<_>>(), vec!["2026-11-18"]);
+        assert_eq!(
+            second.candidates.iter().map(|c| c.end.to_string()).collect::<Vec<_>>(),
+            vec!["2026-11-18"]
+        );
     }
 
     #[test]
@@ -750,7 +841,11 @@ mod tests {
         let dir = temp_dir("order");
         let (store, views) = store_with_mapping(Some("2026-11-01"));
         for day in ["2026-11-20", "2026-11-05", "2026-11-12"] {
-            std::fs::write(dir.join(format!("Bank Max Checking_{day}.csv")), format!("Date,Description,Amount\n{day},Cafe,-1.00\n")).unwrap();
+            std::fs::write(
+                dir.join(format!("Bank Max Checking_{day}.csv")),
+                format!("Date,Description,Amount\n{day},Cafe,-1.00\n"),
+            )
+            .unwrap();
         }
         let mut obs = Observations::default();
         let plan = plan_scan(&dir, &views, &mut obs, later()).unwrap();
@@ -765,12 +860,16 @@ mod tests {
     fn a_missing_folder_is_reported_not_fatal_and_review_again_reads_an_older_file_on_request() {
         let (_store, views) = store_with_mapping(Some("2026-11-10"));
         let missing = std::env::temp_dir().join("vaultspend-folder-imports-does-not-exist-xyz");
-        assert!(plan_scan(&missing, &views, &mut Observations::default(), later()).unwrap_err().contains("can't be found"));
+        assert!(plan_scan(&missing, &views, &mut Observations::default(), later())
+            .unwrap_err()
+            .contains("can't be found"));
         let dir = temp_dir("review-again");
         std::fs::write(dir.join("Bank Max Checking_2026-11-01.csv"), CSV).unwrap();
         let candidate = read_for_review(&dir, "Bank Max Checking_2026-11-01.csv", &views[0]).unwrap();
         assert_eq!(candidate.end, d("2026-11-01"));
-        assert!(read_for_review(&dir, "Bank Max Checking_2026-11-02.csv", &views[0]).unwrap_err().contains("no longer in the watched folder"));
+        assert!(read_for_review(&dir, "Bank Max Checking_2026-11-02.csv", &views[0])
+            .unwrap_err()
+            .contains("no longer in the watched folder"));
     }
 
     /// An older export is skipped from its name alone: while another program holds it open with no
@@ -806,6 +905,9 @@ mod tests {
         assert!(status.status.success());
         let (_store, views) = store_with_mapping(None);
         let plan = plan_scan(&dir, &views, &mut Observations::default(), later()).unwrap();
-        assert!(plan.candidates.is_empty() && plan.notes.is_empty(), "subfolders and junctions are not followed");
+        assert!(
+            plan.candidates.is_empty() && plan.notes.is_empty(),
+            "subfolders and junctions are not followed"
+        );
     }
 }

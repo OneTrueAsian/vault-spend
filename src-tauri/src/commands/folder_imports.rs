@@ -3,7 +3,10 @@
 //! The page names saved exports and mappings by id; only choosing the folder takes a path, from the
 //! folder picker, and it is checked here before it is kept (on this computer only).
 
-use super::import::{column_inspection_dto, commit_source, preview_source, CategoryChoiceDto, ColumnInspectionDto, CommitImportRequest, ImportPreview, ImportSource, ImportSummary, StagedCommit};
+use super::import::{
+    column_inspection_dto, commit_source, preview_source, CategoryChoiceDto, ColumnInspectionDto, CommitImportRequest, ImportPreview, ImportSource,
+    ImportSummary, StagedCommit,
+};
 use super::*;
 use crate::folder_imports::{self as discovery, MappingView};
 use budget_core::csv_loader::ColumnMap;
@@ -314,7 +317,11 @@ pub fn test_folder_import_names(
     let (folder, views, names) = {
         let state = state.lock()?;
         let folder = folder_for(&paths, &device).ok_or_else(|| "Choose the folder your bank exports are saved in first.".to_string())?;
-        (folder, mapping_views(&state)?, state.store.folder_import_account_names().map_err(|e| e.to_string())?)
+        (
+            folder,
+            mapping_views(&state)?,
+            state.store.folder_import_account_names().map_err(|e| e.to_string())?,
+        )
     };
     let entries = std::fs::read_dir(&folder).map_err(|_| "Vault Spend can't read the watched folder. Check that it still exists.".to_string())?;
     let mut files: Vec<String> = entries
@@ -329,7 +336,8 @@ pub fn test_folder_import_names(
 /// A file that looks like an export (a .csv or .xlsx that isn't a partial download or lock file).
 fn is_unmatched_export(file_name: &str) -> bool {
     let extension = Path::new(file_name).extension().and_then(|e| e.to_str()).map(str::to_lowercase);
-    extension.is_some_and(|e| budget_core::folder_import::FOLDER_EXTENSIONS.contains(&e.as_str())) && !budget_core::folder_import::is_temporary_name(file_name)
+    extension.is_some_and(|e| budget_core::folder_import::FOLDER_EXTENSIONS.contains(&e.as_str()))
+        && !budget_core::folder_import::is_temporary_name(file_name)
 }
 
 /// What "Check the folder" says about each file name. Decided from the names only.
@@ -355,7 +363,11 @@ fn folder_matches(files: Vec<String>, views: &[MappingView], names: &HashMap<i64
             discovery::NameMatch::One(view, dates) => {
                 match budget_core::folder_import::eligibility(dates.end, view.mapping.initial_cutoff, view.mapping.watermark) {
                     budget_core::folder_import::Eligibility::Older { limit } => (Some(view), "older", discovery::older_reason(limit)),
-                    budget_core::folder_import::Eligibility::Eligible => (Some(view), "would_queue", "Will be queued for review, unless the same export was already picked up, imported or dismissed".to_string()),
+                    budget_core::folder_import::Eligibility::Eligible => (
+                        Some(view),
+                        "would_queue",
+                        "Will be queued for review, unless the same export was already picked up, imported or dismissed".to_string(),
+                    ),
                 }
             }
         };
@@ -403,7 +415,11 @@ pub fn list_folder_import_activity(state: tauri::State<AppStateHandle>) -> Resul
     let mut out = Vec::with_capacity(entries.len());
     for entry in entries {
         let finished = match entry.batch_id {
-            Some(id) => state.store.folder_import_batch(id).map_err(|e| e.to_string())?.filter(|b| b.status != BatchStatus::Pending),
+            Some(id) => state
+                .store
+                .folder_import_batch(id)
+                .map_err(|e| e.to_string())?
+                .filter(|b| b.status != BatchStatus::Pending),
             None => None,
         };
         let can_review_again = match entry.batch_id {
@@ -489,7 +505,14 @@ pub fn preview_folder_import(
         file_name: &batch.file_name,
         bytes: &bytes,
     };
-    let preview = preview_source(&mut state, &source, invert_amounts, batch.account_id, column_map.as_ref(), column_headers.as_deref())?;
+    let preview = preview_source(
+        &mut state,
+        &source,
+        invert_amounts,
+        batch.account_id,
+        column_map.as_ref(),
+        column_headers.as_deref(),
+    )?;
     let names = state.store.folder_import_account_names().map_err(|e| e.to_string())?;
     Ok(FolderImportPreviewDto {
         batch: batch_dto(&state, &names, &present, batch),
@@ -623,7 +646,15 @@ pub fn review_folder_import_again(
         StageOutcome::Queued(id) => {
             state
                 .store
-                .record_folder_import_activity(Some(candidate.mapping_id), Some(candidate.account_id), &candidate.file_name, "requeued", "Opened for review on request", Some(id), &now)
+                .record_folder_import_activity(
+                    Some(candidate.mapping_id),
+                    Some(candidate.account_id),
+                    &candidate.file_name,
+                    "requeued",
+                    "Opened for review on request",
+                    Some(id),
+                    &now,
+                )
                 .map_err(|e| e.to_string())?;
             id
         }

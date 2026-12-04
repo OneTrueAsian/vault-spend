@@ -2,7 +2,7 @@
 // pass through unchanged; internal ones (database constraints, file system errors, status codes) are
 // put into plain words instead of being shown as is.
 import { describe, expect, it } from "vitest";
-import { ERROR_DETAIL_SEPARATOR, errorMessage, errorMessageWithDetail, splitErrorDetail } from "./errorMessage";
+import { ERROR_DETAIL_SEPARATOR, errorMessage, errorMessageWithDetail, splitErrorDetail, withRecovery } from "./errorMessage";
 
 describe("errorMessage", () => {
   it("passes a message written for people through unchanged", () => {
@@ -58,5 +58,21 @@ describe("errors with a technical detail", () => {
   it("splits a message into the plain words and the detail", () => {
     expect(splitErrorDetail(failed)).toEqual({ message: "The backup wasn't saved. Try again.", detail: "couldn't write the backup: Access is denied. (os error 5)" });
     expect(splitErrorDetail("Backup created.")).toEqual({ message: "Backup created.", detail: null });
+  });
+});
+
+describe("withRecovery", () => {
+  it("adds the next step after the plain words and keeps the technical cause after it", () => {
+    const text = `Disk full.${ERROR_DETAIL_SEPARATOR}os error 112`;
+    expect(withRecovery(text, "Choose another place and try again.")).toBe(`Disk full. Choose another place and try again.${ERROR_DETAIL_SEPARATOR}os error 112`);
+  });
+  it("still adds a next step when \"check\" is only a noun in the plain words", () => {
+    const text = `the copy failed its integrity check${ERROR_DETAIL_SEPARATOR}(row 3 missing)`;
+    expect(withRecovery(text, "Your current data wasn't changed. Choose another location and try again.")).toBe(`the copy failed its integrity check Your current data wasn't changed. Choose another location and try again.${ERROR_DETAIL_SEPARATOR}(row 3 missing)`);
+  });
+  it("leaves a message that already says what to do", () => {
+    expect(withRecovery("Nothing was exported. Try again.", "Choose another place and try again.")).toBe("Nothing was exported. Try again.");
+    expect(withRecovery("Pick an empty folder.", "Pick another folder and try again.")).toBe("Pick an empty folder.");
+    expect(withRecovery("Vault Spend wasn't allowed to use that file. Check that it isn't open in another program.", "Try again.")).toBe("Vault Spend wasn't allowed to use that file. Check that it isn't open in another program.");
   });
 });

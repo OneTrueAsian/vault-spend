@@ -386,6 +386,28 @@
   margin-bottom: 8px;
 }
 
+.dashboard-widget-controls .dashboard-widget-grip {
+  margin-right: auto;
+  align-self: center;
+  color: var(--text-muted);
+  font-size: 15px;
+  letter-spacing: -2px;
+  line-height: 1;
+  cursor: grab;
+  user-select: none;
+}
+
+/* The widget being carried, and the one it would land on. */
+.dashboard-widget-dragging {
+  opacity: 0.55;
+}
+
+.dashboard-drop-target {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 16px;
+}
+
 .dashboard-widget-controls button {
   width: 26px;
   height: 26px;
@@ -821,6 +843,12 @@
   text-decoration: underline;
 }
 
+/* The accent text would sit on the hover fill; the plain text colour keeps AA contrast in every style. */
+.todo-row:hover .todo-action {
+  color: var(--text);
+  text-decoration: underline;
+}
+
 .todo-count {
   min-width: 28px;
   padding: 2px 8px;
@@ -842,9 +870,33 @@
   color: var(--text-muted);
 }
 
+.todo-action {
+  flex-shrink: 0;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+}
+
 .todo-chevron {
   color: var(--text-muted);
   font-size: 18px;
+}
+
+/* Phone width: the action drops under the text so the sentence keeps its width. */
+@media (max-width: 520px) {
+  .todo-row {
+    flex-wrap: wrap;
+  }
+
+  .todo-chevron {
+    order: 2;
+  }
+
+  .todo-action {
+    order: 3;
+    flex-basis: 100%;
+    padding-left: 40px;
+  }
 }
 
 .budget-allocation {

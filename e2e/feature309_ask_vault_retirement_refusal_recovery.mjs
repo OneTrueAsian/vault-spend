@@ -43,8 +43,16 @@ function assertShown(text, expected, what) {
 }
 
 /** Refuse, then recover by the real controls: Change the details, account, amount, cadence, month, review, consent. Returns the result text. */
-async function recover({ amount, cadence, month, reviewReady = "Use my saved plan", reviewMustSay = [] }) {
+async function recover({ amount, cadence, month, reviewReady = "Use my saved plan", reviewMustSay = [], carried }) {
   await h.clickButton("Change the details"); await h.waitText("Nothing has been calculated yet", "Change the details reopens the choices");
+  if (carried) {
+    // After a refusal the account and amount come back chosen, and the cursor is in the amount box (VS-157); the cadence is not asserted here.
+    const amountBox = () => b.$('//div[@role="dialog"]//label[span[text()="Extra amount (dollars)"]]//input');
+    await b.waitUntil(async () => (await amountBox()).isFocused(), { timeout: 5000, timeoutMsg: "the amount box has the cursor after Change the details" });
+    const chosen = await b.execute(() => [...document.querySelectorAll('[role="dialog"] label.scenario-option')].filter(l => l.querySelector("input").checked).map(l => l.textContent.trim()));
+    assert.ok(chosen.includes(carried.account), `the refused account is still chosen: ${JSON.stringify(chosen)}`);
+    assert.equal(Number(await (await amountBox()).getValue()), carried.amount, "the amount still matches the refused one");
+  }
   await chooseOption("Brokerage"); await setAmount(amount); await chooseOption(cadence === "once" ? "Just once" : "Every month");
   await h.clickButton("Continue"); await h.waitText("Retirement month", "the month is asked once the account is known");
   await setMonth(month); await h.clickButton("Continue"); await h.waitText(reviewReady, "a fresh review of the revised terms");
@@ -74,7 +82,7 @@ try {
 
   // ---- 2. Recovery with revised terms: Brokerage, $100 every month, 12 months. Every figure on the result is the independent calculation's. -----------------------------
   const month = await nextYearSameMonth();
-  const first = await recover({ amount: "100", cadence: "monthly", month });
+  const first = await recover({ amount: "100", cadence: "monthly", month, carried: { account: "Roth IRA", amount: 100 } });
   const a = expectedFigures({ monthly: 100, n: 12 });
   assertShown(first, a, "$100 a month for 12 months");
   assert.ok(first.includes("Extra deposits: $1,200.00"), `the exact extra deposits (12 x $100) are shown: ${first}`);
@@ -109,7 +117,7 @@ try {
   await h.closeDialog();
   await h.ask(QUESTION_REFUSED("Roth IRA")); await h.waitText("Retirement month", "review of the typed-return question");
   await clickPrimary(); await h.waitText("A few details need attention", "numeric refusal of the typed 100% return");
-  const typed = await recover({ amount: "100", cadence: "monthly", month, reviewReady: "Retirement month", reviewMustSay: ["100%"] });
+  const typed = await recover({ amount: "100", cadence: "monthly", month, reviewReady: "Retirement month", reviewMustSay: ["100%"], carried: { account: "Roth IRA", amount: 100 } });
   assertShown(typed, expectedFigures({ monthly: 100, n: 12, pct: 100 }), "$100 a month for 12 months at the typed 100%");
   assert.ok(typed.includes("100% a year"), `the result states the return it used: ${typed}`);
   evidence.typedReturn = "the typed 100% is kept across Change the details, stated on the review before consent, and the figures follow it";

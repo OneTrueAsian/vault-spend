@@ -224,8 +224,14 @@ mod tests {
         assert!(rusqlite::version_number() >= 3_054_000, "linked SQLite: {}", rusqlite::version());
         let conn = Connection::open_in_memory().unwrap();
         let cipher: String = conn.query_row("PRAGMA cipher_version", [], |row| row.get(0)).unwrap();
-        let version: Vec<u32> = cipher.split_whitespace().next().unwrap().split('.').take(3)
-            .map(|part| part.parse().unwrap()).collect();
+        let version: Vec<u32> = cipher
+            .split_whitespace()
+            .next()
+            .unwrap()
+            .split('.')
+            .take(3)
+            .map(|part| part.parse().unwrap())
+            .collect();
         assert!(version.as_slice() >= [4, 20, 0].as_slice(), "linked SQLCipher: {cipher}");
     }
 

@@ -28,7 +28,9 @@ fn unsupported() -> std::io::Error {
 /// A workbook read whole, reading at most one byte past the size limit (the reader refuses it).
 fn read_workbook(path: &Path) -> std::io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
-    std::fs::File::open(path)?.take(crate::folder_import::MAX_FILE_BYTES + 1).read_to_end(&mut bytes)?;
+    std::fs::File::open(path)?
+        .take(crate::folder_import::MAX_FILE_BYTES + 1)
+        .read_to_end(&mut bytes)?;
     Ok(bytes)
 }
 
@@ -117,7 +119,10 @@ mod tests {
     fn a_workbook_routes_to_the_workbook_reader_and_older_excel_files_are_refused_with_guidance() {
         use crate::xlsx_loader::tests::{C, workbook};
         let bytes = workbook(
-            &[vec![C::T("Date"), C::T("Description"), C::T("Amount")], vec![C::T("2026-08-05"), C::T("Store"), C::N("-10")]],
+            &[
+                vec![C::T("Date"), C::T("Description"), C::T("Amount")],
+                vec![C::T("2026-08-05"), C::T("Store"), C::N("-10")],
+            ],
             false,
             &[],
         );
@@ -127,7 +132,13 @@ mod tests {
         std::fs::write(&path, &bytes).unwrap();
         assert_eq!(load_transactions(&path, false, None).unwrap().transactions.len(), 1);
         assert_eq!(inspect_columns(&path).unwrap().unwrap().headers, vec!["Date", "Description", "Amount"]);
-        assert_eq!(load_transactions_from_bytes("Bank_2026-08-05.xlsx", &bytes, false, None).unwrap().transactions.len(), 1);
+        assert_eq!(
+            load_transactions_from_bytes("Bank_2026-08-05.xlsx", &bytes, false, None)
+                .unwrap()
+                .transactions
+                .len(),
+            1
+        );
         for name in ["old.xls", "macro.xlsm", "binary.xlsb"] {
             let path = write_temp(name, "not really");
             let message = load_transactions(&path, false, None).unwrap_err().to_string();

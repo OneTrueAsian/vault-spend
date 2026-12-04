@@ -11,6 +11,12 @@
   border-radius: 0 !important;
 }
 
+/* The rule above cannot reach pseudo-elements (they are not valid inside :is()), so the sidebar's pop-out tab name,
+   which is an ::after, is squared here. */
+[data-palette="retro"] .app-shell:not(.sidebar-expanded) .nav-item:is(:hover, :focus-visible)::after {
+  border-radius: 0;
+}
+
 /* Shell and navigation */
 [data-palette="retro"] .sidebar {
   border-right: 1px solid var(--retro-dark);

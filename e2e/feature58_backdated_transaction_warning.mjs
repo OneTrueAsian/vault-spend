@@ -1,11 +1,15 @@
 // E2E test for the "Add transaction" dialog's backdated-transaction
-// warning: a transaction dated on or before an account's last balance
-// checkpoint (a monthly rollover or manual correction) can't move today's
-// balance — see Store::account_balance_as_of's `since_date` on the
-// backend. The dialog should warn about this instead of letting it be a
-// silent surprise (the real scenario that prompted this feature: an old
-// transaction added to a Car Loan account left "owed" completely
-// unchanged with no explanation).
+// warning: a transaction dated on or before a balance the person typed
+// (a manual correction) can't move today's balance — see
+// Store::account_balance_as_of's `since_date` on the backend. The dialog
+// should warn about this instead of letting it be a silent surprise (the
+// real scenario that prompted this feature: an old transaction added to a
+// Car Loan account left "owed" completely unchanged with no explanation).
+//
+// A monthly rollover snapshot is different: the first launch of a month
+// records one as of yesterday, and a transaction that arrives late (dated on
+// or before it, after the typed balance) is added to it, so it does move
+// today's balance and gets no warning.
 //
 // Run with: node e2e/feature58_backdated_transaction_warning.mjs
 
@@ -42,17 +46,19 @@ function isoDateDaysAgo(days) {
   const dd = String(d.getDate()).padStart(2, "0");
   return `${d.getFullYear()}-${mm}-${dd}`;
 }
+const dayBefore = isoDateDaysAgo(2);
 const yesterday = isoDateDaysAgo(1);
 const today = isoDateDaysAgo(0);
 
 // A checking account whose balance was manually corrected as of
-// "yesterday" — the same checkpoint shape a monthly rollover produces.
+// "yesterday" (stored, like the app does, dated the day before it). The
+// app's first launch then records a monthly rollover snapshot as of yesterday.
 const dbDir = await seedFixture(`
 cur.execute("INSERT INTO accounts (name, account_type, starting_balance) VALUES ('Checking', 'checking', '1000.00')")
 checking_id = cur.lastrowid
 cur.execute(
     "INSERT INTO balance_resets (account_id, period, reset_date, balance) VALUES (?, ?, ?, ?)",
-    (checking_id, "manual:${yesterday}", "${yesterday}", "1200.00"),
+    (checking_id, "manual:${yesterday}", "${dayBefore}", "1200.00"),
 )
 `);
 
@@ -78,10 +84,10 @@ try {
   await addButton.waitForExist({ timeout: 10000 });
   await addButton.click();
 
-  // Dated exactly on the checkpoint — this transaction cannot move
-  // today's balance. Warning must appear, naming the account and the
-  // checkpoint date.
-  await setDateField(app.browser, yesterday);
+  // Dated exactly on the typed balance's checkpoint — this transaction
+  // cannot move today's balance. Warning must appear, naming the account
+  // and the checkpoint date.
+  await setDateField(app.browser, dayBefore);
   const warning = await app.browser.$(".field-warning");
   await warning.waitForExist({ timeout: 5000 });
   // WebView can expose the node before the modal entrance animation paints its text.
@@ -92,20 +98,27 @@ try {
   const warningText = await warning.getText();
   console.log("warning text (backdated):", warningText);
   // The checkpoint date reads the way every date on screen does ("Oct 5"), not as the stored 2026-10-05.
-  if (!warningText.includes("Checking") || !warningText.includes(`as of ${displayDate(yesterday)} `)) {
-    throw new Error(`expected the warning to name the account and checkpoint date (${displayDate(yesterday)}): "${warningText}"`);
+  if (!warningText.includes("Checking") || !warningText.includes(`as of ${displayDate(dayBefore)} `)) {
+    throw new Error(`expected the warning to name the account and checkpoint date (${displayDate(dayBefore)}): "${warningText}"`);
+  }
+
+  // Dated after the typed balance but inside yesterday's rollover snapshot —
+  // a late transaction is added to that snapshot, so no warning.
+  await setDateField(app.browser, yesterday);
+  const lateWarning = await app.browser.$$(".field-warning");
+  if (lateWarning.length !== 0) {
+    throw new Error(`expected no warning for a transaction the rollover snapshot will absorb, found ${lateWarning.length}`);
   }
 
   // Today's default date is always after any checkpoint (a checkpoint is
-  // always dated at latest yesterday) — the warning must disappear.
+  // always dated at latest yesterday) — still no warning.
   await setDateField(app.browser, today);
   const stillWarning = await app.browser.$$(".field-warning");
   if (stillWarning.length !== 0) {
     throw new Error(`expected the warning to be gone for a today-dated transaction, found ${stillWarning.length}`);
   }
 
-  // Actually submit the backdated one, matching the real scenario: old
-  // transaction, dated on the checkpoint.
+  // Actually submit the late one, dated inside yesterday's rollover snapshot.
   await setDateField(app.browser, yesterday);
   const descriptionInput = await app.browser.$('input[placeholder=\'e.g. "Coffee shop"\']');
   await descriptionInput.setValue("Old grocery run");
@@ -128,16 +141,15 @@ try {
   const balanceEl = await app.browser.$(".bal.amount-editable");
   await balanceEl.waitForExist({ timeout: 10000 });
   const balanceText = await balanceEl.getText();
-  console.log("balance after adding the backdated transaction:", balanceText);
-  if (!balanceText.includes("1,200.00")) {
-    throw new Error(`expected the backdated transaction to leave today's balance at $1,200.00 (unchanged), got "${balanceText}"`);
+  console.log("balance after adding the late transaction:", balanceText);
+  if (!balanceText.includes("1,150.00")) {
+    throw new Error(`expected the late transaction to count, leaving today's balance at $1,150.00, got "${balanceText}"`);
   }
 } finally {
   await app.close();
 }
 
-// Confirm directly in the database too: the transaction really was
-// recorded (not silently dropped), it's only excluded from today's sum.
+// Confirm directly in the database too: the transaction really was recorded.
 const txRow = query(dbDir, "SELECT amount, date FROM transactions WHERE description = 'Old grocery run'");
 console.log("transaction row:", txRow);
 if (txRow.length !== 1 || txRow[0][0] !== "-50.00" || txRow[0][1] !== yesterday) {

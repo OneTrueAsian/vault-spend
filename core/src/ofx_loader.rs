@@ -499,7 +499,10 @@ VERSION:102
     #[test]
     fn an_unreadable_record_has_a_plain_reason_and_no_preview() {
         let bad_date = parse_ofx("<STMTTRN><DTPOSTED>soon<TRNAMT>-1.00<NAME>A</STMTTRN>", false);
-        assert_eq!(crate::row_problem::plain_row_reason(&bad_date.errors[0].message), "The date soon isn't a real date.");
+        assert_eq!(
+            crate::row_problem::plain_row_reason(&bad_date.errors[0].message),
+            "The date soon isn't a real date."
+        );
         assert_eq!(bad_date.errors[0].preview, None);
         let cut_off = parse_ofx("<STMTTRN><DTPOSTED>20260805<TRNAMT>-3.00<NAME>Cut off", false);
         assert_eq!(

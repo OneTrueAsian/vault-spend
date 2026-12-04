@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { AskVaultCard, MORE_EXAMPLES } from "./AskVaultCard";
+import { AskVaultCard, MORE_EXAMPLES, TIPS_EXAMPLES } from "./AskVaultCard";
 import { TRANSACTION_QA_EXAMPLES } from "./transactionQa";
 import { parseQuestion } from "./askVault/ordinary/parser";
 import type { AskVaultSnapshot } from "./askVault/ordinary/contract";
@@ -350,11 +350,10 @@ describe("M4 integrated savings-target routing and lifecycle", () => {
     await act(async () => { await t.api().confirm(payload); });
     expect(t.api().screen?.stage).toBe("choices"); expect(t.client.askVault).toHaveBeenCalledTimes(1);
   });
-  it("documents monthly versus total targets, deliberate constraints, shortfalls and read-only scope", async () => {
+  it("keeps the savings-target example in Tips and leaves the long explanation to Help", async () => {
     mount(batchClient()); await click("Tips & examples");
-    expect(text()).toContain("monthly floor"); expect(text()).toContain("maximum cut"); expect(text()).toContain("shortfall");
-    expect(MORE_EXAMPLES).toContain("Where can I cut back to save $200 a month?");
-    expect(MORE_EXAMPLES).toContain("Save $200 in total this year");
+    expect(TIPS_EXAMPLES).toContain("Where can I cut back to save $200 a month?");
+    expect(text()).not.toContain("monthly floor");
   });
   it("drops a result on date rollover at focus without a React rerender", async () => {
     const ctx = structuredClone(context); mount(batchClient(), { ctx }); await ask(targetQuestion); await preview();
@@ -410,9 +409,9 @@ function fake(handler: Handler): Fake {
 }
 const legacy = vi.fn((q: string) => (q.includes("net worth") ? { matched: true, answer: "Your net worth is $50,178.37." } : { matched: false, answer: "I couldn't match that." }));
 
-function mount(client: Fake, over: { dataKey?: unknown; ctx?: ParseContext; onOpenTransactions?: (f: { category: string; accountIds: number[]; from: string; to: string }) => void } = {}) {
+function mount(client: Fake, over: { dataKey?: unknown; ctx?: ParseContext; onOpenTransactions?: (f: { category: string; accountIds: number[]; from: string; to: string }) => void; onOpenAccounts?: () => void } = {}) {
   const element = (key: unknown, reload: unknown = "r1") => (
-    <AskVaultCard getContext={() => over.ctx ?? context} legacyAsk={legacy} dataKey={key} reloadKey={reload} accountNames={new Map([[1, "Everyday Checking"]])} onOpenTransactions={over.onOpenTransactions} createClient={() => client} />
+    <AskVaultCard getContext={() => over.ctx ?? context} legacyAsk={legacy} dataKey={key} reloadKey={reload} accountNames={new Map([[1, "Everyday Checking"]])} onOpenTransactions={over.onOpenTransactions} onOpenAccounts={over.onOpenAccounts} createClient={() => client} />
   );
   act(() => root.render(element(over.dataKey ?? "v1")));
   return { rerender: (key: unknown, reload?: unknown) => act(() => root.render(element(key, reload))) };
@@ -539,10 +538,7 @@ describe("the Ask the Vault card", () => {
     expect(text()).toContain("no longer shown");
     expect(text()).not.toContain("$317.13");
   });
-  it("shows an extra-money-into-an-investment-account example under Tips & examples", () => {
-    expect(MORE_EXAMPLES).toContain("Extra $50 a month into Roth IRA until January 2056");
-  });
-  it("every example shown under Tips & examples is understood, never refused", () => {
+  it("every example the Vault advertises is understood, never refused", () => {
     const ctx: ParseContext = { ...membersContext, categories: [...context.categories, "Dining Out"], merchants: [...(context.merchants ?? []), "WHOLE FOODS MARKET", "COSTCO #1"], historyStart: "2025-01-01" };
     // The same order as the card's own claims: savings target, extra money, spending cut, then the ordinary reader (AskVaultCard.tsx runQuestion).
     // The routed, request-level proof for every advertised sentence is AskVaultCardRouting.test.tsx; this loop only shows that none is refused.
@@ -1140,5 +1136,35 @@ describe("spending scenarios in the Ask the Vault card", () => {
     expect(document.activeElement).toBe(input);
     expect(input.value).toBe(question);
     expect(client.askVault).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("VS-157 the retirement dialog's recovery actions reach the card", () => {
+  const withAccounts: ParseContext = { ...context, investmentAccounts: [{ id: 1, name: "Roth IRA" }] };
+  const limitClient = () => ({ ...fake(async () => snapshot()), askVaultRetirementAccounts: vi.fn(async () => { throw new TransactionError("too_many_accounts", "x"); }) });
+  const dialogButtons = () => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].map(b => b.textContent?.trim());
+
+  it("the fixed account-list limit offers Open Accounts, not Try again, and Open Accounts closes the dialog and leaves for the Accounts view", async () => {
+    const onOpenAccounts = vi.fn();
+    mount(limitClient() as never, { ctx: withAccounts, onOpenAccounts });
+    await ask("extra $50 a month for retirement");
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("more investment accounts than I can list");
+    expect(dialogButtons()).toEqual(["Close", "Open Accounts"]);
+    await click("Open Accounts");
+    expect(onOpenAccounts).toHaveBeenCalledTimes(1); expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+  it("without a way to open Accounts the limit card offers only Close", async () => {
+    mount(limitClient() as never, { ctx: withAccounts });
+    await ask("extra $50 a month for retirement");
+    expect(dialogButtons()).toEqual(["Close"]);
+  });
+  it("an unsupported retirement question offers a working example; picking it asks that question", async () => {
+    const client = { ...fake(async () => snapshot()), askVaultRetirementAccounts: vi.fn(async () => { throw new TransactionError("too_many_accounts", "x"); }) };
+    mount(client as never, { ctx: withAccounts, onOpenAccounts: vi.fn() });
+    await ask("how much income will I have in retirement");
+    expect(dialogButtons()).toContain("extra $50 a month for retirement");
+    await click("extra $50 a month for retirement");
+    expect(container.querySelector<HTMLInputElement>(".ledger-qa-card input")!.value).toBe("extra $50 a month for retirement");
+    expect(client.askVaultRetirementAccounts).toHaveBeenCalledTimes(1);
   });
 });

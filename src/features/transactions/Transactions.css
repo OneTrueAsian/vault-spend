@@ -23,6 +23,24 @@
   min-width: 160px;
 }
 
+/* VS-158: the filter and saved-filter groups lay out as if their wrapper were not there (wide), and fold away when
+   narrow and closed. The elements stay mounted either way, so a width change keeps their state and focus. */
+.ledger-filters-group,
+.saved-filter-items {
+  display: contents;
+}
+
+.ledger-filters-group[hidden],
+.saved-filter-items[hidden] {
+  display: none;
+}
+
+.review-menu-panel {
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+}
+
 .saved-filter-bar {
   display: flex;
   align-items: center;
@@ -190,6 +208,7 @@
 
 .ledger-pagination {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 16px;
   margin-top: 14px;
@@ -390,6 +409,7 @@
    clicking a header is no longer possible once it isn't rendered. */
 .ledger-sort-by {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 10px;
   margin-bottom: 10px;
@@ -576,18 +596,6 @@
   color: var(--negative);
 }
 
-.safe-buffer {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-.safe-buffer input {
-  width: 84px;
-}
 
 .forecast-lowest {
   margin: 10px 0 0;
@@ -992,14 +1000,8 @@
   color: var(--negative);
 }
 
-.price-alerts {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 14px;
-}
-
 .price-alert {
+  margin-bottom: 14px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1586,6 +1588,20 @@ table.ledger.report-table {
   font-family: var(--font-body);
 }
 
+.suggested-group-title {
+  margin: 12px 0 4px;
+  font-size: 13px;
+}
+
+.suggested-group-title:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.suggested-price {
+  white-space: nowrap;
+}
+
 .suggested-row {
   display: flex;
   align-items: center;
@@ -1624,6 +1640,23 @@ table.ledger.report-table {
   display: flex;
   gap: 6px;
   flex: none;
+}
+
+/* Phone width: the buttons drop under the name and amount instead of running past the edge of the card.
+   Only rows that have buttons (Recurring's Suggested); the Dashboard's Upcoming bills rows have none and stay as they were. */
+@media (max-width: 520px) {
+  .suggested-row:has(> .suggested-actions) {
+    flex-wrap: wrap;
+  }
+
+  .suggested-row:has(> .suggested-actions) > .suggested-amt {
+    min-width: 0;
+  }
+
+  .suggested-row > .suggested-actions {
+    flex: 1 0 100%;
+    justify-content: flex-end;
+  }
 }
 
 /* The ledger's warning badges are InfoTips (keyboard focusable, the reason read by screen readers),
@@ -2503,10 +2536,16 @@ table.ledger.recurring-table .actions-col {
   color: var(--text-muted);
 }
 
-/* "Choose a category for 3 more rows…", beside the Import button it is keeping off. */
+.import-footer-choices {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-inline-end: auto;
+}
+
 .import-remaining-choices {
-  margin: 0 auto 0 0;
-  align-self: center;
+  margin: 0;
   color: var(--text-muted);
 }
 
@@ -2565,4 +2604,22 @@ table.ledger.recurring-table .actions-col {
   color: var(--accent-strong);
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+/* VS-153: at phone width the four-column row (date, names, amount, two buttons) overlapped. The date and amount share the
+   first line, the account names get the full width under them, and the buttons sit last at the right. */
+@media (max-width: 520px) {
+  .autolink-review-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; }
+  .autolink-review-row > .transfer-review-when { grid-column: 1; grid-row: 1; }
+  .autolink-review-row > .transfer-review-amount { grid-column: 2; grid-row: 1; }
+  .autolink-review-row > .transfer-review-what { grid-column: 1 / -1; grid-row: 2; overflow-wrap: anywhere; }
+  .autolink-review-row > .autolink-review-actions { grid-column: 1 / -1; grid-row: 3; justify-content: flex-end; }
+}
+
+/* Phone width: the five columns of the Transactions table (a fixed layout, by design) do not fit in a phone-wide box, so the amount ran under
+   Details. Give the table room and let it scroll inside its own box; the page itself does not scroll sideways. The wrapper is positioned so the table's
+   visually-hidden header text cannot escape the box and widen the page. */
+@media (max-width: 520px) {
+  .page-ledger .ledger-table-scroll { position: relative; }
+  .page-ledger .ledger-table-scroll > .ledger { min-width: 560px; }
 }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { launchApp, pickFromMenu, withFocusRetry } from "./harness.mjs";
 import { seedFixture } from "./lib/seed.mjs";
+import { clickReviewQueue, reviewQueueText } from "./lib/ledgerMenus.mjs";
 
 const dbDir = await seedFixture(`
 import datetime
@@ -40,7 +41,7 @@ try {
     async () => b.execute(() => !document.querySelector(".modal-panel") && document.activeElement?.textContent?.startsWith("Add transaction")),
     { timeout: 5000, timeoutMsg: "focus should return to the Add transaction button once its modal closes" },
   );
-  await (await b.$("[data-inbox-open]")).click();
+  await clickReviewQueue(b, "[data-inbox-open]");
   await b.$("[data-inbox-bulk]").waitForExist({ timeout: 5000 });
   assert.equal((await b.$$("[data-inbox-row]")).length, 5);
   for (const palette of ['transparent', 'futuristic']) for (const theme of ['light', 'dark']) {
@@ -81,14 +82,14 @@ try {
   assert.equal((await b.$$('[data-inbox-state="open"]')).length, 3);
   await (await b.$('[data-inbox-close]')).click();
   await b.$('.modal-panel').waitForExist({ reverse: true, timeout: 10000 });
-  await b.waitUntil(async () => (await b.$('[data-inbox-open]').getText()).includes('(3)'), { timeout: 10000 });
-  await (await b.$('[data-inbox-open]')).click();
+  await b.waitUntil(async () => ((await reviewQueueText(b, '[data-inbox-open]')) ?? '').includes('(3)'), { timeout: 10000 });
+  await clickReviewQueue(b, '[data-inbox-open]');
   await b.$('[data-inbox-bulk]').waitForExist({ timeout: 5000 });
   await (await b.$('[aria-label="Select all remaining transactions"]')).click();
   await (await b.$('[data-inbox-review-selected]')).click();
   await b.waitUntil(async () => (await b.$('[data-inbox-summary]').getText()).includes('All 3 reviewed'), { timeout: 10000 });
   await (await b.$('[data-inbox-close]')).click();
-  await b.$('[data-inbox-open]').waitForExist({ reverse: true, timeout: 10000 });
+  await b.waitUntil(async () => (await reviewQueueText(b, '[data-inbox-open]')) === null, { timeout: 10000, timeoutMsg: 'the inbox entry should go once everything is reviewed' });
 } finally { await app.close(); }
 
 // Restart verifies category corrections and flag dismissals were persisted.
@@ -97,7 +98,7 @@ try {
   const b = app.browser;
   await transactions(b);
   await b.$('.ledger').waitForExist({ timeout: 10000 });
-  assert.equal(await b.$('[data-inbox-open]').isExisting(), false);
+  assert.equal(await reviewQueueText(b, '[data-inbox-open]'), null);
   const text = await b.$('.ledger').getText();
   assert.equal((text.match(/Netflix/g) ?? []).length, 2, 'bulk review keeps both possible duplicates');
   assert.ok(text.includes('Unknown One') && text.includes('Unknown Two'));

@@ -498,7 +498,7 @@ describe("Settings Data group: one clearly named card per task", () => {
 
   it("keeps each action's consequence visible and tucks the long explanation behind a labelled link", () => {
     act(() => root.render(<DataFileBlock dataFileLocation="C:/data.db" onRelocateDataFile={vi.fn()} onExportDatabase={vi.fn()} onUseExistingDataFile={vi.fn()} />));
-    expect(host.textContent).toContain("Doesn't change what Vault Spend is using now.");
+    expect(host.textContent).toContain("It doesn't change the file Vault Spend is using now.");
     expect(host.textContent).toContain("Opens as a new profile next to your current one.");
     const more = [...host.querySelectorAll("button")].filter((b) => b.textContent === "More about this");
     expect(more.length).toBeGreaterThan(0);
@@ -651,5 +651,80 @@ describe("Settings FeatureTogglesSection Exclude from budget", () => {
     expect(box.checked).toBe(false);
     act(() => box.click());
     expect(onSetBudgetExclusionEnabled).toHaveBeenCalledWith(true);
+  });
+});
+
+// VS-162: each data file and backup action says what it does beside it, and the restore confirmation names the backup and what happens to current data.
+describe("VS-162 data file and backup actions explain their effect", () => {
+  let host: HTMLDivElement;
+  let root: Root;
+  beforeEach(() => { host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
+  afterEach(() => { act(() => root.unmount()); host.remove(); });
+  const noteFor = (label: string) => [...host.querySelectorAll(".settings-action")].find((a) => a.querySelector("button")?.textContent === label)!.textContent!;
+  const dataFile = (isProtected?: boolean) => act(() => root.render(<DataFileBlock dataFileLocation="C:/data.db" onRelocateDataFile={vi.fn()} onExportDatabase={vi.fn()} onUseExistingDataFile={vi.fn()} isProtected={isProtected} />));
+
+  it("tells Move data file and Export a copy apart", () => {
+    dataFile();
+    const move = noteFor("Move data file");
+    expect(move).toContain("Changes where your data is kept");
+    expect(move).toContain("same profile");
+    expect(move).toContain("left where it is, untouched, but is no longer used");
+    const exported = noteFor("Export a copy");
+    expect(exported).toContain("Keep a copy or take your data elsewhere.");
+    expect(exported).toContain("It doesn't change the file Vault Spend is using now.");
+    expect(exported).not.toContain("protected package");
+  });
+
+  it("keeps the backups detail of a move behind More about this", () => {
+    dataFile();
+    expect(host.textContent).not.toContain("stay beside the old file");
+    act(() => ([...host.querySelectorAll(".settings-action")][0].querySelector<HTMLButtonElement>(".settings-more"))!.click());
+    expect(host.textContent).toContain("Backups you've already made stay beside the old file, so they no longer appear under Restore.");
+  });
+
+  it("says a protected profile exports a protected package", () => {
+    dataFile(true);
+    expect(noteFor("Export a copy")).toContain("protected package that still needs your password");
+  });
+
+  const backupBlock = (copyDir: string | null, isProtected = false) => act(() => root.render(
+    <BackupsBlock backups={[{ filename: "vaultspend-20261001-101501.db", created_at: "2026-10-01 10:15:01", size_bytes: 1024 }]} onCreateBackupNow={vi.fn()} onRestoreBackup={vi.fn()} isProtected={isProtected} copyDir={copyDir} onSetCopyDir={vi.fn()} onBrowseCopyDir={vi.fn()} />,
+  ));
+
+  it("explains Second copy before and after a folder is chosen, and how it differs from Restore", () => {
+    backupBlock(null);
+    const before = host.querySelector("[data-backup-copy]")!.textContent!;
+    expect(before).toContain("This doesn't move your data file.");
+    expect(before).toContain("saves your latest backup there right away if you already have one");
+    expect(before).toContain("otherwise it starts with your next backup");
+    act(() => root.unmount()); root = createRoot(host);
+    backupBlock("D:/Cloud");
+    const after = host.querySelector("[data-backup-copy]")!.textContent!;
+    expect(after).toContain("Every backup is also copied to");
+    expect(after).toContain("Restore lists only the backups kept beside your data file");
+    expect(after).toContain("Copies already there are left alone");
+  });
+
+  it("describes Restore beside the history and names the selected backup and the replacement in its confirmation", () => {
+    backupBlock(null);
+    expect(host.querySelector("[data-backups]")!.textContent).toContain("Go back to an earlier backup");
+    act(() => host.querySelector<HTMLButtonElement>("[data-restore-for]")!.click());
+    const warning = host.querySelector(".backup-restore-warning")!.textContent!;
+    expect(warning).toMatch(/Replace your current data with the backup from .*10:15 AM/);
+    expect(warning).toContain("vaultspend-20261001-101501.db");
+    expect(warning).toContain("Your current data is backed up first.");
+    expect(warning).toContain("as a new file in the same folder");
+    expect(warning).toContain("stays there but is no longer used");
+    expect(host.querySelectorAll(".backup-restore-warning-line").length).toBe(2);
+    for (const line of host.querySelectorAll(".backup-restore-warning-line")) expect(line.textContent!.split(/\s+/).length).toBeLessThan(46);
+    expect(warning).not.toContain("password");
+  });
+
+  it("mentions the backup's password only for a protected profile, and still asks for it", () => {
+    backupBlock(null, true);
+    act(() => host.querySelector<HTMLButtonElement>("[data-restore-for]")!.click());
+    expect(host.querySelector(".backup-restore-warning")!.textContent).toContain("asked for the password this backup was made with");
+    act(() => [...host.querySelectorAll("button")].find((b) => b.textContent === "Restore" && !b.hasAttribute("data-restore-for"))!.click());
+    expect(document.body.querySelector('input[type="password"]')).not.toBeNull();
   });
 });

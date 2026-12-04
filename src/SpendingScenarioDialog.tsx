@@ -647,9 +647,11 @@ export function SpendingScenarioDialog({ screen, onChoices, onConfirm, onChangeT
       footer={
         <Actions>
           {close}
-          <button type="button" onClick={onRestart}>
-            {stale ? "Start again" : "Try again"}
-          </button>
+          {(stale || !screen.suggest) && (
+            <button type="button" onClick={onRestart}>
+              {stale ? "Start again" : "Try again"}
+            </button>
+          )}
         </Actions>
       }
     >

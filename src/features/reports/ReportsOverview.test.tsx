@@ -124,6 +124,17 @@ describe("ReportsOverview tabs", () => {
     expect(container.querySelector("[data-summary-income]")?.textContent).toBe("$18,000.00");
   });
 
+  it("labels the totals and explains the current month without implying future-dated entries are excluded", () => {
+    const snapshot = snapshotFor(new Date(2026, 10, 16));
+    snapshot.value.flow.total_income = "0.00";
+    read.value = snapshot;
+    show();
+    const summary = container.querySelector("[data-report-summary]")!;
+    expect(summary.querySelector("[data-summary-net]")?.parentElement?.textContent).toContain("Income minus spending");
+    expect(summary.querySelector("[data-summary-rate]")?.parentElement?.textContent).toContain("No income in this period");
+    expect(summary.textContent).toContain("November is still in progress. Totals include entries dated through Nov 30.");
+  });
+
   it("hides the report's controls while Comparisons shows, and keeps them mounted", () => {
     show();
     const controls = container.querySelector<HTMLElement>("[data-reports-controls]")!;
@@ -193,9 +204,28 @@ describe("ReportsOverview tabs", () => {
 
   const savingsLabels = () => [...panelOf("Savings rate").querySelectorAll(".sr-only tbody tr td:first-child")].map((td) => td.textContent);
   const pick = (preset: RangePreset) => {
-    read.value = snapshotFor(new Date(2026, 10, 16), preset);
+    read.value = snapshotFor(new Date(), preset);
     act(() => container.querySelector<HTMLButtonElement>(`[data-range-preset='${preset}']`)!.click());
   };
+
+  it("shows the selected dates for each year, including when the current December is in progress", () => {
+    show({ initialTab: "years" });
+    const yearRow = (year: number) => panelOf("Year by year").querySelector<HTMLTableRowElement>(`[data-report-year="${year}"]`);
+    expect(yearRow(2026)?.cells?.[0]?.textContent).toContain("Jun 1 – Nov 30");
+    pick("last_12");
+    expect(yearRow(2025)?.cells?.[0]?.textContent).toContain("Dec 1 – Dec 31");
+    expect(yearRow(2026)?.cells?.[0]?.textContent).toContain("Jan 1 – Nov 30");
+    act(() => vi.setSystemTime(new Date(2027, 0, 16, 12)));
+    read.value = snapshotFor(new Date(2027, 0, 16), "last_12");
+    show({ initialTab: "years" });
+    expect(yearRow(2027)?.cells?.[0]?.textContent).toContain("Jan 1 – Jan 31");
+    act(() => vi.setSystemTime(new Date(2026, 11, 16, 12)));
+    read.value = snapshotFor(new Date(2026, 11, 16), "last_12");
+    show({ initialTab: "years" });
+    expect(yearRow(2026)?.cells?.[0]?.textContent).toContain("Jan 1 – Dec 31");
+    pick("last_month");
+    expect(container.querySelector("[data-report-summary]")?.textContent).not.toContain("still in progress");
+  });
 
   it("the savings rate trend covers only the chosen range", () => {
     const history = [tx(10, "2026-03-02", "1000.00", "Income"), tx(11, "2026-03-03", "-200.00", "Rent"), ...people];
@@ -212,12 +242,24 @@ describe("ReportsOverview tabs", () => {
     open("Savings rate");
     const panel = panelOf("Savings rate");
     expect(savingsLabels()).toEqual(["Oct", "Nov so far"]);
-    expect(panel.textContent).toContain("November isn't over yet, so its rate is only for the days so far.");
+    expect(panel.textContent).toContain("November is still in progress. Totals include entries dated through Nov 30.");
     expect(panel.querySelector("[data-partial-segment]")).not.toBeNull();
     pick("last_month");
     expect(savingsLabels()).toEqual(["Oct"]);
-    expect(panel.textContent).not.toContain("isn't over yet");
+    expect(panel.textContent).not.toContain("still in progress");
     expect(panel.querySelector("[data-partial-segment]")).toBeNull();
+  });
+
+  it("the savings rate trend says No income, not 0%, for a past month with spending but no income", () => {
+    const history = [tx(10, "2026-09-02", "1000.00", "Income"), tx(11, "2026-10-03", "-200.00", "Rent"), ...people];
+    show({ transactions: history });
+    open("Savings rate");
+    const panel = panelOf("Savings rate");
+    const rows = [...panel.querySelectorAll(".sr-only tbody tr")].map((tr) => [...tr.children].map((c) => c.textContent));
+    expect(rows.slice(0, 2)).toEqual([["Sep", "100%"], ["Oct", "No income"]]);
+    expect(panel.querySelector("[data-partial-segment]")).toBeNull();
+    expect(panel.querySelector("[data-partial-point]")).not.toBeNull();
+    expect(panel.querySelectorAll("svg polyline").length).toBe(0);
   });
 
   it("shows the current month as a hollow point when it is the only month with activity", () => {

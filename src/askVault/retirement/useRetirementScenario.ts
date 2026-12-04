@@ -12,7 +12,7 @@ import type { ConfirmedRetirementScenario, RetirementContext, RetirementContextR
 import {
   RETIREMENT_CHANGED_MESSAGE, buildExploreConfirmation, buildRetirementReview, retirementCompleteEvent, retirementMonthUsable, retirementSavedMonthBeyondLimit, validateRetirementChoicesEvent, withRetirementMonth,
 } from "./retirementScreenContract";
-import type { RetirementChoicesEvent, RetirementReview, RetirementScreen, PreviewCalculation } from "./retirementScreenContract";
+import type { RetirementCarry, RetirementChoicesEvent, RetirementReview, RetirementScreen, PreviewCalculation } from "./retirementScreenContract";
 import type { AskClarification, AskDataRevision, ParseContext } from "../common/types";
 
 type Owner = { data: unknown; reload: unknown; context: string };
@@ -26,6 +26,8 @@ type Pending = {
   /** The last account read this flow accepted. Revalidation and the next step are bound to it. */
   read?: Read; review?: RetirementReview; calculation?: Extract<ReturnType<typeof calculateRetirementScenario>, { kind: "preview" | "extra-deposits-only" | "refused" }>;
   shown?: Shown; openReturnChoice?: boolean; checking?: boolean;
+  /** Set only by "Change the details" on a refusal, for this flow alone. Retiring or cancelling the flow drops it. */
+  carry?: RetirementCarry;
 };
 type View = { question: string; owner: Owner | null; screen: RetirementScreen | null; live: RetirementParseContext | null; clarification: AskClarification | null; openReturnChoice: boolean };
 const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -59,9 +61,9 @@ export function useRetirementScenario(props: { getContext: () => ParseContext; d
   const liveOf = (p: Pending): RetirementParseContext => ({ today: latest.current.getContext().today, investmentAccounts: p.roster ? p.roster.accounts.map(({ id, name }) => ({ id, name })) : dashboardAccounts(latest.current.getContext()) });
   const invalidate = () => { runtime.sequence++; runtime.abort?.abort(); runtime.abort = null; };
   const client = () => runtime.client ??= (latest.current.createClient ?? createFinancialClient)();
-  const showStale = (message = RETIREMENT_CHANGED_MESSAGE, stage: "stale" | "error" = "stale") =>
-    runtime.alive && setView(v => ({ question: v.question, owner: null, clarification: null, openReturnChoice: false, live: parseContext(), screen: { stage, message } }));
-  const retire = (message = RETIREMENT_CHANGED_MESSAGE, stage: "stale" | "error" = "stale") => { if (import.meta.env.TAURI_ENV_DEBUG === "true" || import.meta.env.TAURI_ENV_DEBUG === true) traceRetire(); invalidate(); runtime.pending = null; showStale(message, stage); };
+  const showStale = (message = RETIREMENT_CHANGED_MESSAGE, stage: "stale" | "error" = "stale", limit?: true) =>
+    runtime.alive && setView(v => ({ question: v.question, owner: null, clarification: null, openReturnChoice: false, live: parseContext(), screen: stage === "error" && limit ? { stage, message, limit } : { stage, message } }));
+  const retire = (message = RETIREMENT_CHANGED_MESSAGE, stage: "stale" | "error" = "stale", limit?: true) => { if (import.meta.env.TAURI_ENV_DEBUG === "true" || import.meta.env.TAURI_ENV_DEBUG === true) traceRetire(); invalidate(); runtime.pending = null; showStale(message, stage, limit); };
   const cancel = () => { invalidate(); runtime.pending = null; if (runtime.alive) setView({ question: "", owner: null, screen: null, live: null, clarification: null, openReturnChoice: false }); };
   const publish = (p: Pending, screen: RetirementScreen) => {
     if (runtime.alive && runtime.pending === p && current(p.owner)) {
@@ -76,7 +78,7 @@ export function useRetirementScenario(props: { getContext: () => ParseContext; d
   const settled = <T,>(p: Pending, mine: number, result: RetirementReadResult<T>): result is { status: "read"; value: T } => {
     if (!active(p, mine) || result.status === "cancelled") return false;
     if (result.status === "read") return true;
-    retire(result.message, result.status); return false;
+    retire(result.message, result.status, result.status === "error" ? result.limit : undefined); return false;
   };
 
   useEffect(() => {
@@ -127,7 +129,7 @@ export function useRetirementScenario(props: { getContext: () => ParseContext; d
     try {
       const result = await readRetirementRoster({ client: client(), expectedRevision: roster.revision, signal: abort.signal, isCurrent: () => active(p, mine) && current(p.owner) });
       if (!active(p, mine) || result.status === "cancelled") return;
-      if (result.status !== "read") return retire(result.message, result.status);
+      if (result.status !== "read") return retire(result.message, result.status, result.status === "error" ? result.limit : undefined);
       if (!sameAccounts(result.value.accounts, roster.accounts)) retire();
     } finally { p.checking = false; }
   }
@@ -141,7 +143,7 @@ export function useRetirementScenario(props: { getContext: () => ParseContext; d
     const today = latest.current.getContext().today, saved = p.read?.context.retirementMonth ?? null;
     // A saved month beyond what can be calculated stays saved evidence: explained on the card, never offered as a candidate.
     const savedMonthLimit = monthCandidate === null && p.draft.retirementMonth === null && retirementSavedMonthBeyondLimit(saved, today) ? saved : null;
-    publish(p, { stage: "choices", draft: structuredClone(p.draft), accounts: p.roster!.accounts.map(({ id, name }) => ({ id, name })), today, monthCandidate, savedMonthLimit });
+    publish(p, { stage: "choices", draft: structuredClone(p.draft), accounts: p.roster!.accounts.map(({ id, name }) => ({ id, name })), today, monthCandidate, savedMonthLimit, ...(p.carry ? { carry: { ...p.carry } } : {}) });
   }
   const monthCandidate = (p: Pending, read: Read | undefined) => {
     const month = read?.context.retirementMonth ?? null;
@@ -226,7 +228,7 @@ export function useRetirementScenario(props: { getContext: () => ParseContext; d
     if (result.value.context.source.asOf !== latest.current.getContext().today) return retire();
     const built = buildRetirementReview(event, { context: result.value.context, inflation: result.value.inflation }, liveOf(p));
     if (!built.ok) { p.phase = "other"; return publish(p, { stage: "error", message: built.reason }); }
-    p.read = result.value; p.review = built.review; delete p.calculation; delete p.shown;
+    p.read = result.value; p.review = built.review; delete p.calculation; delete p.shown; delete p.carry;
     p.phase = "review"; publish(p, { stage: "review", review: built.review });
   }
 
@@ -310,7 +312,10 @@ export function useRetirementScenario(props: { getContext: () => ParseContext; d
     }
     // Any core detail can change, so the account is asked again too. The result, the review and the account read are dropped here, so nothing
     // from the previous account (its value, plan, return, inflation or saved month) can reach the next review; the next account is read afresh.
-    p.openReturnChoice = false; delete p.read;
+    p.openReturnChoice = false; delete p.read; delete p.carry;
+    // After a refusal only, what is still valid for this profile and data (the account on the roster, the amount, how often) is offered back. The refused month and return are not.
+    const refused = p.shown === "blocked" ? review.intent : null;
+    if (refused && p.roster!.accounts.some(a => a.id === refused.accountId)) p.carry = { accountId: refused.accountId, amount: refused.extra.amount, cadence: refused.extra.kind };
     p.draft = { sourceText: p.question, accountId: null, extra: { kind: null, amount: null }, startDate: latest.current.getContext().today, retirementMonth: null,
       assumptions: structuredClone(review.questionAssumptions), missing: ["account", "extra-amount", "cadence", "retirement-month"], hints: [] };
     showChoices(p, null);

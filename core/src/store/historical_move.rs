@@ -632,4 +632,109 @@ impl Store {
         }
         Ok(done)
     }
+
+    /// Rows saved, deleted or restored after a recorded balance was taken, but dated on or before it (a late bank
+    /// export, a manual pull after the monthly rollover, deleting a duplicate that export brought). The balance
+    /// reads "everything through its cutoff", so without this such a row never reached the number on screen.
+    /// Handled the way the move engine handles rows arriving in or leaving an account (`plan_account`): every
+    /// recorded checkpoint covering the row's date gains or loses its contribution, and the change flows to the
+    /// checkpoints built on it. Only checkpoints that recorded what they counted are corrected. A balance the
+    /// person typed already includes the row, and a legacy one cannot be corrected without guessing, so for those
+    /// the balance stays as it is and the reason goes to the activity log. A failed correction never fails the
+    /// save, delete or restore: it is rolled back on its own.
+    ///
+    /// A row leaving is planned *before* its change (the change moves its revision, which is how the record is
+    /// matched) and applied after it.
+    pub(super) fn plan_rows_against_saved_balances(
+        &self,
+        account_id: i64,
+        ids: &[i64],
+        incoming: bool,
+    ) -> rusqlite::Result<Option<SavedBalanceEffect>> {
+        let mut rows = Vec::with_capacity(ids.len());
+        for id in ids {
+            let (date, amount, principal, revision): (String, String, Option<String>, i64) = self.conn.query_row(
+                "SELECT date, amount, principal_amount, financial_revision FROM transactions WHERE id = ?1",
+                params![id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )?;
+            let quantity = principal.as_deref().map(parse_decimal).transpose()?.unwrap_or(parse_decimal(&amount)?);
+            rows.push(MovingRow {
+                id: *id,
+                date: parse_date(&date)?,
+                quantity,
+                revision,
+            });
+        }
+        let Some(earliest) = rows.iter().map(|r| r.date).min() else {
+            return Ok(None);
+        };
+        // Cheap exit for the usual case, a row newer than every saved balance.
+        let newest: Option<String> = self.conn.query_row(
+            "SELECT MAX(reset_date) FROM balance_resets WHERE account_id = ?1",
+            params![account_id],
+            |r| r.get(0),
+        )?;
+        if newest.is_none_or(|d| parse_date(&d).is_ok_and(|d| d < earliest)) {
+            return Ok(None);
+        }
+        let (account_type, starting): (String, String) = self.conn.query_row(
+            "SELECT account_type, starting_balance FROM accounts WHERE id = ?1",
+            params![account_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        let plan = self.plan_account(account_id, &account_type, parse_decimal(&starting)?, &rows, incoming)?;
+        Ok(Some(SavedBalanceEffect {
+            account_id,
+            account_type,
+            row_count: rows.len(),
+            operation_id: format!("late-rows-{}-{}", account_id, ids.first().copied().unwrap_or_default()),
+            plan,
+        }))
+    }
+
+    pub(super) fn apply_saved_balance_effect(&self, effect: Option<SavedBalanceEffect>) -> rusqlite::Result<()> {
+        let Some(effect) = effect else {
+            return Ok(());
+        };
+        let name = self.account_name_for_log(effect.account_id);
+        match effect.plan.verdict {
+            Verdict::Automatic if effect.plan.changes.is_empty() => {}
+            Verdict::Automatic => {
+                let applied = self.atomically(|| {
+                    self.apply_node_changes(
+                        effect.account_id,
+                        &effect.account_type,
+                        &effect.plan.changes,
+                        &effect.operation_id,
+                        &mut |_| Ok(()),
+                    )
+                    .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(e.to_string()))))
+                });
+                if applied.is_err() {
+                    self.log_activity(&format!(
+                        "{name}: {} transaction(s) changed but the saved balance record could not be updated",
+                        effect.row_count
+                    ));
+                }
+            }
+            Verdict::NeedsConfirmation | Verdict::Integrity => {
+                self.log_activity(&format!(
+                    "{name}: {} transaction(s) changed without changing a saved balance — {}",
+                    effect.row_count,
+                    effect.plan.reasons.join("; ")
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// What a set of rows would do to an account's saved balances, worked out but not yet written.
+pub(super) struct SavedBalanceEffect {
+    account_id: i64,
+    account_type: String,
+    row_count: usize,
+    operation_id: String,
+    plan: AccountPlan,
 }

@@ -9,6 +9,7 @@ import {
   LAYOUT_PRESETS,
   OLD_DEFAULT_LAYOUT_V1,
   OLD_DEFAULT_LAYOUT_V2,
+  OLD_DEFAULT_LAYOUT_V3,
   STAT_WIDGET_IDS,
   WIDGET_CATALOG,
   accountWidgetId,
@@ -38,8 +39,8 @@ describe("WIDGET_CATALOG / DEFAULT_LAYOUT", () => {
     }
   });
 
-  it("puts the 4 stat cards first in the default layout, in net worth/cash/debt/investments order", () => {
-    expect(DEFAULT_LAYOUT.slice(0, 4)).toEqual(["stat_net_worth", "stat_cash", "stat_debt", "stat_investments"]);
+  it("puts the 4 stat cards right after Safe to spend in the default layout, in net worth/cash/debt/investments order", () => {
+    expect(DEFAULT_LAYOUT.slice(1, 5)).toEqual(["stat_net_worth", "stat_cash", "stat_debt", "stat_investments"]);
   });
 
   it("includes the 4 stat cards in every preset", () => {
@@ -52,14 +53,14 @@ describe("WIDGET_CATALOG / DEFAULT_LAYOUT", () => {
 });
 
 describe("the 1.3.0 Dashboard order (money first, To do next)", () => {
-  it("puts the stat tiles first, then To do, Safe to spend and Runway", () => {
+  it("puts Safe to spend first (beside Ask the Vault), then the stat tiles, To do and Runway (VS-149)", () => {
     expect(DEFAULT_LAYOUT).toEqual([
+      "safe_to_spend",
       "stat_net_worth",
       "stat_cash",
       "stat_debt",
       "stat_investments",
       "needs_a_look",
-      "safe_to_spend",
       "runway",
       "trend_spending",
       "budget_bills",
@@ -162,7 +163,7 @@ describe("the Savings goals card (VS-31 F6)", () => {
   });
 
   it("keeps the 1.3.0 default (without the card) as OLD_DEFAULT_LAYOUT_V2", () => {
-    expect(OLD_DEFAULT_LAYOUT_V2).toEqual(DEFAULT_LAYOUT.filter((id) => id !== "goals_overview"));
+    expect(OLD_DEFAULT_LAYOUT_V2).toEqual(OLD_DEFAULT_LAYOUT_V3.filter((id) => id !== "goals_overview"));
   });
 
   it("gives someone who never customized the 1.3.0 Dashboard the new default, with the card", async () => {
@@ -195,6 +196,52 @@ describe("the Savings goals card (VS-31 F6)", () => {
 
   it("names a layout that is exactly the 1.3.0 order a custom layout in the Layout menu", () => {
     expect(matchingLayoutPreset([...OLD_DEFAULT_LAYOUT_V2])).toBe("custom");
+  });
+});
+
+describe("Safe to spend moves to the top of the default (VS-149)", () => {
+  const savedLayout = (layout: readonly WidgetId[], named: { name: string; widgets: readonly WidgetId[] }[] = []) =>
+    vi.mocked(invoke).mockImplementation(async (_cmd, args) => {
+      const key = (args as { key: string }).key;
+      if (key === "dashboard_layout") return JSON.stringify(layout);
+      if (key === "dashboard_custom_layouts") return JSON.stringify(named);
+      return null;
+    });
+
+  it("keeps the previous default (Safe to spend after To do) as OLD_DEFAULT_LAYOUT_V3", () => {
+    expect(OLD_DEFAULT_LAYOUT_V3).toEqual([
+      "stat_net_worth",
+      "stat_cash",
+      "stat_debt",
+      "stat_investments",
+      "needs_a_look",
+      "safe_to_spend",
+      "runway",
+      "trend_spending",
+      "budget_bills",
+      "recent_transactions",
+      "goals_overview",
+    ]);
+  });
+
+  it("gives someone still on the previous default the new default", async () => {
+    savedLayout(OLD_DEFAULT_LAYOUT_V3);
+    expect(await loadDashboardLayout()).toEqual(DEFAULT_LAYOUT);
+  });
+
+  it("leaves the previous order alone when it is one of the person's own named layouts", async () => {
+    savedLayout(OLD_DEFAULT_LAYOUT_V3, [{ name: "Mine", widgets: OLD_DEFAULT_LAYOUT_V3 }]);
+    expect(await loadDashboardLayout()).toEqual(OLD_DEFAULT_LAYOUT_V3);
+  });
+
+  it("names a layout that is exactly the previous order a custom layout in the Layout menu", () => {
+    expect(matchingLayoutPreset([...OLD_DEFAULT_LAYOUT_V3])).toBe("custom");
+  });
+
+  it("does not move Safe to spend for someone who arranged their own Dashboard", async () => {
+    const mine: WidgetId[] = ["stat_net_worth", "safe_to_spend", "recent_transactions"];
+    savedLayout(mine);
+    expect(await loadDashboardLayout()).toEqual(mine);
   });
 });
 

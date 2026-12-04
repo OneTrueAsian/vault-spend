@@ -1,7 +1,8 @@
 import { hiddenAccountCount } from "../../shared/lib/hiddenAccounts";
 import "./DashboardCards.css";
 import "./FirstRunChecklist.css";
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { isPrivacyOn, subscribePrivacy } from "../../shared/lib/privacy";
 import { Info, Leaf } from "lucide-react";
 import { CategoryIcon, BucketIcon, BudgetGroupIcon, IconEntryGlyph, flatIconEntry } from "../../shared/ui/icons";
 import type {
@@ -34,11 +35,12 @@ import { netWorthByMember } from "../../shared/lib/memberBreakdowns";
 import {
   matchingLayoutPreset,
   parseWidgetId,
+  widgetLabel,
   type FixedWidgetId,
   type WidgetId,
 } from "../../shared/lib/dashboardLayout";
 import { answerTransactionQuestion } from "../../transactionQa";
-import { AskVaultCard } from "../../AskVaultCard";
+import { AskVaultCard, useAskVaultDraft } from "../../AskVaultCard";
 import { prepareVendors } from "../../askVault/common/vendor";
 import type { ParseContext } from "../../askVault/common/types";
 import { ledgerSignature } from "../../askVault/common/ledgerSignature";
@@ -47,7 +49,10 @@ import { categoryWatchTotals, usualMonth, watchFilterValues, watchHistory, watch
 import { useDashboardLayoutCustomization } from "./useDashboardLayoutCustomization";
 import { DashboardLayoutToolbar } from "./DashboardLayoutToolbar";
 import { FirstRunChecklist } from "./FirstRunChecklist";
-import { attentionItems, type AttentionKind } from "./needsAttention";
+import { moveByStep, visiblePosition } from "./widgetOrder";
+import { DashboardSortable, SortableCard, dragClasses } from "./DashboardSortable";
+import { ReorderList, useNarrowWindow } from "./ReorderList";
+import { ATTENTION_ACTION, attentionItems, type AttentionKind } from "./needsAttention";
 import { effectiveBudget, monthElapsed } from "../../shared/lib/budgetPlan";
 import { budgetGroupFillClass } from "../budgets/colourStatus";
 import { SafeToSpendCard } from "./SafeToSpendCard";
@@ -108,6 +113,9 @@ const wholeDollars = (amount: number) => {
 /** VS-60: a tile figure too wide for its tile may break only after a thousands comma, never inside a digit
   group ("-$9,999,999,00" / "2.99" read as two numbers). The text itself is unchanged. */
 function TileAmount({ text }: { text: string }) {
+  // Hide amounts masks one text node at a time, so while it is on the figure must be a single node.
+  const hidden = useSyncExternalStore(subscribePrivacy, isPrivacyOn, () => false);
+  if (hidden) return <>{text}</>;
   return <>{text.split(",").map((part, i) => <Fragment key={i}>{i > 0 && <>,<wbr /></>}{part}</Fragment>)}</>;
 }
 export function DashboardView({
@@ -143,6 +151,7 @@ export function DashboardView({
   onOpenInvestments,
   onOpenReports,
   onOpenAccounts,
+  onOpenIdleAccounts,
   onOpenBuckets,
   onOpenUncategorized,
   onOpenLedgerFiltered,
@@ -227,6 +236,8 @@ export function DashboardView({
   onOpenInvestments: (tab?: InvestmentsTab) => void;
   onOpenReports: (tab?: ReportsTab) => void;
   onOpenAccounts: () => void;
+  /** Opens Accounts listing only the accounts that have gone quiet (the To do "Check accounts" row). Falls back to `onOpenAccounts`. */
+  onOpenIdleAccounts?: () => void;
   onOpenBuckets: () => void;
   /** Opens Transactions already filtered to just the uncategorized ones. */
   onOpenUncategorized: () => void;
@@ -261,10 +272,20 @@ export function DashboardView({
   const [showBudgetAlerts, setShowBudgetAlerts] = useState(false);
 
   const layout = useDashboardLayoutCustomization(layoutWidgets);
-  const { customizeMode, dragWidgetId, setDragWidgetId, customPresets } = layout;
+  const { customizeMode, customPresets } = layout;
+  // At a narrow window, Customize shows a list of buttons in place of the cards (VS-151); dragging is off then.
+  const narrowWindow = useNarrowWindow();
+  const showReorderList = customizeMode && narrowWindow;
+  // Spoken after every move so a screen reader hears where the widget went.
+  const [layoutAnnouncement, setLayoutAnnouncement] = useState("");
+  // Bumped on every move so the same message twice in a row still replaces the text node and is spoken again.
+  const [layoutAnnouncementCount, setLayoutAnnouncementCount] = useState(0);
+  useEffect(() => {
+    if (!customizeMode) setLayoutAnnouncement("");
+  }, [customizeMode]);
 
   const checklistSteps = [
-    { done: accounts.length > 0, label: "Add an account", detail: "Checking, savings, credit card — whatever you track.", onClick: onOpenTransactions },
+    { done: accounts.length > 0, label: "Add an account", detail: "Checking, savings, credit card — whatever you track.", onClick: onAddAccount },
     { done: transactions.length > 0, label: "Import or add transactions", detail: "Import a CSV from your bank, or add one by hand.", onClick: onOpenTransactions },
     { done: (report?.budget_actuals.length ?? 0) > 0, label: "Set up your budget", detail: "Give at least one category a monthly amount.", onClick: onOpenBudget },
   ];
@@ -517,8 +538,10 @@ export function DashboardView({
       if (monthReviewOffer) onOpenMonthReview(monthReviewOffer.year, monthReviewOffer.month);
     } else if (kind === "uncategorized") onOpenUncategorized();
     else if (kind === "bills_due" || kind === "bills_missed" || kind === "price_changes") onOpenRecurring();
+    else if (kind === "stale_accounts") (onOpenIdleAccounts ?? onOpenAccounts)();
     else onOpenAccounts();
   }
+
 
   const widgetContent: Record<FixedWidgetId, React.ReactNode> = {
     stat_net_worth: (
@@ -670,6 +693,7 @@ export function DashboardView({
                       {item.label}
                       {item.detail && <span className="todo-detail"> — {item.detail}</span>}
                     </span>
+                    <span className="todo-action">{ATTENTION_ACTION[item.kind]}</span>
                     <span className="todo-chevron" aria-hidden="true">
                       ›
                     </span>
@@ -1132,30 +1156,64 @@ export function DashboardView({
     return renderInvestmentWidget(parsed.accountName);
   }
 
+  // Position and total count only what is on screen: Safe to spend stays in the saved layout while it is switched off.
+  function announceMove(id: WidgetId, order: WidgetId[]) {
+    const { position, total } = visiblePosition(order, id, isHiddenWidget);
+    setLayoutAnnouncement(`Moved ${widgetLabel(id)} to position ${position} of ${total}.`);
+    setLayoutAnnouncementCount((n) => n + 1);
+  }
+
+  // A widget that is in the layout but not shown (Safe to spend while it is turned off) must not count as a
+  // neighbour: an arrow that swapped with it would change nothing on screen yet save a different order.
+  const isHiddenWidget = useCallback((id: WidgetId) => id === "safe_to_spend" && !safeToSpendEnabled, [safeToSpendEnabled]);
+  function neighbourIndex(index: number, dir: -1 | 1): number | null {
+    for (let i = index + dir; i >= 0 && i < layoutWidgets.length; i += dir) {
+      if (!isHiddenWidget(layoutWidgets[i])) return i;
+    }
+    return null;
+  }
+
+  // A card that joins or leaves a row (or the top Safe to spend row) is re-created, which drops focus from the arrow that
+  // was just pressed; put it back on that card's same arrow, or the other one when this one has nowhere left to go (DASH-5).
+  const pendingArrowFocus = useRef<{ id: WidgetId; label: "Move up" | "Move down" } | null>(null);
+  useLayoutEffect(() => {
+    const pending = pendingArrowFocus.current;
+    if (!pending) return;
+    pendingArrowFocus.current = null;
+    const card = Array.from(document.querySelectorAll<HTMLElement>("[data-widget-id]")).find((el) => el.dataset.widgetId === pending.id);
+    const other = pending.label === "Move up" ? "Move down" : "Move up";
+    for (const label of [pending.label, other]) {
+      const arrow = card?.querySelector<HTMLButtonElement>(`.dashboard-widget-controls button[aria-label="${label}"]`);
+      if (arrow && !arrow.disabled) {
+        arrow.focus();
+        return;
+      }
+    }
+  });
+
   function moveWidget(index: number, dir: -1 | 1) {
-    const target = index + dir;
-    if (target < 0 || target >= layoutWidgets.length) return;
-    const next = [...layoutWidgets];
-    [next[index], next[target]] = [next[target], next[index]];
+    const next = moveByStep(layoutWidgets, layoutWidgets[index], dir, isHiddenWidget);
+    if (next === layoutWidgets) return;
+    pendingArrowFocus.current = { id: layoutWidgets[index], label: dir < 0 ? "Move up" : "Move down" };
     onSetLayoutWidgets(next);
+    announceMove(layoutWidgets[index], next);
+  }
+
+  // Every finished move, from a drag or the narrow-window list, is saved once and spoken once.
+  function commitMove(next: WidgetId[], movedId: WidgetId) {
+    onSetLayoutWidgets(next);
+    announceMove(movedId, next);
   }
 
   function removeWidget(id: WidgetId) {
     onSetLayoutWidgets(layoutWidgets.filter((w) => w !== id));
   }
 
-  // Same drag-and-drop convention as the sidebar nav's own reordering
-  // (App.tsx's `handleNavDrop`/`dragNavTab`) — the ↑/↓ buttons above cover
-  // the same ground for anyone who'd rather click than drag.
-  function handleWidgetDrop(targetId: WidgetId) {
-    if (!dragWidgetId || dragWidgetId === targetId) {
-      setDragWidgetId(null);
-      return;
-    }
-    const next = layoutWidgets.filter((id) => id !== dragWidgetId);
-    next.splice(next.indexOf(targetId), 0, dragWidgetId);
-    onSetLayoutWidgets(next);
-    setDragWidgetId(null);
+  // The narrow list removes through the same path as the card's ✕, and says so, since no card disappears from view there.
+  function removeWidgetFromList(id: WidgetId) {
+    removeWidget(id);
+    setLayoutAnnouncement(`Removed ${widgetLabel(id)}.`);
+    setLayoutAnnouncementCount((n) => n + 1);
   }
 
   const presetKey = matchingLayoutPreset(layoutWidgets, customPresets);
@@ -1168,10 +1226,11 @@ export function DashboardView({
   // instead of each stretching to the full Dashboard width, in the common
   // case where they haven't been split apart by another widget dragged in
   // between them.
-  type LayoutRow = { key: WidgetId; ids: WidgetId[]; startIndex: number; isCompactRow: boolean; isPairRow: boolean };
-  const layoutRows = useMemo(() => {
+  type LayoutRow = { key: WidgetId; ids: WidgetId[]; isCompactRow: boolean; isPairRow: boolean };
+  // Built from the saved order, or from the live order while a card is held (the sortable hands it to us).
+  function rowsFor(order: WidgetId[]): LayoutRow[] {
     const rows: LayoutRow[] = [];
-    layoutWidgets.forEach((id, index) => {
+    order.forEach((id) => {
       if (id === "safe_to_spend" && !safeToSpendEnabled) return;
       const compact = isCompactWidget(id);
       const last = rows[rows.length - 1];
@@ -1180,55 +1239,78 @@ export function DashboardView({
       } else if (isPairWidget(id) && last?.isPairRow && last.ids.length === 1) {
         last.ids.push(id);
       } else {
-        rows.push({ key: id, ids: [id], startIndex: index, isCompactRow: compact, isPairRow: isPairWidget(id) });
+        rows.push({ key: id, ids: [id], isCompactRow: compact, isPairRow: isPairWidget(id) });
       }
     });
     return rows;
-  }, [layoutWidgets, safeToSpendEnabled]);
+  }
 
   // One widget that shares a row with others (a compact card, or one of the Recent transactions / Savings
   // goals pair), with its own drag handle and Customize controls.
-  function renderRowItem(id: WidgetId, index: number, wrapClass: string) {
+  function renderRowItem(id: WidgetId, wrapClass: string) {
+    // The arrows work on the saved order, whatever order a held card has put on screen.
+    const index = layoutWidgets.indexOf(id);
     return (
-      <div
-        key={id}
-        data-widget-id={id}
-        className={customizeMode ? wrapClass : undefined}
-        draggable={customizeMode}
-        onDragStart={() => setDragWidgetId(id)}
-        onDragOver={(e) => customizeMode && e.preventDefault()}
-        onDrop={() => handleWidgetDrop(id)}
-        onDragEnd={() => setDragWidgetId(null)}
-      >
-        {customizeMode && (
-          <div className="dashboard-widget-controls">
-            <button
-              type="button"
-              className="modal-secondary"
-              onClick={() => moveWidget(index, -1)}
-              disabled={index === 0}
-              aria-label="Move up"
-            >
-              ↑
-            </button>
-            <button
-              type="button"
-              className="modal-secondary"
-              onClick={() => moveWidget(index, 1)}
-              disabled={index === layoutWidgets.length - 1}
-              aria-label="Move down"
-            >
-              ↓
-            </button>
-            <button type="button" className="modal-secondary" onClick={() => removeWidget(id)} aria-label="Remove widget">
-              ✕
-            </button>
+      <SortableCard key={id} id={id}>
+        {(card) => (
+          <div
+            ref={card.cardRef}
+            data-widget-id={id}
+            className={customizeMode ? wrapClass + dragClasses(card) : undefined}
+          >
+            {customizeMode && (
+              <div className="dashboard-widget-controls">
+                <button type="button" className="dashboard-widget-grip" title="Drag to move" {...card.gripProps}>⋮⋮</button>
+                <button
+                  type="button"
+                  className="modal-secondary"
+                  onClick={() => moveWidget(index, -1)}
+                  disabled={neighbourIndex(index, -1) === null}
+                  aria-label="Move up"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  className="modal-secondary"
+                  onClick={() => moveWidget(index, 1)}
+                  disabled={neighbourIndex(index, 1) === null}
+                  aria-label="Move down"
+                >
+                  ↓
+                </button>
+                <button type="button" className="modal-secondary" onClick={() => removeWidget(id)} aria-label="Remove widget">
+                  ✕
+                </button>
+              </div>
+            )}
+            {renderWidget(id)}
           </div>
         )}
-        {renderWidget(id)}
-      </div>
+      </SortableCard>
     );
   }
+
+  // Safe to spend sits beside Ask the Vault in one top row when it is on, has something to show, and is first
+  // in the layout (VS-149, owner decision following the demo). In every other case Ask the Vault stays the
+  // full card under the title.
+  // While a card is held the order drawn is the live one, so the hero slot follows the held card in and out (D-013).
+  const listRef = useRef<HTMLDivElement>(null);
+  const heroAvailable = safeToSpendEnabled && safeToSpendForecast !== null;
+  const askDraft = useAskVaultDraft();
+  const askCard = (
+    <AskVaultCard
+      draft={askDraft}
+      ready={preparedAskMerchants === askMerchants}
+      getContext={getAskContext}
+      legacyAsk={legacyAsk}
+      dataKey={askDataKey}
+      reloadKey={transactions}
+      accountNames={accountNames}
+      onOpenTransactions={onOpenLedgerFiltered}
+      onOpenAccounts={onOpenAccounts}
+    />
+  );
 
   return (
     <div className="reports-view">
@@ -1255,17 +1337,27 @@ export function DashboardView({
           </button>
         </div>
       </div>
-      {/* Owner decision (1.3.0): Ask the Vault stays this big card, directly under the title row.
-          Don't shrink it into the title row. DashboardView.test.tsx and feature270 pin this. */}
-      <AskVaultCard
-        ready={preparedAskMerchants === askMerchants}
-        getContext={getAskContext}
-        legacyAsk={legacyAsk}
-        dataKey={askDataKey}
-        reloadKey={transactions}
-        accountNames={accountNames}
-        onOpenTransactions={onOpenLedgerFiltered}
-      />
+      {!customizeMode && <FirstRunChecklist steps={checklistSteps} noAccounts={accounts.length === 0} />}
+      {/* After setup, Ask the Vault stays this big card, directly under the title row; don't shrink
+          it into the title row. DashboardView.test.tsx and feature270 pin this. The one exception (VS-149, the
+          owner's later decision to follow the demo): Safe to spend on and first puts the two side by side below. */}
+      {/* Only the grip on a card drags it. The sortable saves once, when a card is dropped; onCommit is the one place
+          a drag reaches onSetLayoutWidgets, and it speaks through the same live region as the arrows (so the
+          sortable's own spoken message is not used). The Ask the Vault card and the toolbar are drawn inside it
+          because where Ask the Vault sits depends on the order drawn, but they are not part of the list of cards
+          (a card let go over them is let go outside the list). */}
+      <DashboardSortable
+        order={layoutWidgets}
+        disabled={!customizeMode || showReorderList}
+        isHidden={isHiddenWidget}
+        labelOf={widgetLabel}
+        listRef={listRef}
+        onCommit={commitMove}
+      >
+      {(drawnOrder) => {
+      const heroSafe = !showReorderList && heroAvailable && drawnOrder[0] === "safe_to_spend";
+      return (<>
+      {!heroSafe && askCard}
 
       <DashboardLayoutToolbar
         onSetLayoutWidgets={onSetLayoutWidgets}
@@ -1274,13 +1366,27 @@ export function DashboardView({
         layout={layout}
       />
 
-      <FirstRunChecklist steps={checklistSteps} />
+      <div className="dashboard-card-rows" ref={listRef}>
+      {heroSafe && (
+        <div className="dashboard-hero-row">
+          {renderRowItem("safe_to_spend", "dashboard-stat-wrap")}
+          {askCard}
+        </div>
+      )}
 
-      {layoutRows.map((row) =>
+      {customizeMode && (
+        <p className="sr-only" role="status" data-layout-announcer>
+          <span key={layoutAnnouncementCount}>{layoutAnnouncement}</span>
+        </p>
+      )}
+
+      {showReorderList && <ReorderList order={layoutWidgets} isHidden={isHiddenWidget} labelOf={widgetLabel} onCommit={commitMove} onRemove={removeWidgetFromList} />}
+
+      {!showReorderList && rowsFor(heroSafe ? drawnOrder.filter((id) => id !== "safe_to_spend") : drawnOrder).map((row) =>
         row.isCompactRow ? (
           <div key={row.key} className={customizeMode ? "dashboard-widget-customizing" : undefined}>
             <div className="stats dashboard-stat-row">
-              {row.ids.map((id, offset) => renderRowItem(id, row.startIndex + offset, "dashboard-stat-wrap"))}
+              {row.ids.map((id) => renderRowItem(id, "dashboard-stat-wrap"))}
             </div>
             {hiddenCount > 0 && (
               <p className="field-hint hidden-accounts-note">
@@ -1301,49 +1407,17 @@ export function DashboardView({
         ) : row.isPairRow && row.ids.length === 2 ? (
           <div key={row.key} className={customizeMode ? "dashboard-widget-customizing" : undefined}>
             <div className="grid-2 dashboard-pair-row">
-              {row.ids.map((id, offset) => renderRowItem(id, row.startIndex + offset, "dashboard-stat-wrap"))}
+              {row.ids.map((id) => renderRowItem(id, "dashboard-stat-wrap"))}
             </div>
           </div>
         ) : (
-          <div
-            key={row.key}
-            data-widget-id={row.ids[0]}
-            className={customizeMode ? "dashboard-widget-customizing" : undefined}
-            draggable={customizeMode}
-            onDragStart={() => setDragWidgetId(row.ids[0])}
-            onDragOver={(e) => customizeMode && e.preventDefault()}
-            onDrop={() => handleWidgetDrop(row.ids[0])}
-            onDragEnd={() => setDragWidgetId(null)}
-          >
-            {customizeMode && (
-              <div className="dashboard-widget-controls">
-                <button
-                  type="button"
-                  className="modal-secondary"
-                  onClick={() => moveWidget(row.startIndex, -1)}
-                  disabled={row.startIndex === 0}
-                  aria-label="Move up"
-                >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  className="modal-secondary"
-                  onClick={() => moveWidget(row.startIndex, 1)}
-                  disabled={row.startIndex === layoutWidgets.length - 1}
-                  aria-label="Move down"
-                >
-                  ↓
-                </button>
-                <button type="button" className="modal-secondary" onClick={() => removeWidget(row.ids[0])} aria-label="Remove widget">
-                  ✕
-                </button>
-              </div>
-            )}
-            {renderWidget(row.ids[0])}
-          </div>
+          renderRowItem(row.ids[0], "dashboard-widget-customizing")
         ),
       )}
+      </div>
+      </>);
+      }}
+      </DashboardSortable>
     </div>
   );
 }

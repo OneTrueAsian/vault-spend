@@ -1,5 +1,5 @@
 /**
- * VP-11 method step 4 (Validation-Plan.md:160-168), EX-05/EX-06 (Requirements-Checklist.md:196-197): every factual claim the in-app Help and the Tips paragraph
+ * VP-11 method step 4 (Validation-Plan.md:160-168), EX-05/EX-06 (Requirements-Checklist.md:196-197): every factual claim the in-app Help (the Tips panel's old paragraph was moved into Help entries, so its T- claims are covered by the H- ones)
  * make about Ask the Vault, mapped to the behavior it describes and the test that proves it. Test-only.
  * - `excerpt` must still appear (whitespace-normalized) in `source`, so rewording a claim forces this map to be revisited.
  * - Each test reference must name a file and a title fragment that exists in it, so a renamed or deleted test cannot silently keep a claim "covered".
@@ -61,10 +61,4 @@ export const CLAIMS: Claim[] = [
   { id: "H4-12", source: "src/HelpView.tsx", excerpt: "These are illustrations, not a prediction", behavior: "The result says so.", tests: [t(E, "351 months: exact deposits $17,550.00")] },
   { id: "H4-13", source: "src/HelpView.tsx", excerpt: "They leave out taxes, fees, an employer match, contribution limits and any advice about what to do.", behavior: "The result states what is left out.", tests: [t(E, "351 months: exact deposits $17,550.00")] },
   { id: "H4-14", source: "src/HelpView.tsx", excerpt: "Changing a related plan, holding, price or account, a new day, locking, switching profiles or editing the question closes the result", behavior: "Each listed change retires the open result.", tests: [t(RC, "retires an open result the moment a plan is saved elsewhere in the app"), t(E, "editing the extra to $75 retires the result"), t(E, "M5: a new day closes the result"), t(E, "M5: switching profile (a new data key) closes the result"), t(E, "M5: the write %s elsewhere in the app closes the result at once"), t(E, "locking: the card going away while a reply is pending drops the reply")] },
-  // ---- Tips paragraph (AskVaultCard.tsx:203-216) ------------------------------------------------------------------------------------------------
-  { id: "T-01", source: "src/AskVaultCard.tsx", excerpt: "Add \"same days last month\" to compare matching dates.", behavior: "Matching dates are compared.", tests: [t(E, "same days last month")] },
-  { id: "T-02", source: "src/AskVaultCard.tsx", excerpt: "Monthly averages leave out months without enough recording evidence.", behavior: "Left-out months are named.", tests: [t(E, "an average per recorded month")] },
-  { id: "T-03", source: "src/AskVaultCard.tsx", excerpt: "You can also ask what you would save by spending less each month or just once.", behavior: "Both monthly and one-time cuts are supported.", tests: [t(E, "What if I cut Groceries by $50 once on November 5, 2026 saves $50.00 once")] },
-  { id: "T-04", source: "src/AskVaultCard.tsx", excerpt: "For a savings target, say whether it is per month or a total over dates.", behavior: "Both target kinds work.", tests: [t(C4, "distinguishes a whole-period target from monthly"), t(E, "M07 $200 in total this year is $200.00")] },
-  { id: "T-05", source: "src/AskVaultCard.tsx", excerpt: "You confirm your saved plan first; this changes nothing.", behavior: "Plan confirmation precedes the result; nothing is changed.", tests: [t(E, "351 months: exact deposits $17,550.00")] },
 ];

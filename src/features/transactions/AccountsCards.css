@@ -195,6 +195,20 @@
 .account-card .bal { font-variant-numeric: tabular-nums; }
 .account-card .bal.neg { color: var(--negative); }
 .account-card .account-name-detail-static { display: block; overflow-wrap: anywhere; }
+/* "No activity in N days": plain text colour on the page background so contrast holds in every style; the accent outline carries the attention. */
+.account-card .account-idle-chip {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 1px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.account-summary-scope { grid-column: 1 / -1; }
+.idle-only-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.account-group-subtotal { text-align: end; }
 .account-card button.amount-editable:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .account-card .amount-edit-input { width: 150px; max-width: 100%; }
 
@@ -214,6 +228,7 @@
 
 .account-group-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -317,8 +332,10 @@
   .accounts-view .accounts-groups > .account-group { grid-column: auto; grid-row: auto; }
 }
 
-.accounts-view .accounts-column { display: grid; gap: 18px; min-width: 0; align-content: start; }
-.accounts-view .accounts-column > .account-group { margin: 0; }
+/* The single track must be allowed to shrink (minmax(0, 1fr)) and the group to be narrower than its content: with an `auto` track
+   a group card's own minimum width pushed the column 28px past the page at 390px wide (VS-152). */
+.accounts-view .accounts-column { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; align-content: start; }
+.accounts-view .accounts-column > .account-group { margin: 0; min-width: 0; }
 
 /* VS-31 stream A: "What you own and owe". Nothing is written inside the bar, so the key
    under it names every kind with its amount. Theme variables only. */

@@ -1,6 +1,5 @@
-// E2E test: three fields that used to render as unstyled browser inputs now
+// E2E test: two fields that used to render as unstyled browser inputs now
 // carry the app's standard entry-field styling, in light and dark:
-//   - Dashboard -> Safe to spend -> "Keep a buffer of $"
 //   - Investments -> Goal projection -> Save as goal -> the goal name
 //   - Settings -> Data -> Backups -> the second backup folder
 // The yardstick is the Transactions search box (`.ledger-filters input`): same
@@ -102,10 +101,7 @@ try {
     if (!reference) throw new Error("no Transactions search box to compare against");
     if (reference.borderTopStyle !== "solid" || reference.borderRadius === "0px") throw new Error(`the yardstick itself looks unstyled: ${JSON.stringify(reference)}`);
 
-    await goTo("Dashboard");
-    await (await browser.$(".safe-buffer input")).waitForExist({ timeout: 15000 });
-    assertSame("Safe to spend buffer input", await styleOf(".safe-buffer input"), { ...reference }, theme);
-    await assertSameRing("Safe to spend input", ".safe-buffer input", referenceRing, theme);
+    // The Safe to spend buffer is a slider now (redesign), not a text box, so it is no longer compared here.
 
     await goTo("Investments");
     // The goal projection is in Investments' "Growth calculator" tab (VS-31).

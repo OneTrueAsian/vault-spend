@@ -575,6 +575,13 @@ describe("the screens that stop short of a number", () => {
     expect(h.onRestart).toHaveBeenCalled();
   });
 
+  it("VS-157: a question it cannot do offers supported questions, not a Try again that would repeat the same question", () => {
+    const onTry = vi.fn(), h = handlers();
+    act(() => root.render(<SpendingScenarioDialog screen={{ stage: "error", message: "I can't do that kind of what-if.", suggest: true }} {...h} onTry={onTry} />));
+    expect([...document.querySelectorAll("button")].some(b => b.textContent === "Try again")).toBe(false);
+    click(button("What can I cut back on?")); expect(onTry).toHaveBeenCalledWith("What can I cut back on?"); expect(h.onRestart).not.toHaveBeenCalled();
+    click(button("Close")); expect(h.onClose).toHaveBeenCalled();
+  });
   it("an error is plain, says nothing was calculated and can be retried", () => {
     const h = mount({ stage: "error", message: "I couldn't answer that right now. Try again in a moment." });
     expect(document.querySelector("[role='alert']")!.textContent).toBe("I couldn't answer that right now. Try again in a moment. Nothing was calculated.");

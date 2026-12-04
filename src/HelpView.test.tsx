@@ -35,6 +35,24 @@ describe("HelpView", () => {
     expect(text).toContain("Account move history");
   });
 
+  it("explains how to reorder Dashboard cards by grip, arrows, narrow list and keyboard", () => {
+    const input = container.querySelector<HTMLInputElement>('input[type="search"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "reorder cards");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const text = (container.textContent ?? "").replace(/\s+/g, " ");
+    expect(text).toContain("How do I change which cards the Dashboard shows?");
+    expect(text).toContain("grip");
+    expect(text).toContain("up and down arrows");
+    expect(text).toContain("To top");
+    expect(text).toContain("Move before");
+    expect(text).toContain("Space to pick up");
+    expect(text).toContain("Esc to cancel");
+    expect(text).not.toContain("drag them to reorder");
+    expect(text).not.toContain("drag to reorder");
+  });
+
   it("describes current property values without promising historical valuations", () => {
     const input = container.querySelector<HTMLInputElement>('input[type="search"]')!;
     act(() => {
@@ -283,6 +301,16 @@ describe("HelpView", () => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect(container.textContent).toContain("Transactions");
+  });
+  it("finds the Member column help when searching for \"Member column\"", () => {
+    const input = container.querySelector<HTMLInputElement>("input[type=search], input[placeholder*=earch]")!;
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setter.call(input, "Member column");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(container.textContent).not.toContain("No results for");
+    expect(container.textContent).toContain("The Member column appears as soon as you add a person");
   });
   it("explains the age-based comparisons: gross income, age groups, past data, unavailable benchmarks and privacy", () => {
     const text = container.textContent ?? "";

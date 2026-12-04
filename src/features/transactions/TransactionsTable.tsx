@@ -34,7 +34,7 @@ interface TransactionsTableProps {
   setTransactionsScrollEl: React.Dispatch<React.SetStateAction<HTMLDivElement | null>>;
   transactionDensity: TransactionDensity;
   transactionsNarrow: boolean;
-  /** The Member column shows only with two or more family members (see App.tsx). */
+  /** The Member column shows when there is at least one family member (see `shouldShowMemberColumn`). */
   showMemberCol: boolean;
   appSettings: AppSettings;
   selectAllBatch: SelectAllBatch | null;
@@ -109,6 +109,7 @@ interface TransactionsTableProps {
   setExpandedSplitId: React.Dispatch<React.SetStateAction<number | null>>;
   filteredTransactions: Transaction[];
   transactions: Transaction[];
+  emptyAction?: { label: string; onClick: () => void; disabled?: boolean };
 }
 
 export function TransactionsTable({
@@ -188,13 +189,20 @@ export function TransactionsTable({
   setExpandedSplitId,
   filteredTransactions,
   transactions,
+  emptyAction,
 }: TransactionsTableProps) {
   // Keyboard focus never falls to the page: when a row's delete confirm or tag field closes while
   // it held focus (Cancel, Enter, Escape, or the confirm timing out), focus goes back to that row's
   // ⋯. A blur to somewhere else is left alone, and a row that is gone (deleted) has nothing to take it.
   const lastConfirmingId = useRef(confirmingDeleteId);
   const lastTaggingId = useRef(taggingId);
+  // The empty-state button sits in the row that disappears once it works (Clear filters), so focus goes to the table.
+  const emptyActionUsed = useRef(false);
   useLayoutEffect(() => {
+    if (emptyActionUsed.current && filteredTransactions.length > 0) {
+      emptyActionUsed.current = false;
+      if (document.activeElement === document.body) document.querySelector<HTMLElement>(".ledger-table-scroll")?.focus();
+    }
     const giveBackFocus = (id: number | null) => {
       const active = document.activeElement;
       if (id === null || (active && active !== document.body)) return;
@@ -220,11 +228,8 @@ export function TransactionsTable({
     covered.forEach((el) => el.setAttribute("inert", ""));
     return () => covered.forEach((el) => el.removeAttribute("inert"));
   }, [confirmingDeleteId]);
-  // With exactly one family member the Member column stays hidden; the row's ⋯ menu then says (and
-  // changes) whether the row belongs to that person, so the information isn't lost.
-  const onlyMember = !showMemberCol && familyMembers.length === 1 ? familyMembers[0] : null;
   return (
-    <div className="ledger-table-scroll" ref={setTransactionsScrollEl}>
+    <div className="ledger-table-scroll" ref={setTransactionsScrollEl} tabIndex={-1}>
       <table className={transactionDensity === "compact" ? "ledger ledger-compact" : "ledger"}>
         <colgroup>
           <col style={{ width: transactionsNarrow ? "6%" : "4%" }} />
@@ -442,18 +447,6 @@ export function TransactionsTable({
               budgetExclusionEnabled: appSettings.budget_exclusion_enabled,
               isTransfer: isTransferTransaction(t),
             }).map((action) => ({ label: action.label, onSelect: runAction[action.id], danger: action.id === "delete" }));
-            const menuItems: RowMenuItem[] = onlyMember
-              ? [
-                  ...actionItems.slice(0, -1),
-                  {
-                    kind: "check",
-                    label: `Belongs to ${onlyMember.name}`,
-                    checked: t.member_id === onlyMember.id,
-                    onToggle: (next) => void handleMemberChangeForTransaction(t.id, next ? String(onlyMember.id) : ""),
-                  },
-                  ...actionItems.slice(-1),
-                ]
-              : actionItems;
             const closeTagging = () => {
               setTaggingId(null);
               setNewTagText((prev) => ({ ...prev, [t.id]: "" }));
@@ -645,7 +638,7 @@ export function TransactionsTable({
                         </span>
                       </span>
                     ) : (
-                      <RowMenu label={`Actions for "${t.description}"`} items={menuItems} />
+                      <RowMenu label={`Actions for "${t.description}"`} items={actionItems} />
                     )}
                   </td>
                 </tr>
@@ -657,7 +650,7 @@ export function TransactionsTable({
                           <span>Account</span>
                           {accountField}
                         </label>
-                        {/* Unlike the wide table's Member column, kept with one person too, so a row can still be assigned. */}
+                        {/* The narrow layout has no Member column; the Details panel is where a row's person is set. */}
                         {familyMembers.length >= 1 && (
                           <label className="ledger-details-field">
                             <span>Member</span>
@@ -739,9 +732,10 @@ export function TransactionsTable({
           {filteredTransactions.length === 0 && (
             <tr>
               <td colSpan={transactionColumnCount} className="empty-state">
-                {transactions.length === 0
-                  ? "No transactions yet — import a CSV to get started."
-                  : "No transactions match your filters."}
+                <p>{transactions.length === 0 ? "No transactions yet." : "No transactions match your filters."}</p>
+                {emptyAction && <button type="button" className="modal-secondary" onClick={() => { emptyActionUsed.current = true; emptyAction.onClick(); }} disabled={emptyAction.disabled}>
+                  {emptyAction.label}
+                </button>}
               </td>
             </tr>
           )}

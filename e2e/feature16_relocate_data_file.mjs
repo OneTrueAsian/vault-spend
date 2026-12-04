@@ -55,7 +55,7 @@ try {
   if (!cardText.includes("Export a copy")) {
     throw new Error(`expected an "Export a copy" action, got:\n${cardText}`);
   }
-  if (!cardText.toLowerCase().includes("doesn't change what vault spend is using now")) {
+  if (!cardText.toLowerCase().includes("doesn't change the file vault spend is using now")) {
     throw new Error(`expected explainer copy distinguishing export from relocate, got:\n${cardText}`);
   }
   console.log('"Export a copy" renders alongside "Move data file" with its own explainer');

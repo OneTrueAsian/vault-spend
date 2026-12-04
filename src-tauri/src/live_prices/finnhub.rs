@@ -28,10 +28,7 @@ async fn fetch_quote_from(client: &reqwest::Client, api_key: &str, symbol: &str,
         .await
         .map_err(|_| super::message::unreachable("Finnhub"))?;
     let status = response.status().as_u16();
-    let body = response
-        .text()
-        .await
-        .map_err(|_| super::message::unusable("Finnhub"))?;
+    let body = response.text().await.map_err(|_| super::message::unusable("Finnhub"))?;
     parse_quote_response(status, &body)
 }
 
@@ -98,9 +95,14 @@ mod tests {
     #[tokio::test]
     async fn native_quote_http_body_errors_never_expose_api_key() {
         let server = crate::live_prices::quote_http_fixture::QuoteServer::truncated(200, "truncated");
-        let error = fetch_quote_from(&crate::live_prices::quote_http_fixture::client(), "QA_SECRET_KEY_DO_NOT_SHOW", "MSFT", &server.url)
-            .await
-            .unwrap_err();
+        let error = fetch_quote_from(
+            &crate::live_prices::quote_http_fixture::client(),
+            "QA_SECRET_KEY_DO_NOT_SHOW",
+            "MSFT",
+            &server.url,
+        )
+        .await
+        .unwrap_err();
         assert!(error.contains("didn't send a usable price"));
         assert!(!error.contains("QA_SECRET_KEY_DO_NOT_SHOW"));
         server.finish(&[("symbol", "MSFT"), ("token", "QA_SECRET_KEY_DO_NOT_SHOW")]);
@@ -169,7 +171,10 @@ mod tests {
 
         let message = result.unwrap_err();
         assert!(message.contains("didn't send a usable price"));
-        assert!(!message.contains("Symbol not supported") && !message.contains('{'), "provider text leaked: {message}");
+        assert!(
+            !message.contains("Symbol not supported") && !message.contains('{'),
+            "provider text leaked: {message}"
+        );
     }
 
     #[test]

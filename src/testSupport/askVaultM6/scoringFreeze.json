@@ -1,21 +1,21 @@
 {
-  "version": "m6-acceptance-scoring-freeze-16",
+  "version": "m6-acceptance-scoring-freeze-17",
   "status": "FROZEN_FOR_ACCEPTANCE",
-  "scope": "Path-only runtime and test organization; frozen source readers follow the relocation map. No financial or scoring expectation changes.",
+  "scope": "The Tips panel no longer carries the long explanation, so the five claims that cited it were removed from helpClaims.ts. No scoring corpus, gold, population, family, seed, context, proof or gate change.",
   "countingKey": "count-key-v1",
-  "signedOn": "2026-11-10",
-  "signedAt": "2026-11-10T16:29:41.498Z",
-  "preparedAndSignedBy": "Codex /root; owner-authorized Ask the Vault organization, 2026-11-10",
+  "signedOn": "2026-11-28",
+  "signedAt": "2026-11-29T00:42:24.269Z",
+  "preparedAndSignedBy": "Claude Code (Claude Sonnet 5.5); owner-authorized Ask the Vault tips change, 2026-11-28",
   "supersedes": {
-    "version": "m6-acceptance-scoring-freeze-15",
-    "file": "scoringFreeze.v15.json",
-    "sha256": "53d8fe5aba020767f302fb08fa92b73c6e4bef73343475faca494ed15627a5b3"
+    "version": "m6-acceptance-scoring-freeze-16",
+    "file": "scoringFreeze.v16.json",
+    "sha256": "ca88b6e7b5ab7efed5e983e756e5457612a70232fd44dcc7b295ec2e4289c309"
   },
   "typoClassificationLock": {
     "file": "flaggedDispositions.json",
     "sha256": "a173c54cc623cadad07dcb54bfe72abff872bd3f5d6ec1b95610d9de2f92d696"
   },
-  "disclosure": "Same-author implementation, preparation and signing by Codex /root before version-16 grading; no independent review or passing score is implied. Baseline version-15 checks and the unsigned-version RED failure are recorded externally. Historical failures remain retained.",
+  "disclosure": "Same-author implementation, preparation and signing by Claude Code before any version-17 grading; no independent review or passing score is implied. The version-16 freeze test failed (RED) after the claims were removed and before this signature. Historical failures remain retained.",
   "evidenceBoundaries": [
     "Native context proof validates baseline/account reads, not JavaScript scenario calculations.",
     "M4 has 120 preserved arithmetic vectors plus 24 separately authored public-route questions on three seeds; vectors do not count as natural-language questions.",
@@ -28,7 +28,7 @@
   "files": {
     "../../askVault/acceptance/amendmentReferences.test.ts": "4fad82a09f2d1eeb3b6fa249febf48ae4661024f0c1c76dadc21c8063188b44d",
     "../../askVault/acceptance/clarificationExchanges.test.tsx": "dbb11b44d126c54ffce61bb444275882965926876aaf29601a134f8eee86351f",
-    "../../askVault/acceptance/combinedAcceptance.test.tsx": "555f819f0d1c69dc1038b62eb43f9f2d90b36e4024f3a4d95b82d5b74420bf4b",
+    "../../askVault/acceptance/combinedAcceptance.test.tsx": "59ce0f178ed15f09e4a7716e1eab6218443f8bf64fcfcb9b1d4aeab6066065b0",
     "../../askVault/acceptance/combinedAcceptanceIntegrity.test.ts": "8364d7849d7e8484011bbbdf2bcd0d959aa639252d7618a125b776fb3d345b08",
     "../../askVault/acceptance/combinedCorpusGrader.test.ts": "af6775ac8cc0777733115b115affb16467bdb6f6d293143f1a36dd94bcc38094",
     "../../askVault/acceptance/combinedCorpusGraderGaps.test.ts": "f4f8100932d535ccbed4321f0f83810e4aa16f9cc03275ab431696d16b5e7ab0",
@@ -42,7 +42,7 @@
     "../../askVault/acceptance/realisticErrors.test.ts": "b8337169b6f6ae11efc6e4b3e60486796074837d5b60363cafab998dfb62fb3f",
     "../../askVault/acceptance/routeDisplayCheck.test.tsx": "9dd670e228469a9a20c4ea32ca4533924a113a3d0245a86a4a5e5831e3e1be53",
     "../../askVault/acceptance/scenarioNativeProof.test.ts": "b7f10806413d10629c5d295d296be9e80712bfdc1d54d867195c6ce97d23ee66",
-    "../../askVault/acceptance/scoringFreeze.test.ts": "bdbd02f6b7b1b3b7d3969bb89da90fc0bb97c2a6c7d176df4b18c708eea10a0d",
+    "../../askVault/acceptance/scoringFreeze.test.ts": "3dffa9162fbeb3b886a3da08f3d595c095a151e51e3372ce314ec9a5581b6f8f",
     "../../askVault/acceptance/storeTypoLaterWord.test.tsx": "e33dbb7f6c7a86fc19998d09db6abbcb3fdbe6fc64b8f28bc69c0422c336f236",
     "../../askVault/acceptance/typoDispositions.test.tsx": "f9d9096201474346b37091de1100f4d23ef5a9bf4b2b6a8483463c15664223e0",
     "../../askVault/cutPreview/m4Scenario.test.tsx": "dc6b9339ed271c4ba786918f582c2d3b88d1392ecc741ccec32f1f28784540a7",
@@ -66,7 +66,7 @@
     "flaggedDispositions.json": "a173c54cc623cadad07dcb54bfe72abff872bd3f5d6ec1b95610d9de2f92d696",
     "freeze.ts": "008e517f1b859d7d47309bdc8a0a244c13d571e3baa9675e6f9c3ae45b5ad3d2",
     "grader.ts": "01ef6b74207de846aca70b3d527b9edffa9e45099d113ffc24770cbba1206ed2",
-    "helpClaims.ts": "632e1211fcfeb5b85db249a801165aabe328b41905ce4782da81886db680536a",
+    "helpClaims.ts": "53f7a98ceb2e2b247d3afef18c8aff157f28d8a0584e6d2b50ede99900239687",
     "historyCases.json": "587ef6d2bbe2cd96ccf8febd57528c822233bf8c8ad9a588faadb0b3cc2064ae",
     "historyRoute.tsx": "20e0184981e63da937eeab605210279a9aa23dd5170560b564ccc5890aace31c",
     "legacyHandoff.json": "a40b277c4571c1ce195cdb092951760ff9772a4b143429b46c1b13ea36a84fed",
@@ -165,7 +165,7 @@
     "requirements": 8123,
     "sha256": "bc75332dbca49f2583b840df07569c3f42d723ae3111fa2715c4c7e47fa6a887"
   },
-  "reason": "Owner explicitly authorized runtime/test moves and a successor freeze on 10 November 2026. Preserve v1-v15 records and every JSON corpus, reference, proof, rule and fixture byte. Update imports, recursive source scanning, source locators and current-version preflight only.",
+  "reason": "On 28 November 2026 the owner asked for the Ask the Vault Tips panel to show four or five examples and no long text, and then authorized signing a version-17 freeze when asked. Help already states every removed claim (H1-08, H1-09 and the what-if, savings-target and retirement entries), so only helpClaims.ts changes. Preserve v1-v16 records and every JSON corpus, reference, proof, rule and fixture byte.",
   "sourceRelocations": {
     "src/askVault/amendmentReferences.test.ts": "src/askVault/acceptance/amendmentReferences.test.ts",
     "src/askVault/answer.test.ts": "src/askVault/ordinary/answer.test.ts",
