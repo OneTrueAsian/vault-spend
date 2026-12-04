@@ -76,12 +76,10 @@ impl Store {
     }
 
     /// The most recent `balance_resets` checkpoint for an account at or
-    /// before `as_of`, if any — shared by `account_balance_as_of` (which
+    /// before `as_of`, if any — shared by `account_balance_as_of`, which
     /// needs both the checkpoint's `balance` as its new baseline and its
     /// `reset_date` as the cutoff for which transactions still count on
-    /// top of it) and `list_accounts` (which exposes just the date, so the
-    /// UI can warn before a backdated transaction silently has no effect
-    /// on today's balance).
+    /// top of it.
     ///
     /// `reset_date DESC` alone isn't enough: a manual override and the
     /// automatic monthly rollover both anchor to "the day before whenever
@@ -556,11 +554,13 @@ impl Store {
     ///
     /// Applies uniformly to every account, not just manually-tracked
     /// ones — harmless for an actively-imported account too, since
-    /// nothing is deleted. One accepted edge case: a transaction
-    /// imported *later* with a date before the most recent reset won't
-    /// affect *today's* balance, only past point-in-time lookups — a
-    /// known limitation, same spirit as the top-merchants
-    /// raw-description grouping documented on `top_merchants` (`store/reports.rs`).
+    /// nothing is deleted. A transaction saved *later* with a date before
+    /// the most recent reset is counted into the checkpoints that recorded
+    /// what they counted (see `count_late_rows_in_saved_balances`), so a
+    /// late bank export still reaches today's balance. One remaining edge
+    /// case: a checkpoint that can't be corrected without guessing (a
+    /// typed or legacy balance) is left as it is, and deleting or editing
+    /// a row already inside a checkpoint still doesn't move it.
     ///
     /// Returns `(account_id, account_name, new_balance)` for every
     /// account that got a *fresh* reset in this call, so the caller can

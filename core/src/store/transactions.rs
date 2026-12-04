@@ -191,44 +191,49 @@ impl Store {
         let logging = self.activity_log_path.is_some();
         let account_name = if logging { self.account_name_for_log(account_id) } else { String::new() };
         let mut previous_snapshot = if logging { self.displayed_balance_for_log(account_id) } else { None };
-        for tx in txns {
-            self.conn.execute(
-                "INSERT INTO transactions (account_id, date, description, amount, category, fingerprint, member_id)
+        // One unit: the rows and any correction to a saved balance they belong to commit together.
+        self.atomically(|| {
+            for tx in txns {
+                self.conn.execute(
+                    "INSERT INTO transactions (account_id, date, description, amount, category, fingerprint, member_id)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, (SELECT member_id FROM accounts WHERE id = ?1))",
-                params![
-                    account_id,
-                    tx.date.to_string(),
-                    tx.description,
-                    tx.amount.to_string(),
-                    tx.category,
-                    fingerprint(account_id, tx),
-                ],
-            )?;
-            ids.push(self.conn.last_insert_rowid());
-            // A file import (or a backup restore) can carry its own
-            // category straight from the source — a bank's CSV export
-            // column, say — never going through `set_category`/
-            // `create_category`. Register it here too, the same "must be
-            // immediately selectable everywhere, not just on this row"
-            // guarantee `set_category` already gives a categorizer/manual
-            // correction, so it doesn't take an app restart (and the
-            // `backfill_categories_from_usage` launch backfill) to show up
-            // in "All categories"/Manage categories.
-            if let Some(category) = &tx.category {
-                self.conn
-                    .execute("INSERT OR IGNORE INTO categories (name) VALUES (?1)", params![category])?;
+                    params![
+                        account_id,
+                        tx.date.to_string(),
+                        tx.description,
+                        tx.amount.to_string(),
+                        tx.category,
+                        fingerprint(account_id, tx),
+                    ],
+                )?;
+                ids.push(self.conn.last_insert_rowid());
+                // A file import (or a backup restore) can carry its own
+                // category straight from the source — a bank's CSV export
+                // column, say — never going through `set_category`/
+                // `create_category`. Register it here too, the same "must be
+                // immediately selectable everywhere, not just on this row"
+                // guarantee `set_category` already gives a categorizer/manual
+                // correction, so it doesn't take an app restart (and the
+                // `backfill_categories_from_usage` launch backfill) to show up
+                // in "All categories"/Manage categories.
+                if let Some(category) = &tx.category {
+                    self.conn
+                        .execute("INSERT OR IGNORE INTO categories (name) VALUES (?1)", params![category])?;
+                }
+                if logging {
+                    let after_snapshot = self.displayed_balance_for_log(account_id);
+                    let snapshot = Self::describe_balance_snapshot(previous_snapshot, after_snapshot);
+                    previous_snapshot = after_snapshot;
+                    self.log_activity(&format!(
+                        "{account_name}: transaction added — \"{}\" {} amount={} — {snapshot}",
+                        tx.description, tx.date, tx.amount
+                    ));
+                }
             }
-            if logging {
-                let after_snapshot = self.displayed_balance_for_log(account_id);
-                let snapshot = Self::describe_balance_snapshot(previous_snapshot, after_snapshot);
-                previous_snapshot = after_snapshot;
-                self.log_activity(&format!(
-                    "{account_name}: transaction added — \"{}\" {} amount={} — {snapshot}",
-                    tx.description, tx.date, tx.amount
-                ));
-            }
-        }
-        Ok(ids)
+            let effect = self.plan_rows_against_saved_balances(account_id, &ids, true)?;
+            self.apply_saved_balance_effect(effect)?;
+            Ok(ids)
+        })
     }
 
     /// One manually-entered transaction (the Transactions tab's "Add transaction…"
@@ -758,12 +763,19 @@ impl Store {
     /// alone; `restore_transactions` uses it the same way to bring both
     /// sides back together.
     pub fn delete_transaction(&self, id: i64, now: NaiveDateTime) -> rusqlite::Result<()> {
+        // The delete and the correction to any saved balance that counted the row commit together.
+        self.atomically(|| self.delete_transaction_in_unit(id, now))
+    }
+
+    fn delete_transaction_in_unit(&self, id: i64, now: NaiveDateTime) -> rusqlite::Result<()> {
         let now = now.to_string();
         let other_side = self.debt_payment_partner(id)?;
         let summary = self.transaction_summary_for_log(id);
         let before = summary.as_ref().and_then(|s| self.displayed_balance_for_log(s.0));
+        let effect = self.saved_balance_effect_of_row(id, true)?;
         self.conn
             .execute("UPDATE transactions SET deleted_at = ?1 WHERE id = ?2", params![now, id])?;
+        self.apply_saved_balance_effect(effect)?;
         if let Some((account_id, account, description, amount)) = summary {
             let snapshot = Self::describe_balance_snapshot(before, self.displayed_balance_for_log(account_id));
             self.log_activity(&format!("{account}: transaction #{id} \"{description}\" ({amount}) deleted — {snapshot}"));
@@ -771,8 +783,10 @@ impl Store {
         if let Some(other_id) = other_side {
             let other_summary = self.transaction_summary_for_log(other_id);
             let other_before = other_summary.as_ref().and_then(|s| self.displayed_balance_for_log(s.0));
+            let other_effect = self.saved_balance_effect_of_row(other_id, true)?;
             self.conn
                 .execute("UPDATE transactions SET deleted_at = ?1 WHERE id = ?2", params![now, other_id])?;
+            self.apply_saved_balance_effect(other_effect)?;
             if let Some((account_id, account, description, amount)) = other_summary {
                 let snapshot = Self::describe_balance_snapshot(other_before, self.displayed_balance_for_log(account_id));
                 self.log_activity(&format!(
@@ -781,6 +795,24 @@ impl Store {
             }
         }
         Ok(())
+    }
+
+    /// What soft-deleting (`deleting`) or restoring this row would do to its account's saved balances, planned
+    /// before the change is made. `None` when the row is already in the state asked for, or no saved balance is
+    /// involved.
+    fn saved_balance_effect_of_row(&self, id: i64, deleting: bool) -> rusqlite::Result<Option<super::historical_move::SavedBalanceEffect>> {
+        let state: Option<(i64, bool)> = self
+            .conn
+            .query_row(
+                "SELECT account_id, deleted_at IS NOT NULL FROM transactions WHERE id = ?1",
+                params![id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        match state {
+            Some((account_id, deleted)) if deleted != deleting => self.plan_rows_against_saved_balances(account_id, &[id], !deleting),
+            _ => Ok(None),
+        }
     }
 
     /// Account id, account name, description, and raw amount (as text, for
@@ -834,11 +866,18 @@ impl Store {
     /// and the `debt_payments` link row were never touched by the delete,
     /// so this alone is a complete restore.
     pub fn restore_transactions(&self, ids: &[i64]) -> rusqlite::Result<()> {
+        // Every restore, and the correction to any saved balance it belongs to, commits together.
+        self.atomically(|| self.restore_transactions_in_unit(ids))
+    }
+
+    fn restore_transactions_in_unit(&self, ids: &[i64]) -> rusqlite::Result<()> {
         for &id in ids {
             let summary = self.transaction_summary_for_log(id);
             let before = summary.as_ref().and_then(|s| self.displayed_balance_for_log(s.0));
+            let effect = self.saved_balance_effect_of_row(id, false)?;
             self.conn
                 .execute("UPDATE transactions SET deleted_at = NULL WHERE id = ?1", params![id])?;
+            self.apply_saved_balance_effect(effect)?;
             if let Some((account_id, account, description, amount)) = summary {
                 let snapshot = Self::describe_balance_snapshot(before, self.displayed_balance_for_log(account_id));
                 self.log_activity(&format!(
@@ -848,8 +887,10 @@ impl Store {
             if let Some(other_id) = self.debt_payment_partner(id)? {
                 let other_summary = self.transaction_summary_for_log(other_id);
                 let other_before = other_summary.as_ref().and_then(|s| self.displayed_balance_for_log(s.0));
+                let other_effect = self.saved_balance_effect_of_row(other_id, false)?;
                 self.conn
                     .execute("UPDATE transactions SET deleted_at = NULL WHERE id = ?1", params![other_id])?;
+                self.apply_saved_balance_effect(other_effect)?;
                 if let Some((account_id, account, description, amount)) = other_summary {
                     let snapshot = Self::describe_balance_snapshot(other_before, self.displayed_balance_for_log(account_id));
                     self.log_activity(&format!(

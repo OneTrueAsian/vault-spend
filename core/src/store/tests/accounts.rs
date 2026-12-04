@@ -1378,6 +1378,113 @@ fn a_transaction_dated_the_same_day_as_the_rollover_still_counts_that_day() {
 }
 
 #[test]
+fn a_late_import_dated_before_the_rollover_still_counts_toward_a_credit_cards_balance() {
+    // Reproduces the Dec 2026 report: the monthly rollover ran on the first launch of the month and froze
+    // the card's balance as of the day before. A manual pull then added Nov 29 - Dec 1 activity (a $500
+    // payment and a $50 charge), all dated before that checkpoint. The folder import saves through
+    // `save_transactions`, so a late export must change what the card shows, not vanish into the past.
+    let store = Store::open_in_memory().unwrap();
+    let card = store.get_or_create_account("Credit Card", AccountType::Credit).unwrap();
+    store.set_account_starting_balance(card, "5000.00".parse().unwrap()).unwrap(); // $5000 limit
+    store.save_transactions(card, &[tx("2026-11-20", "Purchase", "-1000.00")]).unwrap(); // owed 1000 at month end
+
+    store.roll_forward_monthly_balances("2026-12-03".parse().unwrap()).unwrap(); // checkpoint as of Dec 2
+
+    store
+        .save_transactions(card, &[tx("2026-11-30", "Payment", "500.00"), tx("2026-12-01", "Purchase", "-50.00")])
+        .unwrap();
+
+    let accounts = store.list_accounts("2026-12-03".parse().unwrap()).unwrap();
+    // 5000 limit - 1000 - 50 + 500 = 4450 available, i.e. 550 owed.
+    assert_eq!(
+        accounts[0].current_balance,
+        "4450.00".parse().unwrap(),
+        "transactions imported after the rollover but dated before it must still change today's balance"
+    );
+}
+
+#[test]
+fn a_late_import_does_not_change_a_balance_the_person_typed_after_it() {
+    // A typed balance already includes everything dated before it, so a late row must leave it alone and the
+    // save must still succeed.
+    let store = Store::open_in_memory().unwrap();
+    let card = store.get_or_create_account("Credit Card", AccountType::Credit).unwrap();
+    store.set_account_starting_balance(card, "5000.00".parse().unwrap()).unwrap();
+    store
+        .set_account_balance_override(card, "4000.00".parse().unwrap(), "2026-12-01".parse().unwrap())
+        .unwrap();
+
+    store.save_transactions(card, &[tx("2026-11-30", "Payment", "500.00")]).unwrap();
+
+    let accounts = store.list_accounts("2026-12-03".parse().unwrap()).unwrap();
+    assert_eq!(accounts[0].current_balance, "4000.00".parse().unwrap());
+}
+
+fn now_for_delete() -> chrono::NaiveDateTime {
+    "2026-12-03T21:00:00".parse().unwrap()
+}
+
+#[test]
+fn deleting_and_restoring_a_late_import_moves_the_balance_back_and_forth() {
+    // A duplicate that arrived in a late export and is then deleted must not stay counted in the card.
+    let store = Store::open_in_memory().unwrap();
+    let card = store.get_or_create_account("Credit Card", AccountType::Credit).unwrap();
+    store.set_account_starting_balance(card, "5000.00".parse().unwrap()).unwrap();
+    store.save_transactions(card, &[tx("2026-11-20", "Purchase", "-1000.00")]).unwrap();
+    store.roll_forward_monthly_balances("2026-12-03".parse().unwrap()).unwrap(); // checkpoint as of Dec 2: 4000
+    let ids = store.save_transactions_with_ids(card, &[tx("2026-11-30", "Payment", "500.00")]).unwrap();
+    let available = |store: &Store| store.list_accounts("2026-12-03".parse().unwrap()).unwrap()[0].current_balance;
+    assert_eq!(available(&store), "4500.00".parse().unwrap(), "the late payment counts");
+
+    store.delete_transaction(ids[0], now_for_delete()).unwrap();
+    assert_eq!(available(&store), "4000.00".parse().unwrap(), "deleting it takes it back out");
+
+    store.restore_transactions(&ids).unwrap();
+    assert_eq!(available(&store), "4500.00".parse().unwrap(), "restoring it counts it again");
+}
+
+#[test]
+fn deleting_a_row_a_saved_balance_already_counted_changes_todays_balance() {
+    let store = Store::open_in_memory().unwrap();
+    let card = store.get_or_create_account("Credit Card", AccountType::Credit).unwrap();
+    store.set_account_starting_balance(card, "5000.00".parse().unwrap()).unwrap();
+    let ids = store
+        .save_transactions_with_ids(card, &[tx("2026-11-20", "Purchase", "-1000.00")])
+        .unwrap();
+    store.roll_forward_monthly_balances("2026-12-03".parse().unwrap()).unwrap(); // checkpoint: 4000, counts the purchase
+    let available = |store: &Store| store.list_accounts("2026-12-03".parse().unwrap()).unwrap()[0].current_balance;
+    assert_eq!(available(&store), "4000.00".parse().unwrap());
+
+    store.delete_transaction(ids[0], now_for_delete()).unwrap();
+    assert_eq!(
+        available(&store),
+        "5000.00".parse().unwrap(),
+        "a deleted purchase no longer reduces the available credit"
+    );
+
+    store.restore_transactions(&ids).unwrap();
+    assert_eq!(available(&store), "4000.00".parse().unwrap());
+}
+
+#[test]
+fn deleting_a_row_before_a_balance_the_person_typed_leaves_that_balance_alone() {
+    let store = Store::open_in_memory().unwrap();
+    let card = store.get_or_create_account("Credit Card", AccountType::Credit).unwrap();
+    store.set_account_starting_balance(card, "5000.00".parse().unwrap()).unwrap();
+    let ids = store
+        .save_transactions_with_ids(card, &[tx("2026-11-20", "Purchase", "-1000.00")])
+        .unwrap();
+    store
+        .set_account_balance_override(card, "3500.00".parse().unwrap(), "2026-12-01".parse().unwrap())
+        .unwrap();
+
+    store.delete_transaction(ids[0], now_for_delete()).unwrap();
+
+    let accounts = store.list_accounts("2026-12-03".parse().unwrap()).unwrap();
+    assert_eq!(accounts[0].current_balance, "3500.00".parse().unwrap());
+}
+
+#[test]
 fn roll_forward_monthly_balances_is_a_no_op_the_second_time_in_the_same_month() {
     let store = Store::open_in_memory().unwrap();
     let checking = store.get_or_create_account("Everyday Checking", AccountType::Checking).unwrap();
