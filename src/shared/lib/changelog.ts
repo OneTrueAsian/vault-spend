@@ -57,6 +57,7 @@ export const CHANGELOG: Record<string, ChangelogEntry> = {
       "Error details no longer show your Windows user name when your home folder is written in its short form, such as JOEYFA~1.",
       "Reports → Savings rate now leaves a gap, and says No income, for a month with spending but no income, instead of showing 0%.",
       "Account balances now count transactions that arrive late. If a bank export or import brings in transactions dated before your first launch of the month, a credit card or checking balance now includes them, and deleting or restoring one updates the balance too. Before, a card you had paid off could still show an amount owed.",
+      "Dashboard: long bank descriptions in Recent transactions now wrap instead of running into the category and amount. In Customize, the stat tiles stay inside their dashed outline, and opening a budget alert no longer covers To do and Insights.",
     ],
   },
   "1.3.5": {
