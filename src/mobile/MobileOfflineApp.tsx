@@ -106,6 +106,7 @@ export function MobileOfflineApp({
         await repository.select(selected);
         setChosen(selected);
         setEpoch(null);
+        setFirstSave(false);
         setNotice("Saved snapshot updated. You can view it away from your desktop.");
         await reload();
       } catch (error) {
@@ -173,6 +174,7 @@ export function MobileOfflineApp({
     if (pairTimer.current) clearTimeout(pairTimer.current);
     setPairing(false);
     setCode("");
+    setFirstSave(false);
   };
   const startPair = async () => {
     if (pairing || refreshing || busy) return;

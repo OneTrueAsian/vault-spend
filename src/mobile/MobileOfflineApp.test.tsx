@@ -24,6 +24,7 @@ vi.mock("./mobileConnection", async (original) => ({
 vi.mock("./mobileSession", async (original) => ({
   ...(await original<typeof import("./mobileSession")>()),
   refreshSelectedMobile: mocks.refresh,
+  forgetMobileAccess: async () => true,
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -51,6 +52,7 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); container.remove(); });
 
 test("the pairing form names its phase, and approval moves the phone to saving its first offline copy", async () => {
+  mocks.refresh.mockReturnValue(new Promise(() => undefined));
   await act(async () => root.render(<MobileOfflineApp repository={repository} />));
   expect(text()).toContain(SETUP_PHASE_LABEL.pair);
   expect(text()).toContain("On your computer you should see:");
@@ -91,6 +93,26 @@ test("approval clears the waiting-for-approval message while the copy downloads"
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("once the copy is saved the first-copy stage is over", async () => {
+  await act(async () => root.render(<MobileOfflineApp repository={repository} />));
+  await act(async () => button("Request desktop approval").click());
+  expect(text()).not.toContain(SETUP_PHASE_LABEL.snapshot);
+  expect(text()).not.toContain("approved this phone");
+});
+
+test("Forget this phone drops the approval message left by a copy that never saved", async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  mocks.refresh.mockRejectedValue(new Error("offline"));
+  await act(async () => root.render(<MobileOfflineApp repository={repository} />));
+  await act(async () => button("Request desktop approval").click());
+  expect(text()).toContain("Your computer approved this phone.");
+  await act(async () => button("Forget this phone").click());
+  await act(async () => button("Remove saved data").click());
+  expect(text()).not.toContain("approved this phone");
+  expect(text()).not.toContain(SETUP_PHASE_LABEL.snapshot);
 });
 
 test("a request still waiting on the desktop does not claim approval", async () => {
