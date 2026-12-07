@@ -410,6 +410,8 @@
 :root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) :is(.cal-day,.cal-item) { min-width:0; }
 
 :root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) :is([data-widget-id="needs_a_look"],[data-widget-id="insights"]) .card-head { margin:-20px -20px 14px; padding:12px 20px; border-radius:15px 15px 0 0; }
+/* To do and Insights sit side by side, so their bands are the same height with nothing to list too. */
+:root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) .page :is([data-widget-id="needs_a_look"],[data-widget-id="insights"]) > .card > .card-head { box-sizing:border-box; min-height:48px; padding-top:9px; padding-bottom:9px; display:flex; align-items:center; }
 :root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) .budget-view .budget-group-head { background:var(--default-blue); }
 :root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) .budget-view .budget-group .cat-list { margin-left:-12px; margin-right:-12px; }
 :root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) .budget-view :is(.cat-list-head,.cat-row) { padding-left:12px; padding-right:12px; }

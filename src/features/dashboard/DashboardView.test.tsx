@@ -367,7 +367,7 @@ describe("Safe to spend beside Ask the Vault (VS-149, owner decision: follow the
     expect(row.querySelector(".ledger-qa-card")).not.toBeNull();
     // Safe to spend comes first in reading order, Ask the Vault beside it, then the stat tiles below.
     expect(row.firstElementChild!.getAttribute("data-widget-id")).toBe("safe_to_spend");
-    expect(row.compareDocumentPosition(container.querySelector(".dashboard-stat-row")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(row.compareDocumentPosition(container.querySelector(".dashboard-grid")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Ask the Vault is no longer a separate card under the title row, and Safe to spend is not drawn twice.
     expect(container.querySelector(".page-top")!.nextElementSibling).not.toBe(container.querySelector(".ledger-qa-card"));
     expect(container.querySelectorAll('[data-widget-id="safe_to_spend"]')).toHaveLength(1);
@@ -536,11 +536,10 @@ describe("Dashboard order and tiles", () => {
     expect(todo.compareDocumentPosition(runway) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("lays the stat tiles out in the Dashboard's full-width row", async () => {
+  it("lays the stat tiles out in the Dashboard's grid, a quarter each", async () => {
     await render(props());
 
-    const row = container.querySelector(".stats.dashboard-stat-row")!;
-    expect(row.querySelectorAll(".stat-hero")).toHaveLength(4);
+    expect(container.querySelectorAll('.dashboard-grid > [data-card-width="3"] > .stat-hero')).toHaveLength(4);
   });
 
   it("gives the Savings goals card its own place at the end of the default layout (VS-31 F6)", async () => {
@@ -1375,7 +1374,7 @@ describe("Hidden accounts note under the money tiles", () => {
 
   it("sits with the stat tiles and the totals still count the hidden account", async () => {
     await render(props({ accounts: [account({ current_balance: "100.00" }), account({ id: 2, name: "Old Savings", current_balance: "12.00", hidden: true })] }));
-    expect(container.querySelector(".stats.dashboard-stat-row")!.parentElement!.contains(note())).toBe(true);
+    expect(container.querySelector('[data-widget-id="stat_investments"]')!.nextElementSibling).toBe(note());
     expect(container.querySelector('[data-widget-id="stat_cash"]')!.textContent).toContain("$112.00");
   });
 });
@@ -1726,5 +1725,99 @@ describe("saved layouts and card widths (VS-116)", () => {
       value: JSON.stringify([{ name: "Mine", widgets: ["runway"], widths: { runway: 6 }, version: 2 }]),
       expectedGeneration: 1,
     });
+  });
+});
+
+describe("12-column grid and card sizes (VS-115)", () => {
+  const grid = () => container.querySelector<HTMLElement>(".dashboard-grid")!;
+  const card = (id: string) => container.querySelector<HTMLElement>(`[data-widget-id="${id}"]`)!;
+  const sizeToggle = (id: string) => card(id).querySelector<HTMLButtonElement>(".dashboard-widget-size .menu-select-toggle");
+  /** The grid's own children in order: a card by its id, the note and the detail panel by name. */
+  const gridItems = () => [...grid().children].map((el) => (el as HTMLElement).dataset.widgetId ?? (el.matches(".stat-detail-panel") ? "panel" : el.matches(".hidden-accounts-note") ? "note" : "?"));
+  async function customize(p: Props) {
+    await render(p);
+    chooseLayoutOption("Customize");
+  }
+  function sizeOptions(id: string): string[] {
+    act(() => sizeToggle(id)!.click());
+    const labels = [...card(id).querySelectorAll("[role='menuitemradio']")].map((b) => b.textContent!.replace("✓", "").trim());
+    act(() => sizeToggle(id)!.click());
+    return labels;
+  }
+
+  it("draws every card as a child of one grid, carrying its width", async () => {
+    await render(props({ layoutWidgets: ["stat_cash", "needs_a_look", "net_worth_trend", "account:1", "runway"], cardWidths: { needs_a_look: 8, stat_cash: 12 } }));
+    expect(container.querySelectorAll(".dashboard-grid")).toHaveLength(1);
+    expect([...grid().children].map((el) => [(el as HTMLElement).dataset.widgetId, (el as HTMLElement).dataset.cardWidth])).toEqual([
+      // A width the card does not allow reads as its default.
+      ["stat_cash", "3"], ["needs_a_look", "8"], ["net_worth_trend", "8"], ["account:1", "4"], ["runway", "4"],
+    ]);
+    expect(sizeToggle("runway")).toBeNull();
+  });
+
+  it("offers each card only the widths it allows, under the card's name", async () => {
+    await customize(props({ layoutWidgets: ["stat_cash", "runway", "net_worth_trend", "debt_payoff", "account:1", "insights"] }));
+    expect(sizeToggle("stat_cash")!.getAttribute("aria-label")).toBe("Size of Cash: Quarter width");
+    expect(sizeToggle("account:1")!.getAttribute("aria-label")).toBe("Size of Everyday checking: One third width");
+    expect(card("stat_cash").querySelector(".dashboard-widget-size")!.firstElementChild!.textContent).toBe("Size");
+    const small = ["Quarter width", "One third width", "Half width"];
+    expect(sizeOptions("stat_cash")).toEqual(small);
+    expect(sizeOptions("account:1")).toEqual(small);
+    expect(sizeOptions("runway")).toEqual(["One third width", "Half width", "Full width"]);
+    expect(sizeOptions("net_worth_trend")).toEqual(["Half width", "Two thirds width", "Full width"]);
+    expect(sizeOptions("debt_payoff")).toEqual(["Half width", "Two thirds width", "Full width"]);
+    expect(sizeOptions("insights")).toEqual(["One third width", "Half width", "Two thirds width", "Full width"]);
+  });
+
+  it("saves a chosen size with the order unchanged, and drops it again at the default", async () => {
+    const order: WidgetId[] = ["stat_cash", "insights", "runway"];
+    const p = props({ layoutWidgets: order, cardWidths: { runway: 12 } });
+    await customize(p);
+    const choose = (id: string, label: string) => {
+      act(() => sizeToggle(id)!.click());
+      act(() => [...card(id).querySelectorAll<HTMLButtonElement>("[role='menuitemradio']")].find((b) => b.textContent!.replace("✓", "").trim() === label)!.click());
+    };
+    choose("insights", "Full width");
+    expect(p.onSetLayout).toHaveBeenLastCalledWith(order, { runway: 12, insights: 12 });
+    choose("runway", "One third width");
+    expect(p.onSetLayout).toHaveBeenLastCalledWith(order, {});
+    expect(p.onSetLayoutWidgets).not.toHaveBeenCalled();
+  });
+
+  it("has no size menu on Safe to spend in the top row, where a width does nothing", async () => {
+    const forecast = { uses_recurring: false, start_balance: "1000.00", points: [], events: [], daily_baseline: "0", enough_history: true };
+    await customize(props({ layoutWidgets: ["safe_to_spend", "insights"], safeToSpendEnabled: true, safeToSpendForecast: forecast }));
+    expect(sizeToggle("safe_to_spend")).toBeNull();
+    expect(sizeToggle("insights")).not.toBeNull();
+    await render(props({ layoutWidgets: ["insights", "safe_to_spend"], safeToSpendEnabled: true, safeToSpendForecast: forecast }));
+    expect(sizeToggle("safe_to_spend")!.getAttribute("aria-label")).toBe("Size of Safe to spend: Full width");
+  });
+
+  it("has no size menu in the narrow-window reorder list", async () => {
+    stubWindowWidth(500);
+    try {
+      await customize(props({ layoutWidgets: ["stat_cash", "insights"] }));
+      expect(container.querySelector(".dashboard-reorder-list")).not.toBeNull();
+      expect(container.querySelector(".dashboard-widget-size")).toBeNull();
+      expect(container.querySelector(".dashboard-grid")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("opens the detail panel after the last tile of the run that holds the clicked tile", async () => {
+    await render(props({ layoutWidgets: ["stat_net_worth", "stat_cash", "runway", "stat_debt", "stat_investments"] }));
+    act(() => card("stat_net_worth").querySelector("button")!.click());
+    expect(gridItems()).toEqual(["stat_net_worth", "stat_cash", "panel", "runway", "stat_debt", "stat_investments"]);
+  });
+
+  it("keeps pinned tiles in the run, with the hidden-accounts note and then the panel after it", async () => {
+    await render(props({
+      accounts: [account({}), account({ id: 2, name: "Old Savings", hidden: true })],
+      // Safe to spend is switched off, so it does not split the run.
+      layoutWidgets: ["stat_cash", "safe_to_spend", "account:1", "insights"],
+    }));
+    act(() => card("stat_cash").querySelector("button")!.click());
+    expect(gridItems()).toEqual(["stat_cash", "account:1", "note", "panel", "insights"]);
   });
 });

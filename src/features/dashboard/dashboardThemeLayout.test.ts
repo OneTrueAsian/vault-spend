@@ -35,9 +35,15 @@ describe("Dashboard layout is shared by every theme (VS-122)", () => {
     for (const r of bands) expect(r.selector).toContain('"insights"');
   });
 
-  it("puts Safe to spend and Runway side by side when they sit next to each other", () => {
-    expect(layoutCss).toMatch(/\[data-widget-id="safe_to_spend"\]\s*\+\s*\[data-widget-id="runway"\]/);
-    expect(layoutCss).toMatch(/\[data-widget-id="runway"\]\s*\{[^}]*grid-column:\s*2/);
+  it("leaves card placement to the grid's widths, with the tile sizing moved onto the grid (VS-115)", () => {
+    expect(layoutCss).not.toMatch(/dashboard-stat-row|grid-column|grid-template-columns/);
+    expect(layoutCss).toMatch(/\.dashboard-grid \.stat-hero\s*\{[^}]*padding:\s*14px/);
+  });
+
+  it("keeps the To do and Insights header band the same height with nothing to list", () => {
+    const always = rules(defaultCss).filter((r) => r.selector.includes('"needs_a_look"') && !r.selector.includes(":has(") && /min-height:\s*48px/.test(r.body));
+    expect(always).toHaveLength(1);
+    expect(always[0].selector).toMatch(/\[data-widget-id="insights"\]\) > \.card > \.card-head$/);
   });
 
   it("is scoped to the Dashboard page and to the light and dark modes, never to one palette", () => {

@@ -368,19 +368,10 @@
   cursor: grab;
 }
 
-/* A compact card (stat/account/bucket/investment) inside a shared `.stats`
-   row, in Customize mode. The dashed frame + padding lives on the row's
-   outer wrapper (`.dashboard-widget-customizing`, one per row rather than
-   one per card — see DashboardView.tsx) so 4 small cards don't each add
-   their own border and padding on top of the grid's own gap, which read
-   as an oversized gap between rows. This wrapper only needs the drag
-   affordance; its own controls bar sits directly above the card. */
-.dashboard-stat-wrap {
-  cursor: grab;
-}
-
 .dashboard-widget-controls {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: 4px;
   margin-bottom: 8px;
@@ -408,7 +399,7 @@
   border-radius: 16px;
 }
 
-.dashboard-widget-controls button {
+.dashboard-widget-controls > button {
   width: 26px;
   height: 26px;
   padding: 0;

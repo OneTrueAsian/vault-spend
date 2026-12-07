@@ -33,9 +33,13 @@ import { formatAmount, formatDisplayDate, toLocalIsoDate } from "../../shared/li
 import { groupOf, isOverdrawn, netWorthContribution, owedAmount } from "../../shared/lib/accountGroups";
 import { netWorthByMember } from "../../shared/lib/memberBreakdowns";
 import {
+  cardWidth,
+  cardWidthRules,
+  cardWidthsFor,
   matchingLayoutPreset,
   parseWidgetId,
   widgetLabel,
+  type CardWidth,
   type CardWidths,
   type FixedWidgetId,
   type WidgetId,
@@ -63,7 +67,16 @@ import { EVERYTHING_ELSE_KEY, biggestOneOff, foldSmallest, spendingSoFar } from 
 import { sumMoney } from "../../shared/lib/money";
 import { describeBudgetAlerts, isUsedInFull } from "../budgets/budgetAlertText";
 import { HelpLink } from "../../shared/ui/HelpLink";
+import { MenuSelect } from "../../shared/ui/MenuSelect";
 import type { SavedTransactionFilter, Tab } from "../../shared/native/appTypes";
+
+const WIDTH_LABELS: Record<CardWidth, string> = {
+  3: "Quarter width",
+  4: "One third width",
+  6: "Half width",
+  8: "Two thirds width",
+  12: "Full width",
+};
 
 const GROUP_ORDER = ["income", "fixed", "flexible", "nonmonthly"] as const;
 const GROUP_LABELS: Record<string, string> = {
@@ -89,19 +102,11 @@ const STAT_KEY_BY_WIDGET: Partial<Record<WidgetId, StatKey>> = {
   stat_investments: "investments",
 };
 
-/** Every widget rendered as a small `.stat`-styled card rather than a
- * full-width report — the 4 stat cards plus any pinned account/bucket/
- * investment-account widget. Grouped in the layout below into one shared
- * row per contiguous run, so pinning a few accounts doesn't stretch each
- * one to the full Dashboard width. */
+/** Every widget rendered as a small `.stat`-styled tile rather than a report card — the 4 stat cards
+ * plus any pinned account/bucket/investment-account/watch widget. A contiguous run of them is followed
+ * by the hidden-accounts note and the stat detail panel. */
 function isCompactWidget(id: WidgetId): boolean {
   return id in STAT_KEY_BY_WIDGET || id.startsWith("account:") || id.startsWith("bucket:") || id.startsWith("investment:") || id.startsWith("watch:");
-}
-
-/** Recent transactions and Savings goals are half-width cards. When they sit next to each other in the
- * layout they share one row (as in v9), so the transaction list doesn't stretch across the whole page. */
-function isPairWidget(id: WidgetId): boolean {
-  return id === "recent_transactions" || id === "goals_overview";
 }
 
 /** "$1,500" for a figure on the spending and goals cards: whole dollars read better in a narrow row. */
@@ -1210,7 +1215,7 @@ export function DashboardView({
     return null;
   }
 
-  // A card that joins or leaves a row (or the top Safe to spend row) is re-created, which drops focus from the arrow that
+  // A card that moves in the grid (or into or out of the top Safe to spend row) can drop focus from the arrow that
   // was just pressed; put it back on that card's same arrow, or the other one when this one has nowhere left to go (DASH-5).
   const pendingArrowFocus = useRef<{ id: WidgetId; label: "Move up" | "Move down" } | null>(null);
   useLayoutEffect(() => {
@@ -1255,49 +1260,35 @@ export function DashboardView({
 
   const presetKey = matchingLayoutPreset(layoutWidgets, cardWidths, customPresets);
 
-  // Groups consecutive compact-card ids (the 4 stat cards, plus any pinned
-  // account/bucket/investment-account widget) into one shared row
-  // (rendered as the same 4-column `.stats` grid the combined stats
-  // widget used to be), while every other id still renders solo as a
-  // full-width report — so a run of small cards still reads as one row
-  // instead of each stretching to the full Dashboard width, in the common
-  // case where they haven't been split apart by another widget dragged in
-  // between them.
-  type LayoutRow = { key: WidgetId; ids: WidgetId[]; isCompactRow: boolean; isPairRow: boolean };
-  // Built from the saved order, or from the live order while a card is held (the sortable hands it to us).
-  function rowsFor(order: WidgetId[]): LayoutRow[] {
-    const rows: LayoutRow[] = [];
-    order.forEach((id) => {
-      if (id === "safe_to_spend" && !safeToSpendEnabled) return;
-      const compact = isCompactWidget(id);
-      const last = rows[rows.length - 1];
-      if (compact && last?.isCompactRow) {
-        last.ids.push(id);
-      } else if (isPairWidget(id) && last?.isPairRow && last.ids.length === 1) {
-        last.ids.push(id);
-      } else {
-        rows.push({ key: id, ids: [id], isCompactRow: compact, isPairRow: isPairWidget(id) });
-      }
-    });
-    return rows;
-  }
-
-  // One widget that shares a row with others (a compact card, or one of the Recent transactions / Savings
-  // goals pair), with its own drag handle and Customize controls.
-  function renderRowItem(id: WidgetId, wrapClass: string) {
+  // One card, with its drag handle and Customize controls. Its width only counts inside the grid, so the
+  // card in the top row has no size menu.
+  function renderCard(id: WidgetId, inGrid: boolean) {
     // The arrows work on the saved order, whatever order a held card has put on screen.
     const index = layoutWidgets.indexOf(id);
+    const width = cardWidth(id, cardWidths);
     return (
       <SortableCard key={id} id={id}>
         {(card) => (
           <div
             ref={card.cardRef}
             data-widget-id={id}
-            className={customizeMode ? wrapClass + dragClasses(card) : undefined}
+            data-card-width={width}
+            className={customizeMode ? "dashboard-widget-customizing" + dragClasses(card) : undefined}
           >
             {customizeMode && (
               <div className="dashboard-widget-controls">
                 <button type="button" className="dashboard-widget-grip" title="Drag to move" {...card.gripProps}>⋮⋮</button>
+                {inGrid && (
+                  <span className="dashboard-widget-size">
+                    <span aria-hidden="true">Size</span>
+                    <MenuSelect
+                      ariaLabel={`Size of ${labelOf(id)}`}
+                      value={String(width)}
+                      options={cardWidthRules(id).allowed.map((w) => ({ value: String(w), label: WIDTH_LABELS[w] }))}
+                      onChange={(next) => onSetLayout(layoutWidgets, cardWidthsFor(layoutWidgets, { ...cardWidths, [id]: Number(next) as CardWidth }))}
+                    />
+                  </span>
+                )}
                 <button
                   type="button"
                   className="modal-secondary"
@@ -1326,6 +1317,43 @@ export function DashboardView({
         )}
       </SortableCard>
     );
+  }
+
+  // The grid's children: every card in order and, after each run of tiles, the hidden-accounts note and the
+  // detail panel of whichever tile in that run is open. Built from the saved order, or from the live order
+  // while a card is held (the sortable hands it to us).
+  function gridItems(order: WidgetId[]): React.ReactNode[] {
+    const ids = order.filter((id) => !isHiddenWidget(id));
+    const items: React.ReactNode[] = [];
+    let run: WidgetId[] = [];
+    ids.forEach((id, i) => {
+      items.push(renderCard(id, true));
+      if (!isCompactWidget(id)) return;
+      run.push(id);
+      if (i + 1 < ids.length && isCompactWidget(ids[i + 1])) return;
+      if (hiddenCount > 0) {
+        items.push(
+          <p key={`note:${run[0]}`} className="field-hint hidden-accounts-note">
+            Includes {hiddenCount} hidden account{hiddenCount === 1 ? "" : "s"}.
+          </p>,
+        );
+      }
+      items.push(
+        <StatDetailPanel
+          key={`detail:${run[0]}`}
+          isOpen={expandedStat !== null && run.some((w) => STAT_KEY_BY_WIDGET[w] === expandedStat)}
+          title={expandedStat ? STAT_LABELS[expandedStat] : null}
+          rows={expandedStat ? breakdowns[expandedStat] : null}
+          changeRows={expandedStat ? changeBreakdowns[expandedStat] : null}
+          changeLabel={monthsSpan > 1 ? `over ${monthsSpan}mo` : undefined}
+          changeGoodDirection={expandedStat ? changeGoodDirection[expandedStat] : "up"}
+          emptyMessage="No accounts contribute to this yet."
+          onClose={() => setExpandedStat(null)}
+        />,
+      );
+      run = [];
+    });
+    return items;
   }
 
   // Safe to spend sits beside Ask the Vault in one top row when it is on, has something to show, and is first
@@ -1406,7 +1434,7 @@ export function DashboardView({
       <div className="dashboard-card-rows" ref={listRef}>
       {heroSafe && (
         <div className="dashboard-hero-row">
-          {renderRowItem("safe_to_spend", "dashboard-stat-wrap")}
+          {renderCard("safe_to_spend", false)}
           {askCard}
         </div>
       )}
@@ -1419,37 +1447,8 @@ export function DashboardView({
 
       {showReorderList && <ReorderList order={layoutWidgets} isHidden={isHiddenWidget} labelOf={labelOf} onCommit={commitMove} onRemove={removeWidgetFromList} />}
 
-      {!showReorderList && rowsFor(heroSafe ? drawnOrder.filter((id) => id !== "safe_to_spend") : drawnOrder).map((row) =>
-        row.isCompactRow ? (
-          <div key={row.key} className={customizeMode ? "dashboard-widget-customizing" : undefined}>
-            <div className="stats dashboard-stat-row">
-              {row.ids.map((id) => renderRowItem(id, "dashboard-stat-wrap"))}
-            </div>
-            {hiddenCount > 0 && (
-              <p className="field-hint hidden-accounts-note">
-                Includes {hiddenCount} hidden account{hiddenCount === 1 ? "" : "s"}.
-              </p>
-            )}
-            <StatDetailPanel
-              isOpen={expandedStat !== null && row.ids.some((id) => STAT_KEY_BY_WIDGET[id] === expandedStat)}
-              title={expandedStat ? STAT_LABELS[expandedStat] : null}
-              rows={expandedStat ? breakdowns[expandedStat] : null}
-              changeRows={expandedStat ? changeBreakdowns[expandedStat] : null}
-              changeLabel={monthsSpan > 1 ? `over ${monthsSpan}mo` : undefined}
-              changeGoodDirection={expandedStat ? changeGoodDirection[expandedStat] : "up"}
-              emptyMessage="No accounts contribute to this yet."
-              onClose={() => setExpandedStat(null)}
-            />
-          </div>
-        ) : row.isPairRow && row.ids.length === 2 ? (
-          <div key={row.key} className={customizeMode ? "dashboard-widget-customizing" : undefined}>
-            <div className="grid-2 dashboard-pair-row">
-              {row.ids.map((id) => renderRowItem(id, "dashboard-stat-wrap"))}
-            </div>
-          </div>
-        ) : (
-          renderRowItem(row.ids[0], "dashboard-widget-customizing")
-        ),
+      {!showReorderList && layoutWidgets.length > 0 && (
+        <div className="dashboard-grid">{gridItems(heroSafe ? drawnOrder.filter((id) => id !== "safe_to_spend") : drawnOrder)}</div>
       )}
       </div>
       </>);

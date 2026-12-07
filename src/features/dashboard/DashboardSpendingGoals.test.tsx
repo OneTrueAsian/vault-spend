@@ -309,19 +309,10 @@ describe("Savings goals", () => {
 });
 
 describe("Recent transactions placement", () => {
-  it("sits beside Savings goals in one row, each widget keeping its own id", async () => {
+  it("shares the grid with Savings goals, each at half width", async () => {
     await render(props({ layoutWidgets: ["recent_transactions", "goals_overview"] }));
-    const pair = container.querySelector(".dashboard-pair-row")!;
-    expect(pair).not.toBeNull();
-    expect(pair.querySelector('[data-widget-id="recent_transactions"]')).not.toBeNull();
-    expect(pair.querySelector('[data-widget-id="goals_overview"]')).not.toBeNull();
-  });
-
-  it("stays full width when something sits between the two or Savings goals is gone", async () => {
-    await render(props({ layoutWidgets: ["recent_transactions", "runway", "goals_overview"] }));
-    expect(container.querySelector(".dashboard-pair-row")).toBeNull();
-    await render(props({ layoutWidgets: ["recent_transactions"] }));
-    expect(container.querySelector(".dashboard-pair-row")).toBeNull();
+    const cards = [...container.querySelectorAll<HTMLElement>(".dashboard-grid > [data-widget-id]")];
+    expect(cards.map((c) => [c.dataset.widgetId, c.dataset.cardWidth])).toEqual([["recent_transactions", "6"], ["goals_overview", "6"]]);
   });
 
   it("lets each widget of the pair be removed on its own while customizing", async () => {
@@ -330,7 +321,7 @@ describe("Recent transactions placement", () => {
     act(() => container.querySelector<HTMLButtonElement>(".layout-select-toggle")!.click());
     const customize = [...container.querySelectorAll<HTMLButtonElement>("[role='menuitemradio']")].find((m) => m.textContent?.includes("Customize"))!;
     act(() => customize.click());
-    const goals = container.querySelector('.dashboard-pair-row [data-widget-id="goals_overview"]')!;
+    const goals = container.querySelector('.dashboard-grid > [data-widget-id="goals_overview"]')!;
     await act(async () => goals.querySelector<HTMLButtonElement>('[aria-label="Remove widget"]')!.click());
     expect(onSetLayoutWidgets).toHaveBeenCalledWith(["runway", "recent_transactions"]);
   });

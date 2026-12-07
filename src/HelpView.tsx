@@ -98,6 +98,14 @@ export const TAB_HELP: TabHelp[] = [
         ],
       },
       {
+        question: "How do I change how wide a card is?",
+        steps: [
+          <>Open the <strong>Layout</strong> menu and choose <strong>Customize</strong>.</>,
+          <>Use the card's <strong>Size</strong> menu. It lists the sizes that suit that card, from <strong>Quarter width</strong> to <strong>Full width</strong>. Safe to spend has no Size menu while it sits beside Ask the Vault.</>,
+          <>In a narrow window cards widen to fit, and your size comes back when there is room.</>,
+        ],
+      },
+      {
         question: "How do I keep an eye on spending like coffee or takeout?",
         steps: [
           <>Open <strong>+ Add widget</strong> and, under <strong>Pin a specific item</strong>, pick a <strong>Category</strong>, <strong>Tag</strong> or <strong>Saved filter</strong>, or type a <strong>Store</strong> name as it appears in your transactions.</>,
@@ -1685,14 +1693,14 @@ const FAQ_ENTRIES: FaqEntry[] = [
     answer: (
       <p>
         Yes — choose <strong>Customize</strong> from the Layout menu
-        and change the layout (pin/unpin widgets, drag a card by its grip or use its arrows to reorder, or
+        and change the layout (pin/unpin widgets, drag a card by its grip or use its arrows to reorder, pick a card's size, or
         "+ Add widget" to pin a specific account/goal/investment
         account) until the Layout menu shows "Custom (unsaved)," then
         click <strong>"+ Save as"</strong> and give it a name. It's saved
         right alongside the built-in Default/Bills Focus/Investor Focus
         presets — pick it from the same menu any time to switch back,
         or select it and click <strong>"Delete"</strong> to remove it.
-        Saving under a name you've already used replaces that layout
+        A saved layout keeps the card sizes too. Saving under a name you've already used replaces that layout
         rather than creating a second copy.
       </p>
     ),

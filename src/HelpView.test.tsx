@@ -503,6 +503,12 @@ describe("HelpView sections per tab (s12)", () => {
     }
   });
 
+  it("says how to change a card's size, and that saved layouts keep sizes (VS-115)", () => {
+    show();
+    const text = container.textContent ?? "";
+    for (const words of ["How do I change how wide a card is?", "Quarter width", "Full width", "cards widen to fit", "keeps the card sizes"]) expect(text, words).toContain(words);
+  });
+
   it("no longer mentions the top bar, the header or typing a minus sign", () => {
     show();
     const text = container.textContent ?? "";

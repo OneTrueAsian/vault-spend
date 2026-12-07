@@ -8,9 +8,9 @@ import { moveToSlotOf } from "./widgetOrder";
 
 // Grip-only drag and drop for the dashboard cards (VS-151). The grip is the only thing that starts a drag.
 // The live order while a card is held lives here, in React state: hovering updates it, the Dashboard draws its
-// rows from it (children is a function of the order to draw), and the library is stopped from moving any card on
-// screen itself (its sorting plugin is left out below), so React's tree and the page never disagree even when
-// cards sit under different rows. The order is saved once, when a card is dropped inside the list. Esc, a
+// cards from it (children is a function of the order to draw), and the library is stopped from moving any card on
+// screen itself (its sorting plugin is left out below), so React's tree and the page never disagree, including when
+// a card moves between the top row and the grid. The order is saved once, when a card is dropped inside the list. Esc, a
 // cancelled drag and a drop outside the list put everything back and save nothing.
 
 type IsHidden = (id: WidgetId) => boolean;

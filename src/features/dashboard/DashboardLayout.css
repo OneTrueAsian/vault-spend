@@ -1,15 +1,15 @@
 /* Dashboard layout and spacing, shared by every theme (VS-122).
  * These rules used to sit in default.css behind data-palette="transparent", so only the Default theme got the
- * two-column To do / Insights and Safe to spend / Runway rows, the tighter spacing and the spending table.
+ * two-column To do / Insights and Safe to spend / Runway rows (both since replaced by card widths, VS-115), the
+ * tighter spacing and the spending table.
  * The selector keeps the same weight as before (:root + [data-palette] + :is([data-theme])), it just no longer
  * names one palette. Loaded right after default.css (see main.tsx) so Default's place in the cascade is unchanged.
  * Colours, card surfaces and header bands stay in each theme's own stylesheet. */
 :root[data-palette]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) > .reports-view { gap:12px; }
 :root[data-palette]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) .card { margin-bottom:0; }
-:root[data-palette]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) .dashboard-stat-row { margin-bottom:0; }
-:root[data-palette]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) .dashboard-stat-row .stat-hero { padding:14px; gap:4px; }
-:root[data-palette]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) .dashboard-stat-row .mini-ico { width:28px;height:28px; }
-:root[data-palette]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) .dashboard-stat-row .stat-spark { height:28px;margin-top:4px; }
+:root[data-palette]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) .dashboard-grid .stat-hero { padding:14px; gap:4px; }
+:root[data-palette]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) .dashboard-grid .mini-ico { width:28px;height:28px; }
+:root[data-palette]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) .dashboard-grid .stat-spark { height:28px;margin-top:4px; }
 :root[data-palette]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) .dashboard-toolbar { margin:0; }
 :root[data-palette]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) .todo-row { padding-top:8px;padding-bottom:8px; }
 :root[data-palette]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) [data-widget-id="needs_a_look"] .budget-alert-banner { margin:0; }
@@ -36,13 +36,6 @@
 :root[data-palette]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) .dashboard-spending .category-bars-bar { width:30%; }
 :root[data-palette]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) .dashboard-spending .category-bars-amount { padding-left:8px !important; }
 }
-@media (min-width:1200px) {
-:root[data-palette]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) > .reports-view > .dashboard-card-rows:has(.safe-to-spend-card):has(> [data-widget-id="safe_to_spend"] + [data-widget-id="runway"]) { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px;align-items:start; }
-:root[data-palette]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) > .reports-view > .dashboard-card-rows:has(.safe-to-spend-card):has(> [data-widget-id="safe_to_spend"] + [data-widget-id="runway"]) > * { grid-column:1 / -1;min-width:0; }
-:root[data-palette]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) > .reports-view > .dashboard-card-rows:has(.safe-to-spend-card):has(> [data-widget-id="safe_to_spend"] + [data-widget-id="runway"]) > [data-widget-id="safe_to_spend"] { grid-column:1; }
-:root[data-palette]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) > .reports-view > .dashboard-card-rows:has(.safe-to-spend-card):has(> [data-widget-id="safe_to_spend"] + [data-widget-id="runway"]) > [data-widget-id="runway"] { grid-column:2; }
-}
-
 :root[data-palette]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) > .reports-view > .ledger-qa-card { padding:20px; }
 :root[data-palette]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) > .reports-view > .ledger-qa-card > .card-head { margin-bottom:14px; }
 @container (min-width:440px) {
