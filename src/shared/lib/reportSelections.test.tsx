@@ -92,6 +92,15 @@ describe("parseReportSelections", () => {
   });
 });
 
+describe("an emptied starting balance", () => {
+  it("loads as null, so the calculator follows the portfolio total again", () => {
+    for (const startingBalance of ["", "   "]) {
+      const raw = JSON.stringify({ ...SAVED, goalProjection: { ...SAVED.goalProjection, startingBalance } });
+      expect(parseReportSelections(raw).goalProjection).toEqual({ ...SAVED.goalProjection, startingBalance: null });
+    }
+  });
+});
+
 describe("the Top merchants month", () => {
   it("stores the current month as null, so it moves on when the month does", () => {
     const november = new Date(2026, 10, 30, 23);

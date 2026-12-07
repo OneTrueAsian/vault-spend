@@ -147,6 +147,7 @@ export function DashboardView({
   categories,
   categoryIconMap,
   topCategoriesData,
+  topMerchantsMonth,
   layoutWidgets,
   cardWidths,
   onSetLayoutWidgets,
@@ -227,6 +228,8 @@ export function DashboardView({
    * looked at, defaulting to the current month) whenever this widget is on
    * the layout, mirroring the existing tab-scoped fetch pattern. */
   topCategoriesData: CashFlow | null;
+  /** The month `topCategoriesData` is for, when it is not the current one. */
+  topMerchantsMonth?: { year: number; month: number } | null;
   /** The Dashboard's current widget arrangement, persisted client-side
    * (see dashboardLayout.ts) — not app data, so it isn't fetched from the
    * backend or shared between profiles. */
@@ -511,6 +514,9 @@ export function DashboardView({
   // to the real tab rather than duplicating its full interactive controls.
   const topMerchantsList = (topCategoriesData?.top_merchants ?? []).slice(0, 5);
   const maxTopMerchant = topMerchantsList.length ? Math.max(...topMerchantsList.map((m) => parseFloat(m.amount))) : 0;
+  const otherMerchantsMonth = topMerchantsMonth
+    ? new Date(topMerchantsMonth.year, topMerchantsMonth.month - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" })
+    : null;
 
   const payoffDebtAccounts = useMemo(
     () =>
@@ -990,6 +996,7 @@ export function DashboardView({
       <div className="card">
         <div className="card-head">
           <span className="reports-section-title">Top merchants</span>
+          {otherMerchantsMonth && <span className="account-col">{otherMerchantsMonth}</span>}
         </div>
         {topMerchantsList.length > 0 ? (
           topMerchantsList.map((m) => (
@@ -1004,7 +1011,7 @@ export function DashboardView({
             </div>
           ))
         ) : (
-          <p className="empty-state">No spending yet this month.</p>
+          <p className="empty-state">{otherMerchantsMonth ? `No spending in ${otherMerchantsMonth}.` : "No spending yet this month."}</p>
         )}
         <div className="clickable-row" onClick={() => onOpenCashFlow("one-month")} title="Go to the Cash Flow tab" style={{ marginTop: 4 }}>
           <span className="category-link">View Cash Flow →</span>

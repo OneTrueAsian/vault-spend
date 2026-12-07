@@ -62,7 +62,8 @@ export function parseReportSelections(raw: string | null): ReportSelections {
       ),
     },
     goalProjection: {
-      startingBalance: typeof goal.startingBalance === "string" ? goal.startingBalance : null,
+      // An emptied box is not a figure: the calculator goes back to following the portfolio total.
+      startingBalance: typeof goal.startingBalance === "string" && goal.startingBalance.trim() ? goal.startingBalance : null,
       monthlyContribution: text(goal.monthlyContribution, d.goalProjection.monthlyContribution),
       annualReturnPct: text(goal.annualReturnPct, d.goalProjection.annualReturnPct),
       years: PROJECTION_YEAR_OPTIONS.includes(goal.years as number) ? (goal.years as number) : d.goalProjection.years,

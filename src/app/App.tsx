@@ -2340,6 +2340,7 @@ function App({
                 categories={usedCategories}
                 categoryIconMap={categoryIconMap}
                 topCategoriesData={topCategoriesData}
+                topMerchantsMonth={savedTopMerchantsMonth(topCategoriesMonth.year, topCategoriesMonth.month, new Date())}
                 layoutWidgets={layoutWidgets}
                 cardWidths={cardWidths}
                 onSetLayoutWidgets={setLayoutWidgets}

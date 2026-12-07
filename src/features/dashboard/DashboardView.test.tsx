@@ -1821,3 +1821,27 @@ describe("12-column grid and card sizes (VS-115)", () => {
     expect(gridItems()).toEqual(["stat_cash", "account:1", "note", "panel", "insights"]);
   });
 });
+
+describe("Top merchants card month (VS-113)", () => {
+  const spent = { months: [], top_categories: [], top_merchants: [{ description: "Corner Shop", amount: "42.00" }], total_income: "0", total_expense: "42.00" };
+  const none = { ...spent, top_merchants: [] };
+  const card = () => [...container.querySelectorAll(".card")].find((c) => c.querySelector(".reports-section-title")?.textContent === "Top merchants") as HTMLElement;
+  const headNote = () => card().querySelector(".card-head .account-col")?.textContent ?? null;
+
+  it("is unchanged for the current month", async () => {
+    await render(props({ layoutWidgets: ["top_merchants"], topCategoriesData: spent }));
+    expect(headNote()).toBeNull();
+    await render(props({ layoutWidgets: ["top_merchants"], topCategoriesData: none, topMerchantsMonth: null }));
+    expect(headNote()).toBeNull();
+    expect(card().textContent).toContain("No spending yet this month.");
+  });
+
+  it("names another month beside the heading and in the empty message", async () => {
+    await render(props({ layoutWidgets: ["top_merchants"], topCategoriesData: spent, topMerchantsMonth: { year: 2026, month: 9 } }));
+    expect(headNote()).toBe("September 2026");
+    expect(card().textContent).toContain("Corner Shop");
+    await render(props({ layoutWidgets: ["top_merchants"], topCategoriesData: none, topMerchantsMonth: { year: 2026, month: 9 } }));
+    expect(card().textContent).toContain("No spending in September 2026.");
+    expect(card().textContent).not.toContain("this month");
+  });
+});
