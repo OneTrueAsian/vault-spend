@@ -383,9 +383,7 @@ export function MobileSettings() {
       {devices.length === 0 ? (
         <p>No phones are approved.</p>
       ) : (
-        <>
-        <p>Phone approved. Next: save your first offline copy. Open Vault Spend on your phone and wait for Ready offline.</p>
-        {devices.map((device) => (
+        devices.map((device) => (
           <article key={device.id} className="mobile-desktop-device">
             <strong>{device.label}</strong>
             <p>
@@ -424,8 +422,7 @@ export function MobileSettings() {
               Revoke phone
             </button>
           </article>
-        ))}
-        </>
+        ))
       )}
 
       <details>
