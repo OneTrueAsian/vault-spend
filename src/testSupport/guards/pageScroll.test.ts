@@ -28,8 +28,10 @@ describe("page scrolling stays inside the page", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("the Reports exact-figures tables sit inside a hidden block, which clips them", () => {
+  it("the Reports exact-figures tables sit inside a ChartValues block, which keeps them in a clipping sr-only wrapper until Show values is pressed", () => {
     const reports = sources.find((s) => s.rel === "features/reports/ReportsOverview.tsx")!.text;
-    expect(reports.match(/<div className="sr-only">\s*<table>/g)?.length).toBe(2);
+    expect(reports.match(/<ChartValues [^>]*>\s*<table>/g)?.length).toBe(2);
+    const values = sources.find((s) => s.rel === "shared/ui/ChartValues.tsx")!.text;
+    expect(values).toMatch(/<div id=\{id\} className=\{open \? "chart-values" : "sr-only"\}>/);
   });
 });
