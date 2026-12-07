@@ -243,6 +243,69 @@ try {
   await setTheme("light");
   await b.setWindowSize(1440, 1000);
 
+  // ---- 4b. Show values (VS-160): the flow chart's and the daily heatmap's tables, opened from the keyboard.
+  const valuesOf = (card) => b.execute((sel) => {
+    const t = document.querySelector(`${sel} .chart-values-toggle`);
+    if (!t) return null;
+    const w = document.getElementById(t.getAttribute("aria-controls"));
+    const r = w.getBoundingClientRect();
+    const shown = w.classList.contains("chart-values") && !w.classList.contains("sr-only") && r.width > 0 && r.height > 0;
+    return { label: t.firstChild.textContent, expanded: t.getAttribute("aria-expanded"), shown, rows: w.querySelectorAll("table tbody tr").length,
+      visibleTables: document.querySelectorAll(`${sel} .chart-values table`).length, days: document.querySelectorAll(`${sel} [data-heatmap-day]`).length,
+      left: r.left, right: r.right, pageWidth: document.documentElement.scrollWidth, innerWidth, text: shown ? w.textContent : "" };
+  }, card);
+  // Focus `start` (the toggle itself, or the heatmap's one Tab stop) and press real keys: Tab from the grid, then Enter.
+  const pressValuesToggle = (card, viaTabFrom) => withFocusRetry(b, async () => {
+    await b.execute((sel, from) => document.querySelector(from ? `${sel} ${from}` : `${sel} .chart-values-toggle`).focus(), card, viaTabFrom ?? null);
+    if (viaTabFrom) await b.keys("Tab");
+    assert.equal(await b.execute((sel) => document.activeElement === document.querySelector(`${sel} .chart-values-toggle`), card), true, `${card}: focus is on Show values${viaTabFrom ? " after Tab" : ""}`);
+    await b.keys("Enter");
+  });
+  const valuesCharts = [["income", "[data-report-sankey]", null], ["daily", "[data-report-heatmap]", "[data-heatmap-day][tabindex='0']"]];
+  const showValuesOf = async (id, card, tabFrom) => {
+    await openReportsTab(b, id);
+    await waitLoaded(id);
+    await waitUntilOrDiagnose(b, async () => (await valuesOf(card))?.rows > 0, { timeout: 10000, timeoutMsg: `${id}: the Show values button and table exist`, extra: () => valuesOf(card) });
+    const closed = await valuesOf(card);
+    assert.deepEqual([closed.label, closed.expanded, closed.shown, closed.visibleTables], ["Show values", "false", false, 0], `${id}: the values start hidden`);
+    await b.$(`${card} .chart-values-toggle`).scrollIntoView({ block: "center" });
+    await pressValuesToggle(card, tabFrom);
+    await waitUntilOrDiagnose(b, async () => (await valuesOf(card)).expanded === "true", { timeout: 5000, timeoutMsg: `${id}: Enter on Show values opens the table`, extra: () => valuesOf(card) });
+    const open = await valuesOf(card);
+    assert.equal(open.label, "Hide values", `${id}: the button now reads Hide values`);
+    assert.ok(open.shown, `${id}: the table is visible`);
+    assert.equal(open.visibleTables, 1, `${id}: one visible table`);
+    assert.ok(open.rows > 0 && open.rows === closed.rows, `${id}: the visible table has the hidden table's ${closed.rows} rows (got ${open.rows})`);
+    return open;
+  };
+  const hideValuesOf = async (id, card) => {
+    await pressValuesToggle(card);
+    await waitUntilOrDiagnose(b, async () => (await valuesOf(card)).expanded === "false", { timeout: 5000, timeoutMsg: `${id}: Enter on Hide values closes the table`, extra: () => valuesOf(card) });
+    assert.equal((await valuesOf(card)).shown, false, `${id}: the table is hidden again`);
+  };
+  for (const width of [1440, 720]) {
+    await b.setWindowSize(width, width === 720 ? 900 : 1000);
+    for (const [id, card, tabFrom] of valuesCharts) {
+      const open = await showValuesOf(id, card, tabFrom);
+      if (id === "daily") assert.equal(open.rows, open.days, `daily ${width}px: one table row per day in range (${open.days} heatmap days)`);
+      assert.ok(open.left >= 0 && open.right <= open.innerWidth + 1, `${id} ${width}px: the table fits inside the window (${open.left}..${open.right} of ${open.innerWidth})`);
+      assert.ok(open.pageWidth <= open.innerWidth + 1, `${id} ${width}px: the page does not scroll sideways (${open.pageWidth} > ${open.innerWidth})`);
+      await b.execute((sel) => document.querySelector(`${sel} .chart-values`).scrollIntoView({ block: "center" }), card);
+      await b.saveScreenshot(path.join(shots, `reports-values-${id}-${width}.png`));
+      await hideValuesOf(id, card);
+    }
+  }
+  // Hide amounts: no figure in the visible tables.
+  await b.setWindowSize(1440, 1000);
+  await (await b.$("[data-privacy-toggle]")).click();
+  for (const [id, card, tabFrom] of valuesCharts) {
+    await showValuesOf(id, card, tabFrom);
+    await waitUntilOrDiagnose(b, async () => { const v = await valuesOf(card); return v.shown && v.text.length > 0 && !/\$\s?\d/.test(v.text) && v.text.includes("\u2022\u2022\u2022\u2022"); }, { timeout: 5000, timeoutMsg: `${id}: the visible table shows the mask and no figures with Hide amounts on`, extra: () => valuesOf(card) });
+    await hideValuesOf(id, card);
+  }
+  await (await b.$("[data-privacy-toggle]")).click();
+  await dismissStatusMessages(b);
+
   // ---- 5. Hide amounts: every figure on the report masked, wherever the tab.
   await (await b.$("[data-privacy-toggle]")).click();
   for (const id of ["income", "categories", "daily", "people", "years"]) {

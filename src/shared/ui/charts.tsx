@@ -1,6 +1,7 @@
 /** Small hand-rolled inline-SVG chart components — no charting library,
  * same technique as the Monarch-styled mockup this was adapted from. */
 import { formatAmount } from "../lib/format";
+import { ChartValues } from "./ChartValues";
 import { useEffect, useId, useRef, useState, type RefObject, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
 
 /** Draw in the container's pixel coordinate space so labels keep their font size. */
@@ -112,6 +113,8 @@ export function DonutChart({
   stroke = 22,
   center,
   onSelect,
+  valuesToggle = false,
+  caption = "Share of the total",
 }: {
   data: { label: string; value: number; color: string }[];
   size?: number;
@@ -119,6 +122,11 @@ export function DonutChart({
   /** Optional total shown in the donut's hole, e.g. `{ value: "$1,510", label: "this month" }`. */
   center?: { value: string; label: string };
   onSelect?: (label: string) => void;
+  /** Opt in to a Show values button that reveals a Name / Amount / Share table; with `onSelect`, each row also gets an
+   * Open button that does what the slice does (VS-160). Off, nothing extra is rendered. */
+  valuesToggle?: boolean;
+  /** Names the values table and its button (plain words, no amounts). Only used with `valuesToggle`. */
+  caption?: string;
 }) {
   const r = (size - stroke) / 2;
   const cx = size / 2;
@@ -126,7 +134,7 @@ export function DonutChart({
   const total = data.reduce((s, d) => s + d.value, 0) || 1;
   const circ = 2 * Math.PI * r;
   let angle = -90;
-  return (
+  const chart = (
     <div style={{ position: "relative", width: size, height: size, flex: "none" }}>
       <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size}>
         {data.map((d, i) => {
@@ -168,6 +176,45 @@ export function DonutChart({
           <span className="donut-hole-lbl">{center.label}</span>
         </div>
       )}
+    </div>
+  );
+  if (!valuesToggle) return chart;
+  // Same rounding as each slice's hover title; a real slice that would round to 0 reads "<1%" instead.
+  const share = (v: number) => (v > 0 && Math.round((v / total) * 100) === 0 ? "<1%" : `${Math.round((v / total) * 100)}%`);
+  return (
+    <div className="donut-values">
+      {chart}
+      <ChartValues label={caption}>
+        {(open) => (
+          <table>
+            <caption>{caption}</caption>
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Amount</th>
+                <th scope="col">Share</th>
+                {open && onSelect && <th scope="col">Open</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {data.map((d, i) => (
+                <tr key={i}>
+                  <td>{d.label}</td>
+                  <td>{formatAmount(d.value.toFixed(2))}</td>
+                  <td>{share(d.value)}</td>
+                  {open && onSelect && (
+                    <td>
+                      <button type="button" className="chart-values-detail" onClick={() => onSelect(d.label)}>
+                        Open<span className="sr-only"> {d.label}</span>
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </ChartValues>
     </div>
   );
 }

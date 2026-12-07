@@ -47,7 +47,7 @@ const checking = { id: 1, name: "Checking", account_type: "checking", current_ba
 const card = () => [...host.querySelectorAll<HTMLElement>(".card")].find((c) => c.querySelector("h2")?.textContent === "Spending by person")!;
 const labels = () => [...card().querySelectorAll(".stacked-rows-label")].map((e) => e.textContent);
 const totals = () => [...card().querySelectorAll(".stacked-rows-total")].map((e) => e.textContent);
-const hiddenRows = () => [...card().querySelectorAll(".sr-only tbody tr")].map((tr) => [...tr.children].map((td) => td.textContent));
+const hiddenRows = () => [...card().querySelectorAll(".sr-only tbody tr")].map((tr) => [...tr.children].slice(0, 3).map((td) => td.textContent));
 
 describe("Household Spending by person chart", () => {
   it("replaces the old list with a stacked row for each person and Shared, in that order, with the v9 subtitle", () => {

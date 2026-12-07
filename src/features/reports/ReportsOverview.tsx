@@ -26,6 +26,7 @@ import {
 import { buildSankeyData, layoutSankey, sankeyRibbonPath, spreadLabelPositions, type SankeyNode } from "../../shared/lib/sankey";
 import { buildHeatmapWeeks, heatmapBucket, heatmapNeighbor, heatmapScaleMax, type DailyAmount } from "../../shared/ui/heatmap";
 import { ScrollRegion } from "../../shared/ui/ScrollRegion";
+import { ChartValues } from "../../shared/ui/ChartValues";
 import { PageTabs } from "../../shared/ui/PageTabs";
 import "./ReportsTabs.css";
 import { CATEGORY_COLORS } from "../../shared/ui/categoryPalette";
@@ -161,7 +162,7 @@ function sankeyNodeColor(node: SankeyNode, categoryOrder: string[]): string {
  * Accessibility/privacy: the SVG carries only a plain-language
  * `aria-label` (no dollar figures, so nothing to leak through the
  * accessibility tree while Privacy mode is on) plus `aria-hidden` on the
- * decorative shapes; the actual numbers live in a visually-hidden table
+ * decorative shapes; the actual numbers live in a table (hidden until Show values is pressed)
  * right below it, which is real DOM text `startPrivacyMask` can find and
  * mask like everywhere else. */
 function SankeySection({ income, categoryTotals, loading, onOpenTransactionSetup }: {
@@ -261,7 +262,7 @@ function SankeySection({ income, categoryTotals, loading, onOpenTransactionSetup
               </g>
             </svg>
           </ScrollRegion>
-          <div className="sr-only">
+          <ChartValues label="income and spending flow">
             <table>
               <caption>Income and spending flow, in full dollar figures</caption>
               <thead>
@@ -279,7 +280,7 @@ function SankeySection({ income, categoryTotals, loading, onOpenTransactionSetup
                 ))}
               </tbody>
             </table>
-          </div>
+          </ChartValues>
         </>
       )}
     </div>
@@ -299,7 +300,7 @@ const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
  * leaks through the accessibility tree under Privacy mode); the actual
  * total for the focused/hovered day is announced through a real, masked
  * text node in an `aria-live` status line, and every day's figure is also
- * listed in a visually-hidden table for a screen-reader user who'd rather
+ * listed in a table (hidden until Show values is pressed) for someone who'd rather
  * scan than tab through ~180 buttons one at a time. */
 function DailySpendHeatmapSection({ daily, from, to, loading, active }: { daily: DailyAmount[]; from: string; to: string; loading: boolean; active: boolean }) {
   const [focused, setFocused] = useState<{ date: string; amount: number } | null>(null);
@@ -392,7 +393,7 @@ function DailySpendHeatmapSection({ daily, from, to, loading, active }: { daily:
             ))}
             <span>More</span>
           </div>
-          <div className="sr-only">
+          <ChartValues label="daily spending">
             <table>
               <caption>Daily spending totals</caption>
               <thead>
@@ -410,7 +411,7 @@ function DailySpendHeatmapSection({ daily, from, to, loading, active }: { daily:
                 ))}
               </tbody>
             </table>
-          </div>
+          </ChartValues>
         </>
       )}
     </div>

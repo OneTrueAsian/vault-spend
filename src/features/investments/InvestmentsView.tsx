@@ -608,6 +608,7 @@ export function InvestmentsView({
             rows={[{ segments: donutData.filter((d) => d.value > 0).map((d) => ({ label: d.label, amount: d.value, color: d.color })) }]}
             caption="Your investments, grouped by kind"
             details
+            valuesToggle
           />
           {/* Nothing is written inside the bar, so every kind is listed here with its share. */}
           <ul className="chart-legend" style={{ listStyle: "none", padding: 0, margin: "12px 0 0" }} data-investments-mix-key>
@@ -697,7 +698,7 @@ export function InvestmentsView({
             <PinToDashboardButton widgetId="allocation" layoutWidgets={layoutWidgets} onPin={onPinWidget} />
           </div>
           <div className="donut-with-legend">
-            <DonutChart data={donutData} size={132} />
+            <DonutChart data={donutData} size={132} valuesToggle caption="Allocation" />
             <div>
               {donutData.map((d) => (
                 <div className="chart-legend-item" key={d.label} style={{ marginBottom: 8 }}>

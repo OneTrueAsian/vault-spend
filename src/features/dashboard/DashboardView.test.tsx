@@ -1450,6 +1450,14 @@ describe("Links into pages with tabs (VS-31 step 3)", () => {
     expect(p.onOpenInvestments).toHaveBeenCalledWith("mix");
   });
 
+  it("keeps the pinned Allocation donut as it was, with no Show values button (VS-160)", async () => {
+    const holding = { id: 1, account_id: 9, account_name: "Brokerage", symbol: "VTI", name: "Total market", shares: "1", price: "100.00", cost_basis: "90.00", asset_class: "US Stocks", value: "100.00", gain_loss: "10.00", prev_close: null, day_gain_loss: null };
+    await render(props({ layoutWidgets: ["allocation"], holdings: [holding] }));
+    expect(document.querySelector(".donut-with-legend circle")).not.toBeNull();
+    expect(document.body.textContent).not.toContain("Show values");
+    expect(document.querySelector(".donut-values")).toBeNull();
+  });
+
   it("the pinned investment account widget still opens Investments on its first tab", async () => {
     const holding = { id: 1, account_id: 9, account_name: "Brokerage", symbol: "VTI", name: "Total market", shares: "1", price: "100.00", cost_basis: "90.00", asset_class: "US Stocks", value: "100.00", gain_loss: "10.00", prev_close: null, day_gain_loss: null };
     const p = props({ layoutWidgets: ["investment:Brokerage" as WidgetId], holdings: [holding] });

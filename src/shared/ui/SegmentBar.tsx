@@ -1,7 +1,9 @@
+import { useRef } from "react";
 import { formatAmount } from "../lib/format";
 import "./ChartPieces.css";
-import { useChartDetails } from "./useChartDetails";
+import { useChartDetails, type ChartDetail } from "./useChartDetails";
 import { ChartDetailTrack } from "./ChartDetailTrack";
+import { ChartValues } from "./ChartValues";
 
 export type Segment = { label: string; amount: number; /** A theme variable, e.g. "var(--cat-1)". */ color: string };
 export type SegmentRow = { label?: string; segments: Segment[] };
@@ -21,20 +23,63 @@ export function SegmentBar({
   emptyText = "Nothing to show yet.",
   format = formatAmount,
   details = false,
+  valuesToggle = false,
 }: {
   rows: SegmentRow[];
-  /** Names the picture (its aria-label) and the hidden table. Never put an amount in it: hiding amounts masks
+  /** Names the picture (its aria-label) and the table, which stays hidden from sight until Show values is pressed when `valuesToggle` is on (and is always screen-reader-only otherwise). Never put an amount in it: hiding amounts masks
    * text, not attributes. */
   caption: string;
   emptyText?: string;
   format?: (amount: number) => string;
   /** Opt in where the page requests hover and click details (Investments allocation). */
   details?: boolean;
+  /** Opt in to a Show values button that reveals the table; with `details`, each part also gets a Details button (VS-160). */
+  valuesToggle?: boolean;
 }) {
   const chartDetails = useChartDetails(rows, format);
+  const valuesTable = useRef<HTMLTableElement>(null);
   const scale = Math.max(0, ...rows.map((r) => sum(r.segments.map((s) => Math.max(s.amount, 0)))));
   // Empty only when there is truly nothing: an overpaid card (a negative figure) still shows its row and total.
   if (rows.every((r) => r.segments.every((s) => s.amount === 0))) return <p className="empty-state">{emptyText}</p>;
+  const segmentDetail = (r: SegmentRow, s: Segment): ChartDetail => ({ title: r.label ? `${r.label} · ${s.label}` : s.label,
+    entries: [{ label: s.label, amount: s.amount }], total: sum(r.segments.map(item => item.amount)), totalLabel: "Portfolio total" });
+  const table = (open: boolean) => (
+    <table ref={valuesTable}>
+      <caption>{caption}</caption>
+      <thead>
+        <tr>
+          <th>Group</th>
+          <th>Part</th>
+          <th>Amount</th>
+          {valuesToggle && details && open && <th>Details</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.flatMap((r, ri) => [
+          ...r.segments.map((s, si) => (
+            <tr key={`${ri}-${si}`}>
+              <td>{r.label ?? ""}</td>
+              <td>{s.label}</td>
+              <td>{format(s.amount)}</td>
+              {valuesToggle && details && open && (
+                <td>
+                  <button type="button" className="chart-values-detail" onClick={(e) => chartDetails.toggle(`${ri}-${si}`, segmentDetail(r, s), e.currentTarget)}>
+                    Details<span className="sr-only"> {segmentDetail(r, s).title}</span>
+                  </button>
+                </td>
+              )}
+            </tr>
+          )),
+          <tr key={`${ri}-total`}>
+            <td>{r.label ?? ""}</td>
+            <td>Total</td>
+            <td>{format(sum(r.segments.map((s) => s.amount)))}</td>
+            {valuesToggle && details && open && <td />}
+          </tr>,
+        ])}
+      </tbody>
+    </table>
+  );
 
   return (
     <div className="segment-bar-wrap">
@@ -45,8 +90,7 @@ export function SegmentBar({
             {details ? <ChartDetailTrack className="segment-bar-track" controller={chartDetails}
               points={r.segments.map((s, si) => ({ key: `${ri}-${si}`, className: "segment-bar-seg",
                 style: { width: pct(s.amount, scale), background: s.color },
-                detail: { title: r.label ? `${r.label} · ${s.label}` : s.label,
-                  entries: [{ label: s.label, amount: s.amount }], total: sum(r.segments.map(item => item.amount)), totalLabel: "Portfolio total" },
+                detail: segmentDetail(r, s),
               }))} /> : <div className="segment-bar-track">
               {r.segments.map((s, si) => <div key={si} className="segment-bar-seg" style={{ width: pct(s.amount, scale), background: s.color }} />)}
             </div>}
@@ -55,34 +99,7 @@ export function SegmentBar({
         ))}
       </div>
       {chartDetails.popover}
-      <div className="sr-only">
-        <table>
-          <caption>{caption}</caption>
-          <thead>
-            <tr>
-              <th>Group</th>
-              <th>Part</th>
-              <th>Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.flatMap((r, ri) => [
-              ...r.segments.map((s, si) => (
-                <tr key={`${ri}-${si}`}>
-                  <td>{r.label ?? ""}</td>
-                  <td>{s.label}</td>
-                  <td>{format(s.amount)}</td>
-                </tr>
-              )),
-              <tr key={`${ri}-total`}>
-                <td>{r.label ?? ""}</td>
-                <td>Total</td>
-                <td>{format(sum(r.segments.map((s) => s.amount)))}</td>
-              </tr>,
-            ])}
-          </tbody>
-        </table>
-      </div>
+      {valuesToggle ? <ChartValues label={caption} onOpenChange={(open) => { if (!open) chartDetails.closeFrom(valuesTable.current); }}>{table}</ChartValues> : <div className="sr-only">{table(false)}</div>}
     </div>
   );
 }

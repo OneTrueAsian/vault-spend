@@ -133,3 +133,125 @@ describe("SegmentBar", () => {
     expect(document.querySelector(".chart-details")).toBeNull();
   });
 });
+
+describe("SegmentBar values view (VS-160)", () => {
+  const toggle = () => [...host.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Show values") || b.textContent?.startsWith("Hide values"));
+  const valuesRows = () => [...host.querySelectorAll(".chart-values table tbody tr")].map((tr) => [...tr.children].slice(0, 3).map((c) => c.textContent));
+  const rowButton = (row: string, what: string) => [...host.querySelectorAll<HTMLTableRowElement>(".chart-values tbody tr")]
+    .find((tr) => tr.children[0].textContent === row && tr.children[1].textContent === what)?.querySelector<HTMLButtonElement>("button") ?? null;
+  const open = () => act(() => toggle()!.click());
+  const uneven: SegmentRow[] = [
+    { label: "Own", segments: [{ label: "Invested", amount: 50000, color: "var(--cat-1)" }, { label: "Sliver", amount: 0.4, color: "var(--cat-2)" }] },
+    { label: "Owe", segments: [] },
+  ];
+
+  it("has no Show values button, and keeps the table in sr-only, unless valuesToggle is on", () => {
+    act(() => root.render(<SegmentBar rows={ownOwe} caption="What you own and owe" details />));
+    expect(toggle()).toBeUndefined();
+    expect(host.querySelector(".sr-only table")).not.toBeNull();
+    expect(host.querySelector(".chart-values")).toBeNull();
+    expect(host.querySelector(".sr-only button")).toBeNull();
+  });
+
+  it("lists every segment of every row when opened, including a tiny share and a row with no segments", () => {
+    act(() => root.render(<SegmentBar rows={uneven} caption="Mix" valuesToggle />));
+    expect(toggle()?.textContent).toBe("Show values Mix");
+    open();
+    expect(valuesRows()).toEqual([
+      ["Own", "Invested", "$50,000.00"],
+      ["Own", "Sliver", "$0.40"],
+      ["Own", "Total", "$50,000.40"],
+      ["Owe", "Total", "$0.00"],
+    ]);
+  });
+
+  it("uses the same units and rounding as the chart's own format", () => {
+    act(() => root.render(<SegmentBar rows={uneven} caption="Mix" valuesToggle format={(n) => `${Math.round(n / 1000)}k`} />));
+    open();
+    expect(valuesRows()).toContainEqual(["Own", "Invested", "50k"]);
+    expect(visualRows()[0].querySelector(".segment-bar-total")?.textContent).toBe("50k");
+  });
+
+  it("leaves no dollar figure in the visible table or any aria-label when amounts are hidden", () => {
+    act(() => root.render(<SegmentBar rows={uneven} caption="Mix" valuesToggle details />));
+    const stop = startPrivacyMask(document.body);
+    try {
+      open();
+      expect(host.querySelector(".chart-values")!.textContent).not.toMatch(/\$\s?\d/);
+      for (const el of host.querySelectorAll("*")) expect(el.getAttribute("aria-label") ?? "").not.toMatch(/\$|\d/);
+    } finally {
+      stop();
+    }
+  });
+
+  it("adds no Details buttons when the chart itself offers no details", () => {
+    act(() => root.render(<SegmentBar rows={ownOwe} caption="What you own and owe" valuesToggle />));
+    open();
+    expect(host.querySelectorAll("table button")).toHaveLength(0);
+    expect(host.querySelectorAll("table th")).toHaveLength(3);
+  });
+
+  it("gives each part a Details button that opens the segment's own panel, and focus returns to it on close", () => {
+    act(() => root.render(<SegmentBar rows={ownOwe} caption="What you own and owe" valuesToggle details />));
+    expect(host.querySelectorAll("table button")).toHaveLength(0);
+    open();
+    const button = rowButton("Own", "Property")!;
+    expect(button.textContent).toBe("Details Own · Property");
+    expect(rowButton("Own", "Total")).toBeNull();
+    act(() => button.focus());
+    act(() => button.click());
+    const panel = document.querySelector(".chart-details")!;
+    expect(panel.getAttribute("role")).toBe("dialog");
+    const viaValues = panel.textContent;
+    act(() => document.querySelector<HTMLButtonElement>(".chart-details-close")!.click());
+    expect(document.querySelector(".chart-details")).toBeNull();
+    expect(document.activeElement).toBe(button);
+    act(() => segs(visualRows()[0])[2].click());
+    expect(document.querySelector(".chart-details")!.textContent).toBe(viaValues);
+    expect(viaValues).toContain("$17,000.00");
+  });
+
+  it("adds no Details column while the values are hidden", () => {
+    act(() => root.render(<SegmentBar rows={ownOwe} caption="What you own and owe" valuesToggle details />));
+    expect(host.querySelectorAll("table th")).toHaveLength(3);
+    expect([...host.querySelectorAll("table tr")].every((tr) => tr.children.length === 3)).toBe(true);
+    expect(host.textContent).not.toContain("Details");
+  });
+
+  it("adds the Details column only while open, with as many cells as headers in every row", () => {
+    act(() => root.render(<SegmentBar rows={ownOwe} caption="What you own and owe" valuesToggle details />));
+    open();
+    expect([...host.querySelectorAll("table th")].map((th) => th.textContent)).toEqual(["Group", "Part", "Amount", "Details"]);
+    const rows = [...host.querySelectorAll("table tr")];
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.every((tr) => tr.children.length === 4)).toBe(true);
+    act(() => toggle()!.click());
+    expect(host.querySelectorAll("table th")).toHaveLength(3);
+    expect([...host.querySelectorAll("table tr")].every((tr) => tr.children.length === 3)).toBe(true);
+  });
+
+  it("closes a panel opened from a row's Details button when Hide values is pressed, leaving focus on the toggle", () => {
+    act(() => root.render(<SegmentBar rows={ownOwe} caption="What you own and owe" valuesToggle details />));
+    open();
+    act(() => rowButton("Own", "Property")!.click());
+    expect(document.querySelector(".chart-details")).not.toBeNull();
+    act(() => toggle()!.focus());
+    act(() => toggle()!.click());
+    expect(toggle()?.textContent).toContain("Show values");
+    expect(document.querySelector(".chart-details")).toBeNull();
+    expect(document.activeElement).toBe(toggle());
+  });
+
+  it("keeps a panel opened from a chart segment open when values are shown and hidden", () => {
+    act(() => root.render(<SegmentBar rows={ownOwe} caption="What you own and owe" valuesToggle details />));
+    act(() => segs(visualRows()[0])[2].click());
+    expect(document.querySelector(".chart-details")).not.toBeNull();
+    open();
+    expect(document.querySelector(".chart-details")).not.toBeNull();
+    act(() => toggle()!.focus());
+    act(() => toggle()!.click());
+    expect(toggle()?.textContent).toContain("Show values");
+    expect(document.querySelector(".chart-details")).not.toBeNull();
+    expect(document.activeElement).toBe(toggle());
+  });
+});

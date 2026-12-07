@@ -1,8 +1,10 @@
+import { useRef } from "react";
 import { formatAmount } from "../lib/format";
 import { CATEGORY_COLORS } from "./categoryPalette";
 import "./ChartPieces.css";
-import { useChartDetails } from "./useChartDetails";
+import { useChartDetails, type ChartDetail } from "./useChartDetails";
 import { ChartDetailTrack } from "./ChartDetailTrack";
+import { ChartValues } from "./ChartValues";
 
 export type StackedRow = { label: string; segments: { category: string; amount: number }[]; /** e.g. what came in or was earned */ tick?: number };
 
@@ -26,17 +28,21 @@ export function StackedRows({
   tickLabel,
   emptyText = "Nothing to show yet.",
   format = formatAmount,
+  valuesToggle = false,
 }: {
   rows: StackedRow[];
-  /** Names the picture (its aria-label) and the hidden table. Never put an amount in it: hiding amounts masks
+  /** Names the picture (its aria-label) and the table, which stays hidden from sight until Show values is pressed when `valuesToggle` is on (and is always screen-reader-only otherwise). Never put an amount in it: hiding amounts masks
    * text, not attributes. */
   caption: string;
   /** What the tick means, e.g. "What came in". Shown in the legend and the table. */
   tickLabel: string;
   emptyText?: string;
   format?: (amount: number) => string;
+  /** Opt in to a Show values button that reveals the table, with a Details button on each row that has details (VS-160). */
+  valuesToggle?: boolean;
 }) {
   const details = useChartDetails(rows, format);
+  const valuesTable = useRef<HTMLTableElement>(null);
   const totals = new Map<string, number>();
   for (const r of rows) for (const s of r.segments) totals.set(s.category, (totals.get(s.category) ?? 0) + Math.max(s.amount, 0));
   // Only categories with something to draw take a color; a refund-only or zero category would waste a slot.
@@ -54,6 +60,68 @@ export function StackedRows({
   // Empty only when there is truly nothing: a month of refunds alone still shows its row and total.
   if (rows.every((r) => !r.tick && r.segments.every((s) => s.amount === 0))) return <p className="empty-state">{emptyText}</p>;
   const hasTick = rows.some((r) => r.tick !== undefined);
+  const rowTotal = (r: StackedRow) => sum(r.segments.map((s) => s.amount));
+  const segmentDetail = (r: StackedRow, s: { category: string; amount: number }): ChartDetail => ({
+    title: `${r.label} · ${s.category}`,
+    entries: s.category === EVERYTHING_ELSE
+      ? r.segments.filter(item => !named.includes(item.category) && ranked.includes(item.category)).map(item => ({ label: item.category, amount: item.amount }))
+      : [{ label: s.category, amount: s.amount }],
+    sectionTotal: s.category === EVERYTHING_ELSE ? s.amount : undefined,
+    total: rowTotal(r), totalLabel: "Total spending",
+  });
+  const tickDetail = (r: StackedRow): ChartDetail => ({ title: `${r.label} · ${tickLabel}`, entries: [{ label: tickLabel, amount: r.tick! }], total: rowTotal(r), totalLabel: "Total spending" });
+  /** The chart's own selection for a table row: the segment that draws this category (the folded one for a category
+   * past the largest five). A category the chart does not draw (refunds, zero) has none. */
+  const segmentPoint = (ri: number, category: string) => {
+    const at = named.includes(category) ? drawn[ri].findIndex((d) => d.category === category) : ranked.includes(category) ? drawn[ri].length - 1 : -1;
+    return at < 0 ? undefined : { key: `${ri}-${at}`, detail: segmentDetail(rows[ri], drawn[ri][at]) };
+  };
+  const detailsButton = (open: boolean, point: { key: string; detail: ChartDetail } | undefined) => open && point && (
+    <button type="button" className="chart-values-detail" onClick={(e) => details.toggle(point.key, point.detail, e.currentTarget)}>
+      Details<span className="sr-only"> {point.detail.title}</span>
+    </button>
+  );
+  const table = (open: boolean) => (
+    <table ref={valuesTable}>
+      <caption>{caption}</caption>
+      <thead>
+        <tr>
+          <th>Row</th>
+          <th>Category</th>
+          <th>Amount</th>
+          {valuesToggle && open && <th>Details</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.flatMap((r, ri) => [
+          ...r.segments.map((s, si) => (
+            <tr key={`${ri}-${si}`}>
+              <td>{r.label}</td>
+              <td>{s.category}</td>
+              <td>{format(s.amount)}</td>
+              {valuesToggle && open && <td>{detailsButton(open, segmentPoint(ri, s.category))}</td>}
+            </tr>
+          )),
+          <tr key={`${ri}-total`}>
+            <td>{r.label}</td>
+            <td>Total</td>
+            <td>{format(rowTotal(r))}</td>
+            {valuesToggle && open && <td />}
+          </tr>,
+          ...(r.tick !== undefined
+            ? [
+                <tr key={`${ri}-tick`}>
+                  <td>{r.label}</td>
+                  <td>{tickLabel}</td>
+                  <td>{format(r.tick)}</td>
+                  {valuesToggle && open && <td>{detailsButton(open, { key: `${ri}-tick`, detail: tickDetail(r) })}</td>}
+                </tr>,
+              ]
+            : []),
+        ])}
+      </tbody>
+    </table>
+  );
 
   return (
     <div className="stacked-rows-wrap">
@@ -65,17 +133,10 @@ export function StackedRows({
               ...drawn[ri].map((s, si) => ({
                 key: `${ri}-${si}`, className: "stacked-rows-seg",
                 style: { width: pct(s.amount, scale), background: color(s.category) },
-                detail: {
-                    title: `${r.label} · ${s.category}`,
-                    entries: s.category === EVERYTHING_ELSE
-                      ? r.segments.filter(item => !named.includes(item.category) && ranked.includes(item.category)).map(item => ({ label: item.category, amount: item.amount }))
-                      : [{ label: s.category, amount: s.amount }],
-                    sectionTotal: s.category === EVERYTHING_ELSE ? s.amount : undefined,
-                    total: sum(r.segments.map(item => item.amount)), totalLabel: "Total spending",
-                },
+                detail: segmentDetail(r, s),
               })),
               ...(r.tick !== undefined ? [{ key: `${ri}-tick`, className: "stacked-rows-tick",
-                detail: { title: `${r.label} · ${tickLabel}`, entries: [{ label: tickLabel, amount: r.tick }], total: sum(r.segments.map(s => s.amount)), totalLabel: "Total spending" },
+                detail: tickDetail(r),
                 style: { left: pct(r.tick, scale), background: "var(--text)" },
               }] : []),
             ]} />
@@ -104,43 +165,7 @@ export function StackedRows({
         </ul>
       </div>
       {details.popover}
-      <div className="sr-only">
-        <table>
-          <caption>{caption}</caption>
-          <thead>
-            <tr>
-              <th>Row</th>
-              <th>Category</th>
-              <th>Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.flatMap((r, ri) => [
-              ...r.segments.map((s, si) => (
-                <tr key={`${ri}-${si}`}>
-                  <td>{r.label}</td>
-                  <td>{s.category}</td>
-                  <td>{format(s.amount)}</td>
-                </tr>
-              )),
-              <tr key={`${ri}-total`}>
-                <td>{r.label}</td>
-                <td>Total</td>
-                <td>{format(sum(r.segments.map((s) => s.amount)))}</td>
-              </tr>,
-              ...(r.tick !== undefined
-                ? [
-                    <tr key={`${ri}-tick`}>
-                      <td>{r.label}</td>
-                      <td>{tickLabel}</td>
-                      <td>{format(r.tick)}</td>
-                    </tr>,
-                  ]
-                : []),
-            ])}
-          </tbody>
-        </table>
-      </div>
+      {valuesToggle ? <ChartValues label={caption} onOpenChange={(open) => { if (!open) details.closeFrom(valuesTable.current); }}>{table}</ChartValues> : <div className="sr-only">{table(false)}</div>}
     </div>
   );
 }

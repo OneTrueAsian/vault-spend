@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { monthKeys, presetRange, type RangePreset } from "../../shared/lib/reportRange";
+import { formatDisplayDate } from "../../shared/lib/format";
+import { PRIVACY_MASK, startPrivacyMask } from "../../shared/lib/privacy";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -532,5 +534,102 @@ describe("report context (VS-98)", () => {
     expect(onPrint).toHaveBeenCalledTimes(1);
     expect(months).toBe(12);
     expect(buttons).toBe(0);
+  });
+});
+
+describe("Show values on the Sankey and the daily heatmap (VS-160)", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  let stopMask: (() => void) | null = null;
+  const p = () => ({
+    accounts: [account], transactions: people, assets: [], familyMembers: [{ id: 1, name: "Alex" }],
+    onExportCsv: vi.fn(), onPrint: vi.fn(), onSavePdf: vi.fn(), onOpenBudget: vi.fn(), layoutWidgets: [], onPinWidget: vi.fn(),
+    renderComparisons: (): ReactNode => null,
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 16, 12));
+    const snap = snapshotFor(new Date(2026, 10, 16));
+    const last = snap.value.cells[0].month;
+    snap.value.cells.push({ month: last, category: "Coffee", amount: "0.50" }); // a tiny share of the spending
+    read.value = snap;
+    read.refresh = vi.fn(() => Promise.resolve());
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    act(() => root.render(<ReportsOverview {...p()} />));
+  });
+  afterEach(() => {
+    stopMask?.();
+    stopMask = null;
+    act(() => root.unmount());
+    container.remove();
+    vi.useRealTimers();
+  });
+
+  const openTab = (name: string) => act(() => [...container.querySelectorAll<HTMLButtonElement>("[role='tab']")].find((t) => t.textContent === name)!.click());
+  const section = (attr: string) => container.querySelector<HTMLElement>(`[${attr}]`)!;
+  const toggle = (attr: string) => [...section(attr).querySelectorAll<HTMLButtonElement>("button")].find((b) => /^(Show|Hide) values/.test(b.textContent ?? ""))!;
+  const tableOf = (attr: string) => document.getElementById(toggle(attr).getAttribute("aria-controls")!)!;
+  const rowsOf = (attr: string) => [...tableOf(attr).querySelectorAll("tbody tr")].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent));
+
+  it("gives the Sankey a Show values button that reveals the same table, tiny shares included", () => {
+    const before = rowsOf("data-report-sankey");
+    expect(toggle("data-report-sankey").getAttribute("aria-expanded")).toBe("false");
+    expect(tableOf("data-report-sankey").classList.contains("sr-only")).toBe(true);
+    act(() => toggle("data-report-sankey").click());
+    expect(toggle("data-report-sankey").getAttribute("aria-expanded")).toBe("true");
+    expect(tableOf("data-report-sankey").classList.contains("chart-values")).toBe(true);
+    expect(tableOf("data-report-sankey").querySelector("caption")?.textContent).toBe("Income and spending flow, in full dollar figures");
+    const rows = rowsOf("data-report-sankey");
+    expect(rows).toEqual(before);
+    expect(rows).toContainEqual(["Coffee", "$0.50"]);
+    expect(rows).toContainEqual(["Rent", "$1,200.00"]);
+  });
+
+  it("gives the heatmap a Show values button with a row for every day in range, spending or not", () => {
+    openTab("Daily spending");
+    act(() => toggle("data-report-heatmap").click());
+    expect(tableOf("data-report-heatmap").classList.contains("chart-values")).toBe(true);
+    expect(tableOf("data-report-heatmap").querySelector("caption")?.textContent).toBe("Daily spending totals");
+    const rows = rowsOf("data-report-heatmap");
+    const cells = section("data-report-heatmap").querySelectorAll("[data-heatmap-day]");
+    expect(rows.length).toBe(cells.length);
+    expect(rows.length).toBeGreaterThan(150);
+    expect(rows).toContainEqual([formatDisplayDate("2026-11-02"), "$1,200.00"]);
+    expect(rows).toContainEqual([formatDisplayDate("2026-11-03"), "$0.00"]); // no spending that day
+  });
+
+  it("masks every visible figure under Hide amounts and puts no figure in a button label", () => {
+    openTab("Daily spending");
+    stopMask = startPrivacyMask(document.body);
+    for (const attr of ["data-report-sankey", "data-report-heatmap"]) {
+      act(() => toggle(attr).click());
+      const cells = [...tableOf(attr).querySelectorAll("tbody tr td:last-child")];
+      expect(cells.length).toBeGreaterThan(0);
+      for (const c of cells) expect(c.textContent).toBe(PRIVACY_MASK);
+      expect(tableOf(attr).textContent).not.toMatch(/\$\d/);
+      const t = toggle(attr);
+      expect(t.textContent).not.toMatch(/\d/);
+      for (const el of [t, ...section(attr).querySelectorAll("[aria-label]")]) {
+        if (el.closest("[data-heatmap-day]") === null && !el.hasAttribute("data-heatmap-day")) expect(el.getAttribute("aria-label") ?? "").not.toMatch(/\$\d/);
+      }
+    }
+  });
+
+  it("keeps the heatmap's arrow keys and status line working with the values view open", () => {
+    openTab("Daily spending");
+    act(() => toggle("data-report-heatmap").click());
+    const days = [...section("data-report-heatmap").querySelectorAll<HTMLButtonElement>("[data-heatmap-day]")];
+    const status = () => section("data-report-heatmap").querySelector("[data-heatmap-status]")!.textContent;
+    expect(status()).toContain("Hover over a day");
+    const stopCell = days.find((d) => d.tabIndex === 0)!;
+    act(() => stopCell.focus());
+    expect(status()).toContain(formatDisplayDate(stopCell.getAttribute("data-heatmap-day")!));
+    act(() => { stopCell.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
+    const prev = days[days.indexOf(stopCell) - 1];
+    expect(document.activeElement).toBe(prev);
+    expect(status()).toContain(formatDisplayDate(prev.getAttribute("data-heatmap-day")!));
   });
 });
