@@ -209,6 +209,8 @@ try {
       }
       // An income tick and a folded group are additional data targets, not decoration.
       if (page !== "Investments") {
+        // Closing Show values shortens the page; let the browser's scroll adjustment settle first, since any scroll closes an open details panel.
+        await b.executeAsync((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 100))));
         await b.execute(scope => document.querySelector(`${scope} .stacked-rows-tick`).click(), scope);
         assert.match((await panel()).text, /What (came in|they earned)/);
         await b.keys("Escape");
