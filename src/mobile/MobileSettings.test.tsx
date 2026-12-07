@@ -65,3 +65,17 @@ test("starting a pairing opens the setup section so the code is visible", async 
  expect(setupSection.open).toBe(true);
  expect(setupSection.querySelector("svg")).not.toBeNull();
 });
+
+test("an approved phone says Phone approved and points to the offline copy, only when a phone is approved", async () => {
+ const next = "Phone approved. Next: save your first offline copy. Open Vault Spend on your phone and wait for Ready offline.";
+ await act(async () => root.render(<MobileSettings />));
+ expect([...document.querySelectorAll("[data-mobile-settings] p")].some((p) => p.textContent === next)).toBe(true);
+ expect(button("Set up a phone")).toBeDefined();
+ const base = invoke.getMockImplementation()!;
+ invoke.mockImplementation((command: string, args?: unknown) => command === "mobile_list_devices" ? Promise.resolve([]) : base(command, args));
+ act(() => root.unmount());
+ root = createRoot(container);
+ await act(async () => root.render(<MobileSettings />));
+ expect(document.body.textContent).toContain("No phones are approved.");
+ expect(document.body.textContent).not.toContain("Phone approved");
+});

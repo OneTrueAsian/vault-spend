@@ -4,7 +4,7 @@ export function offlineReadiness(state:OfflineReadiness):string {
   if(!state.storage)return "Encrypted storage is unavailable. Reconnect using your desktop web address or allow browser storage.";
   if(state.storageErrors)return "Some saved copies could not be opened. Reconnect to refresh them or remove the saved copies.";
   if(!state.savedProfiles)return "No snapshot saved on this device. Connect to your desktop to download one.";
-  if(!state.shell.ready)return "Snapshot saved. Offline setup is incomplete; keep this page open while connected.";
+  if(!state.shell.ready)return "Saving your offline copy… Keep this page open while connected.";
   return state.shell.updateWaiting?"Ready offline. A viewer update is waiting; close other viewer tabs and reopen when convenient.":"Ready offline. Showing saved snapshots.";
 }
 /** Confirm the controlling worker's completed cache, rather than treating registration as ready. */
