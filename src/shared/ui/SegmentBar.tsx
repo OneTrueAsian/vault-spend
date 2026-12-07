@@ -43,12 +43,13 @@ export function SegmentBar({
   if (rows.every((r) => r.segments.every((s) => s.amount === 0))) return <p className="empty-state">{emptyText}</p>;
   const segmentDetail = (r: SegmentRow, s: Segment): ChartDetail => ({ title: r.label ? `${r.label} · ${s.label}` : s.label,
     entries: [{ label: s.label, amount: s.amount }], total: sum(r.segments.map(item => item.amount)), totalLabel: "Portfolio total" });
+  const grouped = rows.some((r) => r.label !== undefined);
   const table = (open: boolean) => (
     <table ref={valuesTable}>
       <caption>{caption}</caption>
       <thead>
         <tr>
-          <th>Group</th>
+          {grouped && <th>Group</th>}
           <th>Part</th>
           <th>Amount</th>
           {valuesToggle && details && open && <th>Details</th>}
@@ -58,7 +59,7 @@ export function SegmentBar({
         {rows.flatMap((r, ri) => [
           ...r.segments.map((s, si) => (
             <tr key={`${ri}-${si}`}>
-              <td>{r.label ?? ""}</td>
+              {grouped && <td>{r.label ?? ""}</td>}
               <td>{s.label}</td>
               <td>{format(s.amount)}</td>
               {valuesToggle && details && open && (
@@ -71,7 +72,7 @@ export function SegmentBar({
             </tr>
           )),
           <tr key={`${ri}-total`}>
-            <td>{r.label ?? ""}</td>
+            {grouped && <td>{r.label ?? ""}</td>}
             <td>Total</td>
             <td>{format(sum(r.segments.map((s) => s.amount)))}</td>
             {valuesToggle && details && open && <td />}

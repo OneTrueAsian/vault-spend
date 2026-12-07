@@ -218,6 +218,13 @@ describe("SegmentBar values view (VS-160)", () => {
     expect(host.textContent).not.toContain("Details");
   });
 
+  it("leaves out the Group column when no bar has a group name, so the visible table has no empty column", () => {
+    act(() => root.render(<SegmentBar rows={uneven.map(({ segments }) => ({ segments }))} caption="Mix" valuesToggle />));
+    expect([...host.querySelectorAll("table th")].map((th) => th.textContent)).toEqual(["Part", "Amount"]);
+    const widths = [...host.querySelectorAll("table tbody tr")].map((tr) => tr.children.length);
+    expect(widths.every((n) => n === 2)).toBe(true);
+  });
+
   it("adds the Details column only while open, with as many cells as headers in every row", () => {
     act(() => root.render(<SegmentBar rows={ownOwe} caption="What you own and owe" valuesToggle details />));
     open();

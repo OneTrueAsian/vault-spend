@@ -89,7 +89,9 @@ try {
         const el = document.querySelector(selector), card = document.querySelector(scope);
         const row = el.closest('.stacked-rows-row');
         const person = row?.querySelector('.stacked-rows-label').textContent;
-        const values = [...card.querySelectorAll('.sr-only tbody tr')].map(r => [...r.cells].map(c => c.textContent));
+        // A bar with no group names has no Group column; pad it so every row reads group, part, amount.
+        const grouped = card.querySelectorAll('.sr-only thead th').length > 2;
+        const values = [...card.querySelectorAll('.sr-only tbody tr')].map(r => [...(grouped ? [] : ['']), ...[...r.cells].map(c => c.textContent)]);
         const label = el.closest('button').getAttribute('aria-label');
         const record = values.find(r => (!person || r[0] === person) && r[1] !== 'Total' && label.includes(r[1]));
         return { title: label.replace(/ details$/, ''), record };
