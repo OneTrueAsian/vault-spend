@@ -420,7 +420,7 @@ function DailySpendHeatmapSection({ daily, from, to, loading, active }: { daily:
 
 export type ReportsTab = "income" | "categories" | "daily" | "people" | "savings" | "years" | "comparisons";
 
-const REPORT_TABS: { id: ReportsTab; label: string }[] = [
+export const REPORT_TABS: { id: ReportsTab; label: string }[] = [
   { id: "income", label: "Where income went" },
   { id: "categories", label: "Categories by month" },
   { id: "daily", label: "Daily spending" },

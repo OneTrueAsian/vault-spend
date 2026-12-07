@@ -22,7 +22,7 @@ import { PROJECTION_YEAR_OPTIONS, type ReportSelections } from "../../shared/lib
 export type InvestmentsTab = "holdings" | "mix" | "growth" | "money-in";
 
 /** v9's Investments tabs, in v9's order. v9's "Retirement plan" tab is left out: production has no such feature (VS-31). */
-const INVESTMENTS_TABS: { id: InvestmentsTab; label: string }[] = [
+export const INVESTMENTS_TABS: { id: InvestmentsTab; label: string }[] = [
   { id: "holdings", label: "Holdings" },
   { id: "mix", label: "Mix and targets" },
   { id: "growth", label: "Growth calculator" },

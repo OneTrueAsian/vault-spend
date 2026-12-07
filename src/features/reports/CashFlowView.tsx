@@ -25,7 +25,7 @@ import type { ReportSelections } from "../../shared/lib/reportSelections";
 export type CashFlowTab = "forecast" | "by-month" | "one-month" | "last-year" | "debt";
 
 /** v9's Cash Flow tabs, in v9's order, plus the debt planner the owner kept on this page (VS-31). */
-const CASH_FLOW_TABS: { id: CashFlowTab; label: string }[] = [
+export const CASH_FLOW_TABS: { id: CashFlowTab; label: string }[] = [
   { id: "forecast", label: "Forecast" },
   { id: "by-month", label: "Month by month" },
   { id: "one-month", label: "Look at one month" },
