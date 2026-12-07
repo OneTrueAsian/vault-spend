@@ -24,6 +24,10 @@ describe("printing the Reports sections", () => {
     expect(print).toMatch(/\.report-table-wide td\s*\{[^}]*font-size:\s*8px/);
   });
 
+  it("leaves the Show values and Details buttons off the printed sections (VS-160)", () => {
+    expect(print).toMatch(/\.reports-print-all \.chart-values-toggle,\s*\.reports-print-all \.chart-values-detail\s*\{[^}]*display:\s*none\s*!important/);
+  });
+
   it("asks paper to print the heatmap's colors", () => {
     expect(print).toMatch(/\.heatmap-cell,[^{]*\{[^}]*print-color-adjust:\s*exact/);
   });

@@ -2,10 +2,9 @@ import { useRef } from "react";
 import { formatAmount } from "../lib/format";
 import { CATEGORY_COLORS } from "./categoryPalette";
 import "./ChartPieces.css";
-import { useChartDetails } from "./useChartDetails";
+import { useChartDetails, type ChartDetail } from "./useChartDetails";
 import { ChartDetailTrack } from "./ChartDetailTrack";
 import { ChartValues } from "./ChartValues";
-import type { ChartDetail } from "./useChartDetails";
 
 export type StackedRow = { label: string; segments: { category: string; amount: number }[]; /** e.g. what came in or was earned */ tick?: number };
 
@@ -32,7 +31,7 @@ export function StackedRows({
   valuesToggle = false,
 }: {
   rows: StackedRow[];
-  /** Names the picture (its aria-label) and the hidden table. Never put an amount in it: hiding amounts masks
+  /** Names the picture (its aria-label) and the table, which stays hidden from sight until Show values is pressed when `valuesToggle` is on (and is always screen-reader-only otherwise). Never put an amount in it: hiding amounts masks
    * text, not attributes. */
   caption: string;
   /** What the tick means, e.g. "What came in". Shown in the legend and the table. */

@@ -193,6 +193,9 @@ describe("tabs", () => {
     show("0", "30", false, { cashFlow: flow, topCategoriesData: flow });
     openTab("one-month");
     expect(panel("one-month").querySelector(".donut-values")?.textContent).toContain("Show values");
+    const monthLabel = panel("one-month").querySelector(".cashflow-category-card .account-col")?.textContent ?? "";
+    expect(monthLabel).not.toBe("");
+    expect(panel("one-month").querySelector(".donut-values")?.textContent).toContain(`Top categories, ${monthLabel}`);
   });
 
   it("puts the debt planner in Debt payoff", () => {

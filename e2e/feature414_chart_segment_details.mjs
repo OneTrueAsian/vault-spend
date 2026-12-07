@@ -182,11 +182,22 @@ try {
           assert.equal(dv.rows, slices, `${where}: ${donutName} has one table row per slice`);
           assert.equal(dv.detailButtons, page === "Cash Flow" ? slices : 0, `${where}: ${donutName} Open buttons only where slices can be opened`);
           await b.saveScreenshot(path.join(shots, `values-${page.replaceAll(" ", "-")}-donut-${theme}-${width}.png`));
+          if (page === "Cash Flow") {
+            // One Open click: the category spending dialog appears, Escape closes it, and where focus lands is recorded (not asserted).
+            await b.$(`${donut} button.chart-values-detail`).scrollIntoView({ block: "center" });
+            await b.$(`${donut} button.chart-values-detail`).click();
+            await b.$("[data-category-spend-detail]").waitForExist({ timeout: 10000 });
+            assert.equal(await b.$("[data-category-spend-detail]").isDisplayed(), true, `${where}: the Open button shows the category spending dialog`);
+            await b.keys("Escape");
+            await waitUntilOrDiagnose(b, async () => !(await b.$("[data-category-spend-detail]").isExisting()), { timeoutMsg: `${where}: Escape closes the category spending dialog` });
+            const focusAfter = await b.execute(() => { const a = document.activeElement; return a ? `${a.tagName.toLowerCase()}${a.className ? "." + String(a.className).trim().split(/\s+/).join(".") : ""} "${(a.textContent ?? "").trim().slice(0, 40)}"` : "none"; });
+            results.push({ page, theme, width, focusAfterCategoryDialogEscape: focusAfter });
+          }
         }
         // Hide amounts: no figure in any visible table.
         await b.$('[data-privacy-toggle]').click();
         for (const sc of hasDonut ? [scope, donut] : [scope]) {
-          await waitUntilOrDiagnose(b, async () => !/\$\s?\d/.test(await valuesText(sc)), { timeoutMsg: `${where}: ${sc} table has no figures with Hide amounts on`, extra: () => valuesText(sc) });
+          await waitUntilOrDiagnose(b, async () => { const text = await valuesText(sc); return !/\$\s?\d/.test(text) && text.includes("\u2022\u2022\u2022\u2022"); }, { timeoutMsg: `${where}: ${sc} table has the mask and no figures with Hide amounts on`, extra: () => valuesText(sc) });
           assert.equal((await valuesState(sc)).visibleTable, true, `${where}: ${sc} table stays visible with Hide amounts on`);
         }
         await b.$('[data-privacy-toggle]').click();

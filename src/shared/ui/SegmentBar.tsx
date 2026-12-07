@@ -26,7 +26,7 @@ export function SegmentBar({
   valuesToggle = false,
 }: {
   rows: SegmentRow[];
-  /** Names the picture (its aria-label) and the hidden table. Never put an amount in it: hiding amounts masks
+  /** Names the picture (its aria-label) and the table, which stays hidden from sight until Show values is pressed when `valuesToggle` is on (and is always screen-reader-only otherwise). Never put an amount in it: hiding amounts masks
    * text, not attributes. */
   caption: string;
   emptyText?: string;
@@ -63,11 +63,9 @@ export function SegmentBar({
               <td>{format(s.amount)}</td>
               {valuesToggle && details && open && (
                 <td>
-                  {open && (
-                    <button type="button" className="chart-values-detail" onClick={(e) => chartDetails.toggle(`${ri}-${si}`, segmentDetail(r, s), e.currentTarget)}>
-                      Details<span className="sr-only"> {segmentDetail(r, s).title}</span>
-                    </button>
-                  )}
+                  <button type="button" className="chart-values-detail" onClick={(e) => chartDetails.toggle(`${ri}-${si}`, segmentDetail(r, s), e.currentTarget)}>
+                    Details<span className="sr-only"> {segmentDetail(r, s).title}</span>
+                  </button>
                 </td>
               )}
             </tr>

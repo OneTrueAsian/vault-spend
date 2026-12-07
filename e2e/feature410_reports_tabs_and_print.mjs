@@ -300,7 +300,7 @@ try {
   await (await b.$("[data-privacy-toggle]")).click();
   for (const [id, card, tabFrom] of valuesCharts) {
     await showValuesOf(id, card, tabFrom);
-    await waitUntilOrDiagnose(b, async () => { const v = await valuesOf(card); return v.shown && v.text.length > 0 && !/\$\s?\d/.test(v.text); }, { timeout: 5000, timeoutMsg: `${id}: the visible table shows no figures with Hide amounts on`, extra: () => valuesOf(card) });
+    await waitUntilOrDiagnose(b, async () => { const v = await valuesOf(card); return v.shown && v.text.length > 0 && !/\$\s?\d/.test(v.text) && v.text.includes("\u2022\u2022\u2022\u2022"); }, { timeout: 5000, timeoutMsg: `${id}: the visible table shows the mask and no figures with Hide amounts on`, extra: () => valuesOf(card) });
     await hideValuesOf(id, card);
   }
   await (await b.$("[data-privacy-toggle]")).click();

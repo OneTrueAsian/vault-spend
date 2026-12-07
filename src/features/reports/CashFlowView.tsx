@@ -396,7 +396,7 @@ export function CashFlowView({
                       center={{ value: fmtMoneyShort(donutTotal), label: selectedMonthLabel }}
                       onSelect={setSelectedSpendCategory}
                       valuesToggle
-                      caption="Top categories"
+                      caption={`Top categories, ${selectedMonthLabel}`}
                     />
                     <div>
                       {donutData.map((d) => (
