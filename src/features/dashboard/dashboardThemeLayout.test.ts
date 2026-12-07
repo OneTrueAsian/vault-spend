@@ -46,6 +46,35 @@ describe("Dashboard layout is shared by every theme (VS-122)", () => {
     expect(always[0].selector).toMatch(/\[data-widget-id="insights"\]\) > \.card > \.card-head$/);
   });
 
+  // A card with a list is styled by `:has(...)` rules; with nothing to list those stop matching.
+  const declarations = (body: string) => Object.fromEntries(body.split(";").filter((d) => d.includes(":")).map((d) => [d.slice(0, d.indexOf(":")).trim(), d.slice(d.indexOf(":") + 1).trim()]));
+  const only = (found: { selector: string; body: string }[]) => {
+    expect(found).toHaveLength(1);
+    return declarations(found[0].body);
+  };
+
+  it.each(["light", "dark"])("styles an empty Insights card like a filled one in %s", (theme) => {
+    const themed = rules(defaultCss).filter((r) => r.selector.startsWith(`:root[data-palette="transparent"][data-theme="${theme}"]`));
+    const filled = themed.filter((r) => r.selector.includes(":has(> :is(") && r.selector.includes(".insights-list"));
+    const filledCard = only(filled.filter((r) => !r.selector.endsWith("> .card-head")));
+    const filledHead = only(filled.filter((r) => r.selector.endsWith("> .card-head")));
+    const emptyCard = only(themed.filter((r) => r.selector.endsWith('[data-widget-id="insights"] > .card')));
+    const emptyHead = only(themed.filter((r) => r.selector.endsWith('[data-widget-id="insights"] > .card > .card-head')));
+    expect(emptyCard).toEqual(filledCard);
+    // Background, margin, padding and corners already reach every Insights header; these three did not.
+    const { color, "border-bottom": borderBottom, "font-weight": fontWeight } = filledHead;
+    expect(emptyHead).toEqual({ color, "border-bottom": borderBottom, "font-weight": fontWeight });
+  });
+
+  it("gives an empty To do card everything a filled one gets, which is the height only", () => {
+    const filled = rules(defaultCss).filter((r) => r.selector.includes(".todo-list") && r.selector.endsWith("> h2)"));
+    const always = rules(defaultCss).filter((r) => r.selector.endsWith('[data-widget-id="insights"]) > .card > .card-head'));
+    expect(only(always)).toEqual(only(filled));
+    // No other list rule names the To do list except the one sizing buttons inside a header, and To do has none there.
+    const others = rules(defaultCss).filter((r) => r.selector.includes(".todo-list") && !r.selector.endsWith("> h2)"));
+    expect(others.map((r) => r.selector.endsWith(":is(button,select)"))).toEqual([true]);
+  });
+
   it("is scoped to the Dashboard page and to the light and dark modes, never to one palette", () => {
     const dashboardRules = rules(layoutCss);
     expect(dashboardRules.length).toBeGreaterThan(20);

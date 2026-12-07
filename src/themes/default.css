@@ -120,6 +120,9 @@
 :root[data-palette="transparent"][data-theme="light"] .page .card:has(> :is(.chart-fit,.ledger,.donut-with-legend,.cashflow-category-body,.recent-transactions,.dashboard-goal-list,.suggested-row,.insights-list,.safe-amount,.category-bars),.heatmap-grid,.sankey-svg) > .card-head {
  background: #d8e9ff; color: #284760; margin: -20px -20px 14px; padding: 12px 20px; border-bottom: 1px solid #bfd4eb; border-radius: 15px 15px 0 0; font-weight: 700;
 }
+/* Insights with nothing to list has no `.insights-list` for the rules above to find; it looks the same all the same. */
+:root[data-palette="transparent"][data-theme="light"] .page [data-widget-id="insights"] > .card { background: #f9fbff; }
+:root[data-palette="transparent"][data-theme="light"] .page [data-widget-id="insights"] > .card > .card-head { color: #284760; border-bottom: 1px solid #bfd4eb; font-weight: 700; }
 :root[data-palette="transparent"][data-theme="light"] .page .chart-fit { box-sizing: border-box; background: #f0f5fb; border: 1px solid #dce7f3; border-radius: 10px; padding: 10px 8px; }
 :root[data-palette="transparent"][data-theme="light"] .page .donut-with-legend { box-sizing: border-box; background: #f0f5fb; border: 1px solid #dce7f3; border-radius: 10px; padding: 16px; display: flex; align-items: center; justify-content: flex-start; gap: 18px; }
 :root[data-palette="transparent"][data-theme="light"] .page .donut-with-legend > .chart-legend { flex: 1; min-width: 160px; }
@@ -332,6 +335,8 @@
 :root[data-palette="transparent"][data-theme="dark"] .page .card:has(> :is(.chart-fit,.ledger,.donut-with-legend,.cashflow-category-body,.recent-transactions,.dashboard-goal-list,.suggested-row,.insights-list,.safe-amount,.category-bars),.heatmap-grid,.sankey-svg) > .card-head {
  background: #203e60; color: #d6e8fb; margin: -20px -20px 14px; padding: 12px 20px; border-bottom: 1px solid #38536e; border-radius: 15px 15px 0 0; font-weight: 700;
 }
+:root[data-palette="transparent"][data-theme="dark"] .page [data-widget-id="insights"] > .card { background: #18283b; }
+:root[data-palette="transparent"][data-theme="dark"] .page [data-widget-id="insights"] > .card > .card-head { color: #d6e8fb; border-bottom: 1px solid #38536e; font-weight: 700; }
 :root[data-palette="transparent"][data-theme="dark"] .page .chart-fit { box-sizing: border-box; background: #1b2e43; border: 1px solid #30455d; border-radius: 10px; padding: 10px 8px; }
 :root[data-palette="transparent"][data-theme="dark"] .page .donut-with-legend { box-sizing: border-box; background: #1b2e43; border: 1px solid #30455d; border-radius: 10px; padding: 16px; display: flex; align-items: center; justify-content: flex-start; gap: 18px; }
 :root[data-palette="transparent"][data-theme="dark"] .page .donut-with-legend > .chart-legend { flex: 1; min-width: 160px; }
