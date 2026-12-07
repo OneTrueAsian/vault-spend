@@ -19,8 +19,8 @@ try{
  // Wait for the actual initial instructions; a persistent wrong/empty screen still fails.
  await waitUntilOrDiagnose(app.browser,async()=>{
   const text=await app.browser.$(".mobile-setup-wizard").getText();
-  return text.includes("On your computer")&&text.includes("Take your balances with you");
- },{timeout:5000,timeoutMsg:"the guide must show readable initial computer instructions",
+  return text.includes("On your computer")&&text.includes("Take your balances with you")&&text.includes("Connect your devices · Step 1 of")&&text.includes("On the other device you should see:");
+ },{timeout:5000,timeoutMsg:"the guide must show readable initial computer instructions with the phase and the hand-off line",
  extra:async()=>({wizard:await app.browser.$(".mobile-setup-wizard").getText()})});
  assert.equal(await ipc(app,"mobile_saved_config"),null);
  const axe=await readFile(createRequire(import.meta.url).resolve("axe-core/axe.min.js"),"utf8");
