@@ -186,8 +186,7 @@ try {
             // One Open click: the category spending dialog appears, Escape closes it, and where focus lands is recorded (not asserted).
             await b.$(`${donut} button.chart-values-detail`).scrollIntoView({ block: "center" });
             await b.$(`${donut} button.chart-values-detail`).click();
-            await b.$("[data-category-spend-detail]").waitForExist({ timeout: 10000 });
-            assert.equal(await b.$("[data-category-spend-detail]").isDisplayed(), true, `${where}: the Open button shows the category spending dialog`);
+            await b.$("[data-category-spend-detail]").waitForDisplayed({ timeout: 10000, timeoutMsg: `${where}: the Open button shows the category spending dialog` });
             await b.keys("Escape");
             await waitUntilOrDiagnose(b, async () => !(await b.$("[data-category-spend-detail]").isExisting()), { timeoutMsg: `${where}: Escape closes the category spending dialog` });
             const focusAfter = await b.execute(() => { const a = document.activeElement; return a ? `${a.tagName.toLowerCase()}${a.className ? "." + String(a.className).trim().split(/\s+/).join(".") : ""} "${(a.textContent ?? "").trim().slice(0, 40)}"` : "none"; });
