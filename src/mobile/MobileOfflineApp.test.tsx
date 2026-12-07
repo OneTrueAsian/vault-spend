@@ -74,6 +74,25 @@ test("while the first copy downloads the status says it is saving, and says noth
   expect(text()).toContain("No snapshot saved on this device.");
 });
 
+test("approval clears the waiting-for-approval message while the copy downloads", async () => {
+  vi.useFakeTimers();
+  try {
+    const { MobileConnectionError } = await import("./mobileConnection");
+    const { mobileConnectionMessage } = await import("./mobileSession");
+    const pending = Object.assign(Object.create(MobileConnectionError.prototype), { code: "mobile_confirmation_pending", message: "Waiting" });
+    mocks.complete.mockRejectedValueOnce(pending);
+    mocks.refresh.mockReturnValue(new Promise(() => undefined));
+    await act(async () => root.render(<MobileOfflineApp repository={repository} />));
+    await act(async () => button("Request desktop approval").click());
+    expect(text()).toContain(mobileConnectionMessage(pending));
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(text()).toContain("Your computer approved this phone.");
+    expect(text()).not.toContain(mobileConnectionMessage(pending));
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("a request still waiting on the desktop does not claim approval", async () => {
   const { MobileConnectionError } = await import("./mobileConnection");
   mocks.complete.mockRejectedValue(Object.assign(Object.create(MobileConnectionError.prototype), { code: "mobile_confirmation_pending", message: "Waiting" }));

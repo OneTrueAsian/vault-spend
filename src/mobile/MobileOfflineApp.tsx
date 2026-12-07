@@ -206,6 +206,7 @@ export function MobileOfflineApp({
           await repository.remember(pairFence);
           setPairing(false);
           setPairForm(false);
+          setNotice(""); // The "waiting for approval" message is no longer true.
           // A phone with nothing saved yet now moves on to its first offline copy.
           setFirstSave(data.snapshots.length === 0);
           setChosen(null);
