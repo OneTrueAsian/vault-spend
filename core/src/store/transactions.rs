@@ -457,6 +457,11 @@ impl Store {
     /// summed to zero (no ratio to scale by) splits the new amount evenly
     /// instead, for the same reason.
     pub fn update_transaction_amount(&self, id: i64, amount: Decimal) -> rusqlite::Result<bool> {
+        // The edit and the correction to any saved balance that counted the row commit together.
+        self.atomically(|| self.keep_saved_balances_in_step(id, || self.update_transaction_amount_in_unit(id, amount)))
+    }
+
+    fn update_transaction_amount_in_unit(&self, id: i64, amount: Decimal) -> rusqlite::Result<bool> {
         let existing = self.conn.query_row(
             "SELECT account_id, date, description, amount FROM transactions WHERE id = ?1",
             params![id],
@@ -487,69 +492,70 @@ impl Store {
 
         // All-or-nothing: an overflow while rescaling the splits must not
         // leave the new amount saved beside the old splits.
-        let sql_tx = self.conn.unchecked_transaction()?;
-        let before = self.displayed_balance_for_log(account_id);
-        self.conn.execute(
-            "UPDATE transactions SET amount = ?1, fingerprint = ?2 WHERE id = ?3",
-            params![amount.to_string(), fp, id],
-        )?;
+        let (splits_reconciled, before, after) = self.atomically(|| {
+            let before = self.displayed_balance_for_log(account_id);
+            self.conn.execute(
+                "UPDATE transactions SET amount = ?1, fingerprint = ?2 WHERE id = ?3",
+                params![amount.to_string(), fp, id],
+            )?;
 
-        let splits: Vec<(i64, String)> = {
-            let mut stmt = self
-                .conn
-                .prepare("SELECT id, amount FROM transaction_splits WHERE transaction_id = ?1 ORDER BY id")?;
-            let rows = stmt.query_map(params![id], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)))?;
-            rows.collect::<rusqlite::Result<Vec<_>>>()?
-        };
-        let mut splits_reconciled = false;
-        if !splits.is_empty() {
-            let old_amounts: Vec<Decimal> = splits
-                .iter()
-                .map(|(_, a)| Decimal::from_str(a).expect("split amount stored by this crate must be valid"))
-                .collect();
-            let split_total = old_amounts
-                .iter()
-                .try_fold(Decimal::ZERO, |sum, a| sum.checked_add(*a))
-                .ok_or_else(split_overflow)?;
-            if split_total != amount {
-                splits_reconciled = true;
-                let last = splits.len() - 1;
-                let mut running = Decimal::ZERO;
-                for (i, (split_id, _)) in splits.iter().enumerate() {
-                    let new_split_amount = if i == last {
-                        // Exact by construction: the new total minus every
-                        // already-assigned split, whatever rounding those
-                        // left over included.
-                        amount.checked_sub(running).ok_or_else(split_overflow)?
-                    } else if split_total.is_zero() {
-                        amount
-                            .checked_div(Decimal::from(splits.len() as i64))
-                            .ok_or_else(split_overflow)?
-                            .round_dp(2)
-                    } else {
-                        old_amounts[i]
-                            .checked_mul(amount)
-                            .and_then(|scaled| scaled.checked_div(split_total))
-                            .ok_or_else(split_overflow)?
-                            .round_dp(2)
-                    };
-                    running = running.checked_add(new_split_amount).ok_or_else(split_overflow)?;
-                    self.conn.execute(
-                        "UPDATE transaction_splits SET amount = ?1 WHERE id = ?2",
-                        params![new_split_amount.to_string(), split_id],
-                    )?;
+            let splits: Vec<(i64, String)> = {
+                let mut stmt = self
+                    .conn
+                    .prepare("SELECT id, amount FROM transaction_splits WHERE transaction_id = ?1 ORDER BY id")?;
+                let rows = stmt.query_map(params![id], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)))?;
+                rows.collect::<rusqlite::Result<Vec<_>>>()?
+            };
+            let mut splits_reconciled = false;
+            if !splits.is_empty() {
+                let old_amounts: Vec<Decimal> = splits
+                    .iter()
+                    .map(|(_, a)| Decimal::from_str(a).expect("split amount stored by this crate must be valid"))
+                    .collect();
+                let split_total = old_amounts
+                    .iter()
+                    .try_fold(Decimal::ZERO, |sum, a| sum.checked_add(*a))
+                    .ok_or_else(split_overflow)?;
+                if split_total != amount {
+                    splits_reconciled = true;
+                    let last = splits.len() - 1;
+                    let mut running = Decimal::ZERO;
+                    for (i, (split_id, _)) in splits.iter().enumerate() {
+                        let new_split_amount = if i == last {
+                            // Exact by construction: the new total minus every
+                            // already-assigned split, whatever rounding those
+                            // left over included.
+                            amount.checked_sub(running).ok_or_else(split_overflow)?
+                        } else if split_total.is_zero() {
+                            amount
+                                .checked_div(Decimal::from(splits.len() as i64))
+                                .ok_or_else(split_overflow)?
+                                .round_dp(2)
+                        } else {
+                            old_amounts[i]
+                                .checked_mul(amount)
+                                .and_then(|scaled| scaled.checked_div(split_total))
+                                .ok_or_else(split_overflow)?
+                                .round_dp(2)
+                        };
+                        running = running.checked_add(new_split_amount).ok_or_else(split_overflow)?;
+                        self.conn.execute(
+                            "UPDATE transaction_splits SET amount = ?1 WHERE id = ?2",
+                            params![new_split_amount.to_string(), split_id],
+                        )?;
+                    }
                 }
             }
-        }
 
-        // A real before/after snapshot (rather than computing a delta from
-        // `amount`) naturally reports no movement for a transaction whose
-        // principal override (see `update_transaction_principal_amount`)
-        // is still set — correcting `amount` alone doesn't move the
-        // balance until that override is cleared, which is exactly the
-        // kind of surprise this log exists to surface.
-        let after = self.displayed_balance_for_log(account_id);
-        sql_tx.commit()?;
+            // A real before/after snapshot (rather than computing a delta from
+            // `amount`) naturally reports no movement for a transaction whose
+            // principal override (see `update_transaction_principal_amount`)
+            // is still set — correcting `amount` alone doesn't move the
+            // balance until that override is cleared, which is exactly the
+            // kind of surprise this log exists to surface.
+            let after = self.displayed_balance_for_log(account_id);
+            Ok((splits_reconciled, before, after))
+        })?;
         let snapshot = Self::describe_balance_snapshot(before, after);
         self.log_activity(&format!(
             "{}: transaction #{id} \"{description}\" amount corrected: {old_amount_str} -> {amount} — {snapshot}{}",
@@ -572,6 +578,10 @@ impl Store {
     /// transaction, so correcting it can't affect dedup. An unknown id is
     /// a harmless no-op, matching `update_transaction_amount`.
     pub fn update_transaction_principal_amount(&self, id: i64, principal_amount: Option<Decimal>) -> rusqlite::Result<()> {
+        self.atomically(|| self.keep_saved_balances_in_step(id, || self.update_transaction_principal_amount_in_unit(id, principal_amount)))
+    }
+
+    fn update_transaction_principal_amount_in_unit(&self, id: i64, principal_amount: Option<Decimal>) -> rusqlite::Result<()> {
         let existing = self.conn.query_row(
             "SELECT account_id, principal_amount FROM transactions WHERE id = ?1",
             params![id],
@@ -634,6 +644,10 @@ impl Store {
     /// fingerprint is recomputed since it includes the date. An unknown id
     /// is a harmless no-op, same convention as `update_transaction_amount`.
     pub fn update_transaction_date(&self, id: i64, date: NaiveDate) -> rusqlite::Result<()> {
+        self.atomically(|| self.keep_saved_balances_in_step(id, || self.update_transaction_date_in_unit(id, date)))
+    }
+
+    fn update_transaction_date_in_unit(&self, id: i64, date: NaiveDate) -> rusqlite::Result<()> {
         let existing = self.conn.query_row(
             "SELECT account_id, description, amount FROM transactions WHERE id = ?1",
             params![id],
@@ -1050,45 +1064,49 @@ impl Store {
             ));
         }
         let signed_amount = amount.abs();
-        // The generated row and its link row are written together or not at all.
-        let sql_tx = self.conn.unchecked_transaction()?;
-        let before = self.displayed_balance_for_log(debt_account_id);
+        // The generated row, its link row and any correction to a saved balance it belongs to are written
+        // together or not at all.
+        let (before, after) = self.atomically(|| {
+            let before = self.displayed_balance_for_log(debt_account_id);
 
-        let description = format!("Payment applied from: {source_description}");
-        let generated = Transaction {
-            date,
-            description: description.clone(),
-            amount: signed_amount,
-            category: source_category,
-        };
-        self.conn.execute(
-            "INSERT INTO transactions (account_id, date, description, amount, category, fingerprint, member_id)
+            let description = format!("Payment applied from: {source_description}");
+            let generated = Transaction {
+                date,
+                description: description.clone(),
+                amount: signed_amount,
+                category: source_category,
+            };
+            self.conn.execute(
+                "INSERT INTO transactions (account_id, date, description, amount, category, fingerprint, member_id)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, (SELECT member_id FROM accounts WHERE id = ?1))",
-            params![
-                debt_account_id,
-                date.to_string(),
-                description,
-                signed_amount.to_string(),
-                generated.category,
-                fingerprint(debt_account_id, &generated),
-            ],
-        )?;
-        let generated_transaction_id = self.conn.last_insert_rowid();
+                params![
+                    debt_account_id,
+                    date.to_string(),
+                    description,
+                    signed_amount.to_string(),
+                    generated.category,
+                    fingerprint(debt_account_id, &generated),
+                ],
+            )?;
+            let generated_transaction_id = self.conn.last_insert_rowid();
 
-        self.conn.execute(
-            "INSERT INTO debt_payments
+            self.conn.execute(
+                "INSERT INTO debt_payments
                 (source_transaction_id, debt_account_id, generated_transaction_id, amount, date)
              VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![
-                source_transaction_id,
-                debt_account_id,
-                generated_transaction_id,
-                amount.to_string(),
-                date.to_string(),
-            ],
-        )?;
-        let after = self.displayed_balance_for_log(debt_account_id);
-        sql_tx.commit()?;
+                params![
+                    source_transaction_id,
+                    debt_account_id,
+                    generated_transaction_id,
+                    amount.to_string(),
+                    date.to_string(),
+                ],
+            )?;
+            let effect = self.plan_rows_against_saved_balances(debt_account_id, &[generated_transaction_id], true)?;
+            self.apply_saved_balance_effect(effect)?;
+            let after = self.displayed_balance_for_log(debt_account_id);
+            Ok((before, after))
+        })?;
         let snapshot = Self::describe_balance_snapshot(before, after);
         self.log_activity(&format!(
             "{} -> {}: debt payment applied, amount={amount} (source transaction #{source_transaction_id}) — {snapshot}",
@@ -1113,12 +1131,21 @@ impl Store {
         };
         let summary = self.transaction_summary_for_log(generated_transaction_id);
         let before = summary.as_ref().and_then(|s| self.displayed_balance_for_log(s.0));
-        self.conn.execute(
-            "DELETE FROM debt_payments WHERE source_transaction_id = ?1",
-            params![source_transaction_id],
-        )?;
-        self.conn
-            .execute("DELETE FROM transactions WHERE id = ?1", params![generated_transaction_id])?;
+        // The row and the correction to any saved balance that counted it go together. The row's record is matched
+        // by its revision, so the correction is planned before the row goes and written after.
+        self.atomically(|| {
+            let effect = match self.live_row_footprint(generated_transaction_id)? {
+                Some((account_id, _, _)) => self.plan_rows_against_saved_balances(account_id, &[generated_transaction_id], false)?,
+                None => None,
+            };
+            self.conn.execute(
+                "DELETE FROM debt_payments WHERE source_transaction_id = ?1",
+                params![source_transaction_id],
+            )?;
+            self.conn
+                .execute("DELETE FROM transactions WHERE id = ?1", params![generated_transaction_id])?;
+            self.apply_saved_balance_effect(effect)
+        })?;
         if let Some((account_id, account, _, amount)) = summary {
             let snapshot = Self::describe_balance_snapshot(before, self.displayed_balance_for_log(account_id));
             self.log_activity(&format!(

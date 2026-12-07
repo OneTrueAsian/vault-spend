@@ -693,40 +693,123 @@ impl Store {
         }))
     }
 
+    /// Writes an automatic plan's corrections. Anything that is not an automatic plan with changes writes nothing.
+    fn write_saved_balance_effect(&self, effect: &SavedBalanceEffect) -> rusqlite::Result<()> {
+        if effect.plan.verdict != Verdict::Automatic || effect.plan.changes.is_empty() {
+            return Ok(());
+        }
+        self.apply_node_changes(
+            effect.account_id,
+            &effect.account_type,
+            &effect.plan.changes,
+            &effect.operation_id,
+            &mut |_| Ok(()),
+        )
+        .map(|_| ())
+        .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(e.to_string()))))
+    }
+
+    /// Why a plan left every saved balance as it was, when it did: a balance that cannot be corrected without
+    /// guessing, or a record that is damaged.
+    fn held_back_reasons(effect: &SavedBalanceEffect) -> Vec<String> {
+        match effect.plan.verdict {
+            Verdict::Automatic => Vec::new(),
+            Verdict::NeedsConfirmation | Verdict::Integrity => effect.plan.reasons.clone(),
+        }
+    }
+
     pub(super) fn apply_saved_balance_effect(&self, effect: Option<SavedBalanceEffect>) -> rusqlite::Result<()> {
         let Some(effect) = effect else {
             return Ok(());
         };
         let name = self.account_name_for_log(effect.account_id);
-        match effect.plan.verdict {
-            Verdict::Automatic if effect.plan.changes.is_empty() => {}
-            Verdict::Automatic => {
-                let applied = self.atomically(|| {
-                    self.apply_node_changes(
-                        effect.account_id,
-                        &effect.account_type,
-                        &effect.plan.changes,
-                        &effect.operation_id,
-                        &mut |_| Ok(()),
-                    )
-                    .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(e.to_string()))))
-                });
-                if applied.is_err() {
-                    self.log_activity(&format!(
-                        "{name}: {} transaction(s) changed but the saved balance record could not be updated",
-                        effect.row_count
-                    ));
-                }
-            }
-            Verdict::NeedsConfirmation | Verdict::Integrity => {
-                self.log_activity(&format!(
-                    "{name}: {} transaction(s) changed without changing a saved balance — {}",
-                    effect.row_count,
-                    effect.plan.reasons.join("; ")
-                ));
-            }
+        let held = Self::held_back_reasons(&effect);
+        if !held.is_empty() {
+            self.log_activity(&format!(
+                "{name}: {} transaction(s) changed without changing a saved balance — {}",
+                effect.row_count,
+                held.join("; ")
+            ));
+        } else if self.atomically(|| self.write_saved_balance_effect(&effect)).is_err() {
+            self.log_activity(&format!(
+                "{name}: {} transaction(s) changed but the saved balance record could not be updated",
+                effect.row_count
+            ));
         }
         Ok(())
+    }
+
+    /// What this live row currently counts for in its account: the account, its date and the amount that moves the
+    /// balance. `None` for a row that is missing or deleted.
+    pub(super) fn live_row_footprint(&self, id: i64) -> rusqlite::Result<Option<(i64, NaiveDate, Decimal)>> {
+        let row: Option<(i64, String, String, Option<String>)> = self
+            .conn
+            .query_row(
+                "SELECT account_id, date, amount, principal_amount FROM transactions WHERE id = ?1 AND deleted_at IS NULL",
+                params![id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .optional()?;
+        row.map(|(account_id, date, amount, principal)| {
+            let quantity = principal.as_deref().map(parse_decimal).transpose()?.unwrap_or(parse_decimal(&amount)?);
+            Ok((account_id, parse_date(&date)?, quantity))
+        })
+        .transpose()
+    }
+
+    /// Runs `change`, an edit to one live row's date or amount, and keeps the saved balances that counted the row
+    /// in step with it. An edit is the row leaving its old place and arriving in its new one: the leaving half is
+    /// planned before `change` (it moves the row's revision, which is how the record is matched), then both halves
+    /// are written together, so a failure in either leaves every saved balance as it was. A balance the person
+    /// typed is never touched. A failed correction never fails the edit.
+    pub(super) fn keep_saved_balances_in_step<T>(&self, id: i64, change: impl FnOnce() -> rusqlite::Result<T>) -> rusqlite::Result<T> {
+        let Some((account_id, old_date, old_quantity)) = self.live_row_footprint(id)? else {
+            return change();
+        };
+        let leaving = self.plan_rows_against_saved_balances(account_id, &[id], false)?;
+        let result = change()?;
+        let Some((_, new_date, new_quantity)) = self.live_row_footprint(id)? else {
+            return Ok(result);
+        };
+        if (old_date, old_quantity) == (new_date, new_quantity) {
+            return Ok(result);
+        }
+        let name = self.account_name_for_log(account_id);
+        let written = self.atomically(|| {
+            let mut held = Vec::new();
+            if let Some(leaving) = &leaving {
+                if leaving.plan.verdict == Verdict::Integrity {
+                    return Ok(Self::held_back_reasons(leaving));
+                }
+                held.extend(Self::held_back_reasons(leaving));
+                self.write_saved_balance_effect(leaving)?;
+            }
+            if let Some(arriving) = self.plan_rows_against_saved_balances(account_id, &[id], true)? {
+                if arriving.plan.verdict == Verdict::Integrity {
+                    return Err(rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(
+                        arriving.plan.reasons.join("; "),
+                    ))));
+                }
+                held.extend(Self::held_back_reasons(&arriving));
+                self.write_saved_balance_effect(&arriving)?;
+            }
+            Ok(held)
+        });
+        match written {
+            Ok(held) if held.is_empty() => {}
+            Ok(mut held) => {
+                held.sort();
+                held.dedup();
+                self.log_activity(&format!(
+                    "{name}: transaction #{id} edited without changing a saved balance — {}",
+                    held.join("; ")
+                ));
+            }
+            Err(_) => self.log_activity(&format!(
+                "{name}: transaction #{id} edited but the saved balance record could not be updated"
+            )),
+        }
+        Ok(result)
     }
 }
 
