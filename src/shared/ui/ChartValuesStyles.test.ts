@@ -29,7 +29,7 @@ describe("ChartValues.css", () => {
     expect(rule).toMatch(/color:\s*var\(--text\)/);
     expect(rule).toMatch(/font-size:\s*12px/);
     expect(rule).toMatch(/text-decoration:\s*underline/);
-    const focus = css.match(/button.chart-values-toggle:focus-visible\s*\{([^}]*)\}/)?.[1] ?? "";
+    const focus = css.match(/button.chart-values-toggle:focus-visible[^{]*\{([^}]*)\}/)?.[1] ?? "";
     expect(focus).toMatch(/outline:\s*3px solid var\(--accent\)/);
   });
 
