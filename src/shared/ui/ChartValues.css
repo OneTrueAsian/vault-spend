@@ -1,0 +1,39 @@
+/* VS-160: the values view. Open, the chart's screen-reader table becomes a visible region the full width of its card;
+   it scrolls sideways inside its own border rather than widening the page. Theme variables only. */
+.chart-values {
+  width: 100%;
+  box-sizing: border-box;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.chart-values table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.chart-values caption {
+  padding: 0.5em 0.75em;
+  text-align: left;
+  font-weight: 600;
+}
+
+.chart-values th,
+.chart-values td {
+  padding: 0.4em 0.75em;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.chart-values th[scope="col"] {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.chart-values td {
+  font-variant-numeric: tabular-nums;
+}
