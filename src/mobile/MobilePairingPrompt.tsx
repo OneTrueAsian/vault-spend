@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { ModalShell } from "../shared/ui/Modal";
 import { errorMessage } from "../shared/lib/errorMessage";
 import "./MobilePairingPrompt.css";
+import { SETUP_PHASE_LABEL } from "./mobileSetupPhases";
 type Pending = { id: string; label: string };
 type Profile = { id: string; name: string };
 /** Desktop confirmation stays separate from the later Settings setup flow. */
@@ -49,7 +50,7 @@ export function MobilePairingPrompt() {
     <button type="button" className="modal-secondary" disabled={busy} onClick={() => { void decide(false); }}>Reject</button>
     <button type="button" disabled={busy || selected.length === 0} onClick={() => { void decide(true); }}>Approve phone</button>
   </div>}>
-    <div className="mobile-pairing-content"><p><strong>{request.label}</strong> is asking to save read-only snapshots. Approve only the phone you are pairing now; its name is supplied by that phone.</p>
+    <div className="mobile-pairing-content"><p>{SETUP_PHASE_LABEL.pair}. On your phone you should see: Waiting for desktop approval… After you approve, the next stage is {SETUP_PHASE_LABEL.snapshot}.</p><p><strong>{request.label}</strong> is asking to save read-only snapshots. Approve only the phone you are pairing now; its name is supplied by that phone.</p>
     <fieldset className="mobile-pairing-profiles"><legend>Allow these profiles</legend>{profiles.map(profile => <label key={profile.id} className="checkbox-label">
       <input type="checkbox" checked={selected.includes(profile.id)} disabled={busy} onChange={event => setSelected(current => event.target.checked ? [...current, profile.id] : current.filter(id => id !== profile.id))} /> <span>{profile.name}</span>
     </label>)}</fieldset>

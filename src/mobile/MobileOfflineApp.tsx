@@ -21,6 +21,7 @@ import {
   refreshSelectedMobile,
 } from "./mobileSession";
 import { MobileViewer } from "./MobileViewer";
+import { SETUP_PHASE_LABEL } from "./mobileSetupPhases";
 
 const defaultRepository = createMobileRepository();
 type SavedState = Awaited<ReturnType<MobileRepository["load"]>>;
@@ -62,7 +63,8 @@ export function MobileOfflineApp({
     }),
     [label, setLabel] = useState("My phone"),
     [pairing, setPairing] = useState(false),
-    [pairForm, setPairForm] = useState(false);
+    [pairForm, setPairForm] = useState(false),
+    [firstSave, setFirstSave] = useState(false);
   const active = useRef<string | null>(null),
     refreshLock = useRef(false),
     pairAttempt = useRef(0),
@@ -204,6 +206,8 @@ export function MobileOfflineApp({
           await repository.remember(pairFence);
           setPairing(false);
           setPairForm(false);
+          // A phone with nothing saved yet now moves on to its first offline copy.
+          setFirstSave(data.snapshots.length === 0);
           setChosen(null);
           active.current = null;
           await refresh(null);
@@ -294,18 +298,24 @@ export function MobileOfflineApp({
     const key = `${status.installationId}/${p.id}`;
     if (!options.has(key)) options.set(key, { value: key, label: `${p.name} (No saved snapshot)` });
   });
+  const readiness = loading
+    ? "Opening saved snapshots…"
+    : offlineReadiness({
+        storage,
+        savedProfiles: data.snapshots.length,
+        storageErrors: data.errors.length,
+        shell,
+      });
+  const offlineReady = readiness.startsWith("Ready offline");
   const connectionControls = (
     <section className="mobile-offline-controls" aria-label="Phone connection">
-      <p role="status">
-        {loading
-          ? "Opening saved snapshots…"
-          : offlineReadiness({
-              storage,
-              savedProfiles: data.snapshots.length,
-              storageErrors: data.errors.length,
-              shell,
-            })}
-      </p>
+      {firstSave && !offlineReady && (
+        <p>
+          <strong>{SETUP_PHASE_LABEL.snapshot}</strong>. Your computer approved this phone. Keep
+          Vault Spend open there while this phone saves its copy.
+        </p>
+      )}
+      <p role="status">{readiness}</p>
       {!shell.ready && <p className="mobile-muted">{shell.message}</p>}
       {notice && <p role="status">{notice}</p>}
       {data.errors.map((error, i) => (
@@ -355,6 +365,10 @@ export function MobileOfflineApp({
               void startPair();
             }}
           >
+            <p className="mobile-muted">
+              {SETUP_PHASE_LABEL.pair}. On your computer you should see: the pairing code, then a
+              window asking you to approve this phone.
+            </p>
             <h2>Pair with your desktop</h2>
             <p>
               On the same Wi-Fi, keep Vault Spend open. Create a code in Settings → Data →
@@ -414,18 +428,7 @@ export function MobileOfflineApp({
     <>
       <MobileViewer
         initialSettingsOpen={!!code}
-        statusSummary={
-          loading
-            ? "Opening saved snapshots…"
-            : offlineReadiness({
-                  storage,
-                  savedProfiles: data.snapshots.length,
-                  storageErrors: data.errors.length,
-                  shell,
-                }).startsWith("Ready offline")
-              ? "Ready offline"
-              : "Offline setup incomplete"
-        }
+        statusSummary={loading ? readiness : offlineReady ? "Ready offline" : "Offline setup incomplete"}
         connectionControls={connectionControls}
         snapshots={data.snapshots}
         selectedProfile={chosen ?? data.active ?? undefined}

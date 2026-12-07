@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 
 import { QRCodeSVG } from "qrcode.react";
+import { SETUP_PHASE_LABEL } from "./mobileSetupPhases";
 
 import { MenuSelect } from "../shared/ui/MenuSelect";
 
@@ -368,6 +369,7 @@ export function MobileSettings() {
               marginSize={4}
               title="One-time phone pairing link"
             />
+            <p>{SETUP_PHASE_LABEL.pair}. On your phone you should see: the secure viewer, where you scan or paste this code and request desktop approval.</p>
             {/* prettier-ignore */}
             <p>Scan after trusting the certificate. Expires in {Math.max(0,Math.ceil((pair.expires-now)/1000))} seconds.</p>
             <p className="mobile-desktop-code">{pair.url}</p>

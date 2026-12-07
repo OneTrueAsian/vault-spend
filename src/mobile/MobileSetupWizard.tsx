@@ -3,9 +3,9 @@ import { QRCodeSVG } from "qrcode.react";
 import { ModalShell } from "../shared/ui/Modal";
 import { MenuSelect } from "../shared/ui/MenuSelect";
 import { errorMessage } from "../shared/lib/errorMessage";
+import { SETUP_PHASE_LABEL, type SetupPhase } from "./mobileSetupPhases";
 export interface MobileSetupInfo { url:string;expires:number }
-type SetupPhase="connect"|"certificate"|"pair"|"snapshot";
-export const SETUP_PHASE_LABEL:Record<SetupPhase,string>={connect:"Connect your devices",certificate:"Verify the certificate",pair:"Pair your phone",snapshot:"Save your first offline copy"};
+export { SETUP_PHASE_LABEL };
 interface SetupStep { device:string;phase:Exclude<SetupPhase,"snapshot">;seeNext:string;title:string;body:ReactNode;action:()=>void;label:string;disabled?:boolean;help:string }
 interface Props {
  origin:string|null; fingerprint:string|null; networks:{value:string;label:string}[];

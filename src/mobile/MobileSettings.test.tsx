@@ -16,6 +16,7 @@ test("network remains opt in, uses a themed menu and creates an ephemeral QR",as
  await act(async()=>root.render(<MobileSettings/>));expect(invoke).not.toHaveBeenCalledWith("mobile_configure",expect.anything());
  expect(document.querySelector("select")).toBeNull();expect(document.body.textContent).toContain("Personal");
  await act(async()=>button("Pair a phone").click());expect(document.querySelector("svg")).not.toBeNull();expect(document.body.textContent).toContain("/mobile/#pair="+"a".repeat(64));
+ expect(document.querySelector(".mobile-desktop-pair")!.textContent).toContain("Pair your phone. On your phone you should see: the secure viewer");
  await act(async()=>button("Cancel pairing").click());expect(document.querySelector("svg")).toBeNull();expect(invoke).toHaveBeenCalledWith("mobile_cancel_pairing");
 });
 test("revoke requires a confirmation and exports only the public certificate",async()=>{
