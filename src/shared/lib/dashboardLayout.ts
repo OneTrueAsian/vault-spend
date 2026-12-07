@@ -79,25 +79,28 @@ export function parseWidgetId(
  * each other, as one shared row instead of 4 full-width stacked cards. */
 export const STAT_WIDGET_IDS: readonly WidgetId[] = ["stat_net_worth", "stat_cash", "stat_debt", "stat_investments"];
 
-export const WIDGET_CATALOG: { id: FixedWidgetId; label: string; group: "core" | "report" }[] = [
-  { id: "stat_net_worth", label: "Net Worth", group: "core" },
-  { id: "stat_cash", label: "Cash", group: "core" },
-  { id: "stat_debt", label: "Debt", group: "core" },
-  { id: "stat_investments", label: "Investments", group: "core" },
-  { id: "runway", label: "Runway", group: "core" },
-  { id: "safe_to_spend", label: "Safe to spend", group: "core" },
-  { id: "needs_a_look", label: "To do", group: "core" },
-  { id: "insights", label: "Insights", group: "core" },
-  { id: "net_worth_trend", label: "Net worth trend", group: "core" },
-  { id: "spending_this_month", label: "Spending so far", group: "core" },
-  { id: "month_budget", label: "This month's budget", group: "core" },
-  { id: "upcoming_bills", label: "Upcoming bills", group: "core" },
-  { id: "recent_transactions", label: "Recent transactions", group: "core" },
-  { id: "goals_overview", label: "Savings goals", group: "core" },
-  { id: "top_merchants", label: "Top merchants", group: "report" },
-  { id: "debt_payoff", label: "Debt payoff planner", group: "report" },
-  { id: "allocation", label: "Allocation", group: "report" },
-  { id: "net_worth_by_member", label: "Net worth by member", group: "report" },
+/** The page a card's report lives on, by its sidebar name; "Dashboard" for cards no other page has. */
+export type WidgetSource = "Dashboard" | "Cash Flow" | "Investments" | "Reports" | "Budget" | "Recurring" | "Goals" | "Transactions" | "Household" | "Accounts";
+
+export const WIDGET_CATALOG: { id: FixedWidgetId; label: string; group: "core" | "report"; source: WidgetSource }[] = [
+  { id: "stat_net_worth", label: "Net Worth", group: "core", source: "Dashboard" },
+  { id: "stat_cash", label: "Cash", group: "core", source: "Dashboard" },
+  { id: "stat_debt", label: "Debt", group: "core", source: "Dashboard" },
+  { id: "stat_investments", label: "Investments", group: "core", source: "Dashboard" },
+  { id: "runway", label: "Runway", group: "core", source: "Dashboard" },
+  { id: "safe_to_spend", label: "Safe to spend", group: "core", source: "Dashboard" },
+  { id: "needs_a_look", label: "To do", group: "core", source: "Dashboard" },
+  { id: "insights", label: "Insights", group: "core", source: "Dashboard" },
+  { id: "net_worth_trend", label: "Net worth trend", group: "core", source: "Dashboard" },
+  { id: "spending_this_month", label: "Spending so far", group: "core", source: "Dashboard" },
+  { id: "month_budget", label: "This month's budget", group: "core", source: "Budget" },
+  { id: "upcoming_bills", label: "Upcoming bills", group: "core", source: "Recurring" },
+  { id: "recent_transactions", label: "Recent transactions", group: "core", source: "Transactions" },
+  { id: "goals_overview", label: "Savings goals", group: "core", source: "Goals" },
+  { id: "top_merchants", label: "Top merchants", group: "report", source: "Cash Flow" },
+  { id: "debt_payoff", label: "Debt payoff planner", group: "report", source: "Cash Flow" },
+  { id: "allocation", label: "Allocation", group: "report", source: "Investments" },
+  { id: "net_worth_by_member", label: "Net worth by member", group: "report", source: "Reports" },
 ];
 
 const CATALOG_IDS = new Set(WIDGET_CATALOG.map((w) => w.id));

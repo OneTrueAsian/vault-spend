@@ -184,7 +184,7 @@ describe("the Savings goals card (VS-31 F6)", () => {
     });
 
   it("is a core widget named Savings goals, so it can be added from Add widget", () => {
-    expect(WIDGET_CATALOG.find((w) => w.id === "goals_overview")).toEqual({ id: "goals_overview", label: "Savings goals", group: "core" });
+    expect(WIDGET_CATALOG.find((w) => w.id === "goals_overview")).toEqual({ id: "goals_overview", label: "Savings goals", group: "core", source: "Goals" });
   });
 
   it("comes last in the default layout, after Recent transactions", () => {

@@ -4,9 +4,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { AddWidgetDialog } from "./AddWidgetDialog";
 import type { SavedTransactionFilter } from "../../shared/native/appTypes";
-import type { WidgetId } from "../../shared/lib/dashboardLayout";
+import { WIDGET_CATALOG, type WidgetId } from "../../shared/lib/dashboardLayout";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -83,5 +85,85 @@ describe("Add widget › watch rows (VS-46)", () => {
     act(() => addButton(r).click());
     expect(onAdd).toHaveBeenCalledWith("watch:store:Amazon");
     expect(box.value).toBe("");
+  });
+});
+
+const headings = () => [...document.querySelectorAll(".widget-group-title")].map((p) => p.textContent);
+const namesUnder = (title: string) => {
+  const heading = [...document.querySelectorAll(".widget-group-title")].find((p) => p.textContent === title)!;
+  return [...heading.parentElement!.querySelectorAll(".category-manage-name")].map((n) => n.textContent);
+};
+const searchBox = () => document.querySelector<HTMLInputElement>('input[type="search"]')!;
+function search(text: string) {
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(searchBox(), text);
+    searchBox().dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+describe("Add widget › grouped by where the report lives, with search (VS-117)", () => {
+  it("groups the catalog by source, in sidebar order, then Pin a specific item", () => {
+    show();
+    expect(headings()).toEqual(["Dashboard", "Transactions", "Recurring", "Budget", "Goals", "Cash Flow", "Investments", "Reports", "Pin a specific item"]);
+    // Safe to spend is off in this render, so it is left out.
+    expect(namesUnder("Dashboard")).toEqual(["Net Worth", "Cash", "Debt", "Investments", "Runway", "To do", "Insights", "Net worth trend", "Spending so far"]);
+    expect(namesUnder("Transactions")).toEqual(["Recent transactions"]);
+    expect(namesUnder("Recurring")).toEqual(["Upcoming bills"]);
+    expect(namesUnder("Budget")).toEqual(["This month's budget"]);
+    expect(namesUnder("Goals")).toEqual(["Savings goals"]);
+    expect(namesUnder("Cash Flow")).toEqual(["Top merchants", "Debt payoff planner"]);
+    expect(namesUnder("Investments")).toEqual(["Allocation"]);
+    expect(namesUnder("Reports")).toEqual(["Net worth by member"]);
+  });
+
+  it("keeps the Added state on a card that is already on the Dashboard", () => {
+    show(["allocation"]);
+    const button = row("Allocation").querySelector("button")!;
+    expect([button.textContent, button.disabled]).toEqual(["Added", true]);
+  });
+
+  it("searches by card name, ignoring case and outer spaces", () => {
+    const onAdd = show();
+    expect(searchBox().closest("label")?.textContent).toBe("Search widgets");
+    search("  MERCH ");
+    expect(headings()).toEqual(["Cash Flow", "Pin a specific item"]);
+    expect(namesUnder("Cash Flow")).toEqual(["Top merchants"]);
+    act(() => addButton(row("Top merchants")).click());
+    expect(onAdd).toHaveBeenCalledWith("top_merchants");
+  });
+
+  it("searches by source, showing that group", () => {
+    show();
+    search("cash flow");
+    expect(headings()).toEqual(["Cash Flow", "Pin a specific item"]);
+    expect(namesUnder("Cash Flow")).toEqual(["Top merchants", "Debt payoff planner"]);
+  });
+
+  it("says when nothing matches, and leaves Pin a specific item alone", () => {
+    show();
+    expect(document.body.textContent).not.toContain("No widgets match.");
+    search("zzz");
+    expect(document.body.textContent).toContain("No widgets match.");
+    expect(headings()).toEqual(["Pin a specific item"]);
+    expect(row("Category")).toBeDefined();
+  });
+
+  it("does not bring back Safe to spend through search while it is turned off", () => {
+    show();
+    search("safe to spend");
+    expect(document.body.textContent).toContain("No widgets match.");
+  });
+
+  it("lists every card a Pin to Dashboard button can pin", () => {
+    const src = join(process.cwd(), "src");
+    const pinned = (readdirSync(src, { recursive: true }) as string[])
+      .filter((file) => file.endsWith(".tsx") && !file.endsWith(".test.tsx"))
+      .flatMap((file) => [...readFileSync(join(src, file), "utf8").matchAll(/<PinToDashboardButton\s+widgetId="([^"]+)"/g)].map((m) => m[1]));
+    expect(pinned.length).toBeGreaterThan(0);
+    const catalog = new Map<string, string>(WIDGET_CATALOG.map((w) => [w.id, w.source]));
+    expect(pinned.filter((id) => !catalog.has(id))).toEqual([]);
+    expect(Object.fromEntries(pinned.map((id) => [id, catalog.get(id)]))).toEqual({
+      top_merchants: "Cash Flow", debt_payoff: "Cash Flow", allocation: "Investments", net_worth_by_member: "Reports",
+    });
   });
 });
