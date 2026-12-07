@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { DonutChart } from "./charts";
-import { startPrivacyMask } from "../lib/privacy";
+import { PRIVACY_MASK, startPrivacyMask } from "../lib/privacy";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -83,6 +83,7 @@ describe("DonutChart values view (VS-160)", () => {
     try {
       open();
       expect(host.querySelector(".chart-values")!.textContent).not.toMatch(/\$\s?\d/);
+      expect(rows().map((r) => r[1])).toEqual([PRIVACY_MASK, PRIVACY_MASK, PRIVACY_MASK]);
       expect(rows().map((r) => r[2])).toEqual(["80%", "20%", "<1%"]);
       for (const el of host.querySelectorAll(".chart-values *, .chart-values-toggle")) expect(el.getAttribute("aria-label") ?? "").not.toMatch(/\$|\d/);
     } finally {
