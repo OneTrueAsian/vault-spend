@@ -21,13 +21,18 @@ describe("Dashboard layout is shared by every theme (VS-122)", () => {
     expect(stillDefaultOnly.map((r) => r.selector)).toEqual([]);
   });
 
-  it("puts To do and Insights side by side from 1200px, in whatever theme is active", () => {
-    expect(layoutCss).toMatch(/@media\s*\(min-width:\s*1200px\)/);
-    const grid = rules(layoutCss).find((r) => r.selector.endsWith('[data-widget-id="needs_a_look"]') && /display:\s*grid/.test(r.body));
-    expect(grid).toBeDefined();
-    expect(grid!.body).toMatch(/grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
-    expect(layoutCss).toMatch(/needs_a_look"\]\s*>\s*\.card:has\(\.todo-list\)\s*\{[^}]*grid-column:\s*1/);
-    expect(layoutCss).toMatch(/needs_a_look"\]\s*>\s*\.card:has\(\.insights-list\)\s*\{[^}]*grid-column:\s*2/);
+  it("styles the split cards by their own ids, with nothing left for the combined ones (VS-114)", () => {
+    expect(layoutCss).not.toMatch(/trend_spending|budget_bills|insights-list/);
+    expect(layoutCss).toMatch(/\[data-widget-id="month_budget"\]\s+\[data-dashboard-budget-group\]/);
+    expect(layoutCss).toMatch(/\[data-widget-id="upcoming_bills"\]\s+\.suggested-row/);
+    // To do holds one card and the budget banner now, so it is no longer a two-column grid.
+    expect(rules(layoutCss).filter((r) => r.selector.includes('"needs_a_look"') && /grid-/.test(r.body))).toEqual([]);
+  });
+
+  it("gives Insights the same header band as To do in the Default theme", () => {
+    const bands = rules(defaultCss).filter((r) => r.selector.includes('"needs_a_look"'));
+    expect(bands.length).toBeGreaterThan(0);
+    for (const r of bands) expect(r.selector).toContain('"insights"');
   });
 
   it("puts Safe to spend and Runway side by side when they sit next to each other", () => {

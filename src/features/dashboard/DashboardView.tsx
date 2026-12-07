@@ -36,6 +36,7 @@ import {
   matchingLayoutPreset,
   parseWidgetId,
   widgetLabel,
+  type CardWidths,
   type FixedWidgetId,
   type WidgetId,
 } from "../../shared/lib/dashboardLayout";
@@ -142,7 +143,9 @@ export function DashboardView({
   categoryIconMap,
   topCategoriesData,
   layoutWidgets,
+  cardWidths,
   onSetLayoutWidgets,
+  onSetLayout,
   onOpenAddWidget,
   onOpenTransactions,
   onOpenRecurring,
@@ -223,7 +226,12 @@ export function DashboardView({
    * (see dashboardLayout.ts) — not app data, so it isn't fetched from the
    * backend or shared between profiles. */
   layoutWidgets: WidgetId[];
+  /** Cards with a width of their own; the rest are at their default width. */
+  cardWidths: CardWidths;
+  /** A change of order or contents; each card keeps its width. */
   onSetLayoutWidgets: (widgets: WidgetId[]) => void;
+  /** A whole layout with its widths, as applied from the Layout menu. */
+  onSetLayout: (widgets: WidgetId[], widths: CardWidths) => void;
   onOpenAddWidget: () => void;
   /** "Recent transactions"/"Upcoming bills" rows drill into the Transactions/
    * Recurring tab — no filter passed along, matching every other tab
@@ -271,7 +279,7 @@ export function DashboardView({
   const [showAllSpending, setShowAllSpending] = useState(false);
   const [showBudgetAlerts, setShowBudgetAlerts] = useState(false);
 
-  const layout = useDashboardLayoutCustomization(layoutWidgets);
+  const layout = useDashboardLayoutCustomization(layoutWidgets, cardWidths);
   const { customizeMode, customPresets } = layout;
   // At a narrow window, Customize shows a list of buttons in place of the cards (VS-151); dragging is off then.
   const narrowWindow = useNarrowWindow();
@@ -655,8 +663,11 @@ export function DashboardView({
       <div className="card runway-card" data-runway-waiting>
         <p className="modal-message-secondary">Not enough history yet. Cash runway shows once you have 2 weeks of transactions.</p>
       </div>
+    ) : monthsOfRunway === null ? (
+      <div className="card runway-card">
+        <p className="modal-message-secondary">No spending in the last 90 days, so there is no cash runway to show yet.</p>
+      </div>
     ) : (
-      monthsOfRunway !== null && (
       <div className="card runway-card">
         <div className="runway-ring">
           <ProgressRing pct={runwayPct} size={64} stroke={7} ariaLabel={`${monthsOfRunway.toFixed(1)} months of a 6-month goal`} />
@@ -672,7 +683,6 @@ export function DashboardView({
           </p>
         </div>
       </div>
-      )
     ),
 
     safe_to_spend: safeToSpendEnabled && safeToSpendForecast && <SafeToSpendCard forecast={safeToSpendForecast} onOpenRecurring={onOpenRecurring} />,
@@ -703,6 +713,14 @@ export function DashboardView({
             </ul>
           </div>
         )}
+        {attention.length === 0 && budgetAlerts.length === 0 && (
+          <div className="card">
+            <div className="card-head">
+              <span className="reports-section-title">To do</span>
+            </div>
+            <p className="empty-state">Nothing to do right now.</p>
+          </div>
+        )}
         {budgetAlerts.length > 0 && (
           <button
             type="button"
@@ -724,158 +742,164 @@ export function DashboardView({
           emptyMessage="Nothing to flag."
           onClose={() => setShowBudgetAlerts(false)}
         />
-
-        {insights.length > 0 && (
-          <div className="card">
-            <div className="card-head">
-              <span className="reports-section-title">Insights</span>
-            </div>
-            <ul className="insights-list">
-              {insights.map((insight, i) => (
-                <li key={i} className={`insight-row insight-${insight.severity}`}>
-                  {insight.severity === "warning" ? (
-                    <IconEntryGlyph entry={flatIconEntry("warning-icon")} className="insight-icon" />
-                  ) : insight.severity === "positive" ? (
-                    <Leaf className="insight-icon" aria-hidden="true" />
-                  ) : (
-                    <Info className="insight-icon" aria-hidden="true" />
-                  )}
-                  <span className={`confidence-badge insight-badge-${insight.severity}`}>{insight.severity}</span>
-                  <span>{insight.message}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
       </>
     ),
 
-    trend_spending: (
-      <div className="grid-2">
-        <div className="card">
-          <div className="card-head">
-            <span className="reports-section-title">Net worth trend</span>
-          </div>
-          <LineChart
-            points={netWorthHistory.map((p) => ({ label: p.month_label, value: parseFloat(p.value) }))}
-            height={210}
-            caption="Net worth by month"
-            emptyText="Your net worth trend fills in as the months go by."
-          />
-          {netWorthHistory.length > 0 && (
-            <p className="account-col" style={{ marginTop: 8 }}>
-              {netWorthDelta >= 0 ? "▲" : "▼"} {fmtMoneyShort(Math.abs(netWorthDelta))} over this period
-            </p>
-          )}
-          {assetsTotal !== 0 && (
-            <p className="modal-message-secondary" style={{ marginTop: 4 }}>
-              This trend does not include property and valuables. Their current value is included in the net worth above.
-            </p>
-          )}
+    insights: (
+      <div className="card">
+        <div className="card-head">
+          <span className="reports-section-title">Insights</span>
         </div>
-        <div className="card dashboard-spending" data-spending-so-far>
-          <div className="card-head">
-            <span className="reports-section-title">{spending.title}</span>
-            {spending.total > 0 && <span className="account-col">{wholeDollars(spending.total)} spent</span>}
-          </div>
-          <p className="modal-message-secondary dashboard-spending-sub">{spending.subtitle}</p>
-          {spending.rows.length > 0 ? (
-            <>
-              <CategoryBars
-                rows={spendingRows}
-                caption="Spending this month by category, largest first"
-                format={wholeDollars}
-                onSelect={(key) => (key === EVERYTHING_ELSE_KEY ? setShowAllSpending(true) : setSelectedSpendCategory(key))}
-              />
-              {showAllSpending && spending.rows.length > 8 && (
-                <button type="button" className="recent-see-all" onClick={() => setShowAllSpending(false)}>
-                  Show fewer
-                </button>
-              )}
-              {spending.biggest && (
-                <p className="modal-message-secondary dashboard-spending-big" data-biggest-one-off>
-                  Biggest one-off cost: <b>{spending.biggest.description}</b>, {wholeDollars(spending.biggest.amount)} on {formatDisplayDate(spending.biggest.date)}
-                  {spending.biggest.category ? ` (${spending.biggest.category})` : ""}.
-                </p>
-              )}
-            </>
-          ) : (
-            <p className="empty-state">No spending yet this month.</p>
-          )}
-          {selectedSpendCategory && <CategorySpendDialog category={selectedSpendCategory} year={new Date().getFullYear()} month={new Date().getMonth() + 1} onClose={() => setSelectedSpendCategory(null)} />}
-        </div>
+        {insights.length > 0 ? (
+          <ul className="insights-list">
+            {insights.map((insight, i) => (
+              <li key={i} className={`insight-row insight-${insight.severity}`}>
+                {insight.severity === "warning" ? (
+                  <IconEntryGlyph entry={flatIconEntry("warning-icon")} className="insight-icon" />
+                ) : insight.severity === "positive" ? (
+                  <Leaf className="insight-icon" aria-hidden="true" />
+                ) : (
+                  <Info className="insight-icon" aria-hidden="true" />
+                )}
+                <span className={`confidence-badge insight-badge-${insight.severity}`}>{insight.severity}</span>
+                <span>{insight.message}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="empty-state">No insights yet.</p>
+        )}
       </div>
     ),
 
-    budget_bills: (
-      <div className="grid-2">
-        <div className="card">
-          <div className="card-head">
-            <span className="reports-section-title">{report?.month_label ?? "This month"}'s budget</span>
-          </div>
-          {GROUP_ORDER.map((group) => {
-            const lines = (report?.budget_actuals ?? []).filter((b) => b.budget_group === group);
-            if (lines.length === 0) return null;
-            const budgeted = lines.reduce((s, b) => s + effectiveBudget(b), 0);
-            const actual = sumMoney(lines.map((b) => b.actual));
-            const pct = budgeted ? Math.min(100, (actual / budgeted) * 100) : 0;
-            // The same colour rule as the Budget page: income still arriving is neutral, not red. This
-            // card always shows the current month.
-            const today = new Date();
-            const elapsed = monthElapsed(today.getFullYear(), today.getMonth() + 1, today);
-            const fillClass = budgetGroupFillClass(group, actual, budgeted, elapsed?.fraction ?? 0, "current");
-            return (
-              <div
-                key={group}
-                data-dashboard-budget-group={group}
-                className="clickable-row"
-                style={{ marginBottom: 14, padding: 4, borderRadius: 6 }}
-                onClick={onOpenBudget}
-                title="Go to the Budget tab"
-              >
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12.5px", marginBottom: 6 }}>
-                  <span className="cell-with-icon" style={{ fontWeight: 600 }}>
-                    <BudgetGroupIcon group={group} className="category-legend-icon" />
-                    {GROUP_LABELS[group]}
-                  </span>
-                  <span className="account-col">
-                    {formatAmount(actual)} of {formatAmount(budgeted)}
-                  </span>
-                </div>
-                <div className="progress-track">
-                  <div className={fillClass} style={{ width: `${pct}%` }} />
-                </div>
-              </div>
-            );
-          })}
-          {(report?.budget_actuals ?? []).length === 0 && <p className="empty-state">No budget lines yet.</p>}
+    net_worth_trend: (
+      <div className="card">
+        <div className="card-head">
+          <span className="reports-section-title">Net worth trend</span>
         </div>
-        <div className="card">
-          <div className="card-head">
-            <span className="reports-section-title">Upcoming bills</span>
-          </div>
-          {upcoming.length > 0 ? (
-            upcoming.map((r) => (
-              <div
-                className="suggested-row clickable-row"
-                key={r.id}
-                onClick={onOpenRecurring}
-                title="Go to the Recurring tab"
-              >
-                <span className="row-icon-badge">
-                  <CategoryIcon category={r.category} iconKey={r.category ? categoryIconMap[r.category] : null} />
+        <LineChart
+          points={netWorthHistory.map((p) => ({ label: p.month_label, value: parseFloat(p.value) }))}
+          height={210}
+          caption="Net worth by month"
+          emptyText="Your net worth trend fills in as the months go by."
+        />
+        {netWorthHistory.length > 0 && (
+          <p className="account-col" style={{ marginTop: 8 }}>
+            {netWorthDelta >= 0 ? "▲" : "▼"} {fmtMoneyShort(Math.abs(netWorthDelta))} over this period
+          </p>
+        )}
+        {assetsTotal !== 0 && (
+          <p className="modal-message-secondary" style={{ marginTop: 4 }}>
+            This trend does not include property and valuables. Their current value is included in the net worth above.
+          </p>
+        )}
+      </div>
+    ),
+
+    spending_this_month: (
+      <div className="card dashboard-spending" data-spending-so-far>
+        <div className="card-head">
+          <span className="reports-section-title">{spending.title}</span>
+          {spending.total > 0 && <span className="account-col">{wholeDollars(spending.total)} spent</span>}
+        </div>
+        <p className="modal-message-secondary dashboard-spending-sub">{spending.subtitle}</p>
+        {spending.rows.length > 0 ? (
+          <>
+            <CategoryBars
+              rows={spendingRows}
+              caption="Spending this month by category, largest first"
+              format={wholeDollars}
+              onSelect={(key) => (key === EVERYTHING_ELSE_KEY ? setShowAllSpending(true) : setSelectedSpendCategory(key))}
+            />
+            {showAllSpending && spending.rows.length > 8 && (
+              <button type="button" className="recent-see-all" onClick={() => setShowAllSpending(false)}>
+                Show fewer
+              </button>
+            )}
+            {spending.biggest && (
+              <p className="modal-message-secondary dashboard-spending-big" data-biggest-one-off>
+                Biggest one-off cost: <b>{spending.biggest.description}</b>, {wholeDollars(spending.biggest.amount)} on {formatDisplayDate(spending.biggest.date)}
+                {spending.biggest.category ? ` (${spending.biggest.category})` : ""}.
+              </p>
+            )}
+          </>
+        ) : (
+          <p className="empty-state">No spending yet this month.</p>
+        )}
+        {selectedSpendCategory && <CategorySpendDialog category={selectedSpendCategory} year={new Date().getFullYear()} month={new Date().getMonth() + 1} onClose={() => setSelectedSpendCategory(null)} />}
+      </div>
+    ),
+
+    month_budget: (
+      <div className="card">
+        <div className="card-head">
+          <span className="reports-section-title">{report?.month_label ?? "This month"}'s budget</span>
+        </div>
+        {GROUP_ORDER.map((group) => {
+          const lines = (report?.budget_actuals ?? []).filter((b) => b.budget_group === group);
+          if (lines.length === 0) return null;
+          const budgeted = lines.reduce((s, b) => s + effectiveBudget(b), 0);
+          const actual = sumMoney(lines.map((b) => b.actual));
+          const pct = budgeted ? Math.min(100, (actual / budgeted) * 100) : 0;
+          // The same colour rule as the Budget page: income still arriving is neutral, not red. This
+          // card always shows the current month.
+          const today = new Date();
+          const elapsed = monthElapsed(today.getFullYear(), today.getMonth() + 1, today);
+          const fillClass = budgetGroupFillClass(group, actual, budgeted, elapsed?.fraction ?? 0, "current");
+          return (
+            <div
+              key={group}
+              data-dashboard-budget-group={group}
+              className="clickable-row"
+              style={{ marginBottom: 14, padding: 4, borderRadius: 6 }}
+              onClick={onOpenBudget}
+              title="Go to the Budget tab"
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12.5px", marginBottom: 6 }}>
+                <span className="cell-with-icon" style={{ fontWeight: 600 }}>
+                  <BudgetGroupIcon group={group} className="category-legend-icon" />
+                  {GROUP_LABELS[group]}
                 </span>
-                <div className="suggested-info">
-                  <div className="account-name-cell">{r.merchant}</div>
-                  <span className="account-col">{formatDisplayDate(r.next_date)}</span>
-                </div>
-                <span className="suggested-amt">{formatAmount(r.amount)}</span>
+                <span className="account-col">
+                  {formatAmount(actual)} of {formatAmount(budgeted)}
+                </span>
               </div>
-            ))
-          ) : (
-            <p className="empty-state">Nothing due soon.</p>
-          )}
+              <div className="progress-track">
+                <div className={fillClass} style={{ width: `${pct}%` }} />
+              </div>
+            </div>
+          );
+        })}
+        {(report?.budget_actuals ?? []).length === 0 && <p className="empty-state">No budget lines yet.</p>}
+      </div>
+    ),
+
+    upcoming_bills: (
+      <div className="card">
+        <div className="card-head">
+          <span className="reports-section-title">Upcoming bills</span>
         </div>
+        {upcoming.length > 0 ? (
+          upcoming.map((r) => (
+            <div
+              className="suggested-row clickable-row"
+              key={r.id}
+              onClick={onOpenRecurring}
+              title="Go to the Recurring tab"
+            >
+              <span className="row-icon-badge">
+                <CategoryIcon category={r.category} iconKey={r.category ? categoryIconMap[r.category] : null} />
+              </span>
+              <div className="suggested-info">
+                <div className="account-name-cell">{r.merchant}</div>
+                <span className="account-col">{formatDisplayDate(r.next_date)}</span>
+              </div>
+              <span className="suggested-amt">{formatAmount(r.amount)}</span>
+            </div>
+          ))
+        ) : (
+          <p className="empty-state">Nothing due soon.</p>
+        )}
       </div>
     ),
 
@@ -1156,10 +1180,23 @@ export function DashboardView({
     return renderInvestmentWidget(parsed.accountName);
   }
 
+  // A pinned card is called by what it shows; every other card by its catalog name.
+  const labelOf = useCallback(
+    (id: WidgetId): string => {
+      const parsed = parseWidgetId(id);
+      if (parsed.kind === "account") return accounts.find((a) => a.id === parsed.targetId)?.name ?? widgetLabel(id);
+      if (parsed.kind === "bucket") return buckets.find((b) => b.id === parsed.targetId)?.name ?? widgetLabel(id);
+      if (parsed.kind === "investment") return parsed.accountName;
+      if (parsed.kind === "watch") return parsed.name;
+      return widgetLabel(id);
+    },
+    [accounts, buckets],
+  );
+
   // Position and total count only what is on screen: Safe to spend stays in the saved layout while it is switched off.
   function announceMove(id: WidgetId, order: WidgetId[]) {
     const { position, total } = visiblePosition(order, id, isHiddenWidget);
-    setLayoutAnnouncement(`Moved ${widgetLabel(id)} to position ${position} of ${total}.`);
+    setLayoutAnnouncement(`Moved ${labelOf(id)} to position ${position} of ${total}.`);
     setLayoutAnnouncementCount((n) => n + 1);
   }
 
@@ -1212,11 +1249,11 @@ export function DashboardView({
   // The narrow list removes through the same path as the card's ✕, and says so, since no card disappears from view there.
   function removeWidgetFromList(id: WidgetId) {
     removeWidget(id);
-    setLayoutAnnouncement(`Removed ${widgetLabel(id)}.`);
+    setLayoutAnnouncement(`Removed ${labelOf(id)}.`);
     setLayoutAnnouncementCount((n) => n + 1);
   }
 
-  const presetKey = matchingLayoutPreset(layoutWidgets, customPresets);
+  const presetKey = matchingLayoutPreset(layoutWidgets, cardWidths, customPresets);
 
   // Groups consecutive compact-card ids (the 4 stat cards, plus any pinned
   // account/bucket/investment-account widget) into one shared row
@@ -1350,7 +1387,7 @@ export function DashboardView({
         order={layoutWidgets}
         disabled={!customizeMode || showReorderList}
         isHidden={isHiddenWidget}
-        labelOf={widgetLabel}
+        labelOf={labelOf}
         listRef={listRef}
         onCommit={commitMove}
       >
@@ -1360,7 +1397,7 @@ export function DashboardView({
       {!heroSafe && askCard}
 
       <DashboardLayoutToolbar
-        onSetLayoutWidgets={onSetLayoutWidgets}
+        onSetLayout={onSetLayout}
         onOpenAddWidget={onOpenAddWidget}
         presetKey={presetKey}
         layout={layout}
@@ -1380,7 +1417,7 @@ export function DashboardView({
         </p>
       )}
 
-      {showReorderList && <ReorderList order={layoutWidgets} isHidden={isHiddenWidget} labelOf={widgetLabel} onCommit={commitMove} onRemove={removeWidgetFromList} />}
+      {showReorderList && <ReorderList order={layoutWidgets} isHidden={isHiddenWidget} labelOf={labelOf} onCommit={commitMove} onRemove={removeWidgetFromList} />}
 
       {!showReorderList && rowsFor(heroSafe ? drawnOrder.filter((id) => id !== "safe_to_spend") : drawnOrder).map((row) =>
         row.isCompactRow ? (

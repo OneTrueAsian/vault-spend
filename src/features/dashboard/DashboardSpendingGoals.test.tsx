@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// VS-31 step 2 stream D: the "Spending in <month> so far" card inside the trend_spending widget, the
+// VS-31 step 2 stream D: the "Spending in <month> so far" card on its own widget, the
 // "Savings goals" card (goals_overview), and where Recent transactions sits next to it.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, type ComponentProps } from "react";
@@ -46,7 +46,9 @@ function props(over: Partial<Props> = {}): Props {
     categories: [],
     categoryIconMap: {},
     topCategoriesData: null,
-    layoutWidgets: ["trend_spending"],
+    cardWidths: {},
+    onSetLayout: vi.fn(),
+    layoutWidgets: ["spending_this_month"],
     onSetLayoutWidgets: vi.fn(),
     onOpenAddWidget: vi.fn(),
     onOpenTransactions: vi.fn(),
@@ -226,10 +228,10 @@ describe("Spending in <month> so far", () => {
     expect(spendCard().querySelector("[data-biggest-one-off]")).toBeNull();
   });
 
-  it("keeps the net worth trend beside it in the same widget", async () => {
+  it("is a card of its own, without the net worth trend (VS-114)", async () => {
     await render(props());
-    const widget = container.querySelector('[data-widget-id="trend_spending"]')!;
-    expect(widget.textContent).toContain("Net worth trend");
+    const widget = container.querySelector('[data-widget-id="spending_this_month"]')!;
+    expect(widget.textContent).not.toContain("Net worth trend");
     expect(widget.contains(spendCard())).toBe(true);
   });
 

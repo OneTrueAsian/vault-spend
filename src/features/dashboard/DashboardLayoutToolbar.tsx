@@ -1,17 +1,17 @@
 import { MenuSelect } from "../../shared/ui/MenuSelect";
-import { LAYOUT_PRESETS, LAYOUT_PRESET_LABELS, type LayoutPresetKey, type WidgetId } from "../../shared/lib/dashboardLayout";
+import { LAYOUT_PRESETS, LAYOUT_PRESET_LABELS, type CardWidths, type LayoutPresetKey, type WidgetId } from "../../shared/lib/dashboardLayout";
 import type { useDashboardLayoutCustomization } from "./useDashboardLayoutCustomization";
 
 /** The Layout menu's last entry: turns Customize on or off. Not a layout, so never saved as one. */
 const CUSTOMIZE_OPTION = "__customize__";
 
 export function DashboardLayoutToolbar({
-  onSetLayoutWidgets,
+  onSetLayout,
   onOpenAddWidget,
   presetKey,
   layout,
 }: {
-  onSetLayoutWidgets: (next: WidgetId[]) => void;
+  onSetLayout: (widgets: WidgetId[], widths: CardWidths) => void;
   onOpenAddWidget: () => void;
   /** Which preset the current layout matches (see matchingLayoutPreset). */
   presetKey: string;
@@ -37,9 +37,9 @@ export function DashboardLayoutToolbar({
             setCustomizeMode((v) => !v);
           } else if (value.startsWith("custom:")) {
             const found = customPresets.find((p) => p.name === value.slice("custom:".length));
-            if (found) onSetLayoutWidgets([...found.widgets]);
+            if (found) onSetLayout([...found.widgets], { ...found.widths });
           } else {
-            onSetLayoutWidgets([...LAYOUT_PRESETS[value as LayoutPresetKey]]);
+            onSetLayout([...LAYOUT_PRESETS[value as LayoutPresetKey]], {});
           }
         }}
       />

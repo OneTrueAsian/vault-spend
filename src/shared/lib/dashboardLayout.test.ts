@@ -14,22 +14,48 @@ import {
   WIDGET_CATALOG,
   accountWidgetId,
   bucketWidgetId,
+  cardWidth,
+  cardWidthRules,
   investmentWidgetId,
   loadCustomLayoutPresets,
-  loadDashboardLayout,
+  loadDashboard,
   matchingLayoutPreset,
   parseWidgetId,
   renameCategoryWatch,
   renameCategoryWatchInPresets,
+  renameCategoryWatchWidths,
   saveCustomLayoutPresets,
-  saveDashboardLayout,
+  saveDashboard,
+  upgradeLayoutIds,
   watchWidgetId,
+  type CardWidths,
   type WidgetId,
 } from "./dashboardLayout";
 
 beforeEach(() => {
   vi.mocked(invoke).mockReset();
 });
+
+// Most older tests only care about the order of the cards.
+const loadDashboardLayout = async () => (await loadDashboard()).widgets;
+const saveDashboardLayout = (widgets: WidgetId[]) => saveDashboard(widgets, {});
+
+/** A profile's UI state, one value per key. Returns the live map and the keys written, in order. */
+function uiState(initial: Record<string, unknown> = {}) {
+  const values = new Map(Object.entries(initial).map(([key, value]) => [key, typeof value === "string" ? value : JSON.stringify(value)]));
+  const writes: string[] = [];
+  vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+    if (cmd === "get_current_generation") return 1;
+    const { key, value } = (args ?? {}) as { key: string; value?: string };
+    if (cmd === "set_profile_ui_state") {
+      writes.push(key);
+      values.set(key, value!);
+      return undefined;
+    }
+    return values.get(key) ?? null;
+  });
+  return { values, writes };
+}
 
 describe("WIDGET_CATALOG / DEFAULT_LAYOUT", () => {
   it("lists the 4 stat cards as their own core widgets", () => {
@@ -61,9 +87,12 @@ describe("the 1.3.0 Dashboard order (money first, To do next)", () => {
       "stat_debt",
       "stat_investments",
       "needs_a_look",
+      "insights",
       "runway",
-      "trend_spending",
-      "budget_bills",
+      "net_worth_trend",
+      "spending_this_month",
+      "month_budget",
+      "upcoming_bills",
       "recent_transactions",
       "goals_overview",
     ]);
@@ -128,24 +157,24 @@ describe("the 1.3.0 Dashboard order (money first, To do next)", () => {
       return null;
     });
 
-    expect(await loadDashboardLayout()).toEqual(OLD_DEFAULT_LAYOUT_V1);
+    expect(await loadDashboardLayout()).toEqual(upgradeLayoutIds(OLD_DEFAULT_LAYOUT_V1, true));
   });
 
   it("an order that only differs by one widget from the old default is a custom order, kept as saved", async () => {
     const almost = OLD_DEFAULT_LAYOUT_V1.filter((id) => id !== "recent_transactions");
     vi.mocked(invoke).mockResolvedValue(JSON.stringify(almost));
 
-    expect(await loadDashboardLayout()).toEqual(almost);
+    expect(await loadDashboardLayout()).toEqual(upgradeLayoutIds(almost, true));
   });
 
   it("still names the new order 'default' in the Layout menu", () => {
-    expect(matchingLayoutPreset(DEFAULT_LAYOUT)).toBe("default");
-    expect(matchingLayoutPreset([...OLD_DEFAULT_LAYOUT_V1])).toBe("custom");
+    expect(matchingLayoutPreset(DEFAULT_LAYOUT, {})).toBe("default");
+    expect(matchingLayoutPreset(upgradeLayoutIds(OLD_DEFAULT_LAYOUT_V1, true), {})).toBe("custom");
   });
 });
 
 describe("the Savings goals card (VS-31 F6)", () => {
-  const savedLayout = (layout: readonly WidgetId[], named: { name: string; widgets: readonly WidgetId[] }[] = []) =>
+  const savedLayout = (layout: readonly string[], named: { name: string; widgets: readonly string[] }[] = []) =>
     vi.mocked(invoke).mockImplementation(async (cmd, args) => {
       if (cmd !== "get_profile_ui_state") return null;
       const key = (args as { key: string }).key;
@@ -178,7 +207,7 @@ describe("the Savings goals card (VS-31 F6)", () => {
 
   it("leaves the 1.3.0 order alone when it is one of the person's own named layouts", async () => {
     savedLayout(OLD_DEFAULT_LAYOUT_V2, [{ name: "Mine", widgets: OLD_DEFAULT_LAYOUT_V2 }]);
-    expect(await loadDashboardLayout()).toEqual(OLD_DEFAULT_LAYOUT_V2);
+    expect(await loadDashboardLayout()).toEqual(upgradeLayoutIds(OLD_DEFAULT_LAYOUT_V2, true));
   });
 
   it("does not add the card to a customized layout", async () => {
@@ -195,12 +224,12 @@ describe("the Savings goals card (VS-31 F6)", () => {
   });
 
   it("names a layout that is exactly the 1.3.0 order a custom layout in the Layout menu", () => {
-    expect(matchingLayoutPreset([...OLD_DEFAULT_LAYOUT_V2])).toBe("custom");
+    expect(matchingLayoutPreset(upgradeLayoutIds(OLD_DEFAULT_LAYOUT_V2, true), {})).toBe("custom");
   });
 });
 
 describe("Safe to spend moves to the top of the default (VS-149)", () => {
-  const savedLayout = (layout: readonly WidgetId[], named: { name: string; widgets: readonly WidgetId[] }[] = []) =>
+  const savedLayout = (layout: readonly string[], named: { name: string; widgets: readonly string[] }[] = []) =>
     vi.mocked(invoke).mockImplementation(async (_cmd, args) => {
       const key = (args as { key: string }).key;
       if (key === "dashboard_layout") return JSON.stringify(layout);
@@ -231,11 +260,11 @@ describe("Safe to spend moves to the top of the default (VS-149)", () => {
 
   it("leaves the previous order alone when it is one of the person's own named layouts", async () => {
     savedLayout(OLD_DEFAULT_LAYOUT_V3, [{ name: "Mine", widgets: OLD_DEFAULT_LAYOUT_V3 }]);
-    expect(await loadDashboardLayout()).toEqual(OLD_DEFAULT_LAYOUT_V3);
+    expect(await loadDashboardLayout()).toEqual(upgradeLayoutIds(OLD_DEFAULT_LAYOUT_V3, true));
   });
 
   it("names a layout that is exactly the previous order a custom layout in the Layout menu", () => {
-    expect(matchingLayoutPreset([...OLD_DEFAULT_LAYOUT_V3])).toBe("custom");
+    expect(matchingLayoutPreset(upgradeLayoutIds(OLD_DEFAULT_LAYOUT_V3, true), {})).toBe("custom");
   });
 
   it("does not move Safe to spend for someone who arranged their own Dashboard", async () => {
@@ -254,10 +283,11 @@ describe("loadDashboardLayout", () => {
   });
 
   it("expands a legacy combined 'stats' entry into the 4 new ids, in place", async () => {
-    vi.mocked(invoke).mockResolvedValue(JSON.stringify(["needs_a_look", "stats", "runway"]));
+    uiState({ dashboard_layout: ["needs_a_look", "stats", "runway"] });
 
     expect(await loadDashboardLayout()).toEqual([
       "needs_a_look",
+      "insights",
       "stat_net_worth",
       "stat_cash",
       "stat_debt",
@@ -321,16 +351,7 @@ describe("parameterized widget ids", () => {
   });
 
   it("survives a round trip through loadDashboardLayout/saveDashboardLayout", async () => {
-    let stored: string | null = null;
-    vi.mocked(invoke).mockImplementation(async (cmd, args) => {
-      if (cmd === "get_current_generation") return 1;
-      if (cmd === "set_profile_ui_state") {
-        stored = (args as { value: string }).value;
-        return undefined;
-      }
-      if (cmd === "get_profile_ui_state") return stored;
-      return undefined;
-    });
+    uiState();
 
     await saveDashboardLayout(["stat_cash", accountWidgetId(7), bucketWidgetId(3), investmentWidgetId("Brokerage")]);
 
@@ -338,16 +359,7 @@ describe("parameterized widget ids", () => {
   });
 
   it("keeps watch tiles (VS-46) through a save and load, and drops a malformed one", async () => {
-    let stored: string | null = null;
-    vi.mocked(invoke).mockImplementation(async (cmd, args) => {
-      if (cmd === "get_current_generation") return 1;
-      if (cmd === "set_profile_ui_state") {
-        stored = (args as { value: string }).value;
-        return undefined;
-      }
-      if (cmd === "get_profile_ui_state") return stored;
-      return undefined;
-    });
+    uiState();
     const watches = [watchWidgetId("category", "Coffee"), watchWidgetId("tag", "treat"), watchWidgetId("store", "amazon"), watchWidgetId("filter", "Trips: 2026")];
 
     await saveDashboardLayout(["stat_cash", ...watches, "watch:budget:x" as WidgetId, "watch:tag:" as WidgetId]);
@@ -392,21 +404,21 @@ describe("parameterized widget ids", () => {
 
 describe("matchingLayoutPreset", () => {
   it("matches the default preset with the new per-stat ids", () => {
-    expect(matchingLayoutPreset(DEFAULT_LAYOUT)).toBe("default");
+    expect(matchingLayoutPreset(DEFAULT_LAYOUT, {})).toBe("default");
   });
 
   it("reports 'custom' once the arrangement diverges from every preset", () => {
-    expect(matchingLayoutPreset(["stat_net_worth", "runway"])).toBe("custom");
+    expect(matchingLayoutPreset(["stat_net_worth", "runway"], {})).toBe("custom");
   });
 
   it("matches a saved custom preset, returned as custom:<name>", () => {
     const widgets: WidgetId[] = ["stat_net_worth", "runway"];
-    expect(matchingLayoutPreset(widgets, [{ name: "My Report", widgets }])).toBe("custom:My Report");
+    expect(matchingLayoutPreset(widgets, {}, [{ name: "My Report", widgets }])).toBe("custom:My Report");
   });
 
   it("still reports 'custom' when the arrangement matches no saved preset by name", () => {
     const widgets: WidgetId[] = ["stat_net_worth", "runway"];
-    expect(matchingLayoutPreset(widgets, [{ name: "Other", widgets: ["stat_cash"] }])).toBe("custom");
+    expect(matchingLayoutPreset(widgets, {}, [{ name: "Other", widgets: ["stat_cash"] }])).toBe("custom");
   });
 });
 
@@ -419,16 +431,7 @@ describe("loadCustomLayoutPresets / saveCustomLayoutPresets", () => {
   });
 
   it("round-trips a saved custom preset", async () => {
-    let stored: string | null = null;
-    vi.mocked(invoke).mockImplementation(async (cmd, args) => {
-      if (cmd === "get_current_generation") return 1;
-      if (cmd === "set_profile_ui_state") {
-        stored = (args as { value: string }).value;
-        return undefined;
-      }
-      if (cmd === "get_profile_ui_state") return stored;
-      return undefined;
-    });
+    uiState();
     const presets = [{ name: "Weekly check-in", widgets: ["stat_net_worth", "runway"] as WidgetId[] }];
 
     await saveCustomLayoutPresets(presets);
@@ -460,5 +463,201 @@ describe("loadCustomLayoutPresets / saveCustomLayoutPresets", () => {
     await saveCustomLayoutPresets([{ name: "Weekly", widgets: ["runway"] }]);
 
     expect(localStorage.getItem("meadow-dashboard-custom-layouts")).toBeNull();
+  });
+});
+
+// VS-114 / VS-116: the combined cards are split, and layouts saved before that survive the upgrade.
+describe("splitting the combined cards", () => {
+  // Today's three built-in presets, copied before the split.
+  const OLD_PRESETS = {
+    default: ["safe_to_spend", "stat_net_worth", "stat_cash", "stat_debt", "stat_investments", "needs_a_look", "runway", "trend_spending", "budget_bills", "recent_transactions", "goals_overview"],
+    bills_focus: ["stat_net_worth", "stat_cash", "stat_debt", "stat_investments", "safe_to_spend", "needs_a_look", "budget_bills", "debt_payoff", "recent_transactions"],
+    investor_focus: ["stat_net_worth", "stat_cash", "stat_debt", "stat_investments", "trend_spending", "allocation", "net_worth_by_member", "runway"],
+  };
+  const MARKED = { version: 2, cards: {} };
+
+  it("names the five new cards, and no longer offers the two combined ones", () => {
+    const labels = Object.fromEntries(WIDGET_CATALOG.map((w) => [w.id, w.label]));
+    expect(labels).toMatchObject({ net_worth_trend: "Net worth trend", spending_this_month: "Spending so far", month_budget: "This month's budget", upcoming_bills: "Upcoming bills", insights: "Insights" });
+    expect(Object.keys(labels)).not.toContain("trend_spending");
+    expect(Object.keys(labels)).not.toContain("budget_bills");
+  });
+
+  it("has the three presets the plan lists", () => {
+    expect(LAYOUT_PRESETS.default).toEqual(["safe_to_spend", "stat_net_worth", "stat_cash", "stat_debt", "stat_investments", "needs_a_look", "insights", "runway", "net_worth_trend", "spending_this_month", "month_budget", "upcoming_bills", "recent_transactions", "goals_overview"]);
+    expect(LAYOUT_PRESETS.bills_focus).toEqual(["stat_net_worth", "stat_cash", "stat_debt", "stat_investments", "safe_to_spend", "needs_a_look", "insights", "month_budget", "upcoming_bills", "debt_payoff", "recent_transactions"]);
+    expect(LAYOUT_PRESETS.investor_focus).toEqual(["stat_net_worth", "stat_cash", "stat_debt", "stat_investments", "net_worth_trend", "spending_this_month", "allocation", "net_worth_by_member", "runway"]);
+  });
+
+  for (const key of ["default", "bills_focus", "investor_focus"] as const) {
+    it(`loads the old ${key} preset as the new one of the same name`, async () => {
+      expect(upgradeLayoutIds(OLD_PRESETS[key], true)).toEqual(LAYOUT_PRESETS[key]);
+      uiState({ dashboard_layout: OLD_PRESETS[key] });
+      const loaded = await loadDashboard();
+      expect(loaded.widgets).toEqual(LAYOUT_PRESETS[key]);
+      expect(matchingLayoutPreset(loaded.widgets, loaded.widths)).toBe(key);
+    });
+  }
+
+  it("replaces each combined card in place, without duplicating a card already there", async () => {
+    uiState({ dashboard_layout: ["upcoming_bills", "trend_spending", "runway", "budget_bills", "net_worth_trend"] });
+    expect(await loadDashboardLayout()).toEqual(["upcoming_bills", "net_worth_trend", "spending_this_month", "runway", "month_budget"]);
+  });
+
+  it("adds Insights right after To do for a layout with no version marker", async () => {
+    uiState({ dashboard_layout: ["runway", "needs_a_look", "stat_cash"] });
+    expect(await loadDashboardLayout()).toEqual(["runway", "needs_a_look", "insights", "stat_cash"]);
+  });
+
+  it("does not add Insights when the marker says version 2", async () => {
+    uiState({ dashboard_layout: ["runway", "needs_a_look"], dashboard_card_settings: MARKED });
+    expect(await loadDashboardLayout()).toEqual(["runway", "needs_a_look"]);
+  });
+
+  it("does not add Insights to a layout without To do", async () => {
+    uiState({ dashboard_layout: ["runway", "budget_bills"] });
+    expect(await loadDashboardLayout()).toEqual(["runway", "month_budget", "upcoming_bills"]);
+  });
+
+  it("brings Insights back when an older build wrote the layout after the marker (old card ids are in it)", async () => {
+    uiState({ dashboard_layout: ["needs_a_look", "budget_bills"], dashboard_card_settings: MARKED });
+    expect(await loadDashboardLayout()).toEqual(["needs_a_look", "insights", "month_budget", "upcoming_bills"]);
+  });
+
+  it("gives the same result after a save, and keeps Insights removed once removed", async () => {
+    const state = uiState({ dashboard_layout: ["needs_a_look", "trend_spending"] });
+    const first = await loadDashboard();
+    await saveDashboard(first.widgets, first.widths);
+    expect(await loadDashboard()).toEqual(first);
+
+    await saveDashboard(first.widgets.filter((id) => id !== "insights"), first.widths);
+    expect(await loadDashboardLayout()).toEqual(["needs_a_look", "net_worth_trend", "spending_this_month"]);
+    expect(state.values.get("dashboard_card_settings")).toBe(JSON.stringify(MARKED));
+  });
+
+  it("checks for an untouched old default on the saved list as it is, not on the split one", async () => {
+    // Already split by the person (no combined ids left): theirs, even though it matches an old default expanded.
+    const mine = upgradeLayoutIds(OLD_DEFAULT_LAYOUT_V1, true);
+    uiState({ dashboard_layout: mine, dashboard_card_settings: MARKED });
+    expect(await loadDashboardLayout()).toEqual(mine);
+  });
+
+  it("keeps an old default the person named, also after their saved layouts were rewritten in the new form", async () => {
+    uiState({ dashboard_layout: OLD_DEFAULT_LAYOUT_V3 });
+    await saveCustomLayoutPresets([{ name: "Mine", widgets: upgradeLayoutIds(OLD_DEFAULT_LAYOUT_V3, true) }]);
+    const stored = (await vi.mocked(invoke)("get_profile_ui_state", { key: "dashboard_custom_layouts" })) as string;
+    uiState({ dashboard_layout: OLD_DEFAULT_LAYOUT_V3, dashboard_custom_layouts: stored });
+    expect(await loadDashboardLayout()).toEqual(upgradeLayoutIds(OLD_DEFAULT_LAYOUT_V3, true));
+  });
+
+  it("upgrades a saved layout of the person's own: Insights only when it has no version", async () => {
+    uiState({
+      dashboard_custom_layouts: [
+        { name: "Before", widgets: ["needs_a_look", "budget_bills"] },
+        { name: "After", version: 2, widgets: ["needs_a_look", "upcoming_bills"] },
+        { name: "Older build wrote it", version: 2, widgets: ["needs_a_look", "trend_spending"] },
+      ],
+    });
+    expect((await loadCustomLayoutPresets()).map((p) => p.widgets)).toEqual([
+      ["needs_a_look", "insights", "month_budget", "upcoming_bills"],
+      ["needs_a_look", "upcoming_bills"],
+      ["needs_a_look", "insights", "net_worth_trend", "spending_this_month"],
+    ]);
+  });
+
+  it("writes the version marker on every saved layout", async () => {
+    const state = uiState();
+    await saveCustomLayoutPresets([{ name: "Mine", widgets: ["needs_a_look"] }]);
+    expect(JSON.parse(state.values.get("dashboard_custom_layouts")!)).toEqual([{ name: "Mine", widgets: ["needs_a_look"], version: 2 }]);
+    expect((await loadCustomLayoutPresets())[0].widgets).toEqual(["needs_a_look"]);
+  });
+});
+
+describe("card widths", () => {
+  it("has the default and allowed widths for every kind of card", () => {
+    const table: [WidgetId, number, number[]][] = [
+      ...STAT_WIDGET_IDS.map((id): [WidgetId, number, number[]] => [id, 3, [3, 4, 6]]),
+      ["safe_to_spend", 12, [4, 6, 8, 12]],
+      ["needs_a_look", 6, [4, 6, 8, 12]],
+      ["insights", 6, [4, 6, 8, 12]],
+      ["runway", 4, [4, 6, 12]],
+      ["net_worth_trend", 8, [6, 8, 12]],
+      ["spending_this_month", 6, [4, 6, 8, 12]],
+      ["month_budget", 6, [4, 6, 8, 12]],
+      ["upcoming_bills", 6, [4, 6, 8, 12]],
+      ["recent_transactions", 6, [4, 6, 8, 12]],
+      ["goals_overview", 6, [4, 6, 8, 12]],
+      ["top_merchants", 6, [4, 6, 8, 12]],
+      ["allocation", 6, [4, 6, 8, 12]],
+      ["net_worth_by_member", 6, [4, 6, 8, 12]],
+      ["debt_payoff", 6, [6, 8, 12]],
+      ["account:1", 4, [3, 4, 6]],
+      ["bucket:1", 4, [3, 4, 6]],
+      ["investment:Brokerage", 4, [3, 4, 6]],
+      ["watch:tag:treat", 4, [3, 4, 6]],
+    ];
+    for (const [id, initial, allowed] of table) expect([id, cardWidthRules(id)]).toEqual([id, { initial, allowed }]);
+  });
+
+  it("reads a width the card does not allow as its default", () => {
+    expect(cardWidth("runway", { runway: 6 })).toBe(6);
+    expect(cardWidth("runway", { runway: 8 })).toBe(4);
+    expect(cardWidth("runway", {})).toBe(4);
+  });
+
+  it("saves the layout first, then the marked card settings, with only non-default widths of cards in the layout", async () => {
+    const state = uiState();
+    await saveDashboard(["runway", "insights", "debt_payoff"], { runway: 6, insights: 6, debt_payoff: 4, "account:9": 3 });
+    expect(state.writes).toEqual(["dashboard_layout", "dashboard_card_settings"]);
+    expect(JSON.parse(state.values.get("dashboard_card_settings")!)).toEqual({ version: 2, cards: { runway: { width: 6 } } });
+    expect(await loadDashboard()).toEqual({ widgets: ["runway", "insights", "debt_payoff"], widths: { runway: 6 } });
+  });
+
+  it("writes the card settings with the same generation as the layout", async () => {
+    vi.mocked(invoke).mockImplementation(async (cmd) => (cmd === "get_current_generation" ? 7 : undefined));
+    await saveDashboard(["runway"], {});
+    expect(invoke).toHaveBeenCalledWith("set_profile_ui_state", { key: "dashboard_card_settings", value: JSON.stringify({ version: 2, cards: {} }), expectedGeneration: 7 });
+    expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "get_current_generation")).toHaveLength(1);
+  });
+
+  it("drops saved widths for cards not in the layout or with a value the card does not allow", async () => {
+    uiState({ dashboard_layout: ["runway", "insights"], dashboard_card_settings: { version: 2, cards: { runway: { width: 3 }, insights: { width: 12 }, "account:9": { width: 3 } } } });
+    expect((await loadDashboard()).widths).toEqual({ insights: 12 });
+  });
+
+  it("keeps the order and gives default widths when the card settings cannot be read", async () => {
+    for (const bad of ["{not json", "null", "[1]", JSON.stringify({ version: 2, cards: null }), JSON.stringify({ version: 2, cards: { runway: null } })]) {
+      uiState({ dashboard_layout: ["needs_a_look", "runway"], dashboard_card_settings: bad });
+      expect(await loadDashboard()).toEqual({ widgets: ["needs_a_look", "runway"], widths: {} });
+    }
+    vi.mocked(invoke).mockImplementation(async (_cmd, args) => {
+      if ((args as { key: string }).key === "dashboard_card_settings") throw new Error("nope");
+      return (args as { key: string }).key === "dashboard_layout" ? JSON.stringify(["needs_a_look", "runway"]) : null;
+    });
+    expect(await loadDashboard()).toEqual({ widgets: ["needs_a_look", "runway"], widths: {} });
+  });
+
+  it("moves a category watch's width with it, and drops it when the new name is already watched", async () => {
+    const coffee = watchWidgetId("category", "Coffee"), cafes = watchWidgetId("category", "Cafes");
+    expect(renameCategoryWatchWidths([coffee], { [coffee]: 6 } as CardWidths, "Coffee", "Cafes")).toEqual({ [cafes]: 6 });
+    expect(renameCategoryWatchWidths([coffee, cafes], { [coffee]: 6, [cafes]: 3 } as CardWidths, "Coffee", "Cafes")).toEqual({ [cafes]: 3 });
+    uiState({ dashboard_custom_layouts: [{ name: "Mine", version: 2, widgets: [coffee], widths: { [coffee]: 6 } }] });
+    await renameCategoryWatchInPresets("Coffee", "Cafes");
+    expect(await loadCustomLayoutPresets()).toEqual([{ name: "Mine", widgets: [cafes], widths: { [cafes]: 6 } }]);
+  });
+
+  it("matches a built-in preset only while none of its cards has its own width", () => {
+    expect(matchingLayoutPreset(DEFAULT_LAYOUT, {})).toBe("default");
+    expect(matchingLayoutPreset(DEFAULT_LAYOUT, { runway: 6 })).toBe("custom");
+    expect(matchingLayoutPreset(DEFAULT_LAYOUT, { "account:9": 3 })).toBe("default");
+  });
+
+  it("matches a saved layout of the person's own by the widths the cards actually get", () => {
+    const widgets: WidgetId[] = ["stat_cash", "runway"];
+    const wide = { name: "Wide", widgets, widths: { runway: 12 as const } };
+    const plain = { name: "Plain", widgets };
+    expect(matchingLayoutPreset(widgets, { runway: 12 }, [plain, wide])).toBe("custom:Wide");
+    expect(matchingLayoutPreset(widgets, { runway: 4 }, [wide, plain])).toBe("custom:Plain");
+    expect(matchingLayoutPreset(widgets, { runway: 6 }, [wide, plain])).toBe("custom");
   });
 });

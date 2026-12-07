@@ -1,6 +1,6 @@
 import { getCurrentGeneration, getProfileUiState, setProfileUiState } from "./profileUiState";
 
-/** The 9 always-available Dashboard widgets, plus the 4 report sections
+/** The always-available Dashboard widgets, plus the 4 report sections
  * that can also be pinned onto the Dashboard from their home tab (Cash
  * Flow, Investments, Reports). "Pinning" and picking a widget from the
  * "+ Add widget" modal are the same operation — both just add the id to
@@ -13,8 +13,11 @@ export type CoreWidgetId =
   | "runway"
   | "safe_to_spend"
   | "needs_a_look"
-  | "trend_spending"
-  | "budget_bills"
+  | "insights"
+  | "net_worth_trend"
+  | "spending_this_month"
+  | "month_budget"
+  | "upcoming_bills"
   | "recent_transactions"
   | "goals_overview";
 
@@ -84,8 +87,11 @@ export const WIDGET_CATALOG: { id: FixedWidgetId; label: string; group: "core" |
   { id: "runway", label: "Runway", group: "core" },
   { id: "safe_to_spend", label: "Safe to spend", group: "core" },
   { id: "needs_a_look", label: "To do", group: "core" },
-  { id: "trend_spending", label: "Trend & spending", group: "core" },
-  { id: "budget_bills", label: "Budget & bills", group: "core" },
+  { id: "insights", label: "Insights", group: "core" },
+  { id: "net_worth_trend", label: "Net worth trend", group: "core" },
+  { id: "spending_this_month", label: "Spending so far", group: "core" },
+  { id: "month_budget", label: "This month's budget", group: "core" },
+  { id: "upcoming_bills", label: "Upcoming bills", group: "core" },
   { id: "recent_transactions", label: "Recent transactions", group: "core" },
   { id: "goals_overview", label: "Savings goals", group: "core" },
   { id: "top_merchants", label: "Top merchants", group: "report" },
@@ -117,6 +123,29 @@ function isValidWidgetId(id: unknown): id is WidgetId {
   return false;
 }
 
+/** Cards that no longer exist as one: each became two (VS-114). Only saved lists still name them. */
+export type LegacyWidgetId = "trend_spending" | "budget_bills";
+type SavedWidgetId = WidgetId | LegacyWidgetId;
+
+const SPLIT_CARDS: Record<LegacyWidgetId, WidgetId[]> = {
+  trend_spending: ["net_worth_trend", "spending_this_month"],
+  budget_bills: ["month_budget", "upcoming_bills"],
+};
+
+function isLegacyId(id: unknown): id is LegacyWidgetId {
+  return id === "trend_spending" || id === "budget_bills";
+}
+
+/** A saved list in today's cards: combined cards are replaced where they stand, unknown ids and repeats are dropped.
+ * Insights used to be part of the To do card, so a list written before version 2 (no marker, or it still names a
+ * combined card) gets it right after To do. */
+export function upgradeLayoutIds(ids: readonly unknown[], beforeV2: boolean): WidgetId[] {
+  const widgets = [...new Set(ids.flatMap((id) => (isLegacyId(id) ? SPLIT_CARDS[id] : [id])).filter(isValidWidgetId))];
+  const todo = widgets.indexOf("needs_a_look");
+  if ((beforeV2 || ids.some(isLegacyId)) && todo !== -1 && !widgets.includes("insights")) widgets.splice(todo + 1, 0, "insights");
+  return widgets;
+}
+
 /** A layout with one category watch moved to the category's new name (VS-46): renaming keeps the tile. */
 export function renameCategoryWatch(widgets: WidgetId[], oldName: string, newName: string): WidgetId[] {
   const from = watchWidgetId("category", oldName), to = watchWidgetId("category", newName);
@@ -135,17 +164,20 @@ export const DEFAULT_LAYOUT: WidgetId[] = [
   "stat_debt",
   "stat_investments",
   "needs_a_look",
+  "insights",
   "runway",
-  "trend_spending",
-  "budget_bills",
+  "net_worth_trend",
+  "spending_this_month",
+  "month_budget",
+  "upcoming_bills",
   "recent_transactions",
   "goals_overview",
 ];
 
 /** The default before Safe to spend moved to the top (Safe to spend after To do). A saved layout that
  * is exactly this list belongs to someone who never rearranged their Dashboard, so
- * `loadDashboardLayout` gives them the new default instead. */
-export const OLD_DEFAULT_LAYOUT_V3: readonly WidgetId[] = [
+ * `loadDashboard` gives them the new default instead. */
+export const OLD_DEFAULT_LAYOUT_V3: readonly SavedWidgetId[] = [
   "stat_net_worth",
   "stat_cash",
   "stat_debt",
@@ -160,9 +192,9 @@ export const OLD_DEFAULT_LAYOUT_V3: readonly WidgetId[] = [
 ];
 
 /** The 1.3.0 default, before the Savings goals card. A saved layout that is exactly this list
- * belongs to someone who never rearranged their Dashboard, so `loadDashboardLayout` gives them the
+ * belongs to someone who never rearranged their Dashboard, so `loadDashboard` gives them the
  * new default instead. */
-export const OLD_DEFAULT_LAYOUT_V2: readonly WidgetId[] = [
+export const OLD_DEFAULT_LAYOUT_V2: readonly SavedWidgetId[] = [
   "stat_net_worth",
   "stat_cash",
   "stat_debt",
@@ -176,8 +208,8 @@ export const OLD_DEFAULT_LAYOUT_V2: readonly WidgetId[] = [
 ];
 
 /** The default order before 1.3.0. A saved layout that is exactly this list belongs to someone who
- * never rearranged their Dashboard, so `loadDashboardLayout` gives them the new default instead. */
-export const OLD_DEFAULT_LAYOUT_V1: readonly WidgetId[] = [
+ * never rearranged their Dashboard, so `loadDashboard` gives them the new default instead. */
+export const OLD_DEFAULT_LAYOUT_V1: readonly SavedWidgetId[] = [
   "stat_net_worth",
   "stat_cash",
   "stat_debt",
@@ -190,7 +222,7 @@ export const OLD_DEFAULT_LAYOUT_V1: readonly WidgetId[] = [
   "recent_transactions",
 ];
 
-function sameOrder(a: readonly WidgetId[], b: readonly WidgetId[]): boolean {
+function sameOrder(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((id, i) => id === b[i]);
 }
 
@@ -203,7 +235,9 @@ export const LAYOUT_PRESETS = {
     "stat_investments",
     "safe_to_spend",
     "needs_a_look",
-    "budget_bills",
+    "insights",
+    "month_budget",
+    "upcoming_bills",
     "debt_payoff",
     "recent_transactions",
   ],
@@ -212,7 +246,8 @@ export const LAYOUT_PRESETS = {
     "stat_cash",
     "stat_debt",
     "stat_investments",
-    "trend_spending",
+    "net_worth_trend",
+    "spending_this_month",
     "allocation",
     "net_worth_by_member",
     "runway",
@@ -227,6 +262,63 @@ export const LAYOUT_PRESET_LABELS: Record<LayoutPresetKey, string> = {
   investor_focus: "Investor Focus",
 };
 
+export type CardWidth = 3 | 4 | 6 | 8 | 12;
+/** Cards with a width of their own, in twelfths of the Dashboard. A card at its default width is not listed. */
+export type CardWidths = Partial<Record<WidgetId, CardWidth>>;
+
+const SMALL_WIDTHS: readonly CardWidth[] = [3, 4, 6];
+const REPORT_WIDTHS: readonly CardWidth[] = [4, 6, 8, 12];
+
+export function cardWidthRules(id: WidgetId): { allowed: readonly CardWidth[]; initial: CardWidth } {
+  if (STAT_WIDGET_IDS.includes(id)) return { allowed: SMALL_WIDTHS, initial: 3 };
+  if (parseWidgetId(id).kind !== "fixed") return { allowed: SMALL_WIDTHS, initial: 4 };
+  if (id === "safe_to_spend") return { allowed: REPORT_WIDTHS, initial: 12 };
+  if (id === "runway") return { allowed: [4, 6, 12], initial: 4 };
+  if (id === "net_worth_trend") return { allowed: [6, 8, 12], initial: 8 };
+  if (id === "debt_payoff") return { allowed: [6, 8, 12], initial: 6 };
+  return { allowed: REPORT_WIDTHS, initial: 6 };
+}
+
+/** The width a card is shown at. A saved value the card does not allow reads as its default. */
+export function cardWidth(id: WidgetId, widths: CardWidths): CardWidth {
+  const { allowed, initial } = cardWidthRules(id);
+  const saved = widths[id];
+  return saved !== undefined && allowed.includes(saved) ? saved : initial;
+}
+
+/** `widths` cut down to the allowed, non-default widths of the cards in `widgets`. A removed card's width goes with it. */
+export function cardWidthsFor(widgets: readonly WidgetId[], widths: CardWidths): CardWidths {
+  const kept: CardWidths = {};
+  for (const id of widgets) {
+    const width = cardWidth(id, widths);
+    if (width !== cardWidthRules(id).initial) kept[id] = width;
+  }
+  return kept;
+}
+
+/** `renameCategoryWatch` for the widths: the card keeps its size under the new name. `widgets` is the layout before the rename. */
+export function renameCategoryWatchWidths(widgets: WidgetId[], widths: CardWidths, oldName: string, newName: string): CardWidths {
+  const from = watchWidgetId("category", oldName), to = watchWidgetId("category", newName);
+  const { [from]: width, ...rest } = widths;
+  if (width === undefined) return widths;
+  return widgets.includes(to) ? rest : { ...rest, [to]: width };
+}
+
+/** The version marker and widths saved beside the layout. A layout from before version 2 has none. A value that is
+ * there but cannot be read still counts as version 2, since nothing older writes this key, so the order is left alone. */
+async function loadCardSettings(): Promise<{ beforeV2: boolean; widths: CardWidths }> {
+  try {
+    const raw = await getProfileUiState("dashboard_card_settings");
+    if (!raw) return { beforeV2: true, widths: {} };
+    const saved = JSON.parse(raw) as { cards?: Record<string, { width?: CardWidth } | null> | null } | null;
+    const widths: CardWidths = {};
+    for (const [id, card] of Object.entries(saved?.cards ?? {})) widths[id as WidgetId] = card?.width;
+    return { beforeV2: false, widths };
+  } catch {
+    return { beforeV2: false, widths: {} };
+  }
+}
+
 /** Was a per-viewer `localStorage` arrangement (like `loadNavOrder`/`theme` in App.tsx) until Phase E
  * Task 8's browser-state audit: an investment widget's id (`investment:<account name>`) embeds a
  * real account name, which is profile financial content, not a display choice — it can't sit in
@@ -235,37 +327,49 @@ export const LAYOUT_PRESET_LABELS: Record<LayoutPresetKey, string> = {
  * guard. Drops any id from a future/older version of the catalog this build doesn't recognize,
  * rather than erroring. A saved layout from before the stat cards were split back out carries the
  * single legacy "stats" id — expanded in place into the 4 new ids so an upgrading user's arrangement
- * doesn't just lose its stat row. A saved list that is exactly an earlier default
- * (`OLD_DEFAULT_LAYOUT_V1` before 1.3.0, `OLD_DEFAULT_LAYOUT_V2` before Savings goals,
- * `OLD_DEFAULT_LAYOUT_V3` before Safe to spend moved to the top) comes back as
- * the new `DEFAULT_LAYOUT`. */
-export async function loadDashboardLayout(): Promise<WidgetId[]> {
+ * doesn't just lose its stat row; the later combined cards are split the same way (`upgradeLayoutIds`).
+ * A saved list that is exactly an earlier default (`OLD_DEFAULT_LAYOUT_V1` before 1.3.0,
+ * `OLD_DEFAULT_LAYOUT_V2` before Savings goals, `OLD_DEFAULT_LAYOUT_V3` before Safe to spend moved to
+ * the top) comes back as the new `DEFAULT_LAYOUT`. */
+async function loadWidgets(beforeV2: boolean): Promise<WidgetId[]> {
   try {
     const raw = await getProfileUiState("dashboard_layout");
     if (!raw) return DEFAULT_LAYOUT;
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return DEFAULT_LAYOUT;
-    const expanded = parsed.flatMap((id) => (id === "stats" ? STAT_WIDGET_IDS : [id]));
-    const filtered = expanded.filter(isValidWidgetId);
-    if (filtered.length === 0) return DEFAULT_LAYOUT;
+    const saved = parsed
+      .flatMap((id): readonly unknown[] => (id === "stats" ? STAT_WIDGET_IDS : [id]))
+      .filter((id): id is SavedWidgetId => isLegacyId(id) || isValidWidgetId(id));
+    if (saved.length === 0) return DEFAULT_LAYOUT;
     // Someone who never rearranged their Dashboard has the old default saved (the first save after
     // any change writes the whole list). They get the new order; it is saved the next time the
     // layout changes, not here. If they named that exact order as one of their own layouts, they
     // chose it, so it stays.
-    const oldDefault = [OLD_DEFAULT_LAYOUT_V1, OLD_DEFAULT_LAYOUT_V2, OLD_DEFAULT_LAYOUT_V3].find((old) => sameOrder(filtered, old));    if (oldDefault) {
+    const oldDefault = [OLD_DEFAULT_LAYOUT_V1, OLD_DEFAULT_LAYOUT_V2, OLD_DEFAULT_LAYOUT_V3].find((old) => sameOrder(saved, old));
+    if (oldDefault) {
       const named = await loadCustomLayoutPresets();
-      if (!named.some((p) => sameOrder(p.widgets, oldDefault))) return DEFAULT_LAYOUT;
+      if (!named.some((p) => sameOrder(p.widgets, upgradeLayoutIds(oldDefault, true)))) return DEFAULT_LAYOUT;
     }
-    return filtered;
+    return upgradeLayoutIds(saved, beforeV2);
   } catch {
     return DEFAULT_LAYOUT;
   }
 }
 
-export async function saveDashboardLayout(widgets: WidgetId[]): Promise<void> {
+/** The saved arrangement: which cards, in what order, and any widths of their own. */
+export async function loadDashboard(): Promise<{ widgets: WidgetId[]; widths: CardWidths }> {
+  const { beforeV2, widths } = await loadCardSettings();
+  const widgets = await loadWidgets(beforeV2);
+  return { widgets, widths: cardWidthsFor(widgets, widths) };
+}
+
+/** The order is its own key, so an older build still reads it; the card settings follow, carrying the version marker. */
+export async function saveDashboard(widgets: WidgetId[], widths: CardWidths): Promise<void> {
   try {
     const generation = await getCurrentGeneration();
     await setProfileUiState("dashboard_layout", JSON.stringify(widgets), generation);
+    const cards = Object.fromEntries(Object.entries(cardWidthsFor(widgets, widths)).map(([id, width]) => [id, { width }]));
+    await setProfileUiState("dashboard_card_settings", JSON.stringify({ version: 2, cards }), generation);
   } catch {
     // per-viewer preference only — fine to skip if the save fails
   }
@@ -276,7 +380,7 @@ export async function saveDashboardLayout(widgets: WidgetId[]): Promise<void> {
  * list keyed by name, where saving under a name already in use replaces
  * it rather than accumulating duplicates). Its dropdown `<option value>`
  * is `custom:${name}` — see `matchingLayoutPreset` below. */
-export type SavedLayoutPreset = { name: string; widgets: WidgetId[] };
+export type SavedLayoutPreset = { name: string; widgets: WidgetId[]; version?: 2; widths?: CardWidths };
 
 export async function loadCustomLayoutPresets(): Promise<SavedLayoutPreset[]> {
   try {
@@ -290,7 +394,11 @@ export async function loadCustomLayoutPresets(): Promise<SavedLayoutPreset[]> {
           !!p && typeof p === "object" && typeof (p as SavedLayoutPreset).name === "string" &&
           Array.isArray((p as SavedLayoutPreset).widgets),
       )
-      .map((p) => ({ name: p.name, widgets: p.widgets.filter(isValidWidgetId) }))
+      .map((p) => {
+        const widgets = upgradeLayoutIds(p.widgets, p.version !== 2);
+        const widths = cardWidthsFor(widgets, p.widths ?? {});
+        return Object.keys(widths).length > 0 ? { name: p.name, widgets, widths } : { name: p.name, widgets };
+      })
       .filter((p) => p.widgets.length > 0);
   } catch {
     return [];
@@ -300,40 +408,42 @@ export async function loadCustomLayoutPresets(): Promise<SavedLayoutPreset[]> {
 /** `renameCategoryWatch` for every saved layout of the user's own (VS-46). Saves only when one changed. */
 export async function renameCategoryWatchInPresets(oldName: string, newName: string): Promise<void> {
   const presets = await loadCustomLayoutPresets();
-  const renamed = presets.map((p) => ({ ...p, widgets: renameCategoryWatch(p.widgets, oldName, newName) }));
-  if (renamed.some((p, i) => p.widgets !== presets[i].widgets)) await saveCustomLayoutPresets(renamed);
+  const renamed = presets.map((p) => {
+    const widgets = renameCategoryWatch(p.widgets, oldName, newName);
+    if (widgets === p.widgets) return p;
+    return { ...p, widgets, widths: renameCategoryWatchWidths(p.widgets, p.widths ?? {}, oldName, newName) };
+  });
+  if (renamed.some((p, i) => p !== presets[i])) await saveCustomLayoutPresets(renamed);
 }
 
 export async function saveCustomLayoutPresets(presets: SavedLayoutPreset[]): Promise<void> {
   try {
     const generation = await getCurrentGeneration();
-    await setProfileUiState("dashboard_custom_layouts", JSON.stringify(presets), generation);
+    await setProfileUiState("dashboard_custom_layouts", JSON.stringify(presets.map((p) => ({ ...p, version: 2 }))), generation);
   } catch {
     // per-viewer preference only — fine to skip if the save fails
   }
 }
 
 /** Which named preset (if any) the current layout exactly matches, by
- * order and contents — used to drive the Layout dropdown's selected value
- * and its "Custom (unsaved)" fallback. Purely derived from `widgets`
+ * order, contents and card widths — used to drive the Layout dropdown's selected value
+ * and its "Custom (unsaved)" fallback. Purely derived from the layout
  * rather than tracked as its own piece of state, so there's no way for it
  * to drift out of sync with a hand-edited layout. Checks the 3 built-in
- * presets first, then any saved custom ones (returned as `custom:${name}`,
+ * presets first (they use default widths), then any saved custom ones (returned as `custom:${name}`,
  * matching their dropdown `<option value>`). */
 export function matchingLayoutPreset(
   widgets: WidgetId[],
+  widths: CardWidths,
   customPresets: SavedLayoutPreset[] = [],
 ): LayoutPresetKey | `custom:${string}` | "custom" {
+  const matches = (preset: WidgetId[], presetWidths: CardWidths) =>
+    sameOrder(widgets, preset) && widgets.every((id) => cardWidth(id, widths) === cardWidth(id, presetWidths));
   for (const key of Object.keys(LAYOUT_PRESETS) as LayoutPresetKey[]) {
-    const preset = LAYOUT_PRESETS[key];
-    if (preset.length === widgets.length && preset.every((id, i) => id === widgets[i])) {
-      return key;
-    }
+    if (matches(LAYOUT_PRESETS[key], {})) return key;
   }
   for (const custom of customPresets) {
-    if (custom.widgets.length === widgets.length && custom.widgets.every((id, i) => id === widgets[i])) {
-      return `custom:${custom.name}`;
-    }
+    if (matches(custom.widgets, custom.widths ?? {})) return `custom:${custom.name}`;
   }
   return "custom";
 }

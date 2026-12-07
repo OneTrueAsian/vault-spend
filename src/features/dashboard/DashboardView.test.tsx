@@ -51,7 +51,7 @@ import { DashboardView } from "./DashboardView";
 import { installDragStubs, stubCardRects, stubWindowWidth } from "../../testSupport/dragJsdomStubs";
 import { startPrivacyMask } from "../../shared/lib/privacy";
 import * as vendor from "../../askVault/common/vendor";
-import { DEFAULT_LAYOUT, type WidgetId } from "../../shared/lib/dashboardLayout";
+import { DEFAULT_LAYOUT, LAYOUT_PRESETS, WIDGET_CATALOG, type WidgetId } from "../../shared/lib/dashboardLayout";
 import type { Account, Transaction } from "../../shared/lib/types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -102,6 +102,8 @@ function props(over: Partial<Props> = {}): Props {
     categoryIconMap: {},
     topCategoriesData: null,
     layoutWidgets: [...DEFAULT_LAYOUT],
+    cardWidths: {},
+    onSetLayout: vi.fn(),
     onSetLayoutWidgets: vi.fn(),
     onOpenAddWidget: vi.fn(),
     onOpenTransactions: vi.fn(),
@@ -222,9 +224,9 @@ it("editing current property value changes the net-worth headline without rewrit
     { month_label: "Sep 2026", as_of: "2026-09-30", value: "1000.00", cash: "1000.00", debt: "0.00", investments: "0.00" },
     { month_label: "Oct 2026", as_of: "2026-10-27", value: "1100.00", cash: "1100.00", debt: "0.00", investments: "0.00" },
   ];
-  const base = props({ netWorthHistory: history, assetsTotal: 100, layoutWidgets: ["stat_net_worth", "trend_spending"] });
+  const base = props({ netWorthHistory: history, assetsTotal: 100, layoutWidgets: ["stat_net_worth", "net_worth_trend"] });
   await render(base);
-  const axes = () => [...container.querySelectorAll('[data-widget-id="trend_spending"] .axis-label')].map(e => e.textContent);
+  const axes = () => [...container.querySelectorAll('[data-widget-id="net_worth_trend"] .axis-label')].map(e => e.textContent);
   const before = axes();
   expect(before.length).toBeGreaterThan(0);
   expect(container.querySelector('[data-widget-id="stat_net_worth"] .stat-value')?.textContent).toBe("$1,200.00");
@@ -265,8 +267,8 @@ it("hides the whole tile figure, thousands groups and cents included, while Hide
 
 // VS-34: with no net-worth history yet, the Net worth trend card drew an empty chart whose axis read "$NaN".
 it("says the net worth trend fills in over time when there is no history yet, never $NaN", async () => {
-  await render(props({ netWorthHistory: [], layoutWidgets: ["stat_net_worth", "trend_spending"] }));
-  const card = container.querySelector('[data-widget-id="trend_spending"] .card')!;
+  await render(props({ netWorthHistory: [], layoutWidgets: ["stat_net_worth", "net_worth_trend"] }));
+  const card = container.querySelector('[data-widget-id="net_worth_trend"] .card')!;
   expect(card.textContent).not.toMatch(/NaN/);
   expect(card.textContent).toContain("Your net worth trend fills in as the months go by.");
   expect(card.textContent).not.toContain("over this period");
@@ -506,8 +508,8 @@ describe("Layout menu", () => {
 
     chooseLayoutOption("Bills Focus");
 
-    expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
-    expect((p.onSetLayoutWidgets as ReturnType<typeof vi.fn>).mock.calls[0][0][4]).toBe("safe_to_spend");
+    expect(p.onSetLayout).toHaveBeenCalledTimes(1);
+    expect(p.onSetLayout).toHaveBeenCalledWith(LAYOUT_PRESETS.bills_focus, {});
   });
 
   it("keeps Custom (unsaved) and + Save as for an edited layout", async () => {
@@ -618,7 +620,7 @@ describe("To do rows say what to do next", () => {
 });
 
 describe("Customize layout: drag handle, drop marker and spoken moves", () => {
-  const ORDER: WidgetId[] = ["stat_net_worth", "stat_cash", "runway", "trend_spending"];
+  const ORDER: WidgetId[] = ["stat_net_worth", "stat_cash", "runway", "net_worth_trend"];
   const item = (id: string) => container.querySelector<HTMLElement>(`[data-widget-id="${id}"]`)!;
   const status = () => container.querySelector<HTMLElement>("[data-layout-announcer]");
   const gripsIn = (el: Element) => el.querySelectorAll(".dashboard-widget-grip");
@@ -653,7 +655,7 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
     const down = item("stat_cash").querySelector<HTMLButtonElement>('button[aria-label="Move down"]')!;
     act(() => down.click());
     expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
-    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_net_worth", "runway", "stat_cash", "trend_spending"]);
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_net_worth", "runway", "stat_cash", "net_worth_trend"]);
     expect(status()!.textContent).toBe("Moved Cash to position 3 of 4.");
   });
 
@@ -679,14 +681,14 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
   });
 
   it("(d) with Safe to spend off, the spoken position leaves it out of both numbers", async () => {
-    const layout: WidgetId[] = ["stat_net_worth", "safe_to_spend", "runway", "trend_spending"];
+    const layout: WidgetId[] = ["stat_net_worth", "safe_to_spend", "runway", "net_worth_trend"];
     const p = props({ layoutWidgets: layout, safeToSpendEnabled: false });
     await render(p);
     chooseLayoutOption("Customize");
-    const up = item("trend_spending").querySelector<HTMLButtonElement>('button[aria-label="Move up"]')!;
+    const up = item("net_worth_trend").querySelector<HTMLButtonElement>('button[aria-label="Move up"]')!;
     act(() => up.click());
-    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_net_worth", "safe_to_spend", "trend_spending", "runway"]);
-    expect(status()!.textContent).toBe("Moved Trend & spending to position 2 of 3.");
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_net_worth", "safe_to_spend", "net_worth_trend", "runway"]);
+    expect(status()!.textContent).toBe("Moved Net worth trend to position 2 of 3.");
     expect(item("safe_to_spend")).toBeNull();
   });
 
@@ -695,9 +697,9 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
     await render(p);
     chooseLayoutOption("Customize");
     act(() => item("runway").querySelector<HTMLButtonElement>('button[aria-label="Remove widget"]')!.click());
-    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_net_worth", "stat_cash", "trend_spending"]);
-    await render({ ...p, layoutWidgets: ["stat_net_worth", "stat_cash", "trend_spending"] });
-    expect(widgetOrder()).toEqual(["stat_net_worth", "stat_cash", "trend_spending"]);
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_net_worth", "stat_cash", "net_worth_trend"]);
+    await render({ ...p, layoutWidgets: ["stat_net_worth", "stat_cash", "net_worth_trend"] });
+    expect(widgetOrder()).toEqual(["stat_net_worth", "stat_cash", "net_worth_trend"]);
     expect(container.querySelectorAll(".dashboard-widget-grip")).toHaveLength(3);
     expect(container.querySelector(".dashboard-widget-dragging")).toBeNull();
   });
@@ -810,29 +812,29 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
       chooseLayoutOption("Customize");
       await settle();
       await pickUp("stat_net_worth");
-      await hoverOver("trend_spending");
-      expect(widgetOrder()).toEqual(["stat_cash", "runway", "trend_spending", "stat_net_worth"]);
+      await hoverOver("net_worth_trend");
+      expect(widgetOrder()).toEqual(["stat_cash", "runway", "net_worth_trend", "stat_net_worth"]);
       expect(p.onSetLayoutWidgets).not.toHaveBeenCalled();
       expect(status()!.textContent).toBe("");
       await letGo(false);
       expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
-      expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_cash", "runway", "trend_spending", "stat_net_worth"]);
+      expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_cash", "runway", "net_worth_trend", "stat_net_worth"]);
       expect(status()!.textContent).toBe("Moved Net Worth to position 4 of 4.");
       expect(live()).toBe(liveBefore + 1); // the Dashboard's own announcer, and nothing from the library
     });
 
     it("(h) with Safe to spend off, the drop keeps its slot and the spoken position counts visible cards only", async () => {
-      const layout: WidgetId[] = ["stat_net_worth", "safe_to_spend", "runway", "trend_spending"];
+      const layout: WidgetId[] = ["stat_net_worth", "safe_to_spend", "runway", "net_worth_trend"];
       const p = props({ layoutWidgets: layout, safeToSpendEnabled: false });
       await render(p);
       chooseLayoutOption("Customize");
       await settle();
-      await pickUp("trend_spending");
+      await pickUp("net_worth_trend");
       await hoverOver("stat_net_worth");
       await letGo(false);
       expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
-      expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["trend_spending", "safe_to_spend", "stat_net_worth", "runway"]);
-      expect(status()!.textContent).toBe("Moved Trend & spending to position 1 of 3.");
+      expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["net_worth_trend", "safe_to_spend", "stat_net_worth", "runway"]);
+      expect(status()!.textContent).toBe("Moved Net worth trend to position 1 of 3.");
     });
 
     it("(i) Esc / cancel puts the cards back, saves nothing and says nothing", async () => {
@@ -841,7 +843,7 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
       chooseLayoutOption("Customize");
       await settle();
       await pickUp("stat_net_worth");
-      await hoverOver("trend_spending");
+      await hoverOver("net_worth_trend");
       expect(widgetOrder()).not.toEqual(ORDER);
       await letGo(true);
       expect(widgetOrder()).toEqual(ORDER);
@@ -855,7 +857,7 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
       chooseLayoutOption("Customize");
       await settle();
       await pickUp("stat_net_worth");
-      await hoverOver("trend_spending");
+      await hoverOver("net_worth_trend");
       chooseLayoutOption("Done customizing");
       await settle();
       expect(p.onSetLayoutWidgets).not.toHaveBeenCalled();
@@ -883,7 +885,7 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
         const net = await previewOf("stat_net_worth");
         expect(net.html).toBe('<div class="dashboard-drag-preview">Net Worth</div>');
         const pinned = await previewOf("account:1");
-        expect(pinned.html).toBe('<div class="dashboard-drag-preview">Pinned card</div>');
+        expect(pinned.html).toBe('<div class="dashboard-drag-preview">Everyday checking</div>');
       });
       it("shows the title only, with no figure, with Hide amounts on", async () => {
         document.documentElement.setAttribute("data-privacy", "on");
@@ -920,7 +922,7 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
           dragManager.current!.actions.start({ source: "stat_net_worth", coordinates: point });
         });
         await settle();
-        await hoverOver("trend_spending");
+        await hoverOver("net_worth_trend");
       }
       const BOXES = { ".dashboard-card-rows": [0, 0, 100, 100], ".page-top": [250, 250, 350, 350], ".dashboard-toolbar": [250, 400, 350, 450], ".reports-view": [0, 0, 1000, 1000] } as Record<string, [number, number, number, number]>;
 
@@ -963,7 +965,7 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
         await dragFrom({ x: 50, y: 50 });
         await letGo(false);
         expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
-        expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_cash", "runway", "trend_spending", "stat_net_worth"]);
+        expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_cash", "runway", "net_worth_trend", "stat_net_worth"]);
       });
     });
 
@@ -971,7 +973,7 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
     // so the screen follows the held card in and out of the hero slot and the saved result is what the screen showed.
     describe("with Safe to spend as the hero card (D-013)", () => {
       const forecast = { uses_recurring: false, start_balance: "1000.00", points: [], events: [], daily_baseline: "0", enough_history: true };
-      const HERO: WidgetId[] = ["safe_to_spend", "stat_net_worth", "runway", "trend_spending"];
+      const HERO: WidgetId[] = ["safe_to_spend", "stat_net_worth", "runway", "net_worth_trend"];
       const hero = () => container.querySelector<HTMLElement>(".dashboard-hero-row");
       const heroProps = () => props({ layoutWidgets: HERO, safeToSpendEnabled: true, safeToSpendForecast: forecast });
       async function customize(p: Props) {
@@ -985,12 +987,12 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
         await customize(p);
         expect(hero()).not.toBeNull();
         await pickUp("safe_to_spend");
-        await hoverOver("trend_spending");
-        expect(widgetOrder()).toEqual(["stat_net_worth", "runway", "trend_spending", "safe_to_spend"]);
+        await hoverOver("net_worth_trend");
+        expect(widgetOrder()).toEqual(["stat_net_worth", "runway", "net_worth_trend", "safe_to_spend"]);
         expect(hero()).toBeNull();
         await hoverOver("runway");
         const shown = widgetOrder();
-        expect(shown).toEqual(["stat_net_worth", "safe_to_spend", "runway", "trend_spending"]);
+        expect(shown).toEqual(["stat_net_worth", "safe_to_spend", "runway", "net_worth_trend"]);
         expect(hero()).toBeNull();
         await letGo(false);
         expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
@@ -1003,7 +1005,7 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
         await pickUp("safe_to_spend");
         await hoverOver("runway");
         const shown = widgetOrder();
-        expect(shown).toEqual(["stat_net_worth", "runway", "safe_to_spend", "trend_spending"]);
+        expect(shown).toEqual(["stat_net_worth", "runway", "safe_to_spend", "net_worth_trend"]);
         expect(hero()).toBeNull();
         await letGo(false);
         expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
@@ -1017,13 +1019,13 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
         expect(hero()!.querySelector('[data-widget-id="safe_to_spend"]')).not.toBeNull();
         await hoverOver("safe_to_spend");
         const shown = widgetOrder();
-        expect(shown).toEqual(["runway", "safe_to_spend", "stat_net_worth", "trend_spending"]);
+        expect(shown).toEqual(["runway", "safe_to_spend", "stat_net_worth", "net_worth_trend"]);
         // Safe to spend is no longer first: the hero row is gone and Ask the Vault is back under the title.
         expect(hero()).toBeNull();
         expect(container.querySelector(".dashboard-toolbar")!.previousElementSibling!.classList.contains("ledger-qa-card")).toBe(true);
         await hoverOver("stat_net_worth");
         // Runway leaves the first slot again: Safe to spend is the hero card again, as it was and will be saved.
-        expect(widgetOrder()).toEqual(["safe_to_spend", "stat_net_worth", "runway", "trend_spending"]);
+        expect(widgetOrder()).toEqual(["safe_to_spend", "stat_net_worth", "runway", "net_worth_trend"]);
         expect(hero()!.querySelector('[data-widget-id="safe_to_spend"]')).not.toBeNull();
         await hoverOver("safe_to_spend");
         expect(hero()).toBeNull();
@@ -1091,7 +1093,7 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
 // VS-151 Task 5: at phone width, Customize shows a title-only list of Up / Down / To top / Move before... in place of the
 // cards. Not proven here: how it looks (spacing, 44px targets, wrapping) or a real window being resized; those need a screenshot.
 describe("Customize at a narrow window: the reorder list (VS-151)", () => {
-  const ORDER: WidgetId[] = ["stat_net_worth", "stat_cash", "runway", "trend_spending"];
+  const ORDER: WidgetId[] = ["stat_net_worth", "stat_cash", "runway", "net_worth_trend"];
   const status = () => container.querySelector<HTMLElement>("[data-layout-announcer]");
   const listIds = () => [...container.querySelectorAll<HTMLElement>("[data-reorder-id]")].map((el) => el.dataset.reorderId);
   const cardIds = () => [...container.querySelectorAll<HTMLElement>("[data-widget-id]")].map((el) => el.dataset.widgetId);
@@ -1135,7 +1137,7 @@ describe("Customize at a narrow window: the reorder list (VS-151)", () => {
     expect(container.querySelectorAll(".dashboard-widget-grip")).toHaveLength(0);
     const list = container.querySelector<HTMLElement>(".dashboard-reorder-list")!;
     expect(list.textContent).not.toMatch(/[$0-9]/);
-    expect([...list.querySelectorAll(".dashboard-reorder-title")].map((t) => t.textContent)).toEqual(["Net Worth", "Cash", "Runway", "Trend & spending"]);
+    expect([...list.querySelectorAll(".dashboard-reorder-title")].map((t) => t.textContent)).toEqual(["Net Worth", "Cash", "Runway", "Net worth trend"]);
   });
 
   it("an action saves once and speaks through the one live region with the arrows' wording", async () => {
@@ -1148,7 +1150,7 @@ describe("Customize at a narrow window: the reorder list (VS-151)", () => {
     await settle();
     act(() => named("Move Net Worth down").click());
     expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
-    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_cash", "stat_net_worth", "runway", "trend_spending"]);
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_cash", "stat_net_worth", "runway", "net_worth_trend"]);
     expect(status()!.textContent).toBe("Moved Net Worth to position 2 of 4.");
     expect(document.body.querySelectorAll("[data-layout-announcer]")).toHaveLength(1);
     expect(live()).toBe(liveBefore + 1);
@@ -1165,26 +1167,26 @@ describe("Customize at a narrow window: the reorder list (VS-151)", () => {
     await settle();
     act(() => named("Remove Runway").click());
     expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
-    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_net_worth", "stat_cash", "trend_spending"]);
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_net_worth", "stat_cash", "net_worth_trend"]);
     expect(status()!.textContent).toBe("Removed Runway.");
   });
 
   it("with Safe to spend off, it is not listed and the spoken position leaves it out", async () => {
     win = stubWindowWidth(500);
-    const layout: WidgetId[] = ["stat_net_worth", "safe_to_spend", "runway", "trend_spending"];
+    const layout: WidgetId[] = ["stat_net_worth", "safe_to_spend", "runway", "net_worth_trend"];
     const p = props({ layoutWidgets: layout, safeToSpendEnabled: false });
     await render(p);
     chooseLayoutOption("Customize");
-    expect(listIds()).toEqual(["stat_net_worth", "runway", "trend_spending"]);
-    act(() => named("Move Trend & spending to top").click());
-    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["trend_spending", "stat_net_worth", "safe_to_spend", "runway"]);
-    expect(status()!.textContent).toBe("Moved Trend & spending to position 1 of 3.");
+    expect(listIds()).toEqual(["stat_net_worth", "runway", "net_worth_trend"]);
+    act(() => named("Move Net worth trend to top").click());
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["net_worth_trend", "stat_net_worth", "safe_to_spend", "runway"]);
+    expect(status()!.textContent).toBe("Moved Net worth trend to position 1 of 3.");
   });
 
   // D-020: Move before... onto the card right after the moved one (or the next visible one past a hidden card) is a no-op.
   it("Move before... that changes nothing saves nothing and speaks nothing (D-020)", async () => {
     win = stubWindowWidth(500);
-    const layout: WidgetId[] = ["stat_net_worth", "safe_to_spend", "runway", "trend_spending"];
+    const layout: WidgetId[] = ["stat_net_worth", "safe_to_spend", "runway", "net_worth_trend"];
     const p = props({ layoutWidgets: layout, safeToSpendEnabled: false });
     await render(p);
     chooseLayoutOption("Customize");
@@ -1196,7 +1198,7 @@ describe("Customize at a narrow window: the reorder list (VS-151)", () => {
     await pickFirstOption("stat_net_worth");
     expect(p.onSetLayoutWidgets).not.toHaveBeenCalled();
     expect(status()!.textContent).toBe("");
-    expect(listIds()).toEqual(["stat_net_worth", "runway", "trend_spending"]);
+    expect(listIds()).toEqual(["stat_net_worth", "runway", "net_worth_trend"]);
   });
 
   // Review Focus 5: resizing across the breakpoint mid-Customize, or mid-drag, loses and duplicates nothing.
@@ -1222,7 +1224,7 @@ describe("Customize at a narrow window: the reorder list (VS-151)", () => {
     await settle();
     await act(async () => { dragManager.current!.actions.start({ source: "stat_net_worth", coordinates: { x: 4, y: 4 } }); });
     await settle();
-    await act(async () => { void dragManager.current!.actions.setDropTarget("trend_spending"); });
+    await act(async () => { void dragManager.current!.actions.setDropTarget("net_worth_trend"); });
     await settle();
     expect(cardIds()).not.toEqual(ORDER);
     await resize(500);
@@ -1342,9 +1344,11 @@ describe("Runway with under two weeks of history", () => {
     expect(container.querySelector(".runway-headline")?.textContent).toContain("months of expenses covered");
   });
 
-  it("shows no runway card, as before, when there is history but no spending at all", async () => {
+  it("says why there is no figure when there is history but no spending at all (VS-114: empty cards show a message)", async () => {
     await render(props({ avgMonthlySpend: "0", enoughHistory: true }));
-    expect(container.querySelector(".runway-card")).toBeNull();
+    const card = container.querySelector(".runway-card")!;
+    expect(card.textContent).toBe("No spending in the last 90 days, so there is no cash runway to show yet.");
+    expect(card.querySelector("svg")).toBeNull();
   });
 
   it("defaults to enough history, so callers that do not know are unchanged", async () => {
@@ -1572,5 +1576,155 @@ describe("Moving Safe to spend out of the first slot (DASH-5)", () => {
     down.focus();
     act(() => down.click());
     expect(document.activeElement).toBe(arrow("safe_to_spend", "Move down"));
+  });
+});
+
+// VS-114: each part of the old combined cards is a card of its own.
+describe("split cards", () => {
+  const item = (id: string) => container.querySelector<HTMLElement>(`[data-widget-id="${id}"]`)!;
+  const headings = (el: Element) => [...el.querySelectorAll(".card .reports-section-title")].map((t) => t.textContent);
+
+  it("draws only its own card for each new id", async () => {
+    const expected: [WidgetId, RegExp][] = [
+      ["net_worth_trend", /^Net worth trend$/],
+      ["spending_this_month", /^Spending in .+ so far$/],
+      ["month_budget", /^This month's budget$/],
+      ["upcoming_bills", /^Upcoming bills$/],
+      ["insights", /^Insights$/],
+      ["needs_a_look", /^To do$/],
+    ];
+    for (const [id, heading] of expected) {
+      await render(props({ layoutWidgets: [id], monthReviewOffer: null }));
+      expect(item(id).querySelectorAll(".card")).toHaveLength(1);
+      expect(headings(item(id))).toEqual([expect.stringMatching(heading)]);
+    }
+  });
+
+  it("removing This month's budget leaves Upcoming bills where it was", async () => {
+    const p = props({ layoutWidgets: ["month_budget", "upcoming_bills"] });
+    await render(p);
+    chooseLayoutOption("Customize");
+    act(() => item("month_budget").querySelector<HTMLButtonElement>('button[aria-label="Remove widget"]')!.click());
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["upcoming_bills"]);
+    await render({ ...p, layoutWidgets: ["upcoming_bills"] });
+    expect(item("upcoming_bills").textContent).toContain("Nothing due soon.");
+  });
+
+  it("every card says something on a profile with nothing in it", async () => {
+    const ids = WIDGET_CATALOG.map((w) => w.id).filter((id) => id !== "safe_to_spend");
+    for (const enoughHistory of [false, true]) {
+      await render(props({ accounts: [], monthReviewOffer: null, avgMonthlySpend: "0", enoughHistory, layoutWidgets: ids }));
+      for (const id of ids) expect([id, item(id)?.textContent?.trim() ?? ""]).not.toEqual([id, ""]);
+      expect(item("needs_a_look").textContent).toContain("Nothing to do right now.");
+      expect(item("insights").textContent).toContain("No insights yet.");
+    }
+    expect(item("runway").textContent).toContain("No spending in the last 90 days");
+  });
+
+  it("keeps insights off the To do card, and says nothing to do only without to-do items or budget alerts", async () => {
+    const insights = [{ kind: "pace", severity: "warning" as const, message: "Dining is up this month." } as Props["insights"][number]];
+    const budgetAlerts = [{ category: "Dining", budgeted: "100.00", actual: "150.00" } as Props["budgetAlerts"][number]];
+    const p = props({ monthReviewOffer: null, accounts: [], layoutWidgets: ["needs_a_look", "insights"], insights, budgetAlerts });
+    await render(p);
+    expect(item("insights").textContent).toContain("Dining is up this month.");
+    expect(item("needs_a_look").textContent).not.toContain("Dining is up this month.");
+    expect(item("needs_a_look").textContent).not.toContain("Nothing to do right now.");
+    act(() => item("needs_a_look").querySelector<HTMLButtonElement>(".budget-alert-banner")!.click());
+    expect(item("needs_a_look").textContent).toContain("this month's budget alerts");
+
+    await render({ ...p, budgetAlerts: [], monthReviewOffer: { year: 2026, month: 8, label: "August 2026" } });
+    expect(item("needs_a_look").querySelector(".todo-list")).not.toBeNull();
+    expect(item("needs_a_look").textContent).not.toContain("Nothing to do right now.");
+  });
+
+  it("hides the amounts on every split card with Hide amounts on", async () => {
+    const layout: WidgetId[] = ["net_worth_trend", "spending_this_month", "month_budget", "upcoming_bills", "insights"];
+    await render(props({
+      layoutWidgets: layout,
+      netWorthHistory: [
+        { month_label: "Sep 2026", as_of: "2026-09-30", value: "1000.00", cash: "1000.00", debt: "0.00", investments: "0.00" },
+        { month_label: "Oct 2026", as_of: "2026-10-27", value: "2500.00", cash: "2500.00", debt: "0.00", investments: "0.00" },
+      ],
+      spendingThisMonth: [{ category: "Dining", amount: "321.00" }],
+      report: { total_saved: "0", income_total: "0", month_label: "October 2026", budget_actuals: [{ category: "Dining", budget_group: "flexible", budgeted: "400.00", actual: "321.00", cap_enabled: false, rollover: "0", rollover_enabled: false }] },
+      recurring: [{ id: 1, merchant: "Power Co", amount: "-90.00", category: null, next_date: "2026-11-01" } as never],
+      insights: [{ severity: "info", message: "Dining is $321.00 so far." } as Props["insights"][number]],
+    }));
+    const stop = startPrivacyMask(container);
+    try {
+      for (const id of layout) {
+        expect([id, /\$\s?\d/.test(item(id).textContent ?? "")]).toEqual([id, false]);
+        expect([id, item(id).textContent?.includes("••••")]).toEqual([id, true]);
+      }
+    } finally {
+      stop();
+    }
+  });
+});
+
+describe("naming pinned cards (VS-114)", () => {
+  const item = (id: string) => container.querySelector<HTMLElement>(`[data-widget-id="${id}"]`)!;
+  const status = () => container.querySelector<HTMLElement>("[data-layout-announcer]")!;
+
+  it("announces a moved pinned card by the account, goal, investment account or watched name", async () => {
+    const pinned: [WidgetId, string][] = [
+      ["account:1", "Everyday checking"],
+      ["bucket:4", "Holiday"],
+      ["investment:Brokerage", "Brokerage"],
+      ["watch:tag:treat", "treat"],
+    ];
+    const p = props({
+      layoutWidgets: [...pinned.map(([id]) => id), "runway"],
+      buckets: [{ id: 4, name: "Holiday", saved_amount: "10.00", target_amount: null, target_date: null, color: null, icon_key: null } as never],
+      holdings: [{ account_name: "Brokerage", value: "10.00", gain_loss: "0.00", asset_class: null } as never],
+    });
+    await render(p);
+    chooseLayoutOption("Customize");
+    for (const [index, [id, name]] of pinned.entries()) {
+      act(() => item(id).querySelector<HTMLButtonElement>('button[aria-label="Move down"]')!.click());
+      expect(status().textContent).toBe(`Moved ${name} to position ${index + 2} of 5.`);
+    }
+  });
+});
+
+describe("saved layouts and card widths (VS-116)", () => {
+  const stored = (presets: unknown) =>
+    invokeMock.mockImplementation((async (cmd: string, args?: { key?: string }) => {
+      if (cmd === "get_current_generation") return 1;
+      return args?.key === "dashboard_custom_layouts" && cmd === "get_profile_ui_state" ? JSON.stringify(presets) : null;
+    }) as never);
+  afterEach(() => stored([]));
+
+  it("applying a saved layout brings back its widths", async () => {
+    stored([{ name: "Wide", version: 2, widgets: ["runway", "insights"], widths: { runway: 12 } }]);
+    const p = props();
+    await render(p);
+    chooseLayoutOption("Wide");
+    expect(p.onSetLayout).toHaveBeenCalledWith(["runway", "insights"], { runway: 12 });
+  });
+
+  it("names the saved layout only while the widths match too", async () => {
+    stored([{ name: "Wide", version: 2, widgets: ["runway"], widths: { runway: 12 } }]);
+    await render(props({ layoutWidgets: ["runway"], cardWidths: { runway: 12 } }));
+    expect(layoutTrigger().textContent).toContain("Wide");
+    await render(props({ layoutWidgets: ["runway"], cardWidths: {} }));
+    expect(layoutTrigger().textContent).toContain("Custom (unsaved)");
+  });
+
+  it("saves the current widths with a new layout", async () => {
+    stored([]);
+    await render(props({ layoutWidgets: ["runway"], cardWidths: { runway: 6 } }));
+    act(() => [...container.querySelectorAll("button")].find((b) => b.textContent === "+ Save as")!.click());
+    const input = container.querySelector<HTMLInputElement>(".saved-filter-form input")!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Mine");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => container.querySelector<HTMLFormElement>(".saved-filter-form")!.requestSubmit());
+    expect(invokeMock).toHaveBeenCalledWith("set_profile_ui_state", {
+      key: "dashboard_custom_layouts",
+      value: JSON.stringify([{ name: "Mine", widgets: ["runway"], widths: { runway: 6 }, version: 2 }]),
+      expectedGeneration: 1,
+    });
   });
 });

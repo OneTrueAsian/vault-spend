@@ -109,11 +109,14 @@ import { needsMapping, type ColumnInspection, type ColumnMap, type ColumnMapSour
 import { importSignSuggestion, type ImportSignCounts, type ImportSignSuggestion } from "../shared/lib/importSigns";
 import {
   DEFAULT_LAYOUT,
-  loadDashboardLayout,
+  cardWidthsFor,
+  loadDashboard as loadSavedDashboard,
   parseWidgetId,
   renameCategoryWatch,
   renameCategoryWatchInPresets,
-  saveDashboardLayout,
+  renameCategoryWatchWidths,
+  saveDashboard,
+  type CardWidths,
   type WidgetId,
 } from "../shared/lib/dashboardLayout";
 import { watchLedgerFilter, watchMonths } from "../features/dashboard/watchlist";
@@ -359,7 +362,8 @@ function App({
     iconOnly: sidebarIconOnly,
     handleBlur: handleSidebarBlur,
   } = useSidebarOverlay(sidebarRef);
-  const [layoutWidgets, setLayoutWidgetsState] = useState<WidgetId[]>(DEFAULT_LAYOUT);
+  const [dashboardArrangement, setDashboardArrangement] = useState<{ widgets: WidgetId[]; widths: CardWidths }>({ widgets: DEFAULT_LAYOUT, widths: {} });
+  const { widgets: layoutWidgets, widths: cardWidths } = dashboardArrangement;
   // Set once the person changes the layout, so a slow first read of the saved one (it arrives
   // asynchronously after mount) can't land afterwards and undo what they just did.
   const layoutEditedRef = useRef(false);
@@ -512,9 +516,9 @@ function App({
     let cancelled = false;
     ensureUiStateMigrated()
       .catch(() => { }) // best effort — the same treatment every browser-storage read/write here already gets
-      .then(() => loadDashboardLayout())
-      .then((widgets) => {
-        if (!cancelled && !layoutEditedRef.current) setLayoutWidgetsState(widgets);
+      .then(() => loadSavedDashboard())
+      .then((saved) => {
+        if (!cancelled && !layoutEditedRef.current) setDashboardArrangement(saved);
       });
     return () => {
       cancelled = true;
@@ -1116,10 +1120,15 @@ function App({
     setThemeStyleState(next);
   }
 
-  function setLayoutWidgets(next: WidgetId[]) {
+  function setLayout(widgets: WidgetId[], widths: CardWidths) {
     layoutEditedRef.current = true;
-    setLayoutWidgetsState(next);
-    saveDashboardLayout(next);
+    const next = { widgets, widths: cardWidthsFor(widgets, widths) };
+    setDashboardArrangement(next);
+    saveDashboard(next.widgets, next.widths);
+  }
+
+  function setLayoutWidgets(next: WidgetId[]) {
+    setLayout(next, cardWidths);
   }
 
   /** Shared by the "+ Add widget" modal and every "Pin to Dashboard" button
@@ -1315,8 +1324,8 @@ function App({
       if (parsed.kind === "investment") return investmentAccountNames.has(parsed.accountName);
       return true;
     });
-    if (pruned.length !== layoutWidgets.length) setLayoutWidgets(pruned);
-  }, [accounts, buckets, holdings, layoutWidgets]);
+    if (pruned.length !== layoutWidgets.length) setLayout(pruned, cardWidths);
+  }, [accounts, buckets, holdings, layoutWidgets, cardWidths]);
 
   const [cashFlow, setCashFlow] = useState<CashFlow | null>(null);
   // Defaults to the shorter preset so a newer account (with only a month or
@@ -2102,7 +2111,7 @@ function App({
     // VS-46: a watch on the category keeps watching it under its new name, in saved layouts too.
     onRenamed: (oldName, newName) => {
       const next = renameCategoryWatch(layoutWidgets, oldName, newName);
-      if (next !== layoutWidgets) setLayoutWidgets(next);
+      if (next !== layoutWidgets) setLayout(next, renameCategoryWatchWidths(layoutWidgets, cardWidths, oldName, newName));
       void renameCategoryWatchInPresets(oldName, newName);
     },
   });
@@ -2332,7 +2341,9 @@ function App({
                 categoryIconMap={categoryIconMap}
                 topCategoriesData={topCategoriesData}
                 layoutWidgets={layoutWidgets}
+                cardWidths={cardWidths}
                 onSetLayoutWidgets={setLayoutWidgets}
+                onSetLayout={setLayout}
                 onOpenAddWidget={() => setAddWidgetModalOpen(true)}
                 onOpenTransactions={() => setActiveTab("ledger")}
                 onOpenRecurring={() => setActiveTab("recurring")}

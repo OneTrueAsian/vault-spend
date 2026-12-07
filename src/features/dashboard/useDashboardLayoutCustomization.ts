@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { loadCustomLayoutPresets, saveCustomLayoutPresets, type SavedLayoutPreset, type WidgetId } from "../../shared/lib/dashboardLayout";
+import { loadCustomLayoutPresets, saveCustomLayoutPresets, type CardWidths, type SavedLayoutPreset, type WidgetId } from "../../shared/lib/dashboardLayout";
 import { ensureUiStateMigrated } from "../../shared/lib/profileUiState";
 
 /** Customize mode and the saved-layout presets for the Dashboard. State lives for as long as DashboardView is mounted. */
-export function useDashboardLayoutCustomization(layoutWidgets: WidgetId[]) {
+export function useDashboardLayoutCustomization(layoutWidgets: WidgetId[], cardWidths: CardWidths) {
   const [customizeMode, setCustomizeMode] = useState(false);
   const [customPresets, setCustomPresets] = useState<SavedLayoutPreset[]>([]);
   const [savingLayout, setSavingLayout] = useState(false);
@@ -31,7 +31,7 @@ export function useDashboardLayoutCustomization(layoutWidgets: WidgetId[]) {
   function saveCurrentLayout() {
     const name = newLayoutName.trim();
     if (!name) return;
-    const snapshot: SavedLayoutPreset = { name, widgets: layoutWidgets };
+    const snapshot: SavedLayoutPreset = { name, widgets: layoutWidgets, widths: cardWidths };
     // Saving under a name that's already in use replaces it, rather than
     // accumulating duplicates — same rule as the Transactions tab's saved filters.
     const next = [...customPresets.filter((p) => p.name !== name), snapshot];
