@@ -103,6 +103,7 @@ function SixMonthsAtAGlance({ refreshKey, onOpenTransactionSetup }: { refreshKey
           caption="Spending by category in each of the last six months, with what came in marked"
           tickLabel="What came in"
           emptyText="No income or spending in the last six months yet."
+          valuesToggle
         />
       )}
       {snapshot && onOpenTransactionSetup && (

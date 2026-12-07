@@ -132,7 +132,7 @@ export function HouseholdView({
       <div className="card">
         <h2 className="reports-section-title">Spending by person</h2>
         <p className="modal-message-secondary">{monthLabel}, by category. The tick is what each person earned.</p>
-        <StackedRows rows={spendingRows} caption="Spending by person and category" tickLabel="What they earned" emptyText="No spending this month." />
+        <StackedRows rows={spendingRows} caption="Spending by person and category" tickLabel="What they earned" emptyText="No spending this month." valuesToggle />
         {oneOffNotes.length > 0 && (
           <ul className="household-spending-notes">
             {oneOffNotes.map((note) => (

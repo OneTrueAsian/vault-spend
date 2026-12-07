@@ -116,3 +116,12 @@ describe("ChartValues", () => {
     }
   });
 });
+
+describe("ChartValues render-function children", () => {
+  it("passes whether the values are showing, so controls can exist only while they are visible", () => {
+    act(() => root.render(<ChartValues>{(open) => (open ? <button type="button">Inside</button> : <p>closed</p>)}</ChartValues>));
+    expect(host.textContent).not.toContain("Inside");
+    act(() => host.querySelector<HTMLButtonElement>(".chart-values-toggle")!.click());
+    expect(host.textContent).toContain("Inside");
+  });
+});

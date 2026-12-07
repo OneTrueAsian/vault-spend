@@ -4,8 +4,9 @@ import "./ChartValues.css";
 /** Wraps a chart's existing screen-reader table and lets anyone reveal it (VS-160). Closed, the wrapper is
  * `sr-only`, exactly as before; open, the same table nodes become a visible, scrollable region, so nothing is read
  * twice. The button and its optional `label` suffix carry no figures. Amounts in the table are plain `$` text, so Hide
- * amounts masks them. */
-export function ChartValues({ children, label }: { children: ReactNode; label?: string }) {
+ * amounts masks them. Children may be a function of whether the values are showing, for controls (such as a row's
+ * Details button) that must not be tabbable while hidden. */
+export function ChartValues({ children, label }: { children: ReactNode | ((open: boolean) => ReactNode); label?: string }) {
   const id = useId();
   const [open, setOpen] = useState(false);
   return (
@@ -15,7 +16,7 @@ export function ChartValues({ children, label }: { children: ReactNode; label?: 
         {label && <span className="sr-only"> {label}</span>}
       </button>
       <div id={id} className={open ? "chart-values" : "sr-only"}>
-        {children}
+        {typeof children === "function" ? children(open) : children}
       </div>
     </>
   );

@@ -52,7 +52,18 @@
   text-decoration: underline;
   cursor: pointer;
 }
-.page button.chart-values-toggle:focus-visible {
+.page button.chart-values-detail {
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.page button.chart-values-toggle:focus-visible,
+.page button.chart-values-detail:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
