@@ -187,6 +187,14 @@ describe("tabs", () => {
     expect(o.textContent).toContain("Pin to Dashboard");
   });
 
+  it("gives the Top categories donut a Show values button (VS-160)", () => {
+    const months = [{ year: 2026, month: 10, month_label: "Oct", income: "0", expense: "30" }];
+    const flow = { months, top_categories: [{ category: "Food", amount: "20.00" }, { category: "Fun", amount: "10.00" }], top_merchants: [], total_income: "0", total_expense: "30" };
+    show("0", "30", false, { cashFlow: flow, topCategoriesData: flow });
+    openTab("one-month");
+    expect(panel("one-month").querySelector(".donut-values")?.textContent).toContain("Show values");
+  });
+
   it("puts the debt planner in Debt payoff", () => {
     show("0", "0", false, { accounts: [loan] });
     openTab("debt");

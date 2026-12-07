@@ -698,7 +698,7 @@ export function InvestmentsView({
             <PinToDashboardButton widgetId="allocation" layoutWidgets={layoutWidgets} onPin={onPinWidget} />
           </div>
           <div className="donut-with-legend">
-            <DonutChart data={donutData} size={132} />
+            <DonutChart data={donutData} size={132} valuesToggle caption="Allocation" />
             <div>
               {donutData.map((d) => (
                 <div className="chart-legend-item" key={d.label} style={{ marginBottom: 8 }}>

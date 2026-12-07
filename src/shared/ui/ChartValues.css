@@ -74,3 +74,8 @@
   .chart-values th,
   .chart-values td { padding: 0.4em 0.5em; }
 }
+
+/* A donut with a values view: the chart keeps its size; opening the values takes the whole row so the table is
+   readable, and the legend wraps beneath. */
+.donut-values { flex: none; max-width: 100%; }
+.donut-values:has(.chart-values) { flex: 1 1 100%; }

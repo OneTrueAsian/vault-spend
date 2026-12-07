@@ -107,6 +107,8 @@ describe("tabs", () => {
     expect(m.textContent).toContain("Allocation");
     expect(m.textContent).toContain("Pin to Dashboard");
     expect(m.querySelector("[data-target-allocation]")).not.toBeNull();
+    // VS-160: the Allocation donut offers Show values.
+    expect(m.querySelector(".donut-values")?.textContent).toContain("Show values");
     expect(panel("holdings").textContent).not.toContain("Target allocation");
   });
 
