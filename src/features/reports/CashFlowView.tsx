@@ -20,6 +20,7 @@ import { useFinancialRead } from "../../shared/hooks/useFinancialRead";
 import { FinancialReadState } from "../../shared/native/FinancialReadState";
 import type { ReportSnapshot } from "../../shared/native/financialContracts";
 import { groupOf, owedAmount } from "../../shared/lib/accountGroups";
+import type { ReportSelections } from "../../shared/lib/reportSelections";
 
 export type CashFlowTab = "forecast" | "by-month" | "one-month" | "last-year" | "debt";
 
@@ -146,6 +147,8 @@ export function CashFlowView({
   onSetAccountInterestRate,
   onCalculateDebtPayoff,
   onSetAccountExcludedFromDebtPayoff,
+  debt,
+  onSetDebt,
   layoutWidgets,
   onPinWidget,
   onOpenHelp,
@@ -185,6 +188,9 @@ export function CashFlowView({
     minimums: { accountId: number; minimumPayment: string }[],
   ) => Promise<DebtPayoffPlan | null>;
   onSetAccountExcludedFromDebtPayoff: (accountId: number, excluded: boolean) => void;
+  /** The debt planner's saved choices (see DebtPayoffPlannerSection). */
+  debt: ReportSelections["debt"];
+  onSetDebt: (change: Partial<ReportSelections["debt"]>) => void;
   /** The Dashboard's current widget layout, and a way to add to it — powers
    * the "Pin to Dashboard" button next to Top merchants and, further down,
    * the Debt Payoff Planner. */
@@ -546,6 +552,8 @@ export function CashFlowView({
           onSetAccountInterestRate={onSetAccountInterestRate}
           onCalculateDebtPayoff={onCalculateDebtPayoff}
           onSetAccountExcludedFromDebtPayoff={onSetAccountExcludedFromDebtPayoff}
+          choices={debt}
+          onChangeChoices={onSetDebt}
           layoutWidgets={layoutWidgets}
           onPinWidget={onPinWidget}
         />

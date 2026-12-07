@@ -197,6 +197,8 @@ import { invokeProfile } from "../shared/native/profileIpc";
 import { createViewLoaders } from "./viewLoaders";
 import { createElement, type ComponentProps, type ComponentType } from "react";
 import { ensureUiStateMigrated, getCurrentGeneration, getProfileUiState, setProfileUiState } from "../shared/lib/profileUiState";
+import { savedTopMerchantsMonth, topMerchantsMonthFor, useReportSelections, type ReportSelections } from "../shared/lib/reportSelections";
+import { forecastDaysFor } from "../features/reports/forecastChart";
 import type {
   Account,
   AllocationTarget,
@@ -385,6 +387,8 @@ function App({
   const categoryIcons = transactionData.snapshot?.categoryIcons ?? EMPTY_ICONS;
   const stats = transactionData.snapshot?.stats ?? null;
   const dataLoaded = transactionData.snapshot !== null;
+  const [reportSelections, changeReportSelections] = useReportSelections(accounts, dataLoaded);
+  const setReportSelection = (change: Partial<ReportSelections>) => changeReportSelections((s) => ({ ...s, ...change }));
   const {
     editingAmount,
     editingDate,
@@ -1331,8 +1335,7 @@ function App({
   // Defaults to the shorter preset so a newer account (with only a month or
   // two of real history) doesn't open Cash Flow to a chart that's mostly
   // empty months — a user with a longer history can still switch to 6.
-  const [cashFlowRange, setCashFlowRange] = useState(3);
-  const [compareLastYear, setCompareLastYear] = useState(false);
+  const { cashFlowRange, compareLastYear } = reportSelections;
   const [yoyCashFlow, setYoyCashFlow] = useState<YoyCashFlow | null>(null);
 
   const refreshCashFlow = useCallback(async (months: number) => {
@@ -1370,11 +1373,7 @@ function App({
   // aggregate. `cash_flow_for_range` already computes both for an
   // arbitrary month range; passing the same month as both ends of the
   // range gets exactly one month's breakdown with no new backend code.
-  const topCategoriesNow = new Date();
-  const [topCategoriesMonth, setTopCategoriesMonth] = useState({
-    year: topCategoriesNow.getFullYear(),
-    month: topCategoriesNow.getMonth() + 1,
-  });
+  const topCategoriesMonth = topMerchantsMonthFor(reportSelections.topMerchantsMonth, new Date());
   const [topCategoriesData, setTopCategoriesData] = useState<CashFlow | null>(null);
   // Uncapped per-category spend for the month right before the one being
   // viewed — a category can be in the *current* month's top 6 without
@@ -1397,7 +1396,7 @@ function App({
     setPreviousMonthCategorySpending(previous);
   }, [invoke]);
 
-  const [forecastDays, setForecastDays] = useState(30);
+  const forecastDays = forecastDaysFor(reportSelections.forecastDays, new Date());
   const [forecastData, setForecastData] = useState<BillAwareForecast | null>(null);
 
   const refreshForecast = useCallback(async (days: number) => {
@@ -1440,7 +1439,8 @@ function App({
     cashFlowRange,
     dependentRevision,
     compareLastYear,
-    topCategoriesMonth,
+    topCategoriesMonth.year,
+    topCategoriesMonth.month,
     forecastDays,
     layoutWidgets,
     refreshCashFlow,
@@ -2901,6 +2901,8 @@ function App({
                 onPinWidget={(id) => addWidgetToDashboard(id, true)}
                 portfolioHistory={portfolioHistory}
                 allocationTargets={allocationTargets}
+                goalProjection={reportSelections.goalProjection}
+                onSetGoalProjection={(change) => changeReportSelections((s) => ({ ...s, goalProjection: { ...s.goalProjection, ...change } }))}
                 onSetAllocationTargets={handleSetAllocationTargets}
                 onSaveProjectionAsGoal={handleSaveProjectionAsGoal}
                 onOpenAccountDetail={(id) => {
@@ -2926,21 +2928,26 @@ function App({
                 onOpenTransactionSetup={transactions.length === 0 ? () => setActiveTab("ledger") : undefined}
                 cashFlow={cashFlow}
                 range={cashFlowRange}
-                onSetRange={setCashFlowRange}
+                onSetRange={(months) => setReportSelection({ cashFlowRange: months })}
                 compareLastYear={compareLastYear}
-                onToggleCompareLastYear={() => setCompareLastYear((v) => !v)}
+                onToggleCompareLastYear={() => setReportSelection({ compareLastYear: !compareLastYear })}
                 yoyCashFlow={yoyCashFlow}
                 onMonthClick={handleMonthClick}
                 topCategoriesData={topCategoriesData}
                 topCategoriesMonth={topCategoriesMonth}
                 onSetTopCategoriesMonth={(year, month) => {
-                  setTopCategoriesData(null);
-                  setTopCategoriesMonth({ year, month });
+                  // Picking the month already shown reads nothing new, so its figures stay.
+                  if (year !== topCategoriesMonth.year || month !== topCategoriesMonth.month) setTopCategoriesData(null);
+                  setReportSelection({ topMerchantsMonth: savedTopMerchantsMonth(year, month, new Date()) });
                 }}
                 previousMonthCategorySpending={previousMonthCategorySpending}
                 forecastData={forecastData}
                 forecastDays={forecastDays}
-                onSetForecastDays={setForecastDays}
+                onSetForecastDays={(days) => setReportSelection({ forecastDays: days })}
+                debt={reportSelections.debt}
+                onSetDebt={(change) =>
+                  changeReportSelections((s) => ({ ...s, debt: { ...s.debt, ...change, minimums: { ...s.debt.minimums, ...change.minimums } } }))
+                }
                 accounts={accounts}
                 onSetAccountInterestRate={handleSetAccountInterestRate}
                 onCalculateDebtPayoff={handleCalculateDebtPayoff}
@@ -3013,6 +3020,8 @@ function App({
                 initialTab={reportRestore?.view.tab ?? pageStartTab.reports}
                 initialPreset={reportRestore?.view.preset}
                 focusCategory={reportRestore?.category}
+                preset={reportSelections.reportsPreset}
+                onSetPreset={(preset) => setReportSelection({ reportsPreset: preset })}
                 onOpenTransactions={(drill) => {
                   setReportDrill(drill);
                   openLedgerFiltered(drillLedgerFilter(drill));

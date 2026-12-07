@@ -5,6 +5,7 @@ import { groupOf, owedAmount } from "../../shared/lib/accountGroups";
 import { PinToDashboardButton } from "../../shared/ui/PinToDashboardButton";
 import type { WidgetId } from "../../shared/lib/dashboardLayout";
 import { MenuSelect } from "../../shared/ui/MenuSelect";
+import type { ReportSelections } from "../../shared/lib/reportSelections";
 
 /** The debt payoff planner. Shown on Cash Flow; kept in its own file so Cash Flow and Reports
  * changes do not collide (VS-31). */
@@ -21,6 +22,8 @@ export function DebtPayoffPlannerSection({
   onSetAccountInterestRate,
   onCalculateDebtPayoff,
   onSetAccountExcludedFromDebtPayoff,
+  choices,
+  onChangeChoices,
   layoutWidgets,
   onPinWidget,
 }: {
@@ -32,6 +35,9 @@ export function DebtPayoffPlannerSection({
     minimums: { accountId: number; minimumPayment: string }[],
   ) => Promise<DebtPayoffPlan | null>;
   onSetAccountExcludedFromDebtPayoff: (accountId: number, excluded: boolean) => void;
+  /** The saved strategy and amounts. A change carries only what changed; `minimums` only the edited account. */
+  choices: ReportSelections["debt"];
+  onChangeChoices: (change: Partial<ReportSelections["debt"]>) => void;
   layoutWidgets: WidgetId[];
   onPinWidget: (id: WidgetId) => void;
 }) {
@@ -44,9 +50,7 @@ export function DebtPayoffPlannerSection({
     return (g === "credit" || g === "loan") && owedAmount(a) > 0;
   });
 
-  const [strategy, setStrategy] = useState("snowball");
-  const [extraPayment, setExtraPayment] = useState("0");
-  const [minimums, setMinimums] = useState<Record<number, string>>({});
+  const { strategy, extraPayment, minimums } = choices;
   const [plan, setPlan] = useState<DebtPayoffPlan | null>(null);
   const [calculating, setCalculating] = useState(false);
 
@@ -106,7 +110,7 @@ export function DebtPayoffPlannerSection({
                   className="amount-edit-input"
                   value={minimums[a.id] ?? ""}
                   placeholder="0.00"
-                  onChange={(e) => setMinimums({ ...minimums, [a.id]: e.target.value })}
+                  onChange={(e) => onChangeChoices({ minimums: { [a.id]: e.target.value } })}
                 />
               </td>
             </tr>
@@ -120,13 +124,13 @@ export function DebtPayoffPlannerSection({
           <MenuSelect
             ariaLabel="Strategy"
             value={strategy}
-            onChange={setStrategy}
+            onChange={(value) => onChangeChoices({ strategy: value })}
             options={DEBT_STRATEGY_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
           />
         </label>
         <label className="labeled-field">
           <span className="labeled-field-label">Extra monthly payment</span>
-          <input value={extraPayment} onChange={(e) => setExtraPayment(e.target.value)} placeholder="0.00" />
+          <input value={extraPayment} onChange={(e) => onChangeChoices({ extraPayment: e.target.value })} placeholder="0.00" />
         </label>
         <button type="submit" disabled={calculating} style={{ alignSelf: "flex-end" }}>
           {calculating ? "Calculating…" : "Calculate"}

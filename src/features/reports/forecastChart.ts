@@ -18,6 +18,12 @@ export function forecastHorizons(today: Date): { label: string; days: number }[]
   ];
 }
 
+/** A saved length as today's choice: the 6 and 12 month lengths move by a few days with the date, so one saved
+ * on another day still lands on its button. */
+export function forecastDaysFor(saved: number, today: Date): number {
+  return forecastHorizons(today).find((h) => Math.abs(h.days - saved) <= 3)?.days ?? saved;
+}
+
 export function forecastChartPoints(points: { date: string; balance: string }[]): { label: string; value: number }[] {
   const every = Math.max(1, Math.ceil(points.length / 8));
   return points.map((p, i) => ({ label: i % every === 0 ? shortMonthDay(p.date) : "", value: parseFloat(p.balance) }));

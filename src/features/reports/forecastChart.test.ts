@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { forecastChartPoints, forecastHorizons } from "./forecastChart";
+import { forecastChartPoints, forecastHorizons, forecastDaysFor } from "./forecastChart";
 
 // VS-45: 6 and 12 months reach the same date that many months ahead, so a yearly bill due on today's date is included.
 describe("forecastHorizons", () => {
@@ -37,5 +37,20 @@ describe("forecastChartPoints", () => {
     const pts = forecastChartPoints(days(5));
     expect(pts.map((p) => p.value)).toEqual([1000, 1001, 1002, 1003, 1004]);
     expect(pts.every((p) => p.label !== "")).toBe(true);
+  });
+});
+
+describe("a saved forecast length (VS-113)", () => {
+  const day = new Date(2026, 10, 16);
+  const days = (label: string) => forecastHorizons(day).find((h) => h.label === label)!.days;
+
+  it("stays on the same choice when that choice's day count changes with the date", () => {
+    expect(forecastDaysFor(184, day)).toBe(days("6 months"));
+    expect(forecastDaysFor(181, day)).toBe(days("6 months"));
+    expect(forecastDaysFor(366, day)).toBe(days("12 months"));
+  });
+
+  it("leaves a fixed length alone", () => {
+    for (const n of [30, 60, 90]) expect(forecastDaysFor(n, day)).toBe(n);
   });
 });

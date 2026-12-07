@@ -461,6 +461,8 @@ export function ReportsOverview({
   onPinWidget,
   initialTab = "income",
   initialPreset,
+  preset: savedPreset,
+  onSetPreset,
   onOpenTransactions,
   focusCategory,
   renderComparisons,
@@ -479,8 +481,11 @@ export function ReportsOverview({
   layoutWidgets: WidgetId[];
   onPinWidget: (id: WidgetId) => void;
   initialTab?: ReportsTab;
-  /** The range to open on (coming back from Transactions); left out, Last 6 months. */
+  /** The range to open on (coming back from Transactions), ahead of `preset` until another range is picked. */
   initialPreset?: RangePreset;
+  /** The saved range, and where a newly picked one goes. */
+  preset: RangePreset;
+  onSetPreset: (preset: RangePreset) => void;
   /** Makes each Categories by month row open that category's transactions; left out, the rows are plain text. */
   onOpenTransactions?: (drill: ReportDrill) => void;
   /** The category row to put focus on once the report shows (coming back from Transactions). */
@@ -488,7 +493,12 @@ export function ReportsOverview({
   /** The Comparisons tab's page; `active` is whether it is showing. */
   renderComparisons: (active: boolean) => ReactNode;
 }) {
-  const [preset, setPreset] = useState<RangePreset>(initialPreset ?? "last_6");
+  const [returnedTo, setReturnedTo] = useState(initialPreset);
+  const preset = returnedTo ?? savedPreset;
+  const setPreset = (next: RangePreset) => {
+    setReturnedTo(undefined);
+    onSetPreset(next);
+  };
   const [tab, setTab] = useState<ReportsTab>(initialTab);
   const [printing, setPrinting] = useState(false);
   const today = new Date();

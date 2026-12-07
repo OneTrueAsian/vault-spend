@@ -2,7 +2,7 @@
 //
 // VS-31 step 2 (I): Investments gets v9's "What your investments are in" bar above page tabs (Holdings, Mix and
 // targets, Growth calculator, Money put in). Every section of the old long page lands in one of the tabs.
-import { act, type ComponentProps } from "react";
+import { act, useState, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InvestmentsView } from "./InvestmentsView";
@@ -37,13 +37,19 @@ const investmentAccount = { id: 1, name: "Retirement Account", account_type: "in
 const mixed = [holding(1, "BRDM", "14427.00", "US stocks"), holding(2, "INTL", "6535.00", "International stocks"), holding(3, "BOND", "4277.00", "Bonds"), holding(4, "CASH", "640.00", "Cash")];
 
 type Props = ComponentProps<typeof InvestmentsView>;
+/** Holds the calculator's saved figures the way App does. */
+function Page(props: Props) {
+  const [figures, setFigures] = useState(props.goalProjection);
+  return <InvestmentsView {...props} goalProjection={figures} onSetGoalProjection={(patch) => { setFigures((f) => ({ ...f, ...patch })); props.onSetGoalProjection(patch); }} />;
+}
 function show(holdings: Holding[] = mixed, extra: Partial<Props> = {}) {
   const p: Props = {
     holdings, accounts: [investmentAccount], onCreate: vi.fn(), onImportSaved: vi.fn(), onUpdatePrice: vi.fn(), onDelete: vi.fn(),
     livePricesEnabled: false, onFetchQuote: vi.fn(), layoutWidgets: [], onPinWidget: vi.fn(), portfolioHistory: [], allocationTargets: [],
-    onSetAllocationTargets: vi.fn(), onSaveProjectionAsGoal: vi.fn(), onOpenAccountDetail: vi.fn(), ...extra,
+    onSetAllocationTargets: vi.fn(), onSaveProjectionAsGoal: vi.fn(), onOpenAccountDetail: vi.fn(),
+    goalProjection: { startingBalance: null, monthlyContribution: "0", annualReturnPct: "7", years: 20 }, onSetGoalProjection: vi.fn(), ...extra,
   };
-  act(() => root.render(<InvestmentsView {...p} />));
+  act(() => root.render(<Page {...p} />));
   return p;
 }
 const openTab = (id: string) => act(() => (host.querySelector(`#investments-tab-${id}`) as HTMLButtonElement).click());
@@ -270,5 +276,28 @@ describe("Add holding says what is missing (VS-49)", () => {
     type(nameBox, "Retire early");
     expect(goalNote()).toBeNull();
     expect(saveGoal.disabled).toBe(false);
+  });
+});
+
+describe("saved Growth calculator figures (VS-113)", () => {
+  const boxes = () => [...panel("growth").querySelectorAll<HTMLInputElement>(".labeled-field input")];
+
+  it("follows the portfolio total until a starting balance is saved", () => {
+    show();
+    openTab("growth");
+    expect(boxes().map((i) => i.value)).toEqual(["25879.00", "0", "7"]);
+  });
+
+  it("shows the saved figures and reports a change", () => {
+    const p = show(mixed, { goalProjection: { startingBalance: "1000", monthlyContribution: "200", annualReturnPct: "5", years: 30 } });
+    openTab("growth");
+    expect(boxes().map((i) => i.value)).toEqual(["1000", "200", "5"]);
+    expect(panel("growth").textContent).toContain("Projected in 30 years");
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    act(() => { setter.call(boxes()[1], "250"); boxes()[1].dispatchEvent(new Event("input", { bubbles: true })); });
+    expect(p.onSetGoalProjection).toHaveBeenLastCalledWith({ monthlyContribution: "250" });
+    act(() => panel("growth").querySelector<HTMLButtonElement>("[aria-label^='Time horizon']")!.click());
+    act(() => [...document.querySelectorAll<HTMLElement>("[role='menuitemradio']")].find((o) => o.textContent === "10 years")!.click());
+    expect(p.onSetGoalProjection).toHaveBeenLastCalledWith({ years: 10 });
   });
 });

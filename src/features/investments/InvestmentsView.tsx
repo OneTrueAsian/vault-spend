@@ -17,9 +17,7 @@ import { HelpLink } from "../../shared/ui/HelpLink";
 import type { Tab } from "../../shared/native/appTypes";
 import { PageTabs } from "../../shared/ui/PageTabs";
 import { SegmentBar } from "../../shared/ui/SegmentBar";
-
-
-const PROJECTION_YEAR_OPTIONS = [5, 10, 15, 20, 25, 30, 40];
+import { PROJECTION_YEAR_OPTIONS, type ReportSelections } from "../../shared/lib/reportSelections";
 
 export type InvestmentsTab = "holdings" | "mix" | "growth" | "money-in";
 
@@ -37,20 +35,21 @@ let returnToTab: InvestmentsTab | null = null;
 
 function GoalProjectionCalculator({
   currentTotal,
+  figures,
+  onChangeFigures,
   onSaveAsGoal,
 }: {
   currentTotal: number;
+  figures: ReportSelections["goalProjection"];
+  onChangeFigures: (change: Partial<ReportSelections["goalProjection"]>) => void;
   onSaveAsGoal: (name: string, targetAmount: string, targetDate: string) => void;
 }) {
   const [saving, setSaving] = useState(false);
   const [goalName, setGoalName] = useState("Investment goal");
   // Follows the portfolio total until the person types their own figure, so it
   // isn't stuck at 0.00 when the holdings finish loading after this mounts.
-  const [typedStartingBalance, setStartingBalance] = useState<string | null>(null);
+  const { startingBalance: typedStartingBalance, monthlyContribution, annualReturnPct, years } = figures;
   const startingBalance = typedStartingBalance ?? currentTotal.toFixed(2);
-  const [monthlyContribution, setMonthlyContribution] = useState("0");
-  const [annualReturnPct, setAnnualReturnPct] = useState("7");
-  const [years, setYears] = useState(20);
 
   const parsedStart = parseFloat(startingBalance) || 0;
   const parsedContribution = parseFloat(monthlyContribution) || 0;
@@ -72,22 +71,22 @@ function GoalProjectionCalculator({
       <form className="labeled-field-form" onSubmit={(e) => e.preventDefault()}>
         <label className="labeled-field">
           <span className="labeled-field-label">Starting balance</span>
-          <input value={startingBalance} onChange={(e) => setStartingBalance(e.target.value)} placeholder="0.00" />
+          <input value={startingBalance} onChange={(e) => onChangeFigures({ startingBalance: e.target.value })} placeholder="0.00" />
         </label>
         <label className="labeled-field">
           <span className="labeled-field-label">Monthly contribution</span>
-          <input value={monthlyContribution} onChange={(e) => setMonthlyContribution(e.target.value)} placeholder="0.00" />
+          <input value={monthlyContribution} onChange={(e) => onChangeFigures({ monthlyContribution: e.target.value })} placeholder="0.00" />
         </label>
         <label className="labeled-field">
           <span className="labeled-field-label">Assumed annual return %</span>
-          <input value={annualReturnPct} onChange={(e) => setAnnualReturnPct(e.target.value)} placeholder="7" />
+          <input value={annualReturnPct} onChange={(e) => onChangeFigures({ annualReturnPct: e.target.value })} placeholder="7" />
         </label>
         <label className="labeled-field">
           <span className="labeled-field-label">Time horizon</span>
           <MenuSelect
             ariaLabel="Time horizon"
             value={String(years)}
-            onChange={(v) => setYears(Number(v))}
+            onChange={(v) => onChangeFigures({ years: Number(v) })}
             options={PROJECTION_YEAR_OPTIONS.map((y) => ({ value: String(y), label: `${y} years` }))}
           />
         </label>
@@ -474,6 +473,8 @@ export function InvestmentsView({
   allocationTargets,
   onSetAllocationTargets,
   onSaveProjectionAsGoal,
+  goalProjection,
+  onSetGoalProjection,
   onOpenAccountDetail,
   onOpenHelp,
   onOpenAccounts,
@@ -483,6 +484,9 @@ export function InvestmentsView({
   allocationTargets: AllocationTarget[];
   onSetAllocationTargets: (targets: { assetClass: string; percent: string }[]) => void;
   onSaveProjectionAsGoal: (name: string, targetAmount: string, targetDate: string) => void;
+  /** The Growth calculator's saved figures. */
+  goalProjection: ReportSelections["goalProjection"];
+  onSetGoalProjection: (change: Partial<ReportSelections["goalProjection"]>) => void;
   /** Opens an investment account's Details page (its accumulation & projection). */
   onOpenAccountDetail: (accountId: number) => void;
   holdings: Holding[];
@@ -732,7 +736,7 @@ export function InvestmentsView({
 
       {tab === "mix" && <TargetAllocationCard holdings={holdings} targets={allocationTargets} onSave={onSetAllocationTargets} />}
 
-      {tab === "growth" && <GoalProjectionCalculator currentTotal={totalValue} onSaveAsGoal={onSaveProjectionAsGoal} />}
+      {tab === "growth" && <GoalProjectionCalculator currentTotal={totalValue} figures={goalProjection} onChangeFigures={onSetGoalProjection} onSaveAsGoal={onSaveProjectionAsGoal} />}
 
       {/* The summary draws nothing without an investment account, so the tab says why instead of standing empty. */}
       {tab === "money-in" &&

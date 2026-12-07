@@ -36,6 +36,8 @@ const baseProps = {
   familyMembers: [],
   onExportCsv: vi.fn(),
   onPrint: vi.fn(),
+  preset: "last_6" as const,
+  onSetPreset: vi.fn(),
   onOpenBudget: vi.fn(),
   layoutWidgets: [],
   onPinWidget: vi.fn(),
