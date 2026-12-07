@@ -55,7 +55,7 @@ const SEE:Record<string,string>={
  "Turn on browser trust":"this guide on your computer, waiting for you to confirm trust is turned on.",
  "Return to the secure viewer":"the viewer address on this computer, if one is listed in this step.",
  "Pair and approve this phone":"the secure viewer open on your phone, where you request access after scanning the pairing code."};
-const TRUST="If Settings said Vault Spend updated how your phone connects, return to this step: first remove any older Vault Spend certificate in your phone’s Settings, then download, verify and install the one shown here.";
+const TRUST="If the Vault Spend Settings page said it updated how your phone connects, return to this step: first remove any older Vault Spend certificate in your phone’s Settings, then download, verify and install the one shown here.";
 const CLOSED="Closed this guide? Open Settings → Data → Mobile snapshots and choose Set up a phone to start again from step 1.";
 async function pickAndroid(){await act(async()=>document.querySelector<HTMLButtonElement>('button[aria-label^="Your phone"]')!.click());await act(async()=>document.querySelector<HTMLButtonElement>('[data-value="android"]')!.click());}
 async function nextStep(){
