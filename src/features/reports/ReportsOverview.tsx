@@ -26,6 +26,7 @@ import {
 import { buildSankeyData, layoutSankey, sankeyRibbonPath, spreadLabelPositions, type SankeyNode } from "../../shared/lib/sankey";
 import { buildHeatmapWeeks, heatmapBucket, heatmapNeighbor, heatmapScaleMax, type DailyAmount } from "../../shared/ui/heatmap";
 import { ScrollRegion } from "../../shared/ui/ScrollRegion";
+import { ChartValues } from "../../shared/ui/ChartValues";
 import { PageTabs } from "../../shared/ui/PageTabs";
 import "./ReportsTabs.css";
 import { CATEGORY_COLORS } from "../../shared/ui/categoryPalette";
@@ -261,7 +262,7 @@ function SankeySection({ income, categoryTotals, loading, onOpenTransactionSetup
               </g>
             </svg>
           </ScrollRegion>
-          <div className="sr-only">
+          <ChartValues label="income and spending flow">
             <table>
               <caption>Income and spending flow, in full dollar figures</caption>
               <thead>
@@ -279,7 +280,7 @@ function SankeySection({ income, categoryTotals, loading, onOpenTransactionSetup
                 ))}
               </tbody>
             </table>
-          </div>
+          </ChartValues>
         </>
       )}
     </div>
@@ -392,7 +393,7 @@ function DailySpendHeatmapSection({ daily, from, to, loading, active }: { daily:
             ))}
             <span>More</span>
           </div>
-          <div className="sr-only">
+          <ChartValues label="daily spending">
             <table>
               <caption>Daily spending totals</caption>
               <thead>
@@ -410,7 +411,7 @@ function DailySpendHeatmapSection({ daily, from, to, loading, active }: { daily:
                 ))}
               </tbody>
             </table>
-          </div>
+          </ChartValues>
         </>
       )}
     </div>

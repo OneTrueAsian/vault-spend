@@ -37,3 +37,29 @@
 .chart-values td {
   font-variant-numeric: tabular-nums;
 }
+
+/* The Show values / Hide values button: the same small underlined link-style button as .recent-see-all, with the
+   app's visible focus ring. It sits above the table, outside the chart. */
+.page button.chart-values-toggle {
+  display: block;
+  margin: 6px 0;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.page button.chart-values-toggle:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* Narrow screens: the table keeps a readable width and scrolls sideways inside its border. */
+@media (max-width: 720px) {
+  .chart-values table { min-width: 320px; }
+  .chart-values th,
+  .chart-values td { padding: 0.4em 0.5em; }
+}

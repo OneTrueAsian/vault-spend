@@ -23,4 +23,17 @@ describe("ChartValues.css", () => {
     expect(rule).toMatch(/width:\s*100%/);
     expect(rule).toMatch(/border:\s*1px solid var\(--/);
   });
+
+  it("styles the Show values button as a small link-style button with a visible theme-colored focus ring", () => {
+    const rule = css.match(/button.chart-values-toggle\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(rule).toMatch(/color:\s*var\(--text\)/);
+    expect(rule).toMatch(/font-size:\s*12px/);
+    expect(rule).toMatch(/text-decoration:\s*underline/);
+    const focus = css.match(/button.chart-values-toggle:focus-visible\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(focus).toMatch(/outline:\s*3px solid var\(--accent\)/);
+  });
+
+  it("keeps the visible table readable at 720px by scrolling inside its region", () => {
+    expect(css).toMatch(/@media \(max-width:\s*720px\)\s*\{[^@]*.chart-values table\s*\{[^}]*min-width:/);
+  });
 });
