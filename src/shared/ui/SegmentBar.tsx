@@ -1,9 +1,9 @@
+import { useRef } from "react";
 import { formatAmount } from "../lib/format";
 import "./ChartPieces.css";
-import { useChartDetails } from "./useChartDetails";
+import { useChartDetails, type ChartDetail } from "./useChartDetails";
 import { ChartDetailTrack } from "./ChartDetailTrack";
 import { ChartValues } from "./ChartValues";
-import type { ChartDetail } from "./useChartDetails";
 
 export type Segment = { label: string; amount: number; /** A theme variable, e.g. "var(--cat-1)". */ color: string };
 export type SegmentRow = { label?: string; segments: Segment[] };
@@ -37,20 +37,21 @@ export function SegmentBar({
   valuesToggle?: boolean;
 }) {
   const chartDetails = useChartDetails(rows, format);
+  const valuesTable = useRef<HTMLTableElement>(null);
   const scale = Math.max(0, ...rows.map((r) => sum(r.segments.map((s) => Math.max(s.amount, 0)))));
   // Empty only when there is truly nothing: an overpaid card (a negative figure) still shows its row and total.
   if (rows.every((r) => r.segments.every((s) => s.amount === 0))) return <p className="empty-state">{emptyText}</p>;
   const segmentDetail = (r: SegmentRow, s: Segment): ChartDetail => ({ title: r.label ? `${r.label} · ${s.label}` : s.label,
     entries: [{ label: s.label, amount: s.amount }], total: sum(r.segments.map(item => item.amount)), totalLabel: "Portfolio total" });
   const table = (open: boolean) => (
-    <table>
+    <table ref={valuesTable}>
       <caption>{caption}</caption>
       <thead>
         <tr>
           <th>Group</th>
           <th>Part</th>
           <th>Amount</th>
-          {valuesToggle && details && <th>Details</th>}
+          {valuesToggle && details && open && <th>Details</th>}
         </tr>
       </thead>
       <tbody>
@@ -60,7 +61,7 @@ export function SegmentBar({
               <td>{r.label ?? ""}</td>
               <td>{s.label}</td>
               <td>{format(s.amount)}</td>
-              {valuesToggle && details && (
+              {valuesToggle && details && open && (
                 <td>
                   {open && (
                     <button type="button" className="chart-values-detail" onClick={(e) => chartDetails.toggle(`${ri}-${si}`, segmentDetail(r, s), e.currentTarget)}>
@@ -75,7 +76,7 @@ export function SegmentBar({
             <td>{r.label ?? ""}</td>
             <td>Total</td>
             <td>{format(sum(r.segments.map((s) => s.amount)))}</td>
-            {valuesToggle && details && <td />}
+            {valuesToggle && details && open && <td />}
           </tr>,
         ])}
       </tbody>
@@ -100,7 +101,7 @@ export function SegmentBar({
         ))}
       </div>
       {chartDetails.popover}
-      {valuesToggle ? <ChartValues label={caption}>{table}</ChartValues> : <div className="sr-only">{table(false)}</div>}
+      {valuesToggle ? <ChartValues label={caption} onOpenChange={(open) => { if (!open) chartDetails.closeFrom(valuesTable.current); }}>{table}</ChartValues> : <div className="sr-only">{table(false)}</div>}
     </div>
   );
 }

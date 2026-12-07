@@ -329,4 +329,48 @@ describe("StackedRows values view (VS-160)", () => {
     open();
     expect(host.querySelectorAll("table button").length).toBeGreaterThan(0);
   });
+
+  it("adds no Details column while the values are hidden, so the hidden table is the plain three-column table", () => {
+    act(() => root.render(<StackedRows rows={months} caption="Six months" tickLabel="What came in" valuesToggle />));
+    expect(host.querySelectorAll("table th")).toHaveLength(3);
+    expect([...host.querySelectorAll("table tr")].every((tr) => tr.children.length === 3)).toBe(true);
+    expect(host.textContent).not.toContain("Details");
+  });
+
+  it("adds the Details column only while open, with as many cells as headers in every row", () => {
+    act(() => root.render(<StackedRows rows={months} caption="Six months" tickLabel="What came in" valuesToggle />));
+    open();
+    expect([...host.querySelectorAll("table th")].map((th) => th.textContent)).toEqual(["Row", "Category", "Amount", "Details"]);
+    const rows = [...host.querySelectorAll("table tr")];
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.every((tr) => tr.children.length === 4)).toBe(true);
+    act(() => toggle()!.click());
+    expect(host.querySelectorAll("table th")).toHaveLength(3);
+    expect([...host.querySelectorAll("table tr")].every((tr) => tr.children.length === 3)).toBe(true);
+  });
+
+  it("closes a panel opened from a row's Details button when Hide values is pressed, leaving focus on the toggle", () => {
+    act(() => root.render(<StackedRows rows={months} caption="Six months" tickLabel="What came in" valuesToggle />));
+    open();
+    act(() => rowButton("Oct", "Groceries")!.click());
+    expect(document.querySelector(".chart-details")).not.toBeNull();
+    act(() => toggle()!.focus());
+    act(() => toggle()!.click());
+    expect(toggle()?.textContent).toContain("Show values");
+    expect(document.querySelector(".chart-details")).toBeNull();
+    expect(document.activeElement).toBe(toggle());
+  });
+
+  it("keeps a panel opened from a chart segment open when values are shown and hidden", () => {
+    act(() => root.render(<StackedRows rows={months} caption="Six months" tickLabel="What came in" valuesToggle />));
+    act(() => segs(visualRows()[0])[1].click());
+    expect(document.querySelector(".chart-details")).not.toBeNull();
+    open();
+    expect(document.querySelector(".chart-details")).not.toBeNull();
+    act(() => toggle()!.focus());
+    act(() => toggle()!.click());
+    expect(toggle()?.textContent).toContain("Show values");
+    expect(document.querySelector(".chart-details")).not.toBeNull();
+    expect(document.activeElement).toBe(toggle());
+  });
 });

@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { formatAmount } from "../lib/format";
 import { CATEGORY_COLORS } from "./categoryPalette";
 import "./ChartPieces.css";
@@ -42,6 +43,7 @@ export function StackedRows({
   valuesToggle?: boolean;
 }) {
   const details = useChartDetails(rows, format);
+  const valuesTable = useRef<HTMLTableElement>(null);
   const totals = new Map<string, number>();
   for (const r of rows) for (const s of r.segments) totals.set(s.category, (totals.get(s.category) ?? 0) + Math.max(s.amount, 0));
   // Only categories with something to draw take a color; a refund-only or zero category would waste a slot.
@@ -81,14 +83,14 @@ export function StackedRows({
     </button>
   );
   const table = (open: boolean) => (
-    <table>
+    <table ref={valuesTable}>
       <caption>{caption}</caption>
       <thead>
         <tr>
           <th>Row</th>
           <th>Category</th>
           <th>Amount</th>
-          {valuesToggle && <th>Details</th>}
+          {valuesToggle && open && <th>Details</th>}
         </tr>
       </thead>
       <tbody>
@@ -98,14 +100,14 @@ export function StackedRows({
               <td>{r.label}</td>
               <td>{s.category}</td>
               <td>{format(s.amount)}</td>
-              {valuesToggle && <td>{detailsButton(open, segmentPoint(ri, s.category))}</td>}
+              {valuesToggle && open && <td>{detailsButton(open, segmentPoint(ri, s.category))}</td>}
             </tr>
           )),
           <tr key={`${ri}-total`}>
             <td>{r.label}</td>
             <td>Total</td>
             <td>{format(rowTotal(r))}</td>
-            {valuesToggle && <td />}
+            {valuesToggle && open && <td />}
           </tr>,
           ...(r.tick !== undefined
             ? [
@@ -113,7 +115,7 @@ export function StackedRows({
                   <td>{r.label}</td>
                   <td>{tickLabel}</td>
                   <td>{format(r.tick)}</td>
-                  {valuesToggle && <td>{detailsButton(open, { key: `${ri}-tick`, detail: tickDetail(r) })}</td>}
+                  {valuesToggle && open && <td>{detailsButton(open, { key: `${ri}-tick`, detail: tickDetail(r) })}</td>}
                 </tr>,
               ]
             : []),
@@ -164,7 +166,7 @@ export function StackedRows({
         </ul>
       </div>
       {details.popover}
-      {valuesToggle ? <ChartValues label={caption}>{table}</ChartValues> : <div className="sr-only">{table(false)}</div>}
+      {valuesToggle ? <ChartValues label={caption} onOpenChange={(open) => { if (!open) details.closeFrom(valuesTable.current); }}>{table}</ChartValues> : <div className="sr-only">{table(false)}</div>}
     </div>
   );
 }

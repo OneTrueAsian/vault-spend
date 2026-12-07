@@ -6,12 +6,12 @@ import "./ChartValues.css";
  * twice. The button and its optional `label` suffix carry no figures. Amounts in the table are plain `$` text, so Hide
  * amounts masks them. Children may be a function of whether the values are showing, for controls (such as a row's
  * Details button) that must not be tabbable while hidden. */
-export function ChartValues({ children, label }: { children: ReactNode | ((open: boolean) => ReactNode); label?: string }) {
+export function ChartValues({ children, label, onOpenChange }: { children: ReactNode | ((open: boolean) => ReactNode); label?: string; /** Called after each toggle with the new state. */ onOpenChange?: (open: boolean) => void }) {
   const id = useId();
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="chart-values-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen((v) => !v)}>
+      <button type="button" className="chart-values-toggle" aria-expanded={open} aria-controls={id} onClick={() => { setOpen(!open); onOpenChange?.(!open); }}>
         {open ? "Hide values" : "Show values"}
         {label && <span className="sr-only"> {label}</span>}
       </button>

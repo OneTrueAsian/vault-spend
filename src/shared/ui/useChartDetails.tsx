@@ -88,6 +88,10 @@ export function useChartDetails(data: unknown, format: (amount: number) => strin
   function explore(key: string, detail: ChartDetail, anchor: HTMLButtonElement, positionAnchor?: HTMLElement) {
     setSelection(current => ({ key, detail, anchor, positionAnchor, pinned: current?.pinned ?? false }));
   }
+  /** Dismiss the selection if it was opened from a button inside `container` (or that button is gone). */
+  function closeFrom(container: HTMLElement | null) {
+    setSelection(current => current && (!current.anchor.isConnected || container?.contains(current.anchor)) ? null : current);
+  }
   function targetProps(key: string, detail: ChartDetail): ButtonHTMLAttributes<HTMLButtonElement> {
     const leave = () => setSelection(current => current?.key === key && !current.pinned ? null : current);
     return {
@@ -130,5 +134,5 @@ export function useChartDetails(data: unknown, format: (amount: number) => strin
       <small>{selection.pinned ? "Pinned · Escape or click outside to close" : "Click or press Enter to pin"}. Left/Right explores sections.</small>
     </div>, document.body,
   );
-  return { targetProps, pointerPreview, toggle, explore, activeKey: selection?.key, pinned: selection?.pinned ?? false, popover };
+  return { targetProps, pointerPreview, toggle, explore, closeFrom, activeKey: selection?.key, pinned: selection?.pinned ?? false, popover };
 }
