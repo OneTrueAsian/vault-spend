@@ -62,6 +62,18 @@ test("the pairing form names its phase, and approval moves the phone to saving i
   expect(text()).not.toContain(SETUP_PHASE_LABEL.pair);
 });
 
+test("while the first copy downloads the status says it is saving, and says nothing is saved again if that fails", async () => {
+  let fail!: (reason: unknown) => void;
+  mocks.refresh.mockReturnValue(new Promise((_, reject) => { fail = reject; }));
+  await act(async () => root.render(<MobileOfflineApp repository={repository} />));
+  await act(async () => button("Request desktop approval").click());
+  expect(text()).toContain("Saving your offline copy…");
+  expect(text()).not.toContain("No snapshot saved on this device.");
+  await act(async () => fail(new Error("offline")));
+  expect(text()).not.toContain("Saving your offline copy…");
+  expect(text()).toContain("No snapshot saved on this device.");
+});
+
 test("a request still waiting on the desktop does not claim approval", async () => {
   const { MobileConnectionError } = await import("./mobileConnection");
   mocks.complete.mockRejectedValue(Object.assign(Object.create(MobileConnectionError.prototype), { code: "mobile_confirmation_pending", message: "Waiting" }));

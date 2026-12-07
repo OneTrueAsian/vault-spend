@@ -312,10 +312,14 @@ export function MobileOfflineApp({
       {firstSave && !offlineReady && (
         <p>
           <strong>{SETUP_PHASE_LABEL.snapshot}</strong>. Your computer approved this phone. Keep
-          Vault Spend open there while this phone saves its copy.
+          Vault Spend open there until this phone has saved its copy.
         </p>
       )}
-      <p role="status">{readiness}</p>
+      <p role="status">
+        {firstSave && refreshing && data.snapshots.length === 0
+          ? "Saving your offline copy…"
+          : readiness}
+      </p>
       {!shell.ready && <p className="mobile-muted">{shell.message}</p>}
       {notice && <p role="status">{notice}</p>}
       {data.errors.map((error, i) => (
