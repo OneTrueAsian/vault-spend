@@ -49,6 +49,10 @@ describe("Dashboard grid styles (VS-115)", () => {
     expect(css).toMatch(/\.dashboard-grid > \.stat-detail-panel,\s*\.dashboard-grid > \.hidden-accounts-note\s*\{[^}]*grid-column:\s*1 \/ -1/);
   });
 
+  it("wraps the layout toolbar, so + Save as never sits on the Layout menu in a narrow window", () => {
+    expect(controlsCss).toMatch(/\.dashboard-toolbar \{[^}]*flex-wrap:\s*wrap/);
+  });
+
   it("keeps the small square size to the card's own buttons, not the size menu", () => {
     expect(controlsCss).toMatch(/\.dashboard-widget-controls > button \{/);
     expect(controlsCss).not.toMatch(/\.dashboard-widget-controls button \{/);
