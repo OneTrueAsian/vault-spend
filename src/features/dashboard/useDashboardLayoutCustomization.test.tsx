@@ -1,0 +1,64 @@
+// @vitest-environment jsdom
+//
+// VS-113: the saved layouts of the person's own are not written over after a failed read, or into another profile.
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+import { invoke } from "@tauri-apps/api/core";
+import { useDashboardLayoutCustomization } from "./useDashboardLayoutCustomization";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let host: HTMLDivElement, root: Root;
+let layouts: ReturnType<typeof useDashboardLayoutCustomization>;
+let generation: number;
+let broken: boolean;
+
+function Probe() {
+  layouts = useDashboardLayoutCustomization(["runway"], {});
+  return null;
+}
+const writes = () =>
+  vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "set_profile_ui_state").map(([, args]) => args as { key: string; expectedGeneration: number });
+async function saveAs(name: string) {
+  act(() => layouts.setNewLayoutName(name));
+  await act(async () => layouts.saveCurrentLayout());
+}
+
+beforeEach(() => {
+  generation = 3;
+  broken = false;
+  vi.mocked(invoke).mockReset();
+  vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+    if (cmd === "get_current_generation") return generation;
+    if (cmd === "is_ui_state_migrated") return true;
+    if (cmd === "get_profile_ui_state" && broken && (args as { key: string }).key === "dashboard_custom_layouts") throw new Error("read failed");
+    return null;
+  });
+  host = document.createElement("div");
+  root = createRoot(host);
+});
+afterEach(() => act(() => root.unmount()));
+
+describe("saving the person's own layouts", () => {
+  it("writes nothing, on save or delete, after the saved layouts could not be read", async () => {
+    broken = true;
+    await act(async () => root.render(<Probe />));
+    await saveAs("Mine");
+    await act(async () => layouts.deleteCustomLayout("Mine"));
+    expect(writes()).toEqual([]);
+  });
+
+  it("saves under the profile generation read when the layouts were loaded", async () => {
+    await act(async () => root.render(<Probe />));
+    generation = 4;
+    await saveAs("Mine");
+    await act(async () => layouts.deleteCustomLayout("Mine"));
+    expect(writes().map((w) => [w.key, w.expectedGeneration])).toEqual([
+      ["dashboard_custom_layouts", 3],
+      ["dashboard_custom_layouts", 3],
+    ]);
+  });
+});

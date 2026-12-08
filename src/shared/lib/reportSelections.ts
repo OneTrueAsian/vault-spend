@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getCurrentGeneration, getProfileUiState, setProfileUiState } from "./profileUiState";
+import { getCurrentGeneration, getProfileUiState, saveOwner, setProfileUiState } from "./profileUiState";
 import { PRESET_LABELS, type RangePreset } from "./reportRange";
 import type { Account } from "./types";
 
@@ -83,17 +83,14 @@ export function savedTopMerchantsMonth(year: number, month: number, today: Date)
   return year === today.getFullYear() && month === today.getMonth() + 1 ? null : { year, month };
 }
 
+/** Throws when the read does; a missing or unusable value gives the defaults. */
 export async function loadReportSelections(): Promise<ReportSelections> {
-  try {
-    return parseReportSelections(await getProfileUiState("report_selections"));
-  } catch {
-    return DEFAULT_REPORT_SELECTIONS;
-  }
+  return parseReportSelections(await getProfileUiState("report_selections"));
 }
 
-export async function saveReportSelections(s: ReportSelections): Promise<void> {
+export async function saveReportSelections(s: ReportSelections, owner: Promise<number>): Promise<void> {
   try {
-    const generation = await getCurrentGeneration();
+    const generation = await owner;
     await setProfileUiState("report_selections", JSON.stringify(s), generation);
   } catch {
     // per-viewer preference only — fine to skip if the save fails
@@ -109,17 +106,28 @@ export function useReportSelections(accounts: Account[], accountsLoaded: boolean
   const latest = useRef(DEFAULT_REPORT_SELECTIONS);
   /** Changes waiting for the saved choices; null once they have been read. */
   const early = useRef<Change[] | null>([]);
+  /** Set when the choices are loaded; see `saveOwner`. */
+  const owner = useRef<Promise<number> | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    void loadReportSelections().then((saved) => {
+    const generation = getCurrentGeneration();
+    const loaded = generation
+      .catch(() => {})
+      .then(loadReportSelections)
+      .then(
+        (saved) => ({ saved, readFailed: false }),
+        () => ({ saved: DEFAULT_REPORT_SELECTIONS, readFailed: true }),
+      );
+    owner.current = saveOwner(generation, loaded);
+    void loaded.then(({ saved }) => {
       // App is gone (lock or profile switch): nothing may be written now.
       if (cancelled) return;
       const waiting = early.current ?? [];
       early.current = null;
       latest.current = waiting.reduce((s, change) => change(s), saved);
       setSelections(latest.current);
-      if (waiting.length > 0) void saveReportSelections(latest.current);
+      if (waiting.length > 0) void saveReportSelections(latest.current, owner.current!);
     });
     return () => {
       cancelled = true;
@@ -130,7 +138,7 @@ export function useReportSelections(accounts: Account[], accountsLoaded: boolean
     latest.current = next(latest.current);
     setSelections(latest.current);
     if (early.current) early.current.push(next);
-    else void saveReportSelections(latest.current);
+    else void saveReportSelections(latest.current, owner.current!);
   }, []);
 
   // A deleted account's minimum payment is dropped, once both the accounts and the saved choices are in.

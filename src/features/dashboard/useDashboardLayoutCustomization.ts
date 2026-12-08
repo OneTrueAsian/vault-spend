@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
-import { loadCustomLayoutPresets, saveCustomLayoutPresets, type CardWidths, type SavedLayoutPreset, type WidgetId } from "../../shared/lib/dashboardLayout";
-import { ensureUiStateMigrated } from "../../shared/lib/profileUiState";
+import { useEffect, useRef, useState } from "react";
+import { readCustomLayoutPresets, saveCustomLayoutPresets, type CardWidths, type SavedLayoutPreset, type WidgetId } from "../../shared/lib/dashboardLayout";
+import { ensureUiStateMigrated, getCurrentGeneration, saveOwner } from "../../shared/lib/profileUiState";
 
 /** Customize mode and the saved-layout presets for the Dashboard. State lives for as long as DashboardView is mounted. */
 export function useDashboardLayoutCustomization(layoutWidgets: WidgetId[], cardWidths: CardWidths) {
@@ -8,6 +8,8 @@ export function useDashboardLayoutCustomization(layoutWidgets: WidgetId[], cardW
   const [customPresets, setCustomPresets] = useState<SavedLayoutPreset[]>([]);
   const [savingLayout, setSavingLayout] = useState(false);
   const [newLayoutName, setNewLayoutName] = useState("");
+  /** Set when the presets are loaded; see `saveOwner`. */
+  const owner = useRef<Promise<number> | null>(null);
 
   // DashboardView remounts fresh whenever App does (a profile switch/lock changes App's own React
   // `key`), so this load can never hand one profile's presets to another. React fires child effects
@@ -17,12 +19,20 @@ export function useDashboardLayoutCustomization(layoutWidgets: WidgetId[], cardW
   // only after the next reload.
   useEffect(() => {
     let cancelled = false;
-    ensureUiStateMigrated()
+    const generation = getCurrentGeneration();
+    const loaded = generation
+      .catch(() => {})
+      .then(() => ensureUiStateMigrated())
       .catch(() => {}) // best effort — the same treatment every browser-storage read/write here already gets
-      .then(() => loadCustomLayoutPresets())
-      .then((presets) => {
-        if (!cancelled) setCustomPresets(presets);
-      });
+      .then(() => readCustomLayoutPresets())
+      .then(
+        (presets) => ({ presets, readFailed: false }),
+        () => ({ presets: [] as SavedLayoutPreset[], readFailed: true }),
+      );
+    owner.current = saveOwner(generation, loaded);
+    void loaded.then(({ presets }) => {
+      if (!cancelled) setCustomPresets(presets);
+    });
     return () => {
       cancelled = true;
     };
@@ -36,7 +46,7 @@ export function useDashboardLayoutCustomization(layoutWidgets: WidgetId[], cardW
     // accumulating duplicates — same rule as the Transactions tab's saved filters.
     const next = [...customPresets.filter((p) => p.name !== name), snapshot];
     setCustomPresets(next);
-    saveCustomLayoutPresets(next);
+    saveCustomLayoutPresets(next, owner.current!);
     setNewLayoutName("");
     setSavingLayout(false);
   }
@@ -44,7 +54,7 @@ export function useDashboardLayoutCustomization(layoutWidgets: WidgetId[], cardW
   function deleteCustomLayout(name: string) {
     const next = customPresets.filter((p) => p.name !== name);
     setCustomPresets(next);
-    saveCustomLayoutPresets(next);
+    saveCustomLayoutPresets(next, owner.current!);
   }
 
   return { customizeMode, setCustomizeMode, customPresets, savingLayout, setSavingLayout, newLayoutName, setNewLayoutName, saveCurrentLayout, deleteCustomLayout };

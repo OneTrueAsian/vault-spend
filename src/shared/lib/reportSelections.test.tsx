@@ -20,13 +20,17 @@ const store = vi.hoisted(() => ({
   raw: null as string | null,
   /** Set to hold the next read back until the test releases it. */
   hold: null as null | Promise<void>,
+  /** Set to make reads throw. */
+  broken: false,
   writes: [] as { key: string; value: string; generation: number }[],
   generation: 4,
 }));
-vi.mock("./profileUiState", () => ({
+vi.mock("./profileUiState", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./profileUiState")>()),
   getCurrentGeneration: async () => store.generation,
   getProfileUiState: async () => {
     await store.hold;
+    if (store.broken) throw new Error("read failed");
     return store.raw;
   },
   setProfileUiState: async (key: string, value: string, generation: number) => {
@@ -49,6 +53,7 @@ const SAVED: ReportSelections = {
 beforeEach(() => {
   store.raw = null;
   store.hold = null;
+  store.broken = false;
   store.writes = [];
   store.generation = 4;
 });
@@ -126,7 +131,7 @@ describe("loading and saving", () => {
   it("reads and writes the profile's report_selections key", async () => {
     store.raw = JSON.stringify(SAVED);
     expect(await loadReportSelections()).toEqual(SAVED);
-    await saveReportSelections(SAVED);
+    await saveReportSelections(SAVED, Promise.resolve(4));
     expect(store.writes).toEqual([{ key: "report_selections", value: JSON.stringify(SAVED), generation: 4 }]);
   });
 });
@@ -197,6 +202,26 @@ describe("useReportSelections", () => {
     store.generation = 5;
     await release();
     expect(store.writes).toEqual([]);
+  });
+
+  it("writes nothing for the rest of the session after the saved choices could not be read", async () => {
+    store.broken = true;
+    const release = holdRead();
+    await show([account(7)]);
+    await act(async () => change((s) => ({ ...s, forecastDays: 60 })));
+    await release();
+    expect(selections.forecastDays).toBe(60);
+    store.broken = false;
+    await act(async () => change((s) => ({ ...s, forecastDays: 90 })));
+    expect(selections.forecastDays).toBe(90);
+    expect(store.writes).toEqual([]);
+  });
+
+  it("saves under the profile generation read when the choices were loaded", async () => {
+    await show();
+    store.generation = 5;
+    await act(async () => change((s) => ({ ...s, forecastDays: 60 })));
+    expect(store.writes.map((w) => w.generation)).toEqual([4]);
   });
 
   it("drops minimums for accounts that no longer exist, once accounts have loaded", async () => {

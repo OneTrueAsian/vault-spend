@@ -110,7 +110,7 @@ import { importSignSuggestion, type ImportSignCounts, type ImportSignSuggestion 
 import {
   DEFAULT_LAYOUT,
   cardWidthsFor,
-  loadDashboard as loadSavedDashboard,
+  openDashboard,
   parseWidgetId,
   renameCategoryWatch,
   renameCategoryWatchInPresets,
@@ -516,14 +516,14 @@ function App({
     void loadPaymentSource(sourceId);
   }
 
+  /** The load of the saved arrangement; its saves use the same profile generation, and none follow a failed read. */
+  const savedDashboard = useRef<ReturnType<typeof openDashboard> | null>(null);
   useEffect(() => {
     let cancelled = false;
-    ensureUiStateMigrated()
-      .catch(() => { }) // best effort — the same treatment every browser-storage read/write here already gets
-      .then(() => loadSavedDashboard())
-      .then((saved) => {
-        if (!cancelled && !layoutEditedRef.current) setDashboardArrangement(saved);
-      });
+    savedDashboard.current = openDashboard(ensureUiStateMigrated);
+    void savedDashboard.current.loaded.then((saved) => {
+      if (!cancelled && !layoutEditedRef.current) setDashboardArrangement(saved);
+    });
     return () => {
       cancelled = true;
     };
@@ -1128,7 +1128,7 @@ function App({
     layoutEditedRef.current = true;
     const next = { widgets, widths: cardWidthsFor(widgets, widths) };
     setDashboardArrangement(next);
-    saveDashboard(next.widgets, next.widths);
+    saveDashboard(next.widgets, next.widths, savedDashboard.current!.owner);
   }
 
   function setLayoutWidgets(next: WidgetId[]) {
@@ -2112,7 +2112,7 @@ function App({
     onRenamed: (oldName, newName) => {
       const next = renameCategoryWatch(layoutWidgets, oldName, newName);
       if (next !== layoutWidgets) setLayout(next, renameCategoryWatchWidths(layoutWidgets, cardWidths, oldName, newName));
-      void renameCategoryWatchInPresets(oldName, newName);
+      void renameCategoryWatchInPresets(oldName, newName, savedDashboard.current!.generation);
     },
   });
 

@@ -1,4 +1,4 @@
-import { getCurrentGeneration, getProfileUiState, setProfileUiState } from "./profileUiState";
+import { getCurrentGeneration, getProfileUiState, saveOwner, setProfileUiState } from "./profileUiState";
 
 /** The always-available Dashboard widgets, plus the 4 report sections
  * that can also be pinned onto the Dashboard from their home tab (Cash
@@ -156,8 +156,8 @@ export function renameCategoryWatch(widgets: WidgetId[], oldName: string, newNam
   return widgets.includes(to) ? widgets.filter((w) => w !== from) : widgets.map((w) => (w === from ? to : w));
 }
 
-/** Safe to spend first (it sits beside Ask the Vault in the top row when it is on; it is off by default,
- * and then the Dashboard starts with the stat tiles), then money, what needs doing, Runway and the
+/** Safe to spend first (it sits beside Ask the Vault in the top row when it is on, as it is by default;
+ * turned off, the Dashboard starts with the stat tiles), then money, what needs doing, Runway and the
  * reports (1.3.0 UI review, s6; Safe to spend first: VS-149, owner decision following the demo).
  * Savings goals comes last, after Recent transactions, as in v9 (VS-31 F6). */
 export const DEFAULT_LAYOUT: WidgetId[] = [
@@ -307,19 +307,27 @@ export function renameCategoryWatchWidths(widgets: WidgetId[], widths: CardWidth
   return widgets.includes(to) ? rest : { ...rest, [to]: width };
 }
 
+/** Cards only a build with the version marker puts in a list. */
+const VERSION_2_IDS: readonly string[] = ["insights", "net_worth_trend", "spending_this_month", "month_budget", "upcoming_bills"];
+
+/** A saved value, or null when it is not JSON. */
+function parseSaved(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
 /** The version marker and widths saved beside the layout. A layout from before version 2 has none. A value that is
  * there but cannot be read still counts as version 2, since nothing older writes this key, so the order is left alone. */
 async function loadCardSettings(): Promise<{ beforeV2: boolean; widths: CardWidths }> {
-  try {
-    const raw = await getProfileUiState("dashboard_card_settings");
-    if (!raw) return { beforeV2: true, widths: {} };
-    const saved = JSON.parse(raw) as { cards?: Record<string, { width?: CardWidth } | null> | null } | null;
-    const widths: CardWidths = {};
-    for (const [id, card] of Object.entries(saved?.cards ?? {})) widths[id as WidgetId] = card?.width;
-    return { beforeV2: false, widths };
-  } catch {
-    return { beforeV2: false, widths: {} };
-  }
+  const raw = await getProfileUiState("dashboard_card_settings");
+  if (!raw) return { beforeV2: true, widths: {} };
+  const saved = parseSaved(raw) as { cards?: Record<string, { width?: CardWidth } | null> | null } | null;
+  const widths: CardWidths = {};
+  for (const [id, card] of Object.entries(saved?.cards ?? {})) widths[id as WidgetId] = card?.width;
+  return { beforeV2: false, widths };
 }
 
 /** Was a per-viewer `localStorage` arrangement (like `loadNavOrder`/`theme` in App.tsx) until Phase E
@@ -335,41 +343,56 @@ async function loadCardSettings(): Promise<{ beforeV2: boolean; widths: CardWidt
  * `OLD_DEFAULT_LAYOUT_V2` before Savings goals, `OLD_DEFAULT_LAYOUT_V3` before Safe to spend moved to
  * the top) comes back as the new `DEFAULT_LAYOUT`. */
 async function loadWidgets(beforeV2: boolean): Promise<WidgetId[]> {
-  try {
-    const raw = await getProfileUiState("dashboard_layout");
-    if (!raw) return DEFAULT_LAYOUT;
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return DEFAULT_LAYOUT;
-    const saved = parsed
-      .flatMap((id): readonly unknown[] => (id === "stats" ? STAT_WIDGET_IDS : [id]))
-      .filter((id): id is SavedWidgetId => isLegacyId(id) || isValidWidgetId(id));
-    if (saved.length === 0) return DEFAULT_LAYOUT;
-    // Someone who never rearranged their Dashboard has the old default saved (the first save after
-    // any change writes the whole list). They get the new order; it is saved the next time the
-    // layout changes, not here. If they named that exact order as one of their own layouts, they
-    // chose it, so it stays.
-    const oldDefault = [OLD_DEFAULT_LAYOUT_V1, OLD_DEFAULT_LAYOUT_V2, OLD_DEFAULT_LAYOUT_V3].find((old) => sameOrder(saved, old));
-    if (oldDefault) {
-      const named = await loadCustomLayoutPresets();
-      if (!named.some((p) => sameOrder(p.widgets, upgradeLayoutIds(oldDefault, true)))) return DEFAULT_LAYOUT;
-    }
-    return upgradeLayoutIds(saved, beforeV2);
-  } catch {
-    return DEFAULT_LAYOUT;
+  const raw = await getProfileUiState("dashboard_layout");
+  if (!raw) return DEFAULT_LAYOUT;
+  const parsed = parseSaved(raw);
+  if (!Array.isArray(parsed)) return DEFAULT_LAYOUT;
+  const saved = parsed
+    .flatMap((id): readonly unknown[] => (id === "stats" ? STAT_WIDGET_IDS : [id]))
+    .filter((id): id is SavedWidgetId => isLegacyId(id) || isValidWidgetId(id));
+  if (saved.length === 0) return DEFAULT_LAYOUT;
+  // Someone who never rearranged their Dashboard has the old default saved (the first save after
+  // any change writes the whole list). They get the new order; it is saved the next time the
+  // layout changes, not here. If they named that exact order as one of their own layouts, they
+  // chose it, so it stays.
+  const oldDefault = [OLD_DEFAULT_LAYOUT_V1, OLD_DEFAULT_LAYOUT_V2, OLD_DEFAULT_LAYOUT_V3].find((old) => sameOrder(saved, old));
+  if (oldDefault) {
+    const named = await readCustomLayoutPresets();
+    if (!named.some((p) => sameOrder(p.widgets, upgradeLayoutIds(oldDefault, true)))) return DEFAULT_LAYOUT;
   }
+  // The marker is written after the list, so a first save that stopped half way left a new list without it.
+  return upgradeLayoutIds(saved, beforeV2 && !saved.some((id) => VERSION_2_IDS.includes(id)));
 }
 
-/** The saved arrangement: which cards, in what order, and any widths of their own. */
-export async function loadDashboard(): Promise<{ widgets: WidgetId[]; widths: CardWidths }> {
-  const { beforeV2, widths } = await loadCardSettings();
-  const widgets = await loadWidgets(beforeV2);
-  return { widgets, widths: cardWidthsFor(widgets, widths) };
+/** The saved arrangement: which cards, in what order, and any widths of their own. A key that is missing or
+ * unusable gives the default; `readFailed` means a read threw, and then the arrangement must not be saved. */
+export async function loadDashboard(): Promise<{ widgets: WidgetId[]; widths: CardWidths; readFailed?: true }> {
+  let readFailed: true | undefined;
+  const failed = <T>(fallback: T) => () => {
+    readFailed = true;
+    return fallback;
+  };
+  const { beforeV2, widths } = await loadCardSettings().catch(failed({ beforeV2: false, widths: {} as CardWidths }));
+  const widgets = await loadWidgets(beforeV2).catch(failed(DEFAULT_LAYOUT));
+  return { widgets, widths: cardWidthsFor(widgets, widths), readFailed };
+}
+
+/** `loadDashboard` for the app shell: also gives the profile generation read first, and the `owner` its saves pass
+ * to `saveDashboard`. `ready` is waited for before reading. */
+export function openDashboard(ready: () => Promise<unknown> = async () => {}) {
+  const generation = getCurrentGeneration();
+  const loaded = generation
+    .catch(() => {})
+    .then(ready)
+    .catch(() => {}) // best effort, as for every other saved UI value
+    .then(loadDashboard);
+  return { generation, loaded, owner: saveOwner(generation, loaded) };
 }
 
 /** The order is its own key, so an older build still reads it; the card settings follow, carrying the version marker. */
-export async function saveDashboard(widgets: WidgetId[], widths: CardWidths): Promise<void> {
+export async function saveDashboard(widgets: WidgetId[], widths: CardWidths, owner: Promise<number>): Promise<void> {
   try {
-    const generation = await getCurrentGeneration();
+    const generation = await owner;
     await setProfileUiState("dashboard_layout", JSON.stringify(widgets), generation);
     const cards = Object.fromEntries(Object.entries(cardWidthsFor(widgets, widths)).map(([id, width]) => [id, { width }]));
     await setProfileUiState("dashboard_card_settings", JSON.stringify({ version: 2, cards }), generation);
@@ -385,43 +408,42 @@ export async function saveDashboard(widgets: WidgetId[], widths: CardWidths): Pr
  * is `custom:${name}` — see `matchingLayoutPreset` below. */
 export type SavedLayoutPreset = { name: string; widgets: WidgetId[]; version?: 2; widths?: CardWidths };
 
-export async function loadCustomLayoutPresets(): Promise<SavedLayoutPreset[]> {
-  try {
-    const raw = await getProfileUiState("dashboard_custom_layouts");
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter(
-        (p): p is SavedLayoutPreset =>
-          !!p && typeof p === "object" && typeof (p as SavedLayoutPreset).name === "string" &&
-          Array.isArray((p as SavedLayoutPreset).widgets),
-      )
-      .map((p) => {
-        const widgets = upgradeLayoutIds(p.widgets, p.version !== 2);
-        const widths = cardWidthsFor(widgets, p.widths ?? {});
-        return Object.keys(widths).length > 0 ? { name: p.name, widgets, widths } : { name: p.name, widgets };
-      })
-      .filter((p) => p.widgets.length > 0);
-  } catch {
-    return [];
-  }
+/** The person's own layouts. Throws when the read does, so a caller that saves can tell that from "none". */
+export async function readCustomLayoutPresets(): Promise<SavedLayoutPreset[]> {
+  const raw = await getProfileUiState("dashboard_custom_layouts");
+  if (!raw) return [];
+  const parsed = parseSaved(raw);
+  if (!Array.isArray(parsed)) return [];
+  return parsed
+    .filter(
+      (p): p is SavedLayoutPreset =>
+        !!p && typeof p === "object" && typeof (p as SavedLayoutPreset).name === "string" &&
+        Array.isArray((p as SavedLayoutPreset).widgets),
+    )
+    .map((p) => {
+      const widgets = upgradeLayoutIds(p.widgets, p.version !== 2);
+      const widths = cardWidthsFor(widgets, p.widths ?? {});
+      return Object.keys(widths).length > 0 ? { name: p.name, widgets, widths } : { name: p.name, widgets };
+    })
+    .filter((p) => p.widgets.length > 0);
 }
 
+export const loadCustomLayoutPresets = (): Promise<SavedLayoutPreset[]> => readCustomLayoutPresets().catch(() => []);
+
 /** `renameCategoryWatch` for every saved layout of the user's own (VS-46). Saves only when one changed. */
-export async function renameCategoryWatchInPresets(oldName: string, newName: string): Promise<void> {
+export async function renameCategoryWatchInPresets(oldName: string, newName: string, owner: Promise<number>): Promise<void> {
   const presets = await loadCustomLayoutPresets();
   const renamed = presets.map((p) => {
     const widgets = renameCategoryWatch(p.widgets, oldName, newName);
     if (widgets === p.widgets) return p;
     return { ...p, widgets, widths: renameCategoryWatchWidths(p.widgets, p.widths ?? {}, oldName, newName) };
   });
-  if (renamed.some((p, i) => p !== presets[i])) await saveCustomLayoutPresets(renamed);
+  if (renamed.some((p, i) => p !== presets[i])) await saveCustomLayoutPresets(renamed, owner);
 }
 
-export async function saveCustomLayoutPresets(presets: SavedLayoutPreset[]): Promise<void> {
+export async function saveCustomLayoutPresets(presets: SavedLayoutPreset[], owner: Promise<number>): Promise<void> {
   try {
-    const generation = await getCurrentGeneration();
+    const generation = await owner;
     await setProfileUiState("dashboard_custom_layouts", JSON.stringify(presets.map((p) => ({ ...p, version: 2 }))), generation);
   } catch {
     // per-viewer preference only — fine to skip if the save fails
