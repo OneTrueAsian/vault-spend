@@ -58,7 +58,7 @@ async function settled(read, ok, timeoutMsg, timeout = 15000) {
 async function openDashboard() {
   await (await browser.$(".nav-item[data-tab=dashboard]")).click();
   await settled(
-    () => browser.execute(() => document.querySelectorAll(".dashboard-stat-row .stat-hero").length),
+    () => browser.execute(() => document.querySelectorAll('.dashboard-grid > [data-widget-id^="stat_"] .stat-hero').length),
     (n) => n === 4,
     "expected the Dashboard's four money tiles",
   );
@@ -72,8 +72,9 @@ const readDashboard = () =>
     const qa = document.querySelector(".ledger-qa-card");
     const qaInput = qa?.querySelector("form input");
     const inputRect = rect(qaInput);
-    const row = document.querySelector(".dashboard-stat-row");
-    const tiles = [...(row?.querySelectorAll(".stat-hero") ?? [])].map(rect);
+    // The tiles are quarter-width cards of the grid, so the grid is the row they must fill.
+    const row = document.querySelector(".dashboard-grid");
+    const tiles = [...(row?.querySelectorAll(':scope > [data-widget-id^="stat_"] .stat-hero') ?? [])].map(rect);
     const rowRect = rect(row);
     const tilesSpan = tiles.length ? Math.max(...tiles.map((t) => t.right)) - Math.min(...tiles.map((t) => t.left)) : 0;
     const todo = [...document.querySelectorAll(".card")].find((c) => c.querySelector(".card-head .reports-section-title")?.textContent === "To do") ?? null;

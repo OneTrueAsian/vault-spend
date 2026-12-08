@@ -35,13 +35,16 @@ const DEFAULT = [
   "stat_debt",
   "stat_investments",
   "needs_a_look",
+  "insights",
   "runway",
-  "trend_spending",
-  "budget_bills",
+  "net_worth_trend",
+  "spending_this_month",
+  "month_budget",
+  "upcoming_bills",
   "recent_transactions",
   "goals_overview",
 ];
-const LABEL = { safe_to_spend: "Safe to spend", stat_net_worth: "Net Worth", stat_cash: "Cash", stat_debt: "Debt", stat_investments: "Investments", needs_a_look: "To do", runway: "Runway", trend_spending: "Trend & spending", budget_bills: "Budget & bills", recent_transactions: "Recent transactions", goals_overview: "Savings goals" };
+const LABEL = { safe_to_spend: "Safe to spend", stat_net_worth: "Net Worth", stat_cash: "Cash", stat_debt: "Debt", stat_investments: "Investments", needs_a_look: "To do", insights: "Insights", runway: "Runway", net_worth_trend: "Net worth trend", spending_this_month: "Spending so far", month_budget: "This month's budget", upcoming_bills: "Upcoming bills", recent_transactions: "Recent transactions", goals_overview: "Savings goals" };
 const KEY = { Space: "", Enter: "", Escape: "", Tab: "", Left: "", Up: "", Right: "", Down: "" };
 
 const dbDir = freshTestDbDir();
@@ -94,11 +97,14 @@ const savedOrDefault = async () => (await readSaved()) ?? DEFAULT;
 async function installProbe() {
   await browser.execute(() => {
     if (window.__probe) return;
-    const probe = (window.__probe = { saves: 0, errors: [], warns: [] });
+    const probe = (window.__probe = { saves: 0, keys: [], errors: [], warns: [] });
     const original = window.fetch.bind(window);
     window.fetch = (input, init) => {
       try {
-        if (String(input?.url ?? input).includes("set_profile_ui_state")) probe.saves++;
+        if (String(input?.url ?? input).includes("set_profile_ui_state")) {
+          probe.saves++;
+          probe.keys.push(String(init?.body).match(/"key":"(\w+)"/)?.[1] ?? "unreadable");
+        }
       } catch {
         // never let the counter break a request
       }
@@ -115,7 +121,9 @@ async function installProbe() {
     }
   });
 }
-const probe = () => browser.execute(() => window.__probe ?? { saves: 0, errors: [], warns: [] });
+const probe = () => browser.execute(() => window.__probe ?? { saves: 0, keys: [], errors: [], warns: [] });
+/** One save of the arrangement is two writes: the card order, then the card settings beside it (saveDashboard). */
+const ONE_SAVE = ["dashboard_layout", "dashboard_card_settings"];
 
 /** Everything about the cards a person can see, in one read. */
 const read = () =>
@@ -258,7 +266,7 @@ async function fresh({ customize = true, privacy = false } = {}) {
   if (customize) await enterCustomize();
   // Setting up the page (the default layout, Hide amounts) may itself save; only what the check does is counted.
   await browser.execute(() => {
-    if (window.__probe) window.__probe.saves = 0;
+    if (window.__probe) Object.assign(window.__probe, { saves: 0, keys: [] });
   });
 }
 
@@ -275,7 +283,7 @@ async function reopenMatchesSaved(label) {
   await openDashboardPage();
   return assertScreenMatchesSaved(`${label}, after reopening`);
 }
-/** The held card's outline next to an unheld card's (the same kind where there is one), read from the page. */
+/** The held card's outline next to an unheld card's, read from the page. */
 const outlineContrast = () =>
   browser.execute(() => {
     const held = document.querySelector(".dashboard-drop-target");
@@ -283,10 +291,9 @@ const outlineContrast = () =>
       const cs = getComputedStyle(el);
       return { style: cs.outlineStyle, width: parseFloat(cs.outlineWidth), color: cs.outlineColor, shadow: cs.boxShadow };
     };
-    const kind = (el) => el.classList.contains("dashboard-widget-customizing");
-    const others = [...document.querySelectorAll(".dashboard-card-rows [data-widget-id]")].filter((el) => el !== held && !el.classList.contains("dashboard-drop-target"));
-    const unheld = others.find((el) => kind(el) === kind(held)) ?? others[0];
-    return { held: sig(held), unheld: unheld ? sig(unheld) : null, unheldId: unheld?.getAttribute("data-widget-id") ?? null, sameKind: unheld ? kind(unheld) === kind(held) : null };
+    // Every card is drawn the same way in Customize, so any unheld card is a fair comparison.
+    const unheld = [...document.querySelectorAll(".dashboard-card-rows [data-widget-id]")].find((el) => el !== held && !el.classList.contains("dashboard-drop-target"));
+    return { held: sig(held), unheld: unheld ? sig(unheld) : null, unheldId: unheld?.getAttribute("data-widget-id") ?? null };
   });
 /** The held card must show an outline, and one that an unheld card does not have (a theme's outline on every card in Customize cannot pass). */
 function assertHeldOutline(label, o) {
@@ -338,14 +345,14 @@ async function check(name, run) {
 }
 
 try {
-  await check("setup: household data, Safe to spend in the top row beside Ask the Vault, eleven cards", async () => {
+  await check("setup: household data, Safe to spend in the top row beside Ask the Vault, fourteen cards", async () => {
     await fresh();
     const s = await read();
     assert.deepEqual(s.ids, DEFAULT, "the default layout's cards should all be on the page");
     assert.deepEqual(s.heroIds, ["safe_to_spend"], "Safe to spend should sit in the top row");
     assert.ok(s.askInHero, "Ask the Vault should share that top row");
     const grips = await browser.execute(() => document.querySelectorAll(".dashboard-widget-grip").length);
-    assert.equal(grips, 11, "every card should have a grip in Customize");
+    assert.equal(grips, DEFAULT.length, "every card should have a grip in Customize");
     await shot("customize-1280");
   });
 
@@ -368,17 +375,17 @@ try {
     await shot("mid-drag-default-1280");
     await drop();
     const after = await until(read, (s) => s.dragging.length === 0 && s.announcement, "the drop should end the drag and speak");
-    assert.equal(after.announcement, dropMessage("safe_to_spend", 3, 11));
+    assert.equal(after.announcement, dropMessage("safe_to_spend", 3, DEFAULT.length));
     assert.deepEqual(after.ids, mid.ids, "the order after release should be the one that was on screen");
     await until(read, (x) => x.overlay === null, "the title preview should go shortly after release", 3000);
     await until(readSaved, (v) => v && v.indexOf("safe_to_spend") === 2, "the new order should be saved");
     await assertScreenMatchesSaved("after the drop");
     await browser.pause(800);
-    const saves = (await probe()).saves;
+    const { saves, keys } = await probe();
     countMeasured = saves > 0;
-    if (countMeasured) assert.equal(saves, 1, "exactly one save for one drop");
+    if (countMeasured) assert.deepEqual(keys, ONE_SAVE, "exactly one save for one drop");
     await reopenMatchesSaved("card 1 over card 3");
-    return `${corrections} pointer corrections; outline ${JSON.stringify(outline)}; saves counted ${saves}${countMeasured ? "" : " (the counter saw none, so the count is NOT measured)"}`;
+    return `${corrections} pointer corrections; outline ${JSON.stringify(outline)}; writes counted ${saves}${countMeasured ? "" : " (the counter saw none, so the count is NOT measured)"}`;
   });
 
   await check("2: Esc mid-drag puts the cards back and saves nothing", async () => {
@@ -412,7 +419,8 @@ try {
       { name: "the card's own Move down button", find: () => rectSel('[data-widget-id="stat_net_worth"] button[aria-label="Move down"]') },
       { name: "the card body (To do)", find: async () => { await frame("needs_a_look"); return rectSel('[data-widget-id="needs_a_look"] .card-head'); } },
       { name: "the Safe to spend slider", find: async () => { await browser.execute(() => document.querySelector(".main").scrollTo(0, 0)); return rectSel('[data-widget-id="safe_to_spend"] input[type="range"]'); } },
-      { name: "a chart (Trend & spending)", find: async () => { await frame("trend_spending"); return rectSel('[data-widget-id="trend_spending"] svg'); } },
+      { name: "a chart (Net worth trend)", find: async () => { await frame("net_worth_trend"); return rectSel('[data-widget-id="net_worth_trend"] .card svg'); } },
+      { name: "a card's size menu (To do)", find: async () => { await frame("needs_a_look"); return rectSel('[data-widget-id="needs_a_look"] .dashboard-widget-size .menu-select-toggle'); } },
       { name: "the Ask the Vault input", find: async () => { await browser.execute(() => document.querySelector(".main").scrollTo(0, 0)); return rectSel(".ledger-qa-card form input"); } },
       { name: "a card's remove button (Debt)", find: async () => { await frame("stat_debt"); return rectSel('[data-widget-id="stat_debt"] button[aria-label="Remove widget"]'); } },
       { name: "a card's Move up button (Cash)", find: async () => { await frame("stat_cash"); return rectSel('[data-widget-id="stat_cash"] button[aria-label="Move up"]'); } },
@@ -466,7 +474,7 @@ try {
     }
     const log = await browser.execute(() => window.__touchLog);
     const end = await until(read, (s) => s.dragging.length === 0 && s.announcement, `lifting the finger should drop and speak (page saw ${JSON.stringify(log)})`);
-    assert.match(end.announcement, /^Moved Net Worth to position \d+ of 11\.$/);
+    assert.match(end.announcement, /^Moved Net Worth to position \d+ of 14\.$/);
     await until(readSaved, (v) => v && v.indexOf("stat_net_worth") > 1, "the touch drop should be saved");
     await assertScreenMatchesSaved("after the touch drop");
     return `${end.announcement} (page saw ${JSON.stringify(log)}); live order during the hold NOT read (driver limit)`;
@@ -497,12 +505,13 @@ try {
     return `scrollTop ${top0} -> ${top1}`;
   });
 
-  await check("a: cross-row drops (stat card onto a solo card, solo card into the stat row), then remove the moved card", async () => {
+  await check("a: drops across card widths (quarter-width tile onto a half-width card and back), then remove the moved card", async () => {
     await fresh();
     await frame("stat_cash", "needs_a_look");
     await grab("stat_cash");
     await hoverCard("needs_a_look");
     await steerTo("stat_cash", 5);
+    await shot("mid-drag-quarter-onto-half-1280");
     await drop();
     await until(read, (s) => s.dragging.length === 0 && s.announcement, "the drop should speak");
     await until(readSaved, (v) => v && v.indexOf("stat_cash") === 5, "the stat card dropped onto the solo card should be saved at its place");
@@ -518,6 +527,7 @@ try {
     await grab("needs_a_look");
     await hoverCard("stat_debt");
     await steerTo("needs_a_look", 3);
+    await shot("mid-drag-half-among-quarters-1280");
     await drop();
     await until(read, (x) => x.dragging.length === 0 && x.announcement, "the drop should speak");
     await until(readSaved, (v) => v && v.indexOf("needs_a_look") === 3, "the solo card dropped into the stat row should be saved at its place");
@@ -558,7 +568,7 @@ try {
       await hoverCard("stat_investments");
       await drop();
       const second = await until(read, (s) => s.dragging.length === 0 && s.announcement, `${name}: a second drag after the outside release should save and speak`);
-      assert.match(second.announcement, /^Moved Net Worth to position \d+ of 11\.$/);
+      assert.match(second.announcement, /^Moved Net Worth to position \d+ of 14\.$/);
       await until(readSaved, (v) => v && v.indexOf("stat_net_worth") > 1, `${name}: the second drag should be saved`);
       await resetLayout();
       await browser.pause(300);
@@ -572,14 +582,14 @@ try {
     const savedBefore = await readSaved();
     const saves0 = (await probe()).saves;
     await browser.execute(() => document.querySelector(".main").scrollTo(0, 0));
-    // Scrolled so the Runway grip is in the upper part of the window, and the tall Trend & spending card below it is partly on screen.
+    // Scrolled so the Runway grip is in the upper part of the window, and the Net worth trend card beside it is on screen.
     const runway = await rectOf("runway", "grip");
     await browser.execute((dy) => document.querySelector(".main").scrollBy(0, dy), Math.round(runway.y - 250));
     await browser.pause(200);
     const top0 = await mainScrollTop();
     assert.ok(top0 >= 400, `the drag has to start with the page scrolled well down (scrollTop ${top0})`);
     await grab("runway");
-    const trend = await rectOf("trend_spending");
+    const trend = await rectOf("net_worth_trend");
     const windowHeight = await browser.execute(() => window.innerHeight);
     await hover(trend.x, Math.min(trend.bottom - 30, windowHeight - 60));
     await until(read, (s) => JSON.stringify(s.ids) !== JSON.stringify(before.ids), "hovering another card first changes the live order");
@@ -623,11 +633,11 @@ try {
     await drop();
     await until(read, (s) => s.dragging.length === 0 && s.announcement, "the drop should speak");
     await browser.pause(1200);
-    const saves = (await probe()).saves;
+    const { saves, keys } = await probe();
     assert.notDeepEqual(await readSaved(), before, "the drop should have saved a new layout");
     if (countMeasured === false || saves === 0) return `save count NOT measured (the page counter saw ${saves}); the saved layout changed once from ${JSON.stringify(before.slice(0, 5))}`;
-    assert.equal(saves, 1, `exactly one save per drop, saw ${saves}`);
-    return "1 save counted after a 7-card hover path";
+    assert.deepEqual(keys, ONE_SAVE, `exactly one save per drop, saw writes of ${keys.join(", ")}`);
+    return `1 save (${keys.join(" then ")}) counted after a 7-card hover path`;
   });
 
   await check("f: Hide amounts on - the held card's title and the spoken message carry no figures", async () => {
@@ -640,7 +650,7 @@ try {
     assert.doesNotMatch(mid.overlay, /[\d$]/, "no figure in the preview");
     await drop();
     const end = await until(read, (s) => s.dragging.length === 0 && s.announcement, "the drop should speak");
-    assert.match(end.announcement, /^Moved Cash to position \d+ of 11\.$/);
+    assert.match(end.announcement, /^Moved Cash to position \d+ of 14\.$/);
     assert.doesNotMatch(end.announcement.replace(/position \d+ of \d+/, ""), /[\d$]/, "the only digits in the message are the position numbers");
     await setPrivacy(false);
     return end.announcement;
@@ -660,15 +670,15 @@ try {
       await until(read, (s) => s.ids.length > 0 && !s.ids.includes("safe_to_spend"), "with Safe to spend off its card is gone");
       await enterCustomize();
       const before = await read();
-      assert.equal(before.ids.length, 10);
+      assert.equal(before.ids.length, DEFAULT.length - 1);
       await frame("stat_net_worth", "stat_cash");
       await grab("stat_cash");
       await hoverCard("stat_net_worth");
       const mid = await until(read, (s) => s.ids[0] === "stat_cash", "Cash should take the first visible place");
-      assert.equal(mid.ids.length, 10, "no card appears for the hidden slot");
+      assert.equal(mid.ids.length, DEFAULT.length - 1, "no card appears for the hidden slot");
       await drop();
       const end = await until(read, (s) => s.dragging.length === 0 && s.announcement, "the drop should speak");
-      assert.equal(end.announcement, dropMessage("stat_cash", 1, 10), "positions count visible cards only");
+      assert.equal(end.announcement, dropMessage("stat_cash", 1, DEFAULT.length - 1), "positions count visible cards only");
       const saved = await until(readSaved, (v) => v && v.indexOf("stat_cash") >= 0 && v.indexOf("stat_cash") < v.indexOf("stat_net_worth"), "the move should be saved");
       assert.ok(saved.includes("safe_to_spend"), "the hidden Safe to spend stays in the saved layout");
       assert.deepEqual(end.ids, saved.filter((id) => end.ids.includes(id)));
@@ -739,7 +749,7 @@ try {
     assert.equal((await probe()).saves, 0, "nothing saved while the card is held");
     await key("Space");
     const end = await until(read, (s) => s.dragging.length === 0 && s.announcement, "Space should drop and speak");
-    assert.match(end.announcement, /^Moved Cash to position \d+ of 11\.$/);
+    assert.match(end.announcement, /^Moved Cash to position \d+ of 14\.$/);
     await until(readSaved, (v) => v && v.indexOf("stat_cash") !== 2, "the keyboard drop should be saved");
     await assertScreenMatchesSaved("keyboard drop");
     const regions = await browser.execute(() =>
@@ -810,7 +820,7 @@ try {
     if (inner > 600) notAutomated(`the window would only go to ${size.width}x${size.height} (page width ${inner}px), so the 600px list cannot be reached from this driver`);
     await enterCustomize();
     const list = await until(read, (s) => s.reorderRows > 0, "the title-only list should replace the cards at phone width");
-    assert.equal(list.reorderRows, 11);
+    assert.equal(list.reorderRows, DEFAULT.length);
     assert.equal(await browser.execute(() => document.querySelectorAll(".dashboard-widget-grip").length), 0, "no grips in the list");
     const sideways = () => browser.execute(() => ({ main: document.querySelector(".main").scrollWidth - document.querySelector(".main").clientWidth, doc: document.documentElement.scrollWidth - document.documentElement.clientWidth }));
     const s0 = await sideways();
@@ -821,17 +831,32 @@ try {
     await shot("narrow-list-390");
     await (await browser.$('button[aria-label="Move Runway to top"]')).click();
     await until(readSaved, (v) => v && v[0] === "runway", "To top should save Runway first");
-    assert.equal((await read()).announcement, dropMessage("runway", 1, 11));
+    assert.equal((await read()).announcement, dropMessage("runway", 1, DEFAULT.length));
     const trigger = await browser.$('[data-reorder-id="goals_overview"] [data-reorder-control="menu"]');
     await chooseMenuOption(trigger, { label: "Net Worth" });
     const saved = await until(readSaved, (v) => v && v.indexOf("goals_overview") === v.indexOf("stat_net_worth") - 1, "Move before… should put Savings goals just before Net Worth");
     const s1 = await sideways();
     assert.ok(s1.main <= 1 && s1.doc <= 1, `no sideways scroll after the moves: ${JSON.stringify(s1)}`);
     await shot("narrow-list-after-moves-390");
+    // The layout is unsaved now, so the toolbar holds the Layout menu, + Save as, + Add widget and Done together.
+    const toolbar = await browser.execute(() => {
+      const buttons = [...document.querySelectorAll(".dashboard-toolbar button")].filter((e) => e.getClientRects().length > 0);
+      const name = (e) => e.textContent.trim();
+      const hit = (a, c) => a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1;
+      return {
+        count: buttons.length,
+        faults: buttons.flatMap((e, i) => [
+          ...(e.scrollWidth > e.clientWidth + 1 ? [`${name(e)} spills out of its button (${e.scrollWidth}px in ${e.clientWidth}px)`] : []),
+          ...buttons.slice(i + 1).filter((o) => hit(e.getBoundingClientRect(), o.getBoundingClientRect())).map((o) => `${name(e)} overlaps ${name(o)}`),
+        ]),
+      };
+    });
+    assert.equal(toolbar.count, 4, "the toolbar should show its four buttons");
+    assert.deepEqual(toolbar.faults, [], `the toolbar's buttons must not run into each other: ${toolbar.faults.join("; ")}`);
     // Widening the window with the list open must bring every card back once.
     await applyWindowSize(browser, { width: 1280, height: 800 });
     const wide = await until(read, (s) => s.ids.length > 0 && s.reorderRows === 0, "widening the window should bring the cards back");
-    assert.equal(new Set(wide.ids).size, 11, `every card exactly once after widening: ${wide.ids.join(",")}`);
+    assert.equal(new Set(wide.ids).size, DEFAULT.length, `every card exactly once after widening: ${wide.ids.join(",")}`);
     assert.equal(new Set(wide.docIds).size, wide.docIds.length, `no card twice anywhere on the page after widening: ${wide.docIds.join(",")}`);
     assert.deepEqual(wide.ids, saved.filter((id) => wide.ids.includes(id)));
     return `saved ${JSON.stringify(saved.slice(0, 4))}; page width ${inner}px`;
@@ -850,12 +875,12 @@ try {
     await drop();
     await browser.pause(500);
     const narrow = await read();
-    assert.ok(narrow.reorderRows === 11 && narrow.dragging.length === 0, `the list should show every card once: ${JSON.stringify(narrow)}`);
+    assert.ok(narrow.reorderRows === DEFAULT.length && narrow.dragging.length === 0, `the list should show every card once: ${JSON.stringify(narrow)}`);
     const savedNarrow = await savedOrDefault();
     assert.deepEqual(savedNarrow, savedBeforeDrag, "the saved layout must be exactly what it was before the drag (no card lost, none added, none moved)");
     await applyWindowSize(browser, { width: 1280, height: 800 });
     const wide = await until(read, (s) => s.ids.length > 0, "the cards should come back");
-    assert.equal(new Set(wide.ids).size, 11, `every card exactly once: ${wide.ids.join(",")}`);
+    assert.equal(new Set(wide.ids).size, DEFAULT.length, `every card exactly once: ${wide.ids.join(",")}`);
     assert.equal(new Set(wide.docIds).size, wide.docIds.length, `no card twice anywhere on the page: ${wide.docIds.join(",")}`);
     return `saved after: ${JSON.stringify(savedNarrow.slice(0, 5))}`;
   });
@@ -880,17 +905,17 @@ try {
         await drop();
         notes.push(`${label}: outline ${outline.style} ${outline.width}px ${outline.color}`);
         if (palette === "transparent") {
-          // D-027: a held SOLO card in Default must also differ from an unheld card (every card in Customize has a dashed outline there).
+          // D-027: a held larger card in Default must also differ from an unheld card (every card in Customize has a dashed outline there).
           await browser.pause(700); // the library needs a moment after Esc before it takes the next drag
           await frame("needs_a_look", "runway");
           await grab("needs_a_look");
           await hoverCard("runway");
-          const solo = await outlineContrast();
-          assertHeldOutline("Default, solo card", solo);
-          await shot("mid-drag-solo-default-1280");
+          const half = await outlineContrast();
+          assertHeldOutline("Default, half-width card", half);
+          await shot("mid-drag-half-default-1280");
           await key("Escape");
           await drop();
-          notes.push(`Default solo card: outline ${solo.held.style} ${solo.held.width}px ${solo.held.color} against ${solo.unheld.style} ${solo.unheld.width}px on ${solo.unheldId}`);
+          notes.push(`Default half-width card: outline ${half.held.style} ${half.held.width}px ${half.held.color} against ${half.unheld.style} ${half.unheld.width}px on ${half.unheldId}`);
         }
       }
     } finally {

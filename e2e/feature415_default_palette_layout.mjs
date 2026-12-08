@@ -98,9 +98,9 @@ try {
       results.push({ page, theme, width, ...g });
     }
     await b.$('.nav-item[aria-label="Dashboard"]').click();
-    await waitUntilOrDiagnose(b, () => b.$('[data-widget-id="trend_spending"] .card').isExisting(), { timeoutMsg: "Dashboard report pair loads" });
-    const pairs = await b.execute(() => [...document.querySelectorAll('[data-widget-id="trend_spending"] .card,[data-widget-id="budget_bills"] .card,[data-widget-id="needs_a_look"] > .card')].map(e => e.getBoundingClientRect().width));
-    assert.ok(Math.max(...pairs) - Math.min(...pairs) <= 1, "report pairs use equal columns");
+    await waitUntilOrDiagnose(b, () => b.$('[data-widget-id="net_worth_trend"] .card').isExisting(), { timeoutMsg: "Dashboard report cards load" });
+    const halves = await b.execute(() => [...document.querySelectorAll('.dashboard-grid > [data-card-width="6"] > .card')].map(e => e.getBoundingClientRect().width));
+    assert.ok(halves.length >= 6 && Math.max(...halves) - Math.min(...halves) <= 1, `cards of the same size use equal columns: ${JSON.stringify(halves)}`);
     const before = await widths();
     await b.$('.layout-select-toggle').click();
     await b.execute(() => [...document.querySelectorAll('[role="menuitemradio"]')].find(e => e.textContent.trim() === 'Customize').click());
@@ -108,7 +108,7 @@ try {
     const editing = await widths();
     assert.equal(before.length, editing.length);
     assert.ok(before.every((w, i) => Math.abs(w - editing[i]) <= 1), "Customize preserves every report width");
-    await b.$('[data-widget-id="trend_spending"]').scrollIntoView({ block: "center" });
+    await b.$('[data-widget-id="net_worth_trend"]').scrollIntoView({ block: "center" });
     await b.saveScreenshot(path.join(shots, `customize-${theme}-${width}.png`));
     await b.execute(() => document.querySelector('[data-customize-done]').click());
     const after = await widths();

@@ -1,6 +1,6 @@
 // VS-98: Reports -> Transactions and back. A Categories by month row opens its transactions for the report's exact
 // range; "Back to Reports" (pressed with the keyboard) restores the tab and range and puts focus on the row; opening
-// Reports from the sidebar still starts fresh (first tab, Last 6 months); the Uncategorized row lists the uncategorized rows.
+// Reports from the sidebar starts on the first tab with the range last picked; the Uncategorized row lists the uncategorized rows.
 // Fixture: Groceries 2 and 8 months back (in Last 12 months) and 14 months back (out of it), plus one uncategorized row.
 // Run with: node e2e/feature432_reports_drilldown_return.mjs [--keep-screens]
 import assert from "node:assert/strict";
@@ -90,15 +90,15 @@ try {
   }, { timeoutMsg: "Back restores Last 12 months, Categories by month and focus on Groceries", extra: async () => JSON.stringify(await reportState()) });
   await b.saveScreenshot(path.join(shots, "reports-restored.png"));
 
-  // The sidebar still starts fresh.
+  // The sidebar starts on the first tab again, with the range last picked (remembered per profile since VS-113).
   await nav("Dashboard");
   await nav("Reports");
-  await waitUntilOrDiagnose(b, async () => { const s = await reportState(); return s.active === "last_6" && s.tab === "income"; }, { timeoutMsg: "Reports opened from the sidebar starts on the first tab and Last 6 months", extra: async () => JSON.stringify(await reportState()) });
+  await waitUntilOrDiagnose(b, async () => { const s = await reportState(); return s.active === "last_12" && s.tab === "income"; }, { timeoutMsg: "Reports opened from the sidebar starts on the first tab and keeps Last 12 months", extra: async () => JSON.stringify(await reportState()) });
 
   // Uncategorized row -> the uncategorized transaction.
   await (await b.$("[data-range-preset='last_12']")).click();
   await openCategoriesTab();
   await (await b.$("[data-report-category-open='Uncategorized']")).click();
   await waitUntilOrDiagnose(b, async () => { const rows = await ledgerRows(); return rows.length === 1 && rows[0].includes("Mystery Spend"); }, { timeoutMsg: "the ledger lists the uncategorized row", extra: async () => JSON.stringify(await ledgerRows()) });
-  console.log(`FEATURE 432 PASSED: a Categories by month row opens its transactions for the report's range, Back restores tab, range and focus, the sidebar starts fresh. Screenshots: ${shots}`);
+  console.log(`FEATURE 432 PASSED: a Categories by month row opens its transactions for the report's range, Back restores tab, range and focus, the sidebar starts on the first tab with the remembered range. Screenshots: ${shots}`);
 } finally { await app.close(); }

@@ -46,8 +46,7 @@ try {
     timeout: 5000,
     timeoutMsg: "expected the widget controls once Customize is chosen from the Layout menu",
   });
-  const removeButtons = await app.browser.$$(".dashboard-widget-controls button:last-child");
-  const widgetCountBefore = removeButtons.length;
+  const widgetCountBefore = (await app.browser.$$('.dashboard-widget-controls button[aria-label="Remove widget"]')).length;
   await (await app.browser.$('[data-widget-id="runway"] button[aria-label="Remove widget"]')).click();
 
   const layoutAfterRemove = await waitForPersistedLayout(
