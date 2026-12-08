@@ -275,6 +275,19 @@ it("says the net worth trend fills in over time when there is no history yet, ne
   expect(card.querySelector("svg")).toBeNull();
 });
 
+// VS-113: a new profile gets a history of zeros, not an empty one, and drew a flat $0 line with "▲ $0".
+it.each([
+  ["every month is zero", [account({})], ["0.00", "0.00"]],
+  ["there are no accounts", [], ["10.00", "20.00"]],
+])("treats the net worth trend as empty when %s", async (_case, accounts, values) => {
+  const netWorthHistory = values.map((value, i) => ({ month_label: `M${i}`, as_of: "2026-10-27", value, cash: value, debt: "0.00", investments: "0.00" }));
+  await render(props({ accounts, netWorthHistory, layoutWidgets: ["net_worth_trend"] }));
+  const card = container.querySelector('[data-widget-id="net_worth_trend"] .card')!;
+  expect(card.textContent).toContain("Your net worth trend fills in as the months go by.");
+  expect(card.textContent).not.toContain("over this period");
+  expect(card.querySelector("svg")).toBeNull();
+});
+
 it("Task7: waits for the current roster preparation and ignores a cancelled earlier roster", async()=>{
   const pending:{signal:AbortSignal;resolve:(ready:boolean)=>void}[]=[];
   vi.spyOn(vendor,"prepareVendors").mockImplementation((_names,signal)=>new Promise(resolve=>pending.push({signal,resolve})));

@@ -101,7 +101,7 @@ export const TAB_HELP: TabHelp[] = [
         question: "How do I change how wide a card is?",
         steps: [
           <>Open the <strong>Layout</strong> menu and choose <strong>Customize</strong>.</>,
-          <>Use the card's <strong>Size</strong> menu. It lists the sizes that suit that card, from <strong>Quarter width</strong> to <strong>Full width</strong>. Safe to spend has no Size menu while it sits beside Ask the Vault.</>,
+          <>Use the card's <strong>Size</strong> menu. It lists the sizes that suit that card: small cards go from narrow up to <strong>Half width</strong>, and larger ones up to <strong>Full width</strong>. Safe to spend has no Size menu while it sits beside Ask the Vault.</>,
           <>In a narrow window cards widen to fit, and your size comes back when there is room.</>,
         ],
       },
@@ -149,7 +149,7 @@ export const TAB_HELP: TabHelp[] = [
       <><strong>Safe to spend</strong> shows what's left of your cash after the Recurring bills due before your next paycheck, with an optional buffer you choose to keep (see FAQ).</>,
       <>The ring shows how many months of expenses your cash and savings cover, at your average spending over the last 90 days, against a goal of 6 months.</>,
       <>The spending-so-far card, named after this month (for example <strong>Spending in March 2026 so far</strong>), shows this month's spending by category, with how it compares to the same days last month. Click <strong>Everything else</strong> to open the smaller categories, and <strong>Show fewer</strong> to close them again. Under the bars, <strong>Biggest one-off cost</strong> names the largest single purchase.</>,
-      <>Beside your <strong>Recent transactions</strong> sits <strong>Savings goals</strong>, with every goal's progress toward its target. An <strong>Insights</strong> feed surfaces things worth a look on its own: a category on pace to go over budget, a month-over-month jump, an unusually large charge, and good news too, like a category you meaningfully cut back on.</>,
+      <>The <strong>Savings goals</strong> card shows every goal's progress toward its target. An <strong>Insights</strong> feed surfaces things worth a look on its own: a category on pace to go over budget, a month-over-month jump, an unusually large charge, and good news too, like a category you meaningfully cut back on.</>,
       <>The "View" links on cards open the matching tab: <strong>Top merchants</strong> opens Cash Flow's <strong>Look at one month</strong>, <strong>Open payoff planner</strong> opens Cash Flow's <strong>Debt payoff</strong>, <strong>Allocation</strong> opens Investments' <strong>Mix and targets</strong> and <strong>Net worth by member</strong> opens Reports' <strong>Tags and people</strong>.</>,
       <>The <strong>Ask the Vault</strong> question box sits at the top of the page, under the title (beside <strong>Safe to spend</strong> when that is turned on and first; see FAQ), and people who are new here also see a <strong>Get started</strong> checklist.</>,
     ],

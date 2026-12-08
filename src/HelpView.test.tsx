@@ -506,7 +506,10 @@ describe("HelpView sections per tab (s12)", () => {
   it("says how to change a card's size, and that saved layouts keep sizes (VS-115)", () => {
     show();
     const text = container.textContent ?? "";
-    for (const words of ["How do I change how wide a card is?", "Quarter width", "Full width", "cards widen to fit", "keeps the card sizes"]) expect(text, words).toContain(words);
+    for (const words of ["How do I change how wide a card is?", "from narrow up to Half width", "Full width", "cards widen to fit", "keeps the card sizes"]) expect(text, words).toContain(words);
+    // No single card offers both Quarter width and Full width, and Savings goals is not beside Recent transactions.
+    expect(text).not.toContain("from Quarter width to Full width");
+    expect(text).not.toContain("Beside your Recent transactions");
   });
 
   it("no longer mentions the top bar, the header or typing a minus sign", () => {

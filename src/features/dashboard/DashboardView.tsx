@@ -312,6 +312,8 @@ export function DashboardView({
   // since the trend line itself doesn't include it.
   const netWorthDelta = netWorthHistory.length ? netWorth - parseFloat(netWorthHistory[0].value) : 0;
   const netWorthWithAssets = netWorth + assetsTotal;
+  // A new profile's history is a run of zeros, not an empty list.
+  const noTrend = accounts.length === 0 || netWorthHistory.every((p) => parseFloat(p.value) === 0);
 
   // Ask the Vault: what the question parser may know. Built when a question is asked, so today's date is current.
   // Built once per loaded list, so a large ledger is not walked again for every question.
@@ -789,12 +791,12 @@ export function DashboardView({
           <span className="reports-section-title">Net worth trend</span>
         </div>
         <LineChart
-          points={netWorthHistory.map((p) => ({ label: p.month_label, value: parseFloat(p.value) }))}
+          points={noTrend ? [] : netWorthHistory.map((p) => ({ label: p.month_label, value: parseFloat(p.value) }))}
           height={210}
           caption="Net worth by month"
           emptyText="Your net worth trend fills in as the months go by."
         />
-        {netWorthHistory.length > 0 && (
+        {!noTrend && (
           <p className="account-col" style={{ marginTop: 8 }}>
             {netWorthDelta >= 0 ? "▲" : "▼"} {fmtMoneyShort(Math.abs(netWorthDelta))} over this period
           </p>
