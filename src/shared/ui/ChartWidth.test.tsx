@@ -68,7 +68,7 @@ describe("charts measured at the card width", () => {
   // A real observer first reports at the next frame, after the chart has been painted. Drawn at the fallback
   // width until then, the chart showed for a frame narrower and then widened, and a pointer already over it
   // ended up on a different point (spec 323 hovered point 10 and read point 8).
-  it("is drawn at the card's width from its first render, before the observer reports", () => {
+  it("is drawn at the card's width from its first render, before the observer reports", async () => {
     let report: ResizeObserverCallback | null = null;
     vi.stubGlobal("ResizeObserver", class {
       constructor(callback: ResizeObserverCallback) { report = callback; }
@@ -81,16 +81,33 @@ describe("charts measured at the card width", () => {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
       return { width: this.classList.contains("chart-fit") ? 900 : 0 } as DOMRect;
     });
+    // Rendered outside act, which would run passive effects before returning: the width is read in the
+    // mutation callback that follows the svg's insertion, before the browser could paint (a measurement in
+    // useEffect lands only in a later task, so this still reads the 560 fallback).
+    const flags = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    flags.IS_REACT_ACT_ENVIRONMENT = false;
+    const firstViewBox: (string | null)[] = [];
+    const watcher = new MutationObserver(() => {
+      const inserted = host.querySelector("svg");
+      if (inserted && firstViewBox.length === 0) firstViewBox.push(inserted.getAttribute("viewBox"));
+    });
+    watcher.observe(host, { childList: true, subtree: true });
     try {
-      act(() => root.render(charts.LineChart));
-      const svg = host.querySelector("svg")!;
+      root.render(charts.LineChart);
+      await vi.waitFor(() => expect(firstViewBox).toHaveLength(1));
       // The content box: 900 less 8px of padding and 1px of border on each side.
+      expect(firstViewBox[0]).toMatch(/^0 0 882 /);
+      watcher.disconnect();
+      flags.IS_REACT_ACT_ENVIRONMENT = true;
+      const svg = host.querySelector("svg")!;
       expect(svg.getAttribute("viewBox")).toMatch(/^0 0 882 /);
       // The observer's first report is the same width, so nothing is drawn again.
       act(() => report!([{ contentRect: { width: 882 } } as ResizeObserverEntry], {} as ResizeObserver));
       expect(host.querySelector("svg")).toBe(svg);
       expect(svg.getAttribute("viewBox")).toMatch(/^0 0 882 /);
     } finally {
+      watcher.disconnect();
+      flags.IS_REACT_ACT_ENVIRONMENT = true;
       style.remove();
       vi.restoreAllMocks();
     }
