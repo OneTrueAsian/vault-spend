@@ -65,6 +65,36 @@ describe("charts measured at the card width", () => {
     act(() => root.render(<SeriesChart ariaLabel="Worth" series={[]} />));
     expect(disconnect).toHaveBeenCalled();
   });
+  // A real observer first reports at the next frame, after the chart has been painted. Drawn at the fallback
+  // width until then, the chart showed for a frame narrower and then widened, and a pointer already over it
+  // ended up on a different point (spec 323 hovered point 10 and read point 8).
+  it("is drawn at the card's width from its first render, before the observer reports", () => {
+    let report: ResizeObserverCallback | null = null;
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: ResizeObserverCallback) { report = callback; }
+      observe() {}
+      disconnect() {}
+    });
+    const style = document.createElement("style");
+    style.textContent = ".chart-fit { box-sizing: border-box; padding: 10px 8px; border: 1px solid; }";
+    document.head.append(style);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return { width: this.classList.contains("chart-fit") ? 900 : 0 } as DOMRect;
+    });
+    try {
+      act(() => root.render(charts.LineChart));
+      const svg = host.querySelector("svg")!;
+      // The content box: 900 less 8px of padding and 1px of border on each side.
+      expect(svg.getAttribute("viewBox")).toMatch(/^0 0 882 /);
+      // The observer's first report is the same width, so nothing is drawn again.
+      act(() => report!([{ contentRect: { width: 882 } } as ResizeObserverEntry], {} as ResizeObserver));
+      expect(host.querySelector("svg")).toBe(svg);
+      expect(svg.getAttribute("viewBox")).toMatch(/^0 0 882 /);
+    } finally {
+      style.remove();
+      vi.restoreAllMocks();
+    }
+  });
   it("uses the supplied fallback when ResizeObserver is unavailable", () => {
     vi.stubGlobal("ResizeObserver", undefined);
     act(() => root.render(<LineChart width={720} points={[{ label: "Jan", value: 100 }]} />));
