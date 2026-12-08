@@ -86,6 +86,17 @@ struct SessionStamp {
     generation: u64,
     revision: u64,
 }
+impl Delivery {
+    /// A reply with no authorization re-check, for test servers.
+    #[cfg(test)]
+    pub fn plain(bytes: Bytes) -> Self {
+        Self {
+            bytes: Some(bytes),
+            check: None,
+            permit: None,
+        }
+    }
+}
 impl Body for Delivery {
     type Data = Bytes;
     type Error = std::io::Error;

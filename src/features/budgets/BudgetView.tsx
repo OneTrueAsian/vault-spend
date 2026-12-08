@@ -192,7 +192,7 @@ function NewBudgetLineForm({
       </div>
       <label className="bucket-new-field">
         <span>Monthly amount</span>
-        <input value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Monthly amount" aria-invalid={amountWrong} />
+        <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Monthly amount" aria-invalid={amountWrong} />
       </label>
       <button type="submit" disabled={!valid}>
         Save

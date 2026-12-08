@@ -1,0 +1,173 @@
+/* Phones only (see phoneLayout.ts). The sidebar becomes a top bar with a menu button, which slides the
+ * whole menu out over the page. Desktop windows never carry data-phone. */
+
+/* Fills the area iOS gives the page, which already stops short of the status bar and home indicator.
+ * Viewport-height units overshoot it at a reduced scale. */
+:root[data-phone] .app-shell {
+  position: fixed;
+  inset: 0 0 auto;
+  flex-direction: column;
+  height: var(--visible-height, 100%);
+  gap: 0;
+  padding: 0;
+}
+:root[data-phone] .app-shell .main {
+  margin: 0;
+  min-height: 0;
+  width: 100%;
+}
+:root[data-phone] .app-shell .sidebar::before,
+:root[data-phone] .app-shell .nav-item::after {
+  display: none;
+}
+:root[data-phone] .app-shell .sidebar-expand {
+  display: flex;
+  flex: none;
+  width: 48px;
+  max-width: none;
+  height: 44px;
+  margin: 0;
+  font-size: 22px;
+}
+
+/* Menu closed: just the button and the app's name. */
+:root[data-phone] .app-shell:not(.sidebar-expanded) .sidebar {
+  position: static;
+  flex: none;
+  width: 100%;
+  height: auto;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--sidebar-border);
+  border-radius: 0;
+}
+:root[data-phone] .app-shell:not(.sidebar-expanded) .sidebar-scroll {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  overflow: visible;
+}
+:root[data-phone] .app-shell:not(.sidebar-expanded) .sidebar-scroll > :not(.sidebar-expand, .brand),
+:root[data-phone] .app-shell:not(.sidebar-expanded) .sidebar-foot {
+  display: none;
+}
+:root[data-phone] .app-shell:not(.sidebar-expanded) .brand {
+  padding: 0;
+}
+:root[data-phone] .app-shell:not(.sidebar-expanded) .brand-word {
+  display: inline;
+}
+
+/* Menu open: a drawer over the dimmed page. Tapping outside it closes it; iOS only reports that tap
+ * on an element that looks clickable, hence the cursor. */
+:root[data-phone] .app-shell.sidebar-expanded {
+  cursor: pointer;
+  background: rgba(10, 22, 36, 0.45);
+}
+:root[data-phone] .app-shell.sidebar-expanded .main {
+  margin: 0;
+  opacity: 0.4;
+  pointer-events: none;
+}
+:root[data-phone] .app-shell.sidebar-expanded .sidebar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: min(300px, 82%);
+  height: auto;
+  cursor: auto;
+  border-radius: 0;
+}
+:root[data-phone] .app-shell.sidebar-expanded .sidebar-expand {
+  align-self: flex-start;
+}
+/* Compact enough that every page, Settings and Help included, is on screen without scrolling. */
+:root[data-phone] .app-shell.sidebar-expanded .sidebar-scroll {
+  padding-top: 8px;
+}
+:root[data-phone] .app-shell.sidebar-expanded .brand,
+:root[data-phone] .app-shell.sidebar-expanded .nav-group-label,
+:root[data-phone] .app-shell.sidebar-expanded .sidebar-version {
+  display: none;
+}
+:root[data-phone] .app-shell.sidebar-expanded .profile-switcher {
+  margin-bottom: 6px;
+}
+:root[data-phone] .app-shell.sidebar-expanded .nav-group {
+  margin: 0;
+}
+:root[data-phone] .app-shell.sidebar-expanded .nav-item {
+  min-height: 42px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  font-size: 16px;
+}
+
+/* Pages */
+:root[data-phone] .app-shell .page {
+  margin: 0;
+  border-radius: 0;
+  padding: 14px 12px 28px;
+}
+:root[data-phone] .page-top {
+  gap: 10px;
+  margin-bottom: 14px;
+}
+:root[data-phone] .page-top h1 {
+  font-size: 26px;
+}
+:root[data-phone] .page-top > :not(:first-child),
+:root[data-phone] .page-top .page-actions {
+  justify-content: flex-start;
+  margin-left: 0;
+}
+:root[data-phone] .card {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* Dialogs fit the screen, or the space above the keyboard, and scroll inside it. */
+:root[data-phone] .modal-overlay {
+  bottom: auto;
+  height: var(--visible-height, 100%);
+}
+:root[data-phone] .modal-panel {
+  width: 100%;
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+}
+
+/* Transactions: all five columns fit the screen, so each row's Details and ⋯ are in reach. The widths
+ * replace the table's own percentages, which assume a wider window. */
+:root[data-phone] .page-ledger .ledger-table-scroll > .ledger {
+  min-width: 0;
+}
+:root[data-phone] .page-ledger .ledger col:nth-child(1) { width: 34px !important; }
+:root[data-phone] .page-ledger .ledger col:nth-child(2) { width: 62px !important; }
+:root[data-phone] .page-ledger .ledger col:nth-child(3) { width: auto !important; }
+:root[data-phone] .page-ledger .ledger col:nth-child(4) { width: 100px !important; }
+:root[data-phone] .page-ledger .ledger col:nth-child(5) { width: 84px !important; }
+:root[data-phone] .page-ledger .ledger :is(th, td) {
+  padding-left: 5px;
+  padding-right: 5px;
+}
+:root[data-phone] .page-ledger .ledger td.actions-col {
+  text-align: right;
+  white-space: normal;
+}
+:root[data-phone] .page-ledger .ledger td.actions-col > button.modal-secondary {
+  padding: 6px 10px;
+  font-size: 13px;
+  white-space: normal;
+}
+
+/* Goals: space between the icon row and its buttons, and between a form's buttons. */
+:root[data-phone] .bucket-card-header,
+:root[data-phone] .bucket-new-form-actions {
+  gap: 8px;
+}
+
+/* Room around a box when it is scrolled into view above the keyboard. */
+:root[data-phone] :is(input, textarea) {
+  scroll-margin-block: 28px;
+}

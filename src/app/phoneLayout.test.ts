@@ -1,0 +1,53 @@
+// @vitest-environment jsdom
+import { beforeEach, expect, test, vi } from "vitest";
+import { applyPhoneLayout, followKeyboard, sidebarToggleName } from "./phoneLayout";
+
+const viewport = () => document.querySelector('meta[name="viewport"]')!.getAttribute("content");
+beforeEach(() => {
+  document.head.innerHTML = '<meta name="viewport" content="width=device-width, initial-scale=1.0">';
+  delete document.documentElement.dataset.phone;
+});
+
+test("a phone gets the phone layout, smaller sizes and no zooming in on text boxes", () => {
+  applyPhoneLayout(true);
+  expect(document.documentElement.dataset.phone).toBe("true");
+  expect(viewport()).toBe("initial-scale=0.85, minimum-scale=0.85, maximum-scale=0.85");
+});
+
+test("the toggle is a menu button on a phone and keeps its desktop name elsewhere", () => {
+  expect(sidebarToggleName(false, true)).toBe("Open menu");
+  expect(sidebarToggleName(true, true)).toBe("Close menu");
+  expect(sidebarToggleName(false, false)).toBe("Show names");
+  expect(sidebarToggleName(true, false)).toBe("Hide names");
+});
+
+test("while the keyboard is up the app shrinks to the space above it and keeps the box in view", () => {
+  const viewport = Object.assign(new EventTarget(), { height: 900 });
+  const scrollTo = vi.fn();
+  window.scrollTo = scrollTo;
+  Object.defineProperty(window, "innerHeight", { value: 900, configurable: true });
+  document.body.innerHTML = "<input>";
+  const box = document.querySelector("input")!;
+  box.scrollIntoView = vi.fn();
+  box.focus();
+  followKeyboard(viewport as unknown as VisualViewport);
+  const height = () => document.documentElement.style.getPropertyValue("--visible-height");
+  viewport.height = 520;
+  viewport.dispatchEvent(new Event("resize"));
+  expect(height()).toBe("520px");
+  expect(scrollTo).toHaveBeenCalledWith(0, 0);
+  expect(box.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+  // iOS can also slide the page without changing its size.
+  scrollTo.mockClear();
+  viewport.dispatchEvent(new Event("scroll"));
+  expect(scrollTo).toHaveBeenCalledWith(0, 0);
+  viewport.height = 900;
+  viewport.dispatchEvent(new Event("resize"));
+  expect(height()).toBe("");
+});
+
+test("a computer is left exactly as it was", () => {
+  applyPhoneLayout(false);
+  expect(document.documentElement.dataset.phone).toBeUndefined();
+  expect(viewport()).toBe("width=device-width, initial-scale=1.0");
+});

@@ -66,6 +66,7 @@ export function MobileSettings() {
     [busy, setBusy] = useState(false),
     [pair, setPair] = useState<{ url: string; expires: number } | null>(null),
     [guideOpen, setGuideOpen] = useState(false),
+    [appPair, setAppPair] = useState<{ code: string; expires: number } | null>(null),
     [now, setNow] = useState(Date.now());
 
   const [confirm, setConfirm] = useState<{
@@ -123,6 +124,13 @@ export function MobileSettings() {
       void invoke("mobile_cancel_pairing").catch(() => undefined);
     }
   }, [pair, now]);
+
+  useEffect(() => {
+    if (appPair && now >= appPair.expires) {
+      setAppPair(null);
+      void invoke("mobile_cancel_pairing").catch(() => undefined);
+    }
+  }, [appPair, now]);
 
   const run = async (action: () => Promise<unknown>) => {
     if (busy) return;
@@ -376,6 +384,44 @@ export function MobileSettings() {
           </div>
         )}
       </details>
+
+      <h3>Phone app</h3>
+      <p>The Vault Spend app needs no certificate steps. Scan or paste this code in the app, then approve the phone here.</p>
+      {!status?.origin?.includes(".local:") && <p>Run Set up a phone once, up to "Enable your local connection", to turn this on.</p>}
+      <div className="settings-actions">
+        <button
+          disabled={busy || !status?.running || !status.origin?.includes(".local:")}
+          onClick={() =>
+            void run(async () => {
+              const code = await invoke<string>("mobile_begin_app_pairing");
+              setAppPair({ code, expires: Date.now() + 300000 });
+            })
+          }
+        >
+          Pair the phone app
+        </button>
+        {appPair && (
+          <button
+            className="modal-secondary"
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                await invoke("mobile_cancel_pairing");
+                setAppPair(null);
+              })
+            }
+          >
+            Cancel app pairing
+          </button>
+        )}
+      </div>
+      {appPair && (
+        <div className="mobile-desktop-pair" data-app-pairing>
+          <QRCodeSVG value={appPair.code} size={208} marginSize={4} title="One-time phone app pairing code" />
+          <p>Expires in {Math.max(0, Math.ceil((appPair.expires - now) / 1000))} seconds.</p>
+          <code className="mobile-desktop-code">{appPair.code}</code>
+        </div>
+      )}
 
       <h3>Approved phones</h3>
       <p>Revoke blocks future downloads. It cannot erase saved offline copies.</p>

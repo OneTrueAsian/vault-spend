@@ -160,7 +160,7 @@ function NewBucketForm({
   return (
     <form className="bucket-new-form" onSubmit={handleSubmit}>
       <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder='e.g. "Emergency Fund"' />
-      <input value={target} onChange={(e) => setTarget(e.target.value)} placeholder="Target amount (optional)" />
+      <input inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="Target amount (optional)" />
       <DateField value={targetDate} onChange={setTargetDate} ariaLabel="Target date (optional)" placeholder="Target date (optional)" title="Target date" />
       <MenuSelect
         ariaLabel="Linked account"
@@ -192,7 +192,7 @@ function NewBucketForm({
       )}
       <input
         value={sinkingAmount}
-        onChange={(e) => setSinkingAmount(e.target.value)}
+        onChange={(e) => setSinkingAmount(e.target.value)} inputMode="decimal"
         placeholder="Auto-contribute monthly (optional)"
         title="Automatically add this amount once a month, for an irregular annual cost like insurance or gifts"
       />
@@ -279,7 +279,7 @@ function EditBucketForm({
       <input autoFocus value={name} onChange={(e) => setName(e.target.value)} aria-label="Goal name" placeholder="Goal name" />
       <input
         value={target}
-        onChange={(e) => setTarget(e.target.value)}
+        onChange={(e) => setTarget(e.target.value)} inputMode="decimal"
         placeholder="Target amount (optional)"
       />
       <DateField value={targetDate} onChange={setTargetDate} ariaLabel="Target date (optional)" placeholder="Target date (optional)" title="Target date" />
@@ -301,7 +301,7 @@ function EditBucketForm({
       )}
       <input
         value={sinkingAmount}
-        onChange={(e) => setSinkingAmount(e.target.value)}
+        onChange={(e) => setSinkingAmount(e.target.value)} inputMode="decimal"
         placeholder="Auto-contribute monthly (optional)"
         title="Automatically add this amount once a month, for an irregular annual cost like insurance or gifts"
       />

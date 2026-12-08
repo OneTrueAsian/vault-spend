@@ -61,6 +61,7 @@ pub fn restore_and_track(app: &AppHandle, dir: &Path) {
 
     if let Some(state) = load(dir) {
         let _ = window.set_size(tauri::LogicalSize::new(state.width, state.height));
+        #[cfg(desktop)]
         if state.maximized {
             let _ = window.maximize();
         }

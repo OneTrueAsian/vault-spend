@@ -6,6 +6,7 @@ import { StatementLayoutsSection } from "../statements/StatementLayoutsSection";
 import { ProfileProtectionSection } from "../profiles/ProfileProtectionSection";
 import { ProtectionLeftovers } from "../profiles/ProtectionLeftovers";
 import { MobileSettings } from "../../mobile/MobileSettings";
+import { PhoneConnection, isPhone } from "../../mobile/PhoneConnection";
 import { type AppearancePrefs } from "../../shared/lib/themeBootstrap";
 import type { Theme } from "../../shared/native/appTypes";
 import { HelpLink } from "../../shared/ui/HelpLink";
@@ -200,7 +201,7 @@ export function SettingsView({
                 isProtected={profiles.find((profile) => profile.is_active)?.is_password_protected ?? false}
               />
               {folderImportsCard}
-              <MobileSettings />
+              {isPhone() ? <PhoneConnection /> : <MobileSettings />}
             </>
           ),
           features: (

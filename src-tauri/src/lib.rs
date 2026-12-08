@@ -20,6 +20,8 @@ mod mobile;
 mod mobile_commands;
 mod open_timing;
 mod perf_log;
+#[cfg(mobile)]
+mod phone_commands;
 mod profiles;
 mod protection;
 mod protection_commands;
@@ -88,7 +90,8 @@ pub fn run() {
             let is_real_installation = std::env::var_os("VAULTSPEND_DB_DIR").is_none() && !cfg!(debug_assertions);
             let default_dir = match std::env::var_os("VAULTSPEND_DB_DIR") {
                 Some(dir) => std::path::PathBuf::from(dir),
-                None if cfg!(debug_assertions) => std::env::temp_dir().join("vaultspend-dev-data"),
+                // A phone's temporary folder can be emptied by the system, so debug builds there use app data.
+                None if cfg!(debug_assertions) && cfg!(desktop) => std::env::temp_dir().join("vaultspend-dev-data"),
                 None => app.path().app_data_dir()?,
             };
             std::fs::create_dir_all(&default_dir)?;
@@ -116,6 +119,8 @@ pub fn run() {
             let mobile_access = mobile::api::MobileAccess::new(default_dir.clone());
             let mobile = mobile::server::MobileService::new(default_dir.clone(), mobile_access.devices.clone());
             app.manage(mobile_access);
+            #[cfg(mobile)]
+            app.manage(phone_commands::phone(&default_dir));
             app.manage::<AppStateHandle>(runtime::AppRuntime::no_profile_open());
             app.manage(config::AppPaths {
                 config_path: config_path.clone(),
@@ -510,6 +515,15 @@ pub fn run() {
             debug_commands::debug_seed_outdated_mobile_identity,
             mobile_commands::mobile_server_status,
             mobile_commands::mobile_begin_pairing,
+            mobile_commands::mobile_begin_app_pairing,
+            #[cfg(mobile)]
+            phone_commands::phone_pair_begin,
+            #[cfg(mobile)]
+            phone_commands::phone_pair_check,
+            #[cfg(mobile)]
+            phone_commands::phone_paired,
+            #[cfg(mobile)]
+            phone_commands::phone_forget,
             mobile_commands::mobile_pending_pairings,
             mobile_commands::mobile_pairing_profiles,
             mobile_commands::mobile_decide_pairing,

@@ -65,3 +65,23 @@ test("starting a pairing opens the setup section so the code is visible", async 
  expect(setupSection.open).toBe(true);
  expect(setupSection.querySelector("svg")).not.toBeNull();
 });
+
+test("the phone app gets its own pairing code, only once the computer has a local name", async () => {
+ await act(async () => root.render(<MobileSettings />));
+ expect(button("Pair the phone app").disabled).toBe(true);
+ expect(document.body.textContent).toContain("Run Set up a phone once");
+ const base = invoke.getMockImplementation()!;
+ const code = "vault-spend-app:1?i=test";
+ invoke.mockImplementation((command: string, args?: unknown) =>
+  command === "mobile_server_status" ? Promise.resolve({ running: true, origin: "https://vault-spend-abc.local:8443", fingerprint: "PUBLIC", leafExpires: 1900000000, error: null })
+  : command === "mobile_begin_app_pairing" ? Promise.resolve(code) : base(command, args));
+ act(() => root.unmount());
+ root = createRoot(container);
+ await act(async () => root.render(<MobileSettings />));
+ await act(async () => button("Pair the phone app").click());
+ expect(document.querySelector("[data-app-pairing] svg")).not.toBeNull();
+ expect(document.querySelector("[data-app-pairing] code")?.textContent).toBe(code);
+ await act(async () => button("Cancel app pairing").click());
+ expect(document.querySelector("[data-app-pairing]")).toBeNull();
+ expect(invoke).toHaveBeenCalledWith("mobile_cancel_pairing");
+});

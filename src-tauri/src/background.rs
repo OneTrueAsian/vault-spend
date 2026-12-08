@@ -8,7 +8,9 @@ use chrono::NaiveDate;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
+#[cfg(desktop)]
 use tauri::menu::{Menu, MenuItem};
+#[cfg(desktop)]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Window, WindowEvent};
 use tauri_plugin_notification::NotificationExt;
@@ -121,12 +123,14 @@ pub fn sync_tray_with_settings(app: &AppHandle) {
 fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
         let _ = window.show();
+        #[cfg(desktop)]
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
 }
 
 /// Puts the tray icon up (a no-op if it's already there).
+#[cfg(desktop)]
 pub fn install_tray(app: &AppHandle) -> tauri::Result<()> {
     if app.tray_by_id(TRAY_ID).is_some() {
         return Ok(());
@@ -163,7 +167,17 @@ pub fn install_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Phones have no tray.
+#[cfg(mobile)]
+pub fn install_tray(_app: &AppHandle) -> tauri::Result<()> {
+    Ok(())
+}
+
+#[cfg(mobile)]
+pub fn remove_tray(_app: &AppHandle) {}
+
 /// Takes the tray icon down again.
+#[cfg(desktop)]
 pub fn remove_tray(app: &AppHandle) {
     let _ = app.remove_tray_by_id(TRAY_ID);
 }

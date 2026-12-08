@@ -186,6 +186,7 @@ const HelpView = lazyView<typeof import("../HelpView").HelpView>("help");
 import { UpdateBanner } from "../features/updates/UpdateBanner";
 import { SidebarNav } from "./SidebarNav";
 import { useSidebarOverlay } from "./useSidebarOverlay";
+import { sidebarToggleName } from "./phoneLayout";
 import { formatAmount, formatDisplayDate, toLocalIsoDate } from "../shared/lib/format";
 import { useDelayedVisibility } from "../shared/hooks/useDelayedVisibility";
 import { DataLoading } from "./DataLoading";
@@ -2195,8 +2196,8 @@ function App({
             data-sidebar-expand
             aria-expanded={sidebarExpanded}
             aria-controls="app-sidebar"
-            aria-label={sidebarExpanded ? "Hide names" : "Show names"}
-            title={sidebarExpanded ? "Hide names" : "Show names"}
+            aria-label={sidebarToggleName(sidebarExpanded)}
+            title={sidebarToggleName(sidebarExpanded)}
             onClick={() => setSidebarExpanded((v) => !v)}
           >
             <span aria-hidden="true">☰</span>

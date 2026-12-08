@@ -6,8 +6,13 @@
 pub(crate) mod api;
 pub(crate) mod bootstrap;
 pub(crate) mod certificates;
+/// Used by the phone build; desktop builds compile it only to test it against the real server.
+#[cfg(any(mobile, test))]
+pub(crate) mod client;
 pub(crate) mod devices;
 pub(crate) mod discovery;
+#[cfg(any(mobile, test))]
+pub(crate) mod pairing;
 #[cfg(debug_assertions)]
 pub(crate) mod race;
 pub(crate) mod secrets;

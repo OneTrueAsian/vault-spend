@@ -31,6 +31,14 @@ impl OsSecrets {
         }
     }
 }
+/// The phone app's own saved pairing, in the iPhone Keychain and never copied to another device.
+#[cfg(target_os = "ios")]
+fn keychain_account(path: &std::path::Path) -> String {
+    // The app's folder moves between installs, so only the file name identifies the item.
+    path.file_name().unwrap_or_default().to_string_lossy().into_owned()
+}
+#[cfg(target_os = "ios")]
+const KEYCHAIN_SERVICE: &str = "com.joeyf.vaultspend.phone";
 const FAILURE: &str = "Mobile certificate protection is unavailable. Saved keys were not replaced; mobile access remains stopped.";
 
 #[cfg(windows)]
@@ -114,7 +122,17 @@ impl SecretStore for OsSecrets {
                 _ => Err(FAILURE.into()),
             }
         }
-        #[cfg(not(any(windows, target_os = "macos")))]
+        #[cfg(target_os = "ios")]
+        {
+            use security_framework::passwords::get_generic_password;
+            // errSecItemNotFound
+            match get_generic_password(KEYCHAIN_SERVICE, &keychain_account(&self.path)) {
+                Ok(bytes) if bytes.len() <= 65536 => Ok(Some(Zeroizing::new(bytes))),
+                Err(error) if error.code() == -25300 => Ok(None),
+                _ => Err(FAILURE.into()),
+            }
+        }
+        #[cfg(not(any(windows, target_os = "macos", target_os = "ios")))]
         {
             let _ = &self.path;
             Err(FAILURE.into())
@@ -139,7 +157,26 @@ impl SecretStore for OsSecrets {
                 .and_then(|entry| entry.set_secret(bytes))
                 .map_err(|_| FAILURE.to_string())
         }
-        #[cfg(not(any(windows, target_os = "macos")))]
+        #[cfg(target_os = "ios")]
+        {
+            use security_framework::{
+                access_control::{ProtectionMode, SecAccessControl},
+                passwords::{delete_generic_password, set_generic_password_options},
+                passwords_options::PasswordOptions,
+            };
+            let account = keychain_account(&self.path);
+            // Replace rather than update, so the protection class below always applies.
+            match delete_generic_password(KEYCHAIN_SERVICE, &account) {
+                Err(error) if error.code() != -25300 => return Err(FAILURE.into()),
+                _ => {}
+            }
+            let mut options = PasswordOptions::new_generic_password(KEYCHAIN_SERVICE, &account);
+            let access =
+                SecAccessControl::create_with_protection(Some(ProtectionMode::AccessibleWhenUnlockedThisDeviceOnly), 0).map_err(|_| FAILURE)?;
+            options.set_access_control(access);
+            set_generic_password_options(bytes, options).map_err(|_| FAILURE.to_string())
+        }
+        #[cfg(not(any(windows, target_os = "macos", target_os = "ios")))]
         {
             Err(FAILURE.into())
         }

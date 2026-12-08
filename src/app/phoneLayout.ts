@@ -1,0 +1,43 @@
+import "./Phone.css";
+import { isPhone } from "../mobile/PhoneConnection";
+
+/** The app's sizes were chosen for a desktop window; this fits about 18% more on a phone. A fixed
+ * scale also stops iOS zooming in when a text box is tapped, which it never zooms back out of. */
+const SCALE = 0.85;
+
+/** On a phone the sidebar's toggle opens the whole menu, not just the names beside the icons. */
+export function sidebarToggleName(open: boolean, phone = isPhone()): string {
+  if (phone) return open ? "Close menu" : "Open menu";
+  return open ? "Hide names" : "Show names";
+}
+
+/** iOS draws the keyboard over the page and slides the whole app up to compensate, which puts content
+ * behind the clock. Shrinking the app to the space above the keyboard leaves nothing to slide. */
+export function followKeyboard(viewport: VisualViewport | null = window.visualViewport): void {
+  if (!viewport) return;
+  const root = document.documentElement;
+  const update = () => {
+    // Less than this is a toolbar coming or going, not a keyboard.
+    if (window.innerHeight - viewport.height < 100) {
+      root.style.removeProperty("--visible-height");
+      return;
+    }
+    root.style.setProperty("--visible-height", `${viewport.height}px`);
+    window.scrollTo(0, 0);
+  };
+  viewport.addEventListener("resize", () => {
+    update();
+    const active = document.activeElement;
+    if (active !== document.body) active?.scrollIntoView?.({ block: "nearest" });
+  });
+  viewport.addEventListener("scroll", update);
+}
+
+export function applyPhoneLayout(phone = isPhone()): void {
+  if (!phone) return;
+  document.documentElement.dataset.phone = "true";
+  followKeyboard();
+  document
+    .querySelector('meta[name="viewport"]')
+    ?.setAttribute("content", `initial-scale=${SCALE}, minimum-scale=${SCALE}, maximum-scale=${SCALE}`);
+}

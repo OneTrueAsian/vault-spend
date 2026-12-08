@@ -1,0 +1,79 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { PhoneConnection, isPhone } from "./PhoneConnection";
+
+const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root, container: HTMLDivElement, paired: boolean, progress: string[];
+beforeEach(() => {
+  vi.useFakeTimers();
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  paired = false;
+  progress = ["waiting", "paired"];
+  invoke.mockReset();
+  invoke.mockImplementation(async (command: string) => {
+    if (command === "phone_paired") return paired;
+    if (command === "phone_pair_check") return progress.shift();
+    if (command === "phone_forget") return false;
+    return null;
+  });
+});
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  vi.useRealTimers();
+});
+const button = (name: string) => [...document.querySelectorAll("button")].find((b) => b.textContent === name)!;
+function type(element: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), "value")!.set!.call(element, value);
+  element.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+test("pairs with a pasted code once the computer approves", async () => {
+  await act(async () => root.render(<PhoneConnection />));
+  expect(button("Pair with computer").disabled).toBe(true);
+  await act(async () => type(document.querySelector("textarea")!, "vault-spend-app:1?i=x"));
+  await act(async () => button("Pair with computer").click());
+  expect(invoke).toHaveBeenCalledWith("phone_pair_begin", { code: "vault-spend-app:1?i=x", label: "My phone" });
+  expect(document.body.textContent).toContain("Approve this phone on your computer");
+  await act(async () => vi.advanceTimersByTimeAsync(2000));
+  expect(document.body.textContent).toContain("Paired with your computer");
+});
+
+test("shows the reason when pairing is refused", async () => {
+  invoke.mockImplementation(async (command: string) => {
+    if (command === "phone_paired") return false;
+    throw "The pairing code expired or was refused. Get a new one from your computer.";
+  });
+  await act(async () => root.render(<PhoneConnection />));
+  await act(async () => type(document.querySelector("textarea")!, "bad"));
+  await act(async () => button("Pair with computer").click());
+  expect(document.querySelector("[role=alert]")?.textContent).toContain("expired or was refused");
+});
+
+test("forgetting says when the computer could not be told", async () => {
+  paired = true;
+  await act(async () => root.render(<PhoneConnection />));
+  await act(async () => button("Forget this computer").click());
+  expect(document.body.textContent).toContain("remove it on the computer under Approved phones");
+  expect(document.querySelector("textarea")).not.toBeNull();
+});
+
+test("the Mobile snapshots shortcut can find this card", async () => {
+  await act(async () => root.render(<PhoneConnection />));
+  expect(document.querySelector('[data-setting-card="mobile-snapshots"]')).not.toBeNull();
+});
+
+test("only phones get this screen", () => {
+  expect(isPhone("Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X)", 5)).toBe(true);
+  expect(isPhone("Mozilla/5.0 (Linux; Android 16)", 5)).toBe(true);
+  expect(isPhone("Mozilla/5.0 (Macintosh; Intel Mac OS X)", 5)).toBe(true); // iPad
+  expect(isPhone("Mozilla/5.0 (Macintosh; Intel Mac OS X)", 0)).toBe(false);
+  expect(isPhone("Mozilla/5.0 (Windows NT 10.0)", 10)).toBe(false);
+});

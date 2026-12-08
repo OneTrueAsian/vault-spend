@@ -33,6 +33,21 @@ pub fn mobile_begin_pairing(app: tauri::AppHandle, service: State<'_, MobileServ
         .devices
         .begin(chrono::Utc::now().timestamp())
 }
+/// The one-time code the phone app scans or pastes. Approval still happens here afterwards.
+#[tauri::command]
+pub fn mobile_begin_app_pairing(app: tauri::AppHandle, service: State<'_, MobileService>) -> Result<String, String> {
+    let status = service.status();
+    let (Some(config), Some(fingerprint), true) = (service.saved_config()?, status.fingerprint, status.running) else {
+        return Err("Enable local HTTPS before pairing a phone.".into());
+    };
+    // Check the name before using up one of the few pending codes.
+    crate::mobile::server::app_pairing_text(&config, &fingerprint, "")?;
+    let code = app
+        .state::<crate::mobile::api::MobileAccess>()
+        .devices
+        .begin(chrono::Utc::now().timestamp())?;
+    crate::mobile::server::app_pairing_text(&config, &fingerprint, &code)
+}
 #[tauri::command]
 pub fn mobile_pending_pairings(app: tauri::AppHandle) -> Vec<crate::mobile::devices::Pending> {
     app.state::<crate::mobile::api::MobileAccess>()
