@@ -525,6 +525,14 @@ describe("Layout menu", () => {
     expect(p.onSetLayout).toHaveBeenCalledWith(LAYOUT_PRESETS.bills_focus, {});
   });
 
+  it("says how to add cards back when the layout has none", async () => {
+    await render(props({ layoutWidgets: [] }));
+
+    expect(container.querySelector("[data-empty-dashboard]")?.textContent).toBe("Your Dashboard has no cards. Open the Layout menu and choose Customize, then + Add widget, or choose Default.");
+    await render(props());
+    expect(container.querySelector("[data-empty-dashboard]")).toBeNull();
+  });
+
   it("Investor Focus comes with a half-width Net worth trend, beside Spending", async () => {
     const p = props();
     await render(p);

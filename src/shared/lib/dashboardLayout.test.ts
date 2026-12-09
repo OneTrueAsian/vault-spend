@@ -276,6 +276,13 @@ describe("Safe to spend moves to the top of the default (VS-149)", () => {
 });
 
 describe("loadDashboardLayout", () => {
+  it("keeps a layout the person emptied, but gives the default to a list of cards this build does not know", async () => {
+    uiState({ dashboard_layout: [] });
+    expect(await loadDashboardLayout()).toEqual([]);
+    uiState({ dashboard_layout: ["no_such_card", 7] });
+    expect(await loadDashboardLayout()).toEqual(DEFAULT_LAYOUT);
+  });
+
   it("returns the default layout when nothing is saved", async () => {
     vi.mocked(invoke).mockResolvedValue(null);
 

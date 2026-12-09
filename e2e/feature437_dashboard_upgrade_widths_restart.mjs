@@ -100,7 +100,29 @@ try {
   assertSizes(after, "after the restart");
   await (await app.browser.$('[data-widget-id="upcoming_bills"]')).scrollIntoView({ block: "center" });
   await app.browser.saveScreenshot(path.join(shots, "437-after-restart.png"));
-  console.log("FEATURE 437 PASSED: an old layout upgrades in its own order, a chosen width and a removed Insights card survive a restart.");
+
+  // A person who removes every card meant it: the Dashboard stays empty after a restart, says how to add cards, and Default brings them back.
+  await chooseMenuOption(await app.browser.$(".layout-select-toggle"), { label: "Customize" });
+  for (let left = after.length; left > 0; left--) {
+    const remove = await app.browser.$('.dashboard-grid [data-widget-id] button[aria-label="Remove widget"]');
+    await remove.scrollIntoView({ block: "center" });
+    await remove.click();
+    await until(onScreen, (c) => c.length === left - 1, "each Remove should take one card off");
+  }
+  await (await app.browser.$("[data-customize-done]")).click();
+  await until(() => saved("dashboard_layout"), (l) => Array.isArray(l) && l.length === 0, "the empty layout should be saved");
+  const hint = "Your Dashboard has no cards. Open the Layout menu and choose Customize, then + Add widget, or choose Default.";
+  const emptyHint = () => app.browser.execute(() => document.querySelector("[data-empty-dashboard]")?.textContent ?? null);
+  assert.equal(await until(emptyHint, Boolean, "an empty Dashboard should say how to add cards"), hint);
+  await app.close();
+  app = await launchApp({ dbDir });
+  await app.browser.setWindowSize(1440, 1000);
+  assert.equal(await until(emptyHint, Boolean, "after a restart the Dashboard should still be empty and say so"), hint);
+  assert.deepEqual(await onScreen(), [], "no card comes back by itself after a restart");
+  await chooseMenuOption(await app.browser.$(".layout-select-toggle"), { value: "default" });
+  assert.ok((await until(onScreen, (c) => c.length > 10, "Default should bring the cards back")).length > 10);
+  assert.equal(await emptyHint(), null, "the hint goes once there are cards");
+  console.log("FEATURE 437 PASSED: an old layout upgrades in its own order, a chosen width and a removed Insights card survive a restart, and a Dashboard emptied on purpose stays empty until Default is chosen.");
 } finally {
   await app.close();
 }

@@ -1460,6 +1460,11 @@ export function DashboardView({
         <div className="dashboard-grid">{gridItems(heroSafe ? drawnOrder.filter((id) => id !== "safe_to_spend") : drawnOrder)}</div>
       )}
       </div>
+      {layoutWidgets.length === 0 && (
+        <p className="empty-state" role="status" data-empty-dashboard>
+          Your Dashboard has no cards. Open the Layout menu and choose Customize, then + Add widget, or choose Default.
+        </p>
+      )}
       </>);
       }}
       </DashboardSortable>

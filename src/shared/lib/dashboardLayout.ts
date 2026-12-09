@@ -366,6 +366,8 @@ async function loadWidgets(beforeV2: boolean): Promise<{ widgets: WidgetId[]; sp
   if (!raw) return { widgets: DEFAULT_LAYOUT };
   const parsed = parseSaved(raw);
   if (!Array.isArray(parsed)) return { widgets: DEFAULT_LAYOUT };
+  // A person who removed every card meant it; only a list of cards this build does not know gives the default.
+  if (parsed.length === 0) return { widgets: [] };
   const saved = parsed
     .flatMap((id): readonly unknown[] => (id === "stats" ? STAT_WIDGET_IDS : [id]))
     .filter((id): id is SavedWidgetId => isLegacyId(id) || isValidWidgetId(id));
