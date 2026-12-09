@@ -75,6 +75,12 @@ import { describeBudgetAlerts, isUsedInFull } from "../budgets/budgetAlertText";
 import { HelpLink } from "../../shared/ui/HelpLink";
 import { MenuSelect } from "../../shared/ui/MenuSelect";
 import type { SavedTransactionFilter, Tab } from "../../shared/native/appTypes";
+import type { RangePreset } from "../../shared/lib/reportRange";
+import type { ReportSnapshot } from "../../shared/native/financialContracts";
+import type { ComparisonsReport } from "../comparisons/types";
+import { CARD_REGISTRY } from "./cards/registry";
+import { OpenFullReport } from "./cards/OpenFullReport";
+import type { CardContext, ReportTarget } from "./cards/types";
 
 const WIDTH_LABELS: Record<CardWidth, string> = {
   3: "Quarter width",
@@ -186,6 +192,11 @@ export function DashboardView({
   onAddTransaction,
   onAddAccount,
   onOpenHelp,
+  reportsPreset = "last_6",
+  reportSnapshot = null,
+  reportSnapshotLoading = false,
+  comparisons = null,
+  onOpenReport = () => {},
 }: {
   accounts: Account[];
   netWorthHistory: NetWorthPoint[];
@@ -293,6 +304,13 @@ export function DashboardView({
   onAddAccount: () => void;
   /** Opens Help at this page's section (the ? beside the title). */
   onOpenHelp?: (tab: Tab) => void;
+  /** What the Reports cards are drawn from (VS-118): the range Reports last used, its data, and how a card's
+   * "Open full report" link reaches its page. */
+  reportsPreset?: RangePreset;
+  reportSnapshot?: ReportSnapshot | null;
+  reportSnapshotLoading?: boolean;
+  comparisons?: ComparisonsReport | null;
+  onOpenReport?: (target: ReportTarget) => void;
 }) {
   const [expandedStat, setExpandedStat] = useState<StatKey | null>(null);
   const [selectedSpendCategory, setSelectedSpendCategory] = useState<string | null>(null);
@@ -1199,9 +1217,32 @@ export function DashboardView({
     );
   }
 
+  function renderRegistryCard(cardId: FixedWidgetId, id: WidgetId): React.ReactNode {
+    const module = CARD_REGISTRY[cardId];
+    if (!module) return null;
+    const ctx: CardContext = {
+      accounts,
+      assets,
+      transactions,
+      familyMembers,
+      reportsPreset,
+      reportSnapshot,
+      reportSnapshotLoading,
+      comparisons,
+      formatAmount,
+      onOpenReport,
+    };
+    return (
+      <div className="card">
+        {module.render(ctx, cardDetail(id, cardDetails ?? {}))}
+        <OpenFullReport target={module.target(ctx)} onOpen={onOpenReport} />
+      </div>
+    );
+  }
+
   function renderWidget(id: WidgetId): React.ReactNode {
     const parsed = parseWidgetId(id);
-    if (parsed.kind === "fixed") return widgetContent[parsed.id];
+    if (parsed.kind === "fixed") return widgetContent[parsed.id] ?? renderRegistryCard(parsed.id, id);
     if (parsed.kind === "watch") return renderWatchWidget(id, { kind: parsed.watchKind, name: parsed.name });
     if (parsed.kind === "account") return renderAccountWidget(parsed.targetId);
     if (parsed.kind === "bucket") return renderBucketWidget(parsed.targetId);

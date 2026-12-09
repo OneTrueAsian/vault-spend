@@ -17,8 +17,15 @@ describe("report inventory (VS-117)", () => {
     expect(Object.keys(REPORT_INVENTORY).filter((key) => !TAB_KEYS.includes(key))).toEqual([]);
   });
 
+  it("names the Reports cards, several for a tab that has several", () => {
+    expect(REPORT_INVENTORY["reports:income"]).toEqual({ cards: ["income_summary", "income_flow"] });
+    expect(REPORT_INVENTORY["reports:comparisons"]).toEqual({
+      cards: ["comparison_income", "comparison_spending", "comparison_savings", "comparison_investments", "comparison_debt"],
+    });
+  });
+
   it("names only cards that exist", () => {
-    const cards = Object.values(REPORT_INVENTORY).flatMap((entry) => ("card" in entry ? [entry.card] : []));
+    const cards = Object.values(REPORT_INVENTORY).flatMap((entry) => ("cards" in entry ? entry.cards : "card" in entry ? [entry.card] : []));
     expect(cards.length).toBeGreaterThan(0);
     expect(cards.filter((card) => !WIDGET_CATALOG.some((w) => w.id === card))).toEqual([]);
   });
