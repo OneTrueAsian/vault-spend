@@ -113,7 +113,22 @@ describe("Add widget › grouped by where the report lives, with search (VS-117)
     expect(namesUnder("Goals")).toEqual(["Savings goals"]);
     expect(namesUnder("Cash Flow")).toEqual(["Top merchants", "Debt payoff planner"]);
     expect(namesUnder("Investments")).toEqual(["Allocation"]);
-    expect(namesUnder("Reports")).toEqual(["Net worth by member"]);
+    expect(namesUnder("Reports")).toEqual([
+      "Net worth by person",
+      "Income, spending and savings rate",
+      "Where income went",
+      "Categories by month",
+      "Daily spending",
+      "Spending by person, over a period",
+      "Spending by tag",
+      "Savings rate",
+      "Year by year",
+      "Compare your income",
+      "Compare your spending",
+      "Compare your savings",
+      "Compare your investments",
+      "Compare your debt",
+    ]);
   });
 
   it("keeps the Added state on a card that is already on the Dashboard", () => {
