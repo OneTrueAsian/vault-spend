@@ -36,9 +36,14 @@ import {
   cardWidth,
   cardWidthRules,
   cardWidthsFor,
+  cardDetail,
+  CARDS_WITH_DETAIL,
+  cardDetailsFor,
   matchingLayoutPreset,
   parseWidgetId,
   widgetLabel,
+  type CardDetail,
+  type CardDetails,
   type CardWidth,
   type CardWidths,
   type FixedWidgetId,
@@ -77,6 +82,11 @@ const WIDTH_LABELS: Record<CardWidth, string> = {
   6: "Half width",
   8: "Two thirds width",
   12: "Full width",
+};
+
+const DETAIL_LABELS: Record<CardDetail, string> = {
+  summary: "Summary",
+  full: "Full detail",
 };
 
 const GROUP_ORDER = ["income", "fixed", "flexible", "nonmonthly"] as const;
@@ -151,6 +161,7 @@ export function DashboardView({
   topMerchantsMonth,
   layoutWidgets,
   cardWidths,
+  cardDetails,
   onSetLayoutWidgets,
   onSetLayout,
   onOpenAddWidget,
@@ -237,10 +248,12 @@ export function DashboardView({
   layoutWidgets: WidgetId[];
   /** Cards with a width of their own; the rest are at their default width. */
   cardWidths: CardWidths;
+  /** Which cards are shown at Full detail; a card not named reads as its Summary. */
+  cardDetails?: CardDetails;
   /** A change of order or contents; each card keeps its width. */
   onSetLayoutWidgets: (widgets: WidgetId[]) => void;
   /** A whole layout with its widths, as applied from the Layout menu. */
-  onSetLayout: (widgets: WidgetId[], widths: CardWidths) => void;
+  onSetLayout: (widgets: WidgetId[], widths: CardWidths, details?: CardDetails) => void;
   onOpenAddWidget: () => void;
   /** "Recent transactions"/"Upcoming bills" rows drill into the Transactions/
    * Recurring tab — no filter passed along, matching every other tab
@@ -288,7 +301,7 @@ export function DashboardView({
   const [showAllSpending, setShowAllSpending] = useState(false);
   const [showBudgetAlerts, setShowBudgetAlerts] = useState(false);
 
-  const layout = useDashboardLayoutCustomization(layoutWidgets, cardWidths);
+  const layout = useDashboardLayoutCustomization(layoutWidgets, cardWidths, cardDetails);
   const { customizeMode, customPresets } = layout;
   // At a narrow window, Customize shows a list of buttons in place of the cards (VS-151); dragging is off then.
   const narrowWindow = useNarrowWindow();
@@ -565,7 +578,7 @@ export function DashboardView({
   }
 
 
-  const widgetContent: Record<FixedWidgetId, React.ReactNode> = {
+  const widgetContent: Partial<Record<FixedWidgetId, React.ReactNode>> = {
     stat_net_worth: (
       <button
         type="button"
@@ -1268,7 +1281,13 @@ export function DashboardView({
     setLayoutAnnouncementCount((n) => n + 1);
   }
 
-  const presetKey = matchingLayoutPreset(layoutWidgets, cardWidths, customPresets);
+  const presetKey = matchingLayoutPreset(layoutWidgets, cardWidths, customPresets, cardDetails);
+
+  // The details go along with a size or detail change only when the caller keeps them, so a caller without any sees the two-argument call it always did.
+  function saveArrangement(widgets: WidgetId[], widths: CardWidths, details: CardDetails | undefined) {
+    if (details) onSetLayout(widgets, widths, details);
+    else onSetLayout(widgets, widths);
+  }
 
   // One card, with its drag handle and Customize controls. Its width only counts inside the grid, so the
   // card in the top row has no size menu.
@@ -1295,7 +1314,18 @@ export function DashboardView({
                       ariaLabel={`Size of ${labelOf(id)}`}
                       value={String(width)}
                       options={cardWidthRules(id).allowed.map((w) => ({ value: String(w), label: WIDTH_LABELS[w] }))}
-                      onChange={(next) => onSetLayout(layoutWidgets, cardWidthsFor(layoutWidgets, { ...cardWidths, [id]: Number(next) as CardWidth }))}
+                      onChange={(next) => saveArrangement(layoutWidgets, cardWidthsFor(layoutWidgets, { ...cardWidths, [id]: Number(next) as CardWidth }), cardDetails)}
+                    />
+                  </span>
+                )}
+                {CARDS_WITH_DETAIL.has(id as FixedWidgetId) && (
+                  <span className="dashboard-widget-size" data-card-detail>
+                    <span aria-hidden="true">Detail</span>
+                    <MenuSelect
+                      ariaLabel={`Detail of ${labelOf(id)}`}
+                      value={cardDetail(id, cardDetails ?? {})}
+                      options={(Object.keys(DETAIL_LABELS) as CardDetail[]).map((d) => ({ value: d, label: DETAIL_LABELS[d] }))}
+                      onChange={(next) => saveArrangement(layoutWidgets, cardWidths, cardDetailsFor(layoutWidgets, { ...cardDetails, [id]: next as CardDetail }))}
                     />
                   </span>
                 )}

@@ -109,6 +109,7 @@ import { needsMapping, type ColumnInspection, type ColumnMap, type ColumnMapSour
 import { importSignSuggestion, type ImportSignCounts, type ImportSignSuggestion } from "../shared/lib/importSigns";
 import {
   DEFAULT_LAYOUT,
+  cardDetailsFor,
   cardWidthsFor,
   openDashboard,
   parseWidgetId,
@@ -116,6 +117,7 @@ import {
   renameCategoryWatchInPresets,
   renameCategoryWatchWidths,
   saveDashboard,
+  type CardDetails,
   type CardWidths,
   type WidgetId,
 } from "../shared/lib/dashboardLayout";
@@ -364,8 +366,8 @@ function App({
     iconOnly: sidebarIconOnly,
     handleBlur: handleSidebarBlur,
   } = useSidebarOverlay(sidebarRef);
-  const [dashboardArrangement, setDashboardArrangement] = useState<{ widgets: WidgetId[]; widths: CardWidths }>({ widgets: DEFAULT_LAYOUT, widths: {} });
-  const { widgets: layoutWidgets, widths: cardWidths } = dashboardArrangement;
+  const [dashboardArrangement, setDashboardArrangement] = useState<{ widgets: WidgetId[]; widths: CardWidths; details: CardDetails }>({ widgets: DEFAULT_LAYOUT, widths: {}, details: {} });
+  const { widgets: layoutWidgets, widths: cardWidths, details: cardDetails } = dashboardArrangement;
   // Set once the person changes the layout, so a slow first read of the saved one (it arrives
   // asynchronously after mount) can't land afterwards and undo what they just did.
   const layoutEditedRef = useRef(false);
@@ -1124,15 +1126,16 @@ function App({
     setThemeStyleState(next);
   }
 
-  function setLayout(widgets: WidgetId[], widths: CardWidths) {
+  /** `details` left out means no card is at Full detail (a built-in layout); a card that is removed loses its detail. */
+  function setLayout(widgets: WidgetId[], widths: CardWidths, details: CardDetails = {}) {
     layoutEditedRef.current = true;
-    const next = { widgets, widths: cardWidthsFor(widgets, widths) };
+    const next = { widgets, widths: cardWidthsFor(widgets, widths), details: cardDetailsFor(widgets, details) };
     setDashboardArrangement(next);
-    saveDashboard(next.widgets, next.widths, savedDashboard.current!.owner);
+    saveDashboard(next.widgets, next.widths, savedDashboard.current!.owner, next.details);
   }
 
   function setLayoutWidgets(next: WidgetId[]) {
-    setLayout(next, cardWidths);
+    setLayout(next, cardWidths, cardDetails);
   }
 
   /** Shared by the "+ Add widget" modal and every "Pin to Dashboard" button
@@ -1328,8 +1331,8 @@ function App({
       if (parsed.kind === "investment") return investmentAccountNames.has(parsed.accountName);
       return true;
     });
-    if (pruned.length !== layoutWidgets.length) setLayout(pruned, cardWidths);
-  }, [accounts, buckets, holdings, layoutWidgets, cardWidths]);
+    if (pruned.length !== layoutWidgets.length) setLayout(pruned, cardWidths, cardDetails);
+  }, [accounts, buckets, holdings, layoutWidgets, cardWidths, cardDetails]);
 
   const [cashFlow, setCashFlow] = useState<CashFlow | null>(null);
   // Defaults to the shorter preset so a newer account (with only a month or
@@ -2111,7 +2114,7 @@ function App({
     // VS-46: a watch on the category keeps watching it under its new name, in saved layouts too.
     onRenamed: (oldName, newName) => {
       const next = renameCategoryWatch(layoutWidgets, oldName, newName);
-      if (next !== layoutWidgets) setLayout(next, renameCategoryWatchWidths(layoutWidgets, cardWidths, oldName, newName));
+      if (next !== layoutWidgets) setLayout(next, renameCategoryWatchWidths(layoutWidgets, cardWidths, oldName, newName), cardDetails);
       void renameCategoryWatchInPresets(oldName, newName, savedDashboard.current!.generation);
     },
   });
@@ -2343,6 +2346,7 @@ function App({
                 topMerchantsMonth={savedTopMerchantsMonth(topCategoriesMonth.year, topCategoriesMonth.month, new Date())}
                 layoutWidgets={layoutWidgets}
                 cardWidths={cardWidths}
+                cardDetails={cardDetails}
                 onSetLayoutWidgets={setLayoutWidgets}
                 onSetLayout={setLayout}
                 onOpenAddWidget={() => setAddWidgetModalOpen(true)}

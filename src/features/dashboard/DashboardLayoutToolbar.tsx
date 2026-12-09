@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useAutoCancelDelete } from "../../shared/hooks/useAutoCancelDelete";
 import { MenuSelect } from "../../shared/ui/MenuSelect";
-import { LAYOUT_PRESETS, LAYOUT_PRESET_LABELS, LAYOUT_PRESET_WIDTHS, type CardWidths, type LayoutPresetKey, type WidgetId } from "../../shared/lib/dashboardLayout";
+import { LAYOUT_PRESETS, LAYOUT_PRESET_LABELS, LAYOUT_PRESET_WIDTHS, type CardDetails, type CardWidths, type LayoutPresetKey, type WidgetId } from "../../shared/lib/dashboardLayout";
 import type { useDashboardLayoutCustomization } from "./useDashboardLayoutCustomization";
 
 /** The Layout menu's last entry: turns Customize on or off. Not a layout, so never saved as one. */
@@ -13,7 +13,7 @@ export function DashboardLayoutToolbar({
   presetKey,
   layout,
 }: {
-  onSetLayout: (widgets: WidgetId[], widths: CardWidths) => void;
+  onSetLayout: (widgets: WidgetId[], widths: CardWidths, details?: CardDetails) => void;
   onOpenAddWidget: () => void;
   /** Which preset the current layout matches (see matchingLayoutPreset). */
   presetKey: string;
@@ -44,7 +44,8 @@ export function DashboardLayoutToolbar({
             setCustomizeMode((v) => !v);
           } else if (value.startsWith("custom:")) {
             const found = customPresets.find((p) => p.name === value.slice("custom:".length));
-            if (found) onSetLayout([...found.widgets], { ...found.widths });
+            if (found && found.details) onSetLayout([...found.widgets], { ...found.widths }, { ...found.details });
+            else if (found) onSetLayout([...found.widgets], { ...found.widths });
           } else {
             onSetLayout([...LAYOUT_PRESETS[value as LayoutPresetKey]], { ...LAYOUT_PRESET_WIDTHS[value as LayoutPresetKey] });
           }
