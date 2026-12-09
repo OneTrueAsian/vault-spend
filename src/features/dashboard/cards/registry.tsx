@@ -1,5 +1,6 @@
 import type { FixedWidgetId } from "../../../shared/lib/dashboardLayout";
 import { categoriesByMonth } from "./categories_by_month";
+import { comparisonCards } from "./comparison";
 import { dailySpending } from "./daily_spending";
 import { incomeFlow } from "./income_flow";
 import { incomeSummary } from "./income_summary";
@@ -21,4 +22,5 @@ export const CARD_REGISTRY: Partial<Record<FixedWidgetId, CardModule>> = {
   net_worth_by_member: netWorthByMemberCard,
   savings_rate_trend: savingsRateTrend,
   year_by_year: yearByYear,
+  ...Object.fromEntries(comparisonCards.map((card) => [card.id, card])),
 };

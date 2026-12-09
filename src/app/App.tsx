@@ -15,6 +15,7 @@ import { useFinancialRead } from "../shared/hooks/useFinancialRead";
 import type { DashboardSnapshot, ReportSummarySnapshot } from "../shared/native/financialContracts";
 import { FinancialReadState } from "../shared/native/FinancialReadState";
 import type { BudgetSnapshot, ReportSnapshot } from "../shared/native/financialContracts";
+import { comparisonsFromResponse } from "./comparisonsState";
 import { comparisonsNeeded, reportsInitialPreset, snapshotNeeded, startTabsFor, tabForPage, type DashboardReturn, type PageStartTab } from "./dashboardReturn";
 import { BackToDashboardBar } from "../features/reports/BackToDashboardBar";
 import { getComparisons, getComparisonSetup, useGeneration } from "../features/comparisons/api";
@@ -1483,6 +1484,7 @@ function App({
   const comparisonsGeneration = useGeneration();
   const [comparisonsFailed, setComparisonsFailed] = useState(false);
   const [dashboardComparisons, setDashboardComparisons] = useState<ComparisonsReport | null>(null);
+  const [dashboardComparisonsConfigured, setDashboardComparisonsConfigured] = useState<boolean | null>(null);
   const [comparisonsReload, setComparisonsReload] = useState(0);
   const comparisonsRequest = useRef(0);
   const wantsComparisons = activeTab === "dashboard" && comparisonsNeeded(layoutWidgets);
@@ -1490,12 +1492,18 @@ function App({
     if (comparisonsGeneration === null || !wantsComparisons) return;
     const id = ++comparisonsRequest.current;
     setComparisonsFailed(false);
+    setDashboardComparisonsConfigured(null);
     Promise.all([getComparisons(comparisonsGeneration), getComparisonSetup(comparisonsGeneration)])
       .then(([response, setup]) => {
         if (id !== comparisonsRequest.current) return;
         // The two reads are separate calls; if the setup moved between them, read again.
         if (setup.revision !== response.setupRevision) setComparisonsReload((n) => n + 1);
-        else setDashboardComparisons(response.report);
+        else {
+          const loaded = comparisonsFromResponse(response);
+          setDashboardComparisons(loaded.report);
+          setDashboardComparisonsConfigured(loaded.configured);
+          setComparisonsFailed(loaded.failed);
+        }
       })
       .catch(() => {
         if (id === comparisonsRequest.current) setComparisonsFailed(true);
@@ -2402,6 +2410,7 @@ function App({
                 comparisons={dashboardComparisons}
                 reportSnapshotFailed={dashboardReportFailed}
                 comparisonsFailed={comparisonsFailed}
+                comparisonsConfigured={dashboardComparisonsConfigured}
                 onOpenReport={(target) => {
                   setPageStartTab((cur) => startTabsFor(target, cur));
                   setDashboardPreset(target.preset);

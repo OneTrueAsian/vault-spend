@@ -24,6 +24,8 @@ export type CardContext = {
   /** True when the last snapshot or comparisons load failed, so a card can say so instead of staying empty. */
   reportSnapshotFailed: boolean;
   comparisonsFailed: boolean;
+  /** Whether comparisons are set up: null until the first read arrives. Left out, it means not read yet. */
+  comparisonsConfigured?: boolean | null;
   formatAmount: (amount: string) => string;
   onOpenReport: (target: ReportTarget) => void;
 };

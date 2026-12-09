@@ -130,6 +130,17 @@ describe("Dashboard card registry (VS-118)", () => {
     expect(seen).toMatchObject({ reportSnapshotFailed: true, comparisonsFailed: true });
   });
 
+  it("passes whether comparisons are set up into the context, null until read", async () => {
+    let seen: Parameters<CardModule["render"]>[0] | null = null;
+    register("income_summary", { render: (ctx) => { seen = ctx; return <div className="card">x</div>; } });
+    await render(props());
+    expect(seen).toMatchObject({ comparisonsConfigured: null });
+    await render(props({ comparisonsConfigured: false }));
+    expect(seen).toMatchObject({ comparisonsConfigured: false });
+    await render(props({ comparisonsConfigured: true }));
+    expect(seen).toMatchObject({ comparisonsConfigured: true });
+  });
+
   it("renders nothing, and does not crash, for an id with no content and no module", async () => {
     await render(props());
     expect(container.textContent).not.toContain("Stub");

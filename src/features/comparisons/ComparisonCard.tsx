@@ -32,7 +32,7 @@ function MetricIcon({ metric }: { metric: MetricId }) {
   );
 }
 
-const STATISTIC = { mean: "Average", median: "Middle value" } as const;
+export const STATISTIC = { mean: "Average", median: "Middle value" } as const;
 
 /** One comparison. Shows the person's figure, the published peer figure with the population and age
  * group it actually describes, and a difference only when the engine says the comparison is valid.

@@ -196,6 +196,7 @@ export function DashboardView({
   comparisons = null,
   reportSnapshotFailed = false,
   comparisonsFailed = false,
+  comparisonsConfigured = null,
   onOpenReport = () => {},
 }: {
   accounts: Account[];
@@ -312,6 +313,7 @@ export function DashboardView({
   comparisons?: ComparisonsReport | null;
   reportSnapshotFailed?: boolean;
   comparisonsFailed?: boolean;
+  comparisonsConfigured?: boolean | null;
   onOpenReport?: (target: ReportTarget) => void;
 }) {
   const [expandedStat, setExpandedStat] = useState<StatKey | null>(null);
@@ -1193,6 +1195,7 @@ export function DashboardView({
       comparisons,
       reportSnapshotFailed,
       comparisonsFailed,
+      comparisonsConfigured,
       formatAmount,
       onOpenReport,
     };
