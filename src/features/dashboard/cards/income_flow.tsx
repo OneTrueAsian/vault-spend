@@ -49,7 +49,7 @@ export const incomeFlow: CardModule = {
           </div>
         </div>
         {detail === "full" ? (
-          <ScrollRegion className="table-scroll" label="Where income went, in full">
+          <ScrollRegion className="table-scroll report-card-scroll" label="Where income went, in full">
             <table className="ledger" data-flow-all>
               <thead>
                 <tr><th>Category</th><th className="amount-col">Amount</th></tr>

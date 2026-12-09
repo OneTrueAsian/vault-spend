@@ -663,7 +663,15 @@
 .report-card-scroll { overflow-x: auto; overflow-y: hidden; max-width: 100%; min-width: 0; }
 .report-card-scroll > table.ledger { width: max-content; min-width: 100%; }
 .report-table-scroll.report-card-scroll:focus-visible { outline-offset: -2px; }
+/* A wide table in a card: tight cells, and the first and last columns stay in view (opaque, in the card's own colour) while the figures between them scroll. */
+.report-card-scroll { --sticky-bg: var(--card-bg, var(--surface)); }
+[data-palette="retro"] .report-card-scroll { --sticky-bg: var(--retro-window); }
+.report-card-scroll > table.ledger :is(th, td) { padding: 6px 8px; font-size: 12px; }
+.report-card-scroll > table.ledger :is(th, td):first-child { position: sticky; left: 0; z-index: 1; max-width: 120px; overflow: hidden; text-overflow: ellipsis; box-shadow: 1px 0 0 var(--border); }
+.report-card-scroll > table.ledger :is(th, td):last-child { position: sticky; right: 0; z-index: 1; box-shadow: -1px 0 0 var(--border); }
+.report-card-scroll > table.ledger :is(tbody, tfoot) td:is(:first-child, :last-child) { background-color: var(--sticky-bg); }
 @media print {
   .report-card-scroll { overflow: visible; }
   .report-card-scroll > table.ledger { width: 100%; }
+  .report-card-scroll > table.ledger :is(th, td):is(:first-child, :last-child) { position: static; box-shadow: none; max-width: none; }
 }

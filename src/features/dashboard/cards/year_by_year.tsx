@@ -39,7 +39,7 @@ export const yearByYear: CardModule = {
       return (
         <>
           {head}
-          <ScrollRegion className="table-scroll" label="Year by year, in full">
+          <ScrollRegion className="table-scroll report-card-scroll" label="Year by year, in full">
             <table className="ledger">
               <thead>
                 <tr>

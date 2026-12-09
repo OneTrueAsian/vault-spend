@@ -38,7 +38,7 @@ export const spendingByTagCard: CardModule = {
         {all.length === 0 ? (
           <p className="empty-state">No tags used in this range — add some from Transactions.</p>
         ) : detail === "full" ? (
-          <ScrollRegion className="table-scroll" label="Spending by tag, in full">{table}</ScrollRegion>
+          <ScrollRegion className="table-scroll report-card-scroll" label="Spending by tag, in full">{table}</ScrollRegion>
         ) : (
           table
         )}

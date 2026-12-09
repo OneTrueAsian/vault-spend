@@ -7,6 +7,7 @@ const theme = readFileSync(new URL("../../../themes/default.css", import.meta.ur
 describe("Reports card styles (VS-118)", () => {
   it("keeps the focus outline of a scroll frame visible and lets it print in full", () => {
     expect(cards).toMatch(/\.report-table-scroll\.report-card-scroll:focus-visible \{ outline-offset: -2px; \}/);
+    expect(cards).toContain("position: sticky; left: 0");
     expect(cards).toMatch(/@media print \{[^}]*\.report-card-scroll \{ overflow: visible; \}/);
   });
 
