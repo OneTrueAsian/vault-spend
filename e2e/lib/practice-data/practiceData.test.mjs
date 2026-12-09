@@ -247,6 +247,39 @@ describe.skipIf(!canBuild)("practice data covers every feature (COVERAGE.md)", (
     expect(count("SELECT DISTINCT substr(date, 1, 7) FROM transactions WHERE CAST(amount AS REAL) < 0 AND category <> 'Transfer' AND date < '2026-11-01'")).toBeGreaterThanOrEqual(12);
   });
 
+  it("Dashboard Reports cards: saved layout with every new card, two at Full detail (VS-118)", () => {
+    const saved = Object.fromEntries(query(db, "SELECT key, value FROM profile_ui_state WHERE key LIKE 'dashboard%'"));
+    const layout = JSON.parse(saved.dashboard_layout);
+    const cards = ["income_summary", "income_flow", "categories_by_month", "daily_spending", "spending_by_member", "spending_by_tag", "savings_rate_trend", "year_by_year", "net_worth_by_member",
+      "comparison_income", "comparison_spending", "comparison_savings", "comparison_investments", "comparison_debt"];
+    for (const id of cards) expect(layout, id).toContain(id);
+    expect(new Set(layout).size).toBe(layout.length);
+    expect(layout).toContain("stat_net_worth"); // the everyday cards stay
+    expect(JSON.parse(saved.dashboard_card_settings)).toEqual({ version: 2, cards: { daily_spending: { detail: "full" }, categories_by_month: { detail: "full" } } });
+  });
+
+  it("Dashboard Reports cards: people, tags and spending to show (VS-118)", () => {
+    const since = monthsBack(TODAY, 11);
+    expect(count(`SELECT 1 FROM transactions t JOIN transaction_tags g ON g.transaction_id = t.id WHERE CAST(t.amount AS REAL) < 0 AND t.date >= '${since}'`)).toBeGreaterThan(0);
+    expect(count(`SELECT DISTINCT member_id FROM transactions WHERE member_id IS NOT NULL AND CAST(amount AS REAL) < 0 AND date >= '${since}'`)).toBeGreaterThanOrEqual(2);
+    expect(count(`SELECT 1 FROM transactions WHERE CAST(amount AS REAL) > 0 AND category = 'Income' AND date >= '${since}'`)).toBeGreaterThan(0);
+  });
+
+  it("Dashboard Reports cards: a saved comparison setup so the five Compare cards are set up (VS-118)", () => {
+    const [[revision, format, payload]] = query(db, "SELECT revision, format_version, payload FROM comparison_setup WHERE id = 1");
+    expect([revision, format]).toEqual([1, 2]);
+    const setup = JSON.parse(payload);
+    expect(setup.formatVersion).toBe(2);
+    expect(setup.householdReferencePerson).toEqual({ kind: "owner" });
+    expect(setup.people[0].age.age).toEqual({ kind: "exact", age: 42 });
+    expect(Number(setup.income.householdTotal.value)).toBeGreaterThan(0);
+    expect(setup.spending.completenessConfirmed).toBe(true);
+    const classified = (list) => list.map((c) => c.source.id).sort((a, b) => a - b);
+    const idsOf = (sql) => query(db, sql).map(([id]) => id).sort((a, b) => a - b);
+    expect(classified(setup.investmentClasses)).toEqual(idsOf("SELECT id FROM accounts WHERE account_type = 'investment'"));
+    expect(classified(setup.debtClasses)).toEqual(idsOf("SELECT id FROM accounts WHERE account_type = 'loan'"));
+  });
+
   it("Settings: a rule", () => {
     expect(count("SELECT 1 FROM rules WHERE pattern = 'Shell Oil'")).toBe(1);
     expect(count("SELECT 1 FROM rules WHERE pattern LIKE '%Ferrywood%'")).toBe(0); // left for the rules walk-through

@@ -53,6 +53,24 @@ describe("HelpView", () => {
     expect(text).not.toContain("drag to reorder");
   });
 
+  it("explains the Reports cards on the Dashboard: adding them, Summary and Full detail, Open full report", () => {
+    const input = container.querySelector<HTMLInputElement>('input[type="search"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "put a report on the Dashboard");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const text = (container.textContent ?? "").replace(/\s+/g, " ");
+    expect(text).toContain("How do I put a report on the Dashboard?");
+    for (const label of ["Income, spending and savings rate", "Where income went", "Categories by month", "Daily spending", "Spending by person, over a period", "Spending by tag", "Savings rate", "Year by year", "Net worth by person", "Compare your income", "Compare your debt"]) {
+      expect(text, label).toContain(label);
+    }
+    expect(text).toContain("Full detail");
+    expect(text).toContain("Open full report");
+    expect(text).toContain("Back to Dashboard");
+    expect(text).toContain("Net worth by person opens Reports' Tags and people");
+    expect(text).not.toContain("Net worth by member");
+  });
+
   it("describes current property values without promising historical valuations", () => {
     const input = container.querySelector<HTMLInputElement>('input[type="search"]')!;
     act(() => {

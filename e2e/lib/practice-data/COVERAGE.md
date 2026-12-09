@@ -14,6 +14,11 @@ profile) and a line here, with its test.
 | Dashboard | To do: quiet account | H | "Old Checking" with one deposit 60 days ago |
 | Dashboard | Insights: large expense, category jump, duplicate | H | Home Depot $412.30; duplicate Chipotle pair; UAT ER bill |
 | Dashboard | Layout, hide amounts, sidebar, command palette | UI | Per-device view settings, nothing to seed |
+| Dashboard | Reports card: Income, spending and savings rate; Savings rate; Year by year | H | Saved layout holds the cards; 15 months of income (ACME payroll) and spending rows |
+| Dashboard | Reports card: Where income went; Categories by month (Full detail); Daily spending (Full detail) | H | Saved layout with the last two at Full detail (`dashboard_card_settings`); categorized and uncategorized spending in the last 12 months |
+| Dashboard | Reports card: Spending by person, over a period; Net worth by person | H | Alex and Jordan own spending rows; Jordan's accounts; Shared money |
+| Dashboard | Reports card: Spending by tag | H | Tagged spending rows ("bulk buy", "work") |
+| Dashboard | Reports cards: Compare your income, spending, savings, investments, debt | H | Saved comparison setup (owner age 42, typed income, spending completeness confirmed, every investment and loan account classified) with 12+ completed months; the setup itself can still be edited in Reports |
 | Dashboard | A layout saved by an older build, carried over | S | A rearranged layout with both old combined cards and no card sizes, plus the named layout "Sam's bills" |
 | Accounts | Every account type with explained balances | H | Checking, savings, two cards, three loans, investments; balances = start + rows |
 | Accounts | Reconcile against a statement balance | H | "Statement Checking": $2,896.60 covers its first four rows |
@@ -51,7 +56,7 @@ profile) and a line here, with its test.
 | Household | Empty state | F | No people |
 | Reports | Every tab, print and PDF | H | 15 months |
 | Reports → Transactions and back | Categories by month row opens its transactions; Back restores range and tab | H | categorized spending in the last 12 months, plus one Uncategorized spending row |
-| Reports | Comparisons with others your age | H + UI | 12+ completed months exist; the age setup is entered in the app |
+| Reports | Comparisons with others your age | H + UI | 12+ completed months exist; a starter setup is saved (see the Dashboard rows), and the age, income and account choices can be changed in the app |
 | Settings | Feature toggles | H, F | H has the opt-in features on; F has every default |
 | Settings | Profiles, switching | H, S, F | Three profiles in the registry |
 | Settings | Password protection | S | Plaintext with two backups, to protect live |

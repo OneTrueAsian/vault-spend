@@ -106,6 +106,16 @@ export const TAB_HELP: TabHelp[] = [
         ],
       },
       {
+        question: "How do I put a report on the Dashboard?",
+        steps: [
+          <>Open the <strong>Layout</strong> menu, choose <strong>Customize</strong>, then click <strong>+ Add widget</strong> and look under <strong>Reports</strong>.</>,
+          <>Cards there: <strong>Income, spending and savings rate</strong>, <strong>Where income went</strong>, <strong>Categories by month</strong>, <strong>Daily spending</strong>, <strong>Spending by person, over a period</strong>, <strong>Spending by tag</strong>, <strong>Savings rate</strong>, <strong>Year by year</strong> and <strong>Net worth by person</strong>. Each shows the same figures as its Reports page, over the date range you chose on Reports (Net worth by person has no range).</>,
+          <>Five more compare you with people your age: <strong>Compare your income</strong>, <strong>Compare your spending</strong>, <strong>Compare your savings</strong>, <strong>Compare your investments</strong> and <strong>Compare your debt</strong>. They need your details filled in once under Reports, Comparisons; until then they say so and point you there.</>,
+          <>Where a card can show more, its <strong>Summary</strong> or <strong>Full detail</strong> menu appears in Customize. Summary is the short version. <strong>Full detail</strong> shows everything the Reports page shows for it.</>,
+          <>Click <strong>Open full report</strong> on a card to open that report on the same date range. A <strong>Back to Dashboard</strong> bar at the top takes you straight back.</>,
+        ],
+      },
+      {
         question: "How do I keep an eye on spending like coffee or takeout?",
         steps: [
           <>Open <strong>+ Add widget</strong> and, under <strong>Pin a specific item</strong>, pick a <strong>Category</strong>, <strong>Tag</strong> or <strong>Saved filter</strong>, or type a <strong>Store</strong> name as it appears in your transactions.</>,
@@ -150,7 +160,7 @@ export const TAB_HELP: TabHelp[] = [
       <>The ring shows how many months of expenses your cash and savings cover, at your average spending over the last 90 days, against a goal of 6 months.</>,
       <>The spending-so-far card, named after this month (for example <strong>Spending in March 2026 so far</strong>), shows this month's spending by category, with how it compares to the same days last month. Click <strong>Everything else</strong> to open the smaller categories, and <strong>Show fewer</strong> to close them again. Under the bars, <strong>Biggest one-off cost</strong> names the largest single purchase.</>,
       <>The <strong>Savings goals</strong> card shows every goal's progress toward its target. An <strong>Insights</strong> feed surfaces things worth a look on its own: a category on pace to go over budget, a month-over-month jump, an unusually large charge, and good news too, like a category you meaningfully cut back on.</>,
-      <>The "View" links on cards open the matching tab: <strong>Top merchants</strong> opens Cash Flow's <strong>Look at one month</strong>, <strong>Open payoff planner</strong> opens Cash Flow's <strong>Debt payoff</strong>, <strong>Allocation</strong> opens Investments' <strong>Mix and targets</strong> and <strong>Net worth by member</strong> opens Reports' <strong>Tags and people</strong>.</>,
+      <>The "View" links on cards open the matching tab: <strong>Top merchants</strong> opens Cash Flow's <strong>Look at one month</strong>, <strong>Open payoff planner</strong> opens Cash Flow's <strong>Debt payoff</strong>, <strong>Allocation</strong> opens Investments' <strong>Mix and targets</strong> and <strong>Net worth by person</strong> opens Reports' <strong>Tags and people</strong>; on the Reports cards the link reads <strong>Open full report</strong>.</>,
       <>The <strong>Ask the Vault</strong> question box sits at the top of the page, under the title (beside <strong>Safe to spend</strong> when that is turned on and first; see FAQ), and people who are new here also see a <strong>Get started</strong> checklist.</>,
     ],
     tags: [

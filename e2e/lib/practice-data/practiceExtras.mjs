@@ -238,4 +238,33 @@ cur.execute("""INSERT INTO app_settings (id, budget_exclusion_enabled, auto_link
                VALUES (1, 1, 1, 1, 1, 1)
                ON CONFLICT(id) DO UPDATE SET budget_exclusion_enabled = 1, auto_link_transfers = 1, safe_to_spend_enabled = 1,
                                              envelope_caps_enabled = 1, rollover_enabled = 1""")
+
+# VS-118: the Dashboard shows the Reports cards (two at Full detail), and the comparison setup is saved so the five
+# Compare cards show figures. Spending, people and tags come from the rows above. Owner age 42, income typed by hand.
+import json
+cur.execute("INSERT OR REPLACE INTO profile_ui_state (key, value) VALUES ('dashboard_layout', ?)", (json.dumps([
+    "safe_to_spend", "stat_net_worth", "stat_cash", "stat_debt", "stat_investments", "needs_a_look", "insights", "runway",
+    "net_worth_trend", "spending_this_month", "month_budget", "upcoming_bills", "recent_transactions", "goals_overview",
+    "income_summary", "income_flow", "categories_by_month", "daily_spending", "spending_by_member", "spending_by_tag",
+    "savings_rate_trend", "year_by_year", "net_worth_by_member",
+    "comparison_income", "comparison_spending", "comparison_savings", "comparison_investments", "comparison_debt"]),))
+cur.execute("INSERT OR REPLACE INTO profile_ui_state (key, value) VALUES ('dashboard_card_settings', ?)",
+            (json.dumps({"version": 2, "cards": {"daily_spending": {"detail": "full"}, "categories_by_month": {"detail": "full"}}}),))
+def inv_class(name):
+    if "529" in name:
+        return "education"
+    return "retirement" if ("401" in name or "IRA" in name) else "taxable"
+cmp_setup = {
+    "formatVersion": 2,
+    "householdReferencePerson": {"kind": "owner"},
+    "people": [{"person": {"kind": "owner"}, "age": {"age": {"kind": "exact", "age": 42}, "confirmedOn": today.isoformat()}, "inHousehold": True}],
+    "income": {"householdMethod": "total", "householdTotal": {"value": "118000", "measuredOn": today.isoformat(), "explanation": "From last year's tax return"}, "perPerson": []},
+    "spending": {"period": None, "accountIds": [], "completenessConfirmed": True, "manualAnnual": None, "categoryMappings": []},
+    "savingsOverrides": [],
+    "investmentClasses": [{"source": {"kind": "account", "id": i}, "class": inv_class(n)} for i, n in cur.execute("SELECT id, name FROM accounts WHERE account_type = 'investment'").fetchall()],
+    "debtClasses": [{"source": {"kind": "account", "id": i}, "class": ("mortgage" if "Mortgage" in n else "student_loan" if "Student" in n else "vehicle" if "Car" in n else "other")} for i, n in cur.execute("SELECT id, name FROM accounts WHERE account_type = 'loan'").fetchall()],
+    "debtExclusions": [], "allocations": [], "balanceConfirmations": [], "manualOverrides": [], "cohortChoices": [], "universePreferences": [],
+}
+cur.execute("INSERT INTO comparison_setup (id, format_version, revision, payload, updated_at) VALUES (1, 2, 1, ?, ?)",
+            (json.dumps(cmp_setup), today.isoformat() + "T00:00:00Z"))
 `;
