@@ -88,6 +88,10 @@ const scrollingTables = () =>
         if (scrolls) {
           frame.scrollLeft = frame.scrollWidth;
           const row = table.querySelector("tbody tr");
+          // Pinned cells cover the figures that scroll under them, so every one must paint a fully opaque colour.
+          const seeThrough = [...table.querySelectorAll(":is(thead, tbody, tfoot) tr")].flatMap((tr) => [tr.firstElementChild, tr.lastElementChild])
+            .filter((cell) => { const m = getComputedStyle(cell).backgroundColor.match(/rgba?(([^)]*))/); const p = m ? m[1].split(",").map((v) => parseFloat(v)) : []; return p.length < 3 || (p.length === 4 && p[3] < 1); });
+          if (seeThrough.length) info.problems.push(`${seeThrough.length} pinned cell(s) are see-through (e.g. "${seeThrough[0].textContent}": ${getComputedStyle(seeThrough[0]).backgroundColor})`);
           const first = row.firstElementChild.getBoundingClientRect(), last = row.lastElementChild.getBoundingClientRect(), fr = frame.getBoundingClientRect();
           if (first.left < fr.left - 1 || first.right > fr.right + 1) info.problems.push("the first column scrolls out of view");
           if (last.right > fr.right + 1 || last.left < fr.left - 1) info.problems.push("the last column is cut off");

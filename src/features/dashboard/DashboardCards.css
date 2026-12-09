@@ -665,7 +665,8 @@
 .report-card-scroll > table.ledger { width: max-content; min-width: 100%; overflow: clip; }
 .report-table-scroll.report-card-scroll:focus-visible { outline-offset: -2px; }
 /* A wide table in a card: tight cells, and the first and last columns stay in view (opaque, in the card's own colour) while the figures between them scroll. */
-.report-card-scroll { --sticky-bg: var(--card-bg, var(--surface)); }
+/* Never --card-bg: in Futuristic that is a gradient, which is not a colour, so the pinned cells came out see-through. */
+.report-card-scroll { --sticky-bg: var(--surface); }
 [data-palette="retro"] .report-card-scroll { --sticky-bg: var(--retro-window); }
 .report-card-scroll > table.ledger :is(th, td) { padding: 6px 8px; font-size: 12px; }
 .report-card-scroll > table.ledger :is(th, td):first-child { position: sticky; left: 0; z-index: 1; box-sizing: border-box; width: 112px; min-width: 96px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; box-shadow: 1px 0 0 var(--border); }

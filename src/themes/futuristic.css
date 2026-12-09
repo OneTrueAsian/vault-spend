@@ -772,3 +772,6 @@
 .reduce-motion-row {
   margin-top: 10px;
 }
+
+/* A card's scrolling table pins its first and last columns over the figures; their colour must be solid (the card itself is a gradient, which cannot be one), and --surface is, in light and dark. */
+:where([data-palette="futuristic"]) .report-card-scroll { --sticky-bg: var(--surface); }

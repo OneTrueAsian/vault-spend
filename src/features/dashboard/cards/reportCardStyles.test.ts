@@ -28,4 +28,13 @@ describe("Reports card styles (VS-118)", () => {
     expect(sizing).toHaveLength(1);
     expect(buttons).toHaveLength(1);
   });
+
+  it("backs the pinned columns with a solid colour in every style, never the Futuristic gradient", () => {
+    expect(cards).not.toContain("--sticky-bg: var(--card-bg");
+    const futuristic = readFileSync(new URL("../../../themes/futuristic.css", import.meta.url), "utf8");
+    expect(futuristic).toContain(':where([data-palette="futuristic"]) .report-card-scroll { --sticky-bg: var(--surface); }');
+    expect(futuristic).toMatch(/--surface: #[0-9a-f]{6};/); // the solid colour that token resolves to
+    expect(theme).toContain('[data-theme="dark"] .report-card-scroll { --sticky-bg: #18283b');
+    expect(cards).toContain('[data-palette="retro"] .report-card-scroll { --sticky-bg: var(--retro-window); }');
+  });
 });
