@@ -14,7 +14,12 @@ import { observeRead, publishRead } from "../shared/native/observeRead";
 import { useFinancialRead } from "../shared/hooks/useFinancialRead";
 import type { DashboardSnapshot, ReportSummarySnapshot } from "../shared/native/financialContracts";
 import { FinancialReadState } from "../shared/native/FinancialReadState";
-import type { BudgetSnapshot } from "../shared/native/financialContracts";
+import type { BudgetSnapshot, ReportSnapshot } from "../shared/native/financialContracts";
+import { comparisonsNeeded, snapshotNeeded, startTabsFor, tabForPage, type DashboardReturn, type PageStartTab } from "./dashboardReturn";
+import { BackToDashboardBar } from "../features/reports/BackToDashboardBar";
+import { getComparisons, getComparisonSetup, useGeneration } from "../features/comparisons/api";
+import type { ComparisonsReport } from "../features/comparisons/types";
+import { presetRange, type RangePreset } from "../shared/lib/reportRange";
 import { PasswordNudge } from "../features/profiles/PasswordNudge";
 import { captureManualLockGeneration, useManualProfileLock } from "../features/profiles/useManualProfileLock";
 // Eager stylesheet modules keep the original cascade and prevent lazy views from reloading base rules.
@@ -259,11 +264,8 @@ import {
   type Theme,
 } from "../shared/native/appTypes";
 import type { SettingsGroupId } from "../shared/lib/settingsIndex";
-import type { CashFlowTab } from "../features/reports/CashFlowView";
-import type { ReportsTab } from "../features/reports/ReportsOverview";
 import { drillLedgerFilter, drillStillShown, type ReportDrill } from "../features/reports/reportReturn";
 import { ReportReturnBar } from "../features/reports/ReportReturnBar";
-import type { InvestmentsTab } from "../features/investments/InvestmentsView";
 
 const EMPTY_TRANSACTIONS: Transaction[] = [];
 const EMPTY_FLAGS: AnomalyFlag[] = [];
@@ -290,11 +292,16 @@ function App({
   const [activeTab, setActiveTab] = useState<Tab>(initialTab);
   /** The tab a Dashboard link asks a page to open on (VS-31). Forgotten as soon as that page is left, so the
    * sidebar always opens a page on its first tab. */
-  const [pageStartTab, setPageStartTab] = useState<{
-    cashflow?: CashFlowTab;
-    reports?: ReportsTab;
-    investments?: InvestmentsTab;
-  }>({});
+  const [pageStartTab, setPageStartTab] = useState<PageStartTab>({});
+  /** Set when a Dashboard card's "Open full report" link opened a page (VS-118): shows the way back, and the range the card was drawn for. */
+  const [dashboardReturn, setDashboardReturn] = useState<DashboardReturn>(null);
+  const [dashboardPreset, setDashboardPreset] = useState<RangePreset | undefined>(undefined);
+  useEffect(() => {
+    if (dashboardReturn && activeTab !== tabForPage(dashboardReturn.page)) {
+      setDashboardReturn(null);
+      setDashboardPreset(undefined);
+    }
+  }, [activeTab, dashboardReturn]);
   useEffect(() => {
     setPageStartTab((cur) => {
       const keep: typeof cur = {};
@@ -1458,6 +1465,37 @@ function App({
   // VS-46: a category watch's usual month comes from Budget's per-category spending for the 3 full months before
   // this one, fetched only while one is on the Dashboard.
   const [watchCategoryHistory, setWatchCategoryHistory] = useState<CategoryAmount[][] | null>(null);
+  // VS-118: the Reports cards share one snapshot (for the range Reports last used) and one comparisons read,
+  // each fetched only while the Dashboard is showing a card that needs it.
+  const dashboardReportRead = useFinancialRead<ReportSnapshot>();
+  const loadDashboardReport = dashboardReportRead.refresh;
+  const dashboardRange = presetRange(reportSelections.reportsPreset, new Date());
+  const dashboardRangeKey = `${dashboardRange.from.year}-${dashboardRange.from.month}..${dashboardRange.to.year}-${dashboardRange.to.month}`;
+  const wantsReportSnapshot = activeTab === "dashboard" && snapshotNeeded(layoutWidgets);
+  useEffect(() => {
+    if (!wantsReportSnapshot) return;
+    const { from, to } = presetRange(reportSelections.reportsPreset, new Date());
+    loadDashboardReport(dashboardRangeKey, (client) => client.report(from.year, from.month, to.year, to.month)).catch(() => {});
+  }, [wantsReportSnapshot, dashboardRangeKey, reportSelections.reportsPreset, dependentRevision, loadDashboardReport]);
+  const dashboardReportSnapshot = dashboardReportRead.data?.key === dashboardRangeKey ? dashboardReportRead.data.value : null;
+  const dashboardReportLoading = wantsReportSnapshot && !dashboardReportSnapshot && dashboardReportRead.state?.error == null;
+  const comparisonsGeneration = useGeneration();
+  const [dashboardComparisons, setDashboardComparisons] = useState<ComparisonsReport | null>(null);
+  const [comparisonsReload, setComparisonsReload] = useState(0);
+  const comparisonsRequest = useRef(0);
+  const wantsComparisons = activeTab === "dashboard" && comparisonsNeeded(layoutWidgets);
+  useEffect(() => {
+    if (comparisonsGeneration === null || !wantsComparisons) return;
+    const id = ++comparisonsRequest.current;
+    Promise.all([getComparisons(comparisonsGeneration), getComparisonSetup(comparisonsGeneration)])
+      .then(([response, setup]) => {
+        if (id !== comparisonsRequest.current) return;
+        // The two reads are separate calls; if the setup moved between them, read again.
+        if (setup.revision !== response.setupRevision) setComparisonsReload((n) => n + 1);
+        else setDashboardComparisons(response.report);
+      })
+      .catch(() => {});
+  }, [comparisonsGeneration, wantsComparisons, comparisonsReload, accounts, transactions, assets, familyMembers]);
   const watchesACategory = layoutWidgets.some((id) => id.startsWith("watch:category:"));
   useEffect(() => {
     if (activeTab !== "dashboard" || !watchesACategory) return;
@@ -2235,6 +2273,7 @@ function App({
             onSelect={(tab) => {
               // The sidebar's Accounts always shows every account, even when the idle-only list is already open.
               if (tab === "accounts") setAccountsIdleOnly(false);
+              setDashboardReturn(null);
               setActiveTab(tab);
               setSidebarExpanded(false);
             }}
@@ -2310,6 +2349,15 @@ function App({
             transactionData.error ? <TransactionReadState initial loading={false} error={transactionData.error.message} onRetry={() => void refresh().catch(() => {})} /> : <DataLoading />
           ) : (
           <>
+          {dashboardReturn && activeTab === tabForPage(dashboardReturn.page) && (
+            <BackToDashboardBar
+              onBack={() => {
+                setDashboardReturn(null);
+                setDashboardPreset(undefined);
+                setActiveTab("dashboard");
+              }}
+            />
+          )}
           {(activeTab === "dashboard" || activeTab === "accounts") && (
             <FinancialReadState label={activeTab === "dashboard" ? "Dashboard totals" : "Account trends"}
               initial={!dashboardSnapshot}
@@ -2343,6 +2391,16 @@ function App({
                 categories={usedCategories}
                 categoryIconMap={categoryIconMap}
                 topCategoriesData={topCategoriesData}
+                reportsPreset={reportSelections.reportsPreset}
+                reportSnapshot={dashboardReportSnapshot}
+                reportSnapshotLoading={dashboardReportLoading}
+                comparisons={dashboardComparisons}
+                onOpenReport={(target) => {
+                  setPageStartTab((cur) => startTabsFor(target, cur));
+                  setDashboardPreset(target.preset);
+                  setDashboardReturn({ page: target.page });
+                  setActiveTab(tabForPage(target.page));
+                }}
                 topMerchantsMonth={savedTopMerchantsMonth(topCategoriesMonth.year, topCategoriesMonth.month, new Date())}
                 layoutWidgets={layoutWidgets}
                 cardWidths={cardWidths}
@@ -3023,7 +3081,7 @@ function App({
             <Suspense fallback={null}>
               <ReportsView
                 initialTab={reportRestore?.view.tab ?? pageStartTab.reports}
-                initialPreset={reportRestore?.view.preset}
+                initialPreset={reportRestore?.view.preset ?? dashboardPreset}
                 focusCategory={reportRestore?.category}
                 preset={reportSelections.reportsPreset}
                 onSetPreset={(preset) => setReportSelection({ reportsPreset: preset })}
