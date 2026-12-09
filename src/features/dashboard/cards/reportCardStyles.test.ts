@@ -1,0 +1,23 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const cards = readFileSync(new URL("../DashboardCards.css", import.meta.url), "utf8");
+const theme = readFileSync(new URL("../../../themes/default.css", import.meta.url), "utf8");
+
+describe("Reports card styles (VS-118)", () => {
+  it("keeps the focus outline of a scroll frame visible and lets it print in full", () => {
+    expect(cards).toMatch(/\.report-table-scroll\.report-card-scroll:focus-visible \{ outline-offset: -2px; \}/);
+    expect(cards).toMatch(/@media print \{[^}]*\.report-card-scroll \{ overflow: visible; \}/);
+  });
+
+  it("gives every Reports card, Net worth by person included, the head band and its sizing in the Default theme", () => {
+    const lines = theme.split(/\r?\n/);
+    const band = lines.filter((l) => l.includes("> .card > .card-head") && l.includes("background"));
+    const sizing = lines.filter((l) => l.includes("box-sizing:border-box; min-height:48px") && l.includes('[data-widget-id="net_worth_by_member"] > .card > .card-head'));
+    const buttons = lines.filter((l) => l.includes(":is(button,select)") && l.includes('[data-widget-id="net_worth_by_member"] > .card > .card-head'));
+    expect(band).toHaveLength(2);
+    for (const l of band) expect(l).toContain('[data-widget-id="net_worth_by_member"]');
+    expect(sizing).toHaveLength(1);
+    expect(buttons).toHaveLength(1);
+  });
+});
