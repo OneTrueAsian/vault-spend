@@ -111,6 +111,14 @@ describe.skipIf(!canBuild)("practice data registry, profiles, files and README",
     expect(result.samBackupNames).toHaveLength(2);
   });
 
+  it("gives Sam a Dashboard saved before the combined cards were split, with one named layout (VS-113)", () => {
+    const sam = registry.profiles.find((p) => p.id === "sam-1").db_path;
+    const saved = Object.fromEntries(query(sam, "SELECT key, value FROM profile_ui_state WHERE key LIKE 'dashboard%'"));
+    expect(JSON.parse(saved.dashboard_layout)).toEqual(["stat_cash", "stat_net_worth", "needs_a_look", "budget_bills", "trend_spending", "recent_transactions"]);
+    expect(JSON.parse(saved.dashboard_custom_layouts)).toEqual([{ name: "Sam's bills", widgets: ["stat_cash", "budget_bills", "needs_a_look"] }]);
+    expect(saved.dashboard_card_settings).toBeUndefined();
+  });
+
   it("keeps Fresh start empty with every default", () => {
     const fresh = registry.profiles.find((p) => p.id === "fresh-2").db_path;
     expect(query(fresh, "SELECT COUNT(*) FROM transactions")[0][0]).toBe(0);

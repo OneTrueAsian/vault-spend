@@ -14,6 +14,7 @@ profile) and a line here, with its test.
 | Dashboard | To do: quiet account | H | "Old Checking" with one deposit 60 days ago |
 | Dashboard | Insights: large expense, category jump, duplicate | H | Home Depot $412.30; duplicate Chipotle pair; UAT ER bill |
 | Dashboard | Layout, hide amounts, sidebar, command palette | UI | Per-device view settings, nothing to seed |
+| Dashboard | A layout saved by an older build, carried over | S | A rearranged layout with both old combined cards and no card sizes, plus the named layout "Sam's bills" |
 | Accounts | Every account type with explained balances | H | Checking, savings, two cards, three loans, investments; balances = start + rows |
 | Accounts | Reconcile against a statement balance | H | "Statement Checking": $2,896.60 covers its first four rows |
 | Accounts | Check against a statement file | H | Practice Checking, Riverbend Checking, Harborview Brokerage + PDFs in `files/` |

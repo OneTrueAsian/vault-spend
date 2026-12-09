@@ -60,4 +60,11 @@ cur.execute(
 in_id = cur.lastrowid
 cur.execute("INSERT INTO transfer_links (out_transaction_id, in_transaction_id) VALUES (?, ?)", (out_id, in_id))
 tx(checking, days_ago(9), "SQ *CORNER BAKERY", -6.75, None)
+
+# VS-113: a Dashboard arranged in an older build, so opening Sam shows the upgrade: two combined cards, no card sizes,
+# and one named layout. Not any earlier default order, which would simply become the new default.
+cur.execute("INSERT INTO profile_ui_state (key, value) VALUES ('dashboard_layout', ?)",
+            ('["stat_cash","stat_net_worth","needs_a_look","budget_bills","trend_spending","recent_transactions"]',))
+cur.execute("INSERT INTO profile_ui_state (key, value) VALUES ('dashboard_custom_layouts', ?)",
+            ('[{"name":"Sam\\'s bills","widgets":["stat_cash","budget_bills","needs_a_look"]}]',))
 `;
