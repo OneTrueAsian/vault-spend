@@ -9,6 +9,7 @@ import { formatAmount, formatDisplayDate, toLocalIsoDate } from "../../shared/li
 import { PinToDashboardButton } from "../../shared/ui/PinToDashboardButton";
 import { ReportPrintActions } from "./ReportPrintActions";
 import { savingsRateByMonth } from "./savingsRate";
+import { heatmapRange } from "./dailySpend";
 import { inProgressNote, summaryFigures } from "./summaryFigures";
 import type { WidgetId } from "../../shared/lib/dashboardLayout";
 import { netWorthByMember, spendingByMember } from "../../shared/lib/memberBreakdowns";
@@ -579,8 +580,7 @@ export function ReportsOverview({
   // The heatmap only ever shows days that have actually happened — a range
   // whose "to" month is the current one (every preset but "last month")
   // would otherwise pad out the rest of this month with meaningless zeros.
-  const heatmapFrom = monthStartDate(from);
-  const heatmapTo = [rangeEnd, todayIso].sort()[0];
+  const { from: heatmapFrom, to: heatmapTo } = heatmapRange(from, to, todayIso);
 
   const inRange = transactions.filter((t) => inMonthRange(t.date, from, to));
   const memberRows = spendingByMember(inRange);
