@@ -67,6 +67,14 @@ try {
   }
   await deleteBtn.click();
 
+  // Delete asks first: the layout is still there until the person confirms.
+  const confirmBox = await app.browser.$("[data-delete-layout-confirm]");
+  await confirmBox.waitForExist({ timeout: 5000, timeoutMsg: "expected Delete to ask before removing the layout" });
+  if (!(await optionLabels()).includes("Weekly check-in")) {
+    throw new Error("the layout must not be deleted before the person confirms");
+  }
+  await (await confirmBox.$("button=Delete")).click();
+
   await app.browser.waitUntil(
     async () => {
       return !(await optionLabels()).includes("Weekly check-in");

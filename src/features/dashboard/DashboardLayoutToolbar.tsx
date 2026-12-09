@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { useAutoCancelDelete } from "../../shared/hooks/useAutoCancelDelete";
 import { MenuSelect } from "../../shared/ui/MenuSelect";
 import { LAYOUT_PRESETS, LAYOUT_PRESET_LABELS, LAYOUT_PRESET_WIDTHS, type CardWidths, type LayoutPresetKey, type WidgetId } from "../../shared/lib/dashboardLayout";
 import type { useDashboardLayoutCustomization } from "./useDashboardLayoutCustomization";
@@ -18,6 +20,11 @@ export function DashboardLayoutToolbar({
   layout: ReturnType<typeof useDashboardLayoutCustomization>;
 }) {
   const { customizeMode, setCustomizeMode, customPresets, savingLayout, setSavingLayout, newLayoutName, setNewLayoutName, saveCurrentLayout, deleteCustomLayout } = layout;
+  /** The saved layout the Delete button is asking about; any other value (or the layout changing) means no question is open. */
+  const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
+  useAutoCancelDelete(confirmingDelete, () => setConfirmingDelete(null));
+  const savedName = presetKey.startsWith("custom:") ? presetKey.slice("custom:".length) : "";
+  const nameTaken = customPresets.some((p) => p.name === newLayoutName.trim());
   return (
     <div className="dashboard-toolbar">
       <MenuSelect
@@ -59,7 +66,7 @@ export function DashboardLayoutToolbar({
               placeholder='e.g. "Weekly check-in"'
             />
             <button type="submit" className="btn-sm" disabled={!newLayoutName.trim()}>
-              Save
+              {nameTaken ? "Replace" : "Save"}
             </button>
             <button
               type="button"
@@ -73,22 +80,36 @@ export function DashboardLayoutToolbar({
             </button>
             {/* VS-68: what the greyed-out Save is waiting for. */}
             {!newLayoutName.trim() && <small className="field-problem" role="status" data-layout-name-missing>Enter a name for this layout.</small>}
+            {nameTaken && <small className="field-problem" role="status" data-layout-name-taken>A saved layout is already called "{newLayoutName.trim()}". Saving will replace it.</small>}
           </form>
         ) : (
           <button type="button" className="modal-secondary btn-sm" onClick={() => setSavingLayout(true)}>
             + Save as
           </button>
         ))}
-      {presetKey.startsWith("custom:") && (
-        <button
-          type="button"
-          className="modal-secondary btn-sm"
-          title="Delete this saved layout"
-          onClick={() => deleteCustomLayout(presetKey.slice("custom:".length))}
-        >
-          Delete
-        </button>
-      )}
+      {presetKey.startsWith("custom:") &&
+        (confirmingDelete === savedName ? (
+          <span className="saved-filter-form" data-delete-layout-confirm>
+            <span className="modal-message-secondary">Delete "{savedName}"? This can't be undone.</span>
+            <button type="button" className="modal-secondary btn-sm" onClick={() => setConfirmingDelete(null)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn-danger btn-sm"
+              onClick={() => {
+                setConfirmingDelete(null);
+                deleteCustomLayout(savedName);
+              }}
+            >
+              Delete
+            </button>
+          </span>
+        ) : (
+          <button type="button" className="modal-secondary btn-sm" title="Delete this saved layout" onClick={() => setConfirmingDelete(savedName)}>
+            Delete
+          </button>
+        ))}
       {customizeMode && (
         <>
           <button type="button" className="modal-secondary btn-sm" onClick={onOpenAddWidget}>

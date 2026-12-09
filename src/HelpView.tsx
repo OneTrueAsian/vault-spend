@@ -117,8 +117,8 @@ export const TAB_HELP: TabHelp[] = [
         question: "How do I save my own layout?",
         steps: [
           <>After customizing, the Layout menu shows "Custom (unsaved)".</>,
-          <>Click <strong>+ Save as</strong> and give it a name.</>,
-          <>Pick it from the Layout menu any time, next to the built-in Default, Bills Focus and Investor Focus, or select it and click <strong>Delete</strong> to remove it.</>,
+          <>Click <strong>+ Save as</strong> and give it a name. If a saved layout already has that name, the button changes to <strong>Replace</strong>.</>,
+          <>Pick it from the Layout menu any time, next to the built-in Default, Bills Focus and Investor Focus, or select it and click <strong>Delete</strong> to remove it. You'll be asked to confirm first.</>,
         ],
       },
       {

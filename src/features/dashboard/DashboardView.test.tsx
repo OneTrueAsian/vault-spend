@@ -1756,6 +1756,70 @@ describe("saved layouts and card widths (VS-116)", () => {
       expectedGeneration: 1,
     });
   });
+
+  describe("warnings before replacing or deleting a saved layout", () => {
+    const button = (text: string) => [...container.querySelectorAll("button")].find((b) => b.textContent === text);
+    /** Every value written to the saved-layouts key so far (loading may already write once or twice). */
+    const savedWrites = () =>
+      (invokeMock.mock.calls as unknown as [string, { key?: string; value?: string } | undefined][])
+        .filter(([cmd, args]) => cmd === "set_profile_ui_state" && args?.key === "dashboard_custom_layouts")
+        .map(([, args]) => args!.value!);
+    const wide = { name: "Wide", version: 2, widgets: ["runway"], widths: { runway: 12 } };
+    const typeName = (name: string) => {
+      const input = container.querySelector<HTMLInputElement>(".saved-filter-form input")!;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, name);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+    async function openSaveAs() {
+      stored([wide]);
+      await render(props({ layoutWidgets: ["runway", "insights"], cardWidths: {} }));
+      act(() => button("+ Save as")!.click());
+    }
+
+    it("says a name is already in use, and the button then says Replace", async () => {
+      await openSaveAs();
+      typeName("Mine");
+      expect(container.querySelector("[data-layout-name-taken]")).toBeNull();
+      expect(button("Save")).toBeDefined();
+      typeName("Wide");
+      expect(container.querySelector("[data-layout-name-taken]")!.textContent).toBe('A saved layout is already called "Wide". Saving will replace it.');
+      expect(button("Replace")).toBeDefined();
+      expect(button("Save")).toBeUndefined();
+    });
+
+    it("still replaces the old layout when the person chooses Replace", async () => {
+      await openSaveAs();
+      typeName("Wide");
+      await act(async () => container.querySelector<HTMLFormElement>(".saved-filter-form")!.requestSubmit());
+      expect(JSON.parse(savedWrites().at(-1)!)).toEqual([{ name: "Wide", widgets: ["runway", "insights"], widths: {}, version: 2 }]);
+    });
+
+    it("asks before deleting, and keeps the layout on Cancel", async () => {
+      stored([wide]);
+      await render(props({ layoutWidgets: ["runway"], cardWidths: { runway: 12 } }));
+      const writesBefore = savedWrites().length;
+      act(() => button("Delete")!.click());
+      expect(container.querySelector("[data-delete-layout-confirm]")!.textContent).toContain('Delete "Wide"?');
+      expect(savedWrites()).toHaveLength(writesBefore);
+      act(() => button("Cancel")!.click());
+      expect(container.querySelector("[data-delete-layout-confirm]")).toBeNull();
+      expect(button("Delete")).toBeDefined();
+      expect(savedWrites()).toHaveLength(writesBefore);
+    });
+
+    it("deletes the layout only after the second click", async () => {
+      stored([wide]);
+      await render(props({ layoutWidgets: ["runway"], cardWidths: { runway: 12 } }));
+      const writesBefore = savedWrites().length;
+      act(() => button("Delete")!.click());
+      expect(savedWrites()).toHaveLength(writesBefore);
+      await act(async () => button("Delete")!.click());
+      expect(savedWrites()).toHaveLength(writesBefore + 1);
+      expect(savedWrites().at(-1)).toBe("[]");
+    });
+  });
 });
 
 describe("12-column grid and card sizes (VS-115)", () => {
