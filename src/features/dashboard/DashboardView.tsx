@@ -26,7 +26,6 @@ import type {
 import { DonutChart, LineChart, ProgressRing, Sparkline, fmtMoneyShort } from "../../shared/ui/charts";
 import { CategoryBars, type CategoryBarRow } from "../../shared/ui/CategoryBars";
 import type { CashFlowTab } from "../reports/CashFlowView";
-import type { ReportsTab } from "../reports/ReportsOverview";
 import type { InvestmentsTab } from "../investments/InvestmentsView";
 import { StatDetailPanel } from "../../shared/ui/StatDetailPanel";
 import { formatAmount, formatDisplayDate, toLocalIsoDate } from "../../shared/lib/format";
@@ -229,8 +228,8 @@ export function DashboardView({
    * carries only a current value, no history — see `total_assets_value` in
    * the core crate for the full reasoning). */
   assetsTotal: number;
-  /** Only needed for the "Net worth by member" pinned-report widget, same
-   * data `netWorthByMember` already reduces on the Reports tab. */
+  /** Net worth by person card: the manually-tracked assets it splits by owner, same data
+   * `netWorthByMember` reduces on the Reports page. */
   assets: Asset[];
   /** Only needed for the "Allocation" pinned-report widget. Already fetched
    * unconditionally at launch (see App.tsx), so pinning it costs no extra
@@ -276,7 +275,6 @@ export function DashboardView({
   onOpenBudget: () => void;
   onOpenCashFlow: (tab?: CashFlowTab) => void;
   onOpenInvestments: (tab?: InvestmentsTab) => void;
-  onOpenReports: (tab?: ReportsTab) => void;
   onOpenAccounts: () => void;
   /** Opens Accounts listing only the accounts that have gone quiet (the To do "Check accounts" row). Falls back to `onOpenAccounts`. */
   onOpenIdleAccounts?: () => void;

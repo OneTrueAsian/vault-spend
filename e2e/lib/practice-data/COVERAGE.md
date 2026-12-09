@@ -17,8 +17,9 @@ profile) and a line here, with its test.
 | Dashboard | Reports card: Income, spending and savings rate; Savings rate; Year by year | H | Saved layout holds the cards; 15 months of income (ACME payroll) and spending rows |
 | Dashboard | Reports card: Where income went; Categories by month (Full detail); Daily spending (Full detail) | H | Saved layout with the last two at Full detail (`dashboard_card_settings`); categorized and uncategorized spending in the last 12 months |
 | Dashboard | Reports card: Spending by person, over a period; Net worth by person | H | Alex and Jordan own spending rows; Jordan's accounts; Shared money |
-| Dashboard | Reports card: Spending by tag | H | Tagged spending rows ("bulk buy", "work") |
-| Dashboard | Reports cards: Compare your income, spending, savings, investments, debt | H | Saved comparison setup (owner age 42, typed income, spending completeness confirmed, every investment and loan account classified) with 12+ completed months; the setup itself can still be edited in Reports |
+| Dashboard | Reports card: Spending by tag | H | Tagged spending rows: "bulk buy", "work", and "family night" on three rows in earlier months |
+| Dashboard | Reports cards: Compare your income, spending, savings, investments, debt | H | Saved comparison setup (owner age 42, typed income, spending completeness confirmed, every investment and loan account classified, savings, investments and debt balances confirmed) with 12+ completed months; the setup itself can still be edited in Reports |
+| Dashboard | Reports cards: Compare cards before Comparisons is set up | UI | The main household has a saved setup, so this case needs one by hand: open Fresh start, add a Compare card from Add widget (it says to open the full report to set this up), or clear the saved setup in Reports, Comparisons |
 | Dashboard | A layout saved by an older build, carried over | S | A rearranged layout with both old combined cards and no card sizes, plus the named layout "Sam's bills" |
 | Accounts | Every account type with explained balances | H | Checking, savings, two cards, three loans, investments; balances = start + rows |
 | Accounts | Reconcile against a statement balance | H | "Statement Checking": $2,896.60 covers its first four rows |

@@ -261,7 +261,10 @@ describe.skipIf(!canBuild)("practice data covers every feature (COVERAGE.md)", (
   it("Dashboard Reports cards: people, tags and spending to show (VS-118)", () => {
     const since = monthsBack(TODAY, 11);
     expect(count(`SELECT 1 FROM transactions t JOIN transaction_tags g ON g.transaction_id = t.id WHERE CAST(t.amount AS REAL) < 0 AND t.date >= '${since}'`)).toBeGreaterThan(0);
-    expect(count(`SELECT DISTINCT member_id FROM transactions WHERE member_id IS NOT NULL AND CAST(amount AS REAL) < 0 AND date >= '${since}'`)).toBeGreaterThanOrEqual(2);
+    expect(count(`SELECT DISTINCT member_id FROM transactions WHERE member_id IS NOT NULL AND CAST(amount AS REAL) < 0 AND category <> 'Transfer' AND date >= '${since}'`)).toBeGreaterThanOrEqual(2);
+    const perTag = query(db, `SELECT g.tag, COUNT(*) FROM transactions t JOIN transaction_tags g ON g.transaction_id = t.id WHERE CAST(t.amount AS REAL) < 0 AND t.date >= '${since}' GROUP BY g.tag`);
+    expect(perTag.length).toBeGreaterThanOrEqual(3);
+    expect(perTag.filter(([, n]) => n > 1).length).toBeGreaterThanOrEqual(1);
     expect(count(`SELECT 1 FROM transactions WHERE CAST(amount AS REAL) > 0 AND category = 'Income' AND date >= '${since}'`)).toBeGreaterThan(0);
   });
 
@@ -274,6 +277,7 @@ describe.skipIf(!canBuild)("practice data covers every feature (COVERAGE.md)", (
     expect(setup.people[0].age.age).toEqual({ kind: "exact", age: 42 });
     expect(Number(setup.income.householdTotal.value)).toBeGreaterThan(0);
     expect(setup.spending.completenessConfirmed).toBe(true);
+    expect(setup.balanceConfirmations.map((c) => c.metric).sort()).toEqual(["debt", "investments", "savings"]);
     const classified = (list) => list.map((c) => c.source.id).sort((a, b) => a - b);
     const idsOf = (sql) => query(db, sql).map(([id]) => id).sort((a, b) => a - b);
     expect(classified(setup.investmentClasses)).toEqual(idsOf("SELECT id FROM accounts WHERE account_type = 'investment'"));

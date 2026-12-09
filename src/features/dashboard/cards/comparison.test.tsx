@@ -95,10 +95,17 @@ describe("comparison cards (VS-118)", () => {
           const v = view(m, status);
           show(<ComparisonCard view={v} onExplore={vi.fn()} onChooseUniverse={vi.fn()} onChooseCohort={vi.fn()} />);
           const pageNotice = q("[data-cmp-notice]");
+          const pageTitle = q("[data-cmp-notice] strong");
           const pageYou = q("[data-cmp-local]") ?? null;
           const pageDiff = q("[data-cmp-difference]") ?? null;
           card(id, ctx({ comparisons: report([v]) }));
-          expect(q("[data-cmp-notice]")).toBe(pageNotice);
+          // Two notices point at page-only controls ("Pick the one to use", "Review it under Your details below"); on a card they say where to go.
+          if (status === "incomplete" || status === "cohort_choice_required") {
+            expect(q("[data-cmp-notice] strong")).toBe(pageTitle);
+            expect(q("[data-cmp-notice]")).not.toBe(pageNotice);
+            expect(q("[data-cmp-notice]")).toContain("Open the full report");
+            expect(q("[data-cmp-notice]")).not.toMatch(/Your details below|Pick the one/);
+          } else expect(q("[data-cmp-notice]")).toBe(pageNotice);
           const cardYou = container.querySelector("[data-cmp-you]") ? q("[data-cmp-you]")! + q("[data-cmp-unit]")! : null;
           expect(cardYou).toBe(pageYou);
           expect(q("[data-cmp-difference]") ?? null).toBe(pageDiff);
@@ -116,11 +123,26 @@ describe("comparison cards (VS-118)", () => {
 
       it("says a hidden comparison is hidden", () => {
         card(id, ctx({ comparisons: report([hidden(m)]) }));
-        expect(container.textContent).toContain("One comparison is hidden until you add the details it needs.");
+        expect(container.textContent).toContain("This comparison is hidden until you add the details it needs. Open the full report to add them.");
         expect(container.querySelector("button")).toBeNull();
       });
     });
   }
+
+  it("says who is in the official figure when only people who hold it are counted", () => {
+    const v = { ...view("investments"), result: result("investments", "comparable", { localValue: "120000", reference: adjusted({ metric: "investments", universe: "holders" }), dollarDifference: "-15000", percentDifference: "-12.5" }) };
+    card("comparison_investments", ctx({ comparisons: report([v]) }));
+    expect(container.textContent).toContain("Only people who hold this are in the official figure.");
+    card("comparison_income", ctx({ comparisons: report([view("income")]) }));
+    expect(container.textContent).not.toContain("Only people who hold this");
+  });
+
+  it("labels a balance in plain words, not \"You balance\"", () => {
+    card("comparison_investments", ctx({ comparisons: report([view("investments")]) }));
+    expect(container.querySelector("[data-cmp-you]")?.parentElement?.querySelector(".stat-label")?.textContent).toBe("Your balance");
+    card("comparison_income", ctx({ comparisons: report([view("income")]) }));
+    expect(container.querySelector("[data-cmp-you]")?.parentElement?.querySelector(".stat-label")?.textContent).toBe("You per year");
+  });
 
   it("picks its own metric's card, not the first one", () => {
     const cards = METRICS.map((m) => view(m));

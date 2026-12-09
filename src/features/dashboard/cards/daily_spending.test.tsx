@@ -125,6 +125,19 @@ describe("daily_spending card (VS-118)", () => {
     expect(container.querySelector("[data-daily-grid]")!.closest(".table-scroll")).not.toBeNull();
   });
 
+  it("gives the grid a text equivalent: one row per day with spending, with the amounts masked by the formatter", () => {
+    card(ctx(), "full");
+    const rows = [...container.querySelectorAll("table tbody tr")].map((r) => [...r.querySelectorAll("td")].map((td) => td.textContent));
+    expect(rows).toEqual([
+      [formatDisplayDate("2026-11-02"), "$1,200.00"],
+      [formatDisplayDate("2026-11-05"), "$300.00"],
+      [formatDisplayDate("2026-11-09"), "$300.00"],
+    ]);
+    expect(container.querySelector("table caption")?.textContent).toBe("Daily spending totals");
+    card(ctx({ formatAmount: () => "•••" }), "full");
+    expect([...container.querySelectorAll("table tbody tr td:last-child")].map((td) => td.textContent)).toEqual(["•••", "•••", "•••"]);
+  });
+
   it("opens scrolled to the newest weeks", () => {
     const spy = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(900);
     try {

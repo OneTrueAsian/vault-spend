@@ -52,7 +52,7 @@ export const categoriesByMonth: CardModule = {
     return (
       <>
         {head}
-        <ScrollRegion className="report-table-scroll" label="Spending by category and month table">
+        <ScrollRegion className="report-table-scroll report-card-scroll" label="Spending by category and month table">
           <table className={months.length > 6 ? "ledger report-table report-table-wide" : "ledger report-table"} data-card-detail>
             <thead>
               <tr>

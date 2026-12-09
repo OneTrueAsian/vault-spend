@@ -1,3 +1,4 @@
+import { STATS_GRID_STYLE } from "./statsGrid";
 import { buildCategoryTable, monthKeys, periodLabel, presetRange } from "../../../shared/lib/reportRange";
 import { buildSankeyData } from "../../../shared/lib/sankey";
 import { ScrollRegion } from "../../../shared/ui/ScrollRegion";
@@ -33,7 +34,7 @@ export const incomeFlow: CardModule = {
     return (
       <>
         {head}
-        <div className="stats" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
+        <div className="stats card-stats" style={STATS_GRID_STYLE}>
           <div className="stat tint-blue">
             <span className="stat-value" data-flow-income>{money(income)}</span>
             <span className="stat-label">Income</span>

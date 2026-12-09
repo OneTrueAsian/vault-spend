@@ -1,8 +1,15 @@
+import { STATS_GRID_STYLE } from "./statsGrid";
 import type { FixedWidgetId } from "../../../shared/lib/dashboardLayout";
 import { STATISTIC } from "../../comparisons/ComparisonCard";
 import { ageGroupLabel, cardNotice, differenceText, formatWhole, metricTitle, referencePeriodLabel, unitSuffix } from "../../comparisons/format";
 import type { MetricId } from "../../comparisons/types";
 import type { CardModule } from "./types";
+
+/** The page's notices for these two statuses send the person to controls only the page has, so on a card they say where to go. */
+const CARD_NOTICE_BODY: Partial<Record<string, string>> = {
+  cohort_choice_required: "The age range you entered covers more than one age group in the official figures. Open the full report to pick the one to use.",
+  incomplete: "Some of what makes up your figure is unassigned or not yet confirmed, so there is no peer comparison yet. Open the full report to review it.",
+};
 
 /** One comparison, drawn from the same CardView the Reports page's comparison card is: your figure, the peer figure
  * and the difference come from the existing formatters, never recomputed. One card for each metric. */
@@ -27,10 +34,11 @@ function comparisonCard(id: FixedWidgetId, which: MetricId): CardModule {
 
       const view = ctx.comparisons.cards.find((c) => c.result.metric === which);
       if (!view) return message("Nothing can be compared yet.");
-      if (!view.visible) return message("One comparison is hidden until you add the details it needs.");
+      if (!view.visible) return message("This comparison is hidden until you add the details it needs. Open the full report to add them.");
 
       const { result, metric } = view;
-      const notice = cardNotice(result);
+      const pageNotice = cardNotice(result);
+      const notice = pageNotice && { ...pageNotice, body: CARD_NOTICE_BODY[result.status] ?? pageNotice.body };
       const adjusted = result.reference;
       // As on the page: a benchmark gap still shows the person's own total, but only a confirmed one.
       const trusted = result.status !== "unavailable" || metric.completeness === "confirmed";
@@ -41,10 +49,10 @@ function comparisonCard(id: FixedWidgetId, which: MetricId): CardModule {
         <>
           {head(adjusted ? `Ages ${ageGroupLabel(adjusted.reference.ageMin, adjusted.reference.ageMax)} · ${referencePeriodLabel(adjusted.reference.period)}` : undefined)}
           {shown !== null && (
-            <div className="stats" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
+            <div className="stats card-stats" style={STATS_GRID_STYLE}>
               <div className="stat tint-blue">
                 <span className="stat-value" data-cmp-you>{formatWhole(shown)}</span>
-                <span className="stat-label">You <span data-cmp-unit>{unitSuffix(metric.unit)}</span></span>
+                <span className="stat-label">{metric.unit === "usd_balance" ? "Your" : "You"} <span data-cmp-unit>{unitSuffix(metric.unit)}</span></span>
               </div>
               {comparing && (
                 <div className="stat tint-accent">

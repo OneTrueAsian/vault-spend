@@ -76,6 +76,11 @@ if costco:
     for cat, amt, note in (("Groceries", "-120.40", None), ("Household", "-66.00", "Paper towels and cleaning")):
         cur.execute("INSERT INTO transaction_splits (transaction_id, category, amount, note) VALUES (?,?,?,?)", (costco, cat, amt, note))
     cur.execute("INSERT INTO transaction_tags (transaction_id, tag) VALUES (?, 'bulk buy')", (costco,))
+# A third tag with more than one spending row, in earlier months, so Spending by tag has a real list to show.
+for back, desc, amt in ((40, "Pizza Palace", 38.50), (70, "Family Bowling", 52.00), (100, "Birthday Cake Shop", 27.25)):
+    party = ptx(checking, days_ago(back), desc, -amt, "Gifts")
+    if party:
+        cur.execute("INSERT INTO transaction_tags (transaction_id, tag) VALUES (?, 'family night')", (party,))
 
 # An account that has gone quiet.
 cur.execute("INSERT INTO accounts (name, account_type, starting_balance, institution, mask) VALUES ('Old Checking', 'checking', '300.00', 'Regional Bank', '0912')")
@@ -240,7 +245,7 @@ cur.execute("""INSERT INTO app_settings (id, budget_exclusion_enabled, auto_link
                                              envelope_caps_enabled = 1, rollover_enabled = 1""")
 
 # VS-118: the Dashboard shows the Reports cards (two at Full detail), and the comparison setup is saved so the five
-# Compare cards show figures. Spending, people and tags come from the rows above. Owner age 42, income typed by hand.
+# Compare cards show figures (the balance ones need the confirmations below). Spending, people and tags come from the rows above. Owner age 42, income typed by hand.
 import json
 cur.execute("INSERT OR REPLACE INTO profile_ui_state (key, value) VALUES ('dashboard_layout', ?)", (json.dumps([
     "safe_to_spend", "stat_net_worth", "stat_cash", "stat_debt", "stat_investments", "needs_a_look", "insights", "runway",
@@ -263,7 +268,9 @@ cmp_setup = {
     "savingsOverrides": [],
     "investmentClasses": [{"source": {"kind": "account", "id": i}, "class": inv_class(n)} for i, n in cur.execute("SELECT id, name FROM accounts WHERE account_type = 'investment'").fetchall()],
     "debtClasses": [{"source": {"kind": "account", "id": i}, "class": ("mortgage" if "Mortgage" in n else "student_loan" if "Student" in n else "vehicle" if "Car" in n else "other")} for i, n in cur.execute("SELECT id, name FROM accounts WHERE account_type = 'loan'").fetchall()],
-    "debtExclusions": [], "allocations": [], "balanceConfirmations": [], "manualOverrides": [], "cohortChoices": [], "universePreferences": [],
+    "debtExclusions": [], "allocations": [],
+    # Balances are only compared once the person says the accounts behind them are complete and current.
+    "balanceConfirmations": [{"metric": m, "confirmedOn": today.isoformat()} for m in ("savings", "investments", "debt")], "manualOverrides": [], "cohortChoices": [], "universePreferences": [],
 }
 cur.execute("INSERT INTO comparison_setup (id, format_version, revision, payload, updated_at) VALUES (1, 2, 1, ?, ?)",
             (json.dumps(cmp_setup), today.isoformat() + "T00:00:00Z"))

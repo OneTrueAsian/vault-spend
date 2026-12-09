@@ -15,6 +15,7 @@ vi.mock("../../../shared/hooks/useFinancialRead", () => ({
 
 import { ReportsOverview } from "../../reports/ReportsOverview";
 import { incomeSummary } from "./income_summary";
+import { STATS_GRID_STYLE } from "./statsGrid";
 import type { CardContext } from "./types";
 
 function snapshot(preset: RangePreset, income: string, expense: string): ReportSnapshot {
@@ -67,6 +68,14 @@ describe("income_summary card (VS-118)", () => {
     expect(container.textContent).toContain("Last 6 months: Jun ’26 – Nov ’26");
     expect(values()).toEqual(["$3,000.00", "$1,200.00", "$1,800.00", "60%"]);
     for (const label of ["Income", "Spending", "Income minus spending", "Savings rate"]) expect(container.textContent).toContain(label);
+  });
+
+  it("keeps each amount on one line: the figures grid uses the shared wide-enough columns", () => {
+    card(ctx());
+    const grid = container.querySelector<HTMLElement>(".stats")!;
+    expect(grid.classList.contains("card-stats")).toBe(true);
+    expect(grid.style.gridTemplateColumns).toBe(STATS_GRID_STYLE.gridTemplateColumns);
+    expect(grid.style.gridTemplateColumns).not.toContain("140px");
   });
 
   it("follows the saved range", () => {

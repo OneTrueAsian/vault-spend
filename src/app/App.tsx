@@ -1487,12 +1487,14 @@ function App({
   const [dashboardComparisonsConfigured, setDashboardComparisonsConfigured] = useState<boolean | null>(null);
   const [comparisonsReload, setComparisonsReload] = useState(0);
   const comparisonsRequest = useRef(0);
+  // Set once a read has come back, so a reload keeps showing the last figures instead of flashing "Loading…".
+  const comparisonsHeld = useRef(false);
   const wantsComparisons = activeTab === "dashboard" && comparisonsNeeded(layoutWidgets);
   useEffect(() => {
     if (comparisonsGeneration === null || !wantsComparisons) return;
     const id = ++comparisonsRequest.current;
     setComparisonsFailed(false);
-    setDashboardComparisonsConfigured(null);
+    if (!comparisonsHeld.current) setDashboardComparisonsConfigured(null);
     Promise.all([getComparisons(comparisonsGeneration), getComparisonSetup(comparisonsGeneration)])
       .then(([response, setup]) => {
         if (id !== comparisonsRequest.current) return;
@@ -1502,6 +1504,7 @@ function App({
           const loaded = comparisonsFromResponse(response);
           setDashboardComparisons(loaded.report);
           setDashboardComparisonsConfigured(loaded.configured);
+          comparisonsHeld.current = true;
           setComparisonsFailed(loaded.failed);
         }
       })
@@ -2434,10 +2437,6 @@ function App({
                 onOpenInvestments={(tab) => {
                   setPageStartTab({ investments: tab });
                   setActiveTab("investments");
-                }}
-                onOpenReports={(tab) => {
-                  setPageStartTab({ reports: tab });
-                  setActiveTab("reports");
                 }}
                 onOpenAccounts={() => setActiveTab("accounts")}
                 onOpenIdleAccounts={() => {

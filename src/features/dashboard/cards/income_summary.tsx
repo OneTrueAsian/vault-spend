@@ -1,3 +1,4 @@
+import { STATS_GRID_STYLE } from "./statsGrid";
 import { monthEndDate, monthKeys, periodLabel, presetRange } from "../../../shared/lib/reportRange";
 import { inProgressNote, summaryFigures } from "../../reports/summaryFigures";
 import type { CardModule } from "./types";
@@ -28,7 +29,7 @@ export const incomeSummary: CardModule = {
     return (
       <>
         {head}
-        <div className="stats" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
+        <div className="stats card-stats" style={STATS_GRID_STYLE}>
           {note && <p className="field-hint" style={{ gridColumn: "1 / -1", margin: 0 }}>{note}</p>}
           <div className="stat tint-blue">
             <span className="stat-value">{ctx.formatAmount(income.toFixed(2))}</span>

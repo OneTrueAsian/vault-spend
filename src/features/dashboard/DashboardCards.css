@@ -656,3 +656,9 @@
   .dashboard-widget-dragging,
   .dashboard-drop-target { transition: none; }
 }
+
+/* Reports cards: an amount stays on one line (the grid drops to fewer columns instead), and a wide table scrolls inside its card. */
+.card-stats .stat-value { white-space: nowrap; }
+.card-stats .stat { min-width: 0; }
+.report-card-scroll { overflow-x: auto; overflow-y: hidden; max-width: 100%; min-width: 0; }
+.report-card-scroll > table.ledger { width: max-content; min-width: 100%; }

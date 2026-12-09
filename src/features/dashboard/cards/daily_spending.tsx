@@ -1,3 +1,4 @@
+import { STATS_GRID_STYLE } from "./statsGrid";
 import { useEffect, useRef } from "react";
 import { formatDisplayDate, toLocalIsoDate } from "../../../shared/lib/format";
 import { monthKeys, periodLabel, presetRange } from "../../../shared/lib/reportRange";
@@ -85,7 +86,7 @@ export const dailySpending: CardModule = {
     return (
       <>
         {head}
-        <div className="stats" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
+        <div className="stats card-stats" style={STATS_GRID_STYLE}>
           <div className="stat tint-red">
             <span className="stat-value" data-daily-total>{money(total)}</span>
             <span className="stat-label">Spent</span>

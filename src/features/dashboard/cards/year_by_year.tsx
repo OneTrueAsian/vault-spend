@@ -1,3 +1,4 @@
+import { STATS_GRID_STYLE } from "./statsGrid";
 import { monthEndDate, monthKeys, periodLabel, presetRange, yearlySummary } from "../../../shared/lib/reportRange";
 import type { MonthTotal } from "../../../shared/lib/types";
 import { ScrollRegion } from "../../../shared/ui/ScrollRegion";
@@ -78,7 +79,7 @@ export const yearByYear: CardModule = {
       <>
         {head}
         <p className="field-hint" data-year-label>{caption ? `${latest.year} (${caption})` : latest.year}</p>
-        <div className="stats" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
+        <div className="stats card-stats" style={STATS_GRID_STYLE}>
           <div className="stat tint-blue">
             <span className="stat-value" data-year-income>{money(latest.income)}</span>
             <span className="stat-label">Income</span>
