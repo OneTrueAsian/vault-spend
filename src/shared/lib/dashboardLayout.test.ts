@@ -29,6 +29,9 @@ import {
   saveDashboard,
   upgradeLayoutIds,
   watchWidgetId,
+  CARDS_WITH_DETAIL,
+  cardDetail,
+  type CardDetails,
   type CardWidths,
   type WidgetId,
 } from "./dashboardLayout";
@@ -647,7 +650,7 @@ describe("card widths", () => {
     await saveDashboard(["runway", "insights", "debt_payoff"], { runway: 6, insights: 6, debt_payoff: 4, "account:9": 3 }, Promise.resolve(1));
     expect(state.writes).toEqual(["dashboard_layout", "dashboard_card_settings"]);
     expect(JSON.parse(state.values.get("dashboard_card_settings")!)).toEqual({ version: 2, cards: { runway: { width: 6 } } });
-    expect(await loadDashboard()).toEqual({ widgets: ["runway", "insights", "debt_payoff"], widths: { runway: 6 } });
+    expect(await loadDashboard()).toEqual({ widgets: ["runway", "insights", "debt_payoff"], widths: { runway: 6 }, details: {} });
   });
 
   it("writes the card settings with the same generation as the layout", async () => {
@@ -665,13 +668,13 @@ describe("card widths", () => {
   it("keeps the order and gives default widths when the card settings cannot be read", async () => {
     for (const bad of ["{not json", "null", "[1]", JSON.stringify({ version: 2, cards: null }), JSON.stringify({ version: 2, cards: { runway: null } })]) {
       uiState({ dashboard_layout: ["needs_a_look", "runway"], dashboard_card_settings: bad });
-      expect(await loadDashboard()).toEqual({ widgets: ["needs_a_look", "runway"], widths: {} });
+      expect(await loadDashboard()).toEqual({ widgets: ["needs_a_look", "runway"], widths: {}, details: {} });
     }
     vi.mocked(invoke).mockImplementation(async (_cmd, args) => {
       if ((args as { key: string }).key === "dashboard_card_settings") throw new Error("nope");
       return (args as { key: string }).key === "dashboard_layout" ? JSON.stringify(["needs_a_look", "runway"]) : null;
     });
-    expect(await loadDashboard()).toEqual({ widgets: ["needs_a_look", "runway"], widths: {}, readFailed: true });
+    expect(await loadDashboard()).toEqual({ widgets: ["needs_a_look", "runway"], widths: {}, details: {}, readFailed: true });
   });
 
   it("moves a category watch's width with it, and drops it when the new name is already watched", async () => {
@@ -779,5 +782,116 @@ describe("a first save that stopped half way (VS-113)", () => {
   it("still counts a list with a combined card as before version 2, even beside a new id", async () => {
     uiState({ dashboard_layout: ["needs_a_look", "net_worth_trend", "budget_bills"] });
     expect(await loadDashboardLayout()).toEqual(["needs_a_look", "insights", "net_worth_trend", "month_budget", "upcoming_bills"]);
+  });
+});
+
+describe("Reports cards and the per-card detail setting (VS-118)", () => {
+  const NEW_IDS = [
+    "income_summary", "income_flow", "categories_by_month", "daily_spending", "spending_by_member", "spending_by_tag",
+    "savings_rate_trend", "year_by_year", "comparison_income", "comparison_spending", "comparison_savings",
+    "comparison_investments", "comparison_debt",
+  ] as WidgetId[];
+
+  it("lists the 13 Reports cards in the catalog, from the Reports page, and relabels Net worth by person", () => {
+    for (const id of NEW_IDS) {
+      const entry = WIDGET_CATALOG.find((w) => w.id === id);
+      expect([id, entry?.group, entry?.source]).toEqual([id, "report", "Reports"]);
+    }
+    const label = (id: string) => WIDGET_CATALOG.find((w) => w.id === id)?.label;
+    expect(label("income_summary")).toBe("Income, spending and savings rate");
+    expect(label("income_flow")).toBe("Where income went");
+    expect(label("categories_by_month")).toBe("Categories by month");
+    expect(label("daily_spending")).toBe("Daily spending");
+    expect(label("spending_by_member")).toBe("Spending by person, over a period");
+    expect(label("spending_by_tag")).toBe("Spending by tag");
+    expect(label("savings_rate_trend")).toBe("Savings rate");
+    expect(label("year_by_year")).toBe("Year by year");
+    expect(label("comparison_income")).toBe("Compare your income");
+    expect(label("comparison_spending")).toBe("Compare your spending");
+    expect(label("comparison_savings")).toBe("Compare your savings");
+    expect(label("comparison_investments")).toBe("Compare your investments");
+    expect(label("comparison_debt")).toBe("Compare your debt");
+    expect(label("net_worth_by_member")).toBe("Net worth by person");
+  });
+
+  it("keeps the new cards through a save and load", async () => {
+    uiState();
+    await saveDashboardLayout(["stat_cash", ...NEW_IDS]);
+    expect(await loadDashboardLayout()).toEqual(["stat_cash", ...NEW_IDS]);
+  });
+
+  it("gives the new cards their widths", () => {
+    const wide = [6, 8, 12], standard = [4, 6, 8, 12];
+    const table: [WidgetId, number, number[]][] = [
+      ["income_summary", 4, standard],
+      ["income_flow", 8, wide],
+      ["categories_by_month", 8, wide],
+      ["daily_spending", 8, wide],
+      ["spending_by_member", 4, standard],
+      ["spending_by_tag", 4, standard],
+      ["year_by_year", 8, wide],
+      ["savings_rate_trend", 6, standard],
+      ["comparison_income", 4, standard],
+      ["comparison_spending", 4, standard],
+      ["comparison_savings", 4, standard],
+      ["comparison_investments", 4, standard],
+      ["comparison_debt", 4, standard],
+      ["net_worth_by_member", 6, standard],
+    ];
+    for (const [id, initial, allowed] of table) expect([id, cardWidthRules(id)]).toEqual([id, { initial, allowed }]);
+  });
+
+  it("saves a card's detail beside its width and loads it back", async () => {
+    const state = uiState();
+    await saveDashboard(["daily_spending"], {}, Promise.resolve(1), { daily_spending: "full" });
+    expect(JSON.parse(state.values.get("dashboard_card_settings")!)).toEqual({ version: 2, cards: { daily_spending: { detail: "full" } } });
+    expect(await loadDashboard()).toEqual({ widgets: ["daily_spending"], widths: {}, details: { daily_spending: "full" } });
+    await saveDashboard(["daily_spending"], { daily_spending: 12 }, Promise.resolve(1), { daily_spending: "full" });
+    expect(JSON.parse(state.values.get("dashboard_card_settings")!).cards).toEqual({ daily_spending: { width: 12, detail: "full" } });
+  });
+
+  it("does not write a card at its default width and detail, or a detail for a card not in the layout", async () => {
+    const state = uiState();
+    await saveDashboard(["daily_spending", "runway"], { daily_spending: 8 }, Promise.resolve(1), { daily_spending: "summary", year_by_year: "full" });
+    expect(JSON.parse(state.values.get("dashboard_card_settings")!)).toEqual({ version: 2, cards: {} });
+  });
+
+  it("still loads a card with only a width, and reads an unknown detail as summary", async () => {
+    uiState({
+      dashboard_layout: ["runway", "daily_spending", "year_by_year"],
+      dashboard_card_settings: { version: 2, cards: { runway: { width: 6 }, daily_spending: { detail: "bogus" }, year_by_year: { detail: "full" } } },
+    });
+    expect(await loadDashboard()).toEqual({ widgets: ["runway", "daily_spending", "year_by_year"], widths: { runway: 6 }, details: { year_by_year: "full" } });
+  });
+
+  it("reads detail as summary for a card that has no detail setting", () => {
+    expect(CARDS_WITH_DETAIL.has("daily_spending")).toBe(true);
+    expect(CARDS_WITH_DETAIL.has("net_worth_by_member")).toBe(true);
+    expect(CARDS_WITH_DETAIL.has("runway")).toBe(false);
+    expect(cardDetail("daily_spending", { daily_spending: "full" })).toBe("full");
+    expect(cardDetail("daily_spending", {})).toBe("summary");
+    expect(cardDetail("runway", { runway: "full" })).toBe("summary");
+  });
+
+  it("keeps a saved layout's details through readCustomLayoutPresets, for cards in it, as full only", async () => {
+    const details = { daily_spending: "full", year_by_year: "full", income_flow: "bogus" } as unknown as CardDetails;
+    uiState({ dashboard_custom_layouts: [{ name: "Mine", version: 2, widgets: ["daily_spending", "runway"], details }] });
+    expect(await loadCustomLayoutPresets()).toEqual([{ name: "Mine", widgets: ["daily_spending", "runway"], details: { daily_spending: "full" } }]);
+  });
+
+  it("round-trips a saved layout with details", async () => {
+    const mine = { name: "Mine", widgets: ["daily_spending"] as WidgetId[], details: { daily_spending: "full" } as CardDetails };
+    uiState();
+    await saveCustomLayoutPresets([mine], Promise.resolve(1));
+    expect(await loadCustomLayoutPresets()).toEqual([mine]);
+  });
+
+  it("names a layout custom when only a card's detail differs from a saved layout", () => {
+    const widgets: WidgetId[] = ["stat_cash", "daily_spending"];
+    const saved = { name: "Mine", widgets, details: { daily_spending: "full" } as CardDetails };
+    expect(matchingLayoutPreset(widgets, {}, [saved], { daily_spending: "full" })).toBe("custom:Mine");
+    expect(matchingLayoutPreset(widgets, {}, [saved], {})).toBe("custom");
+    expect(matchingLayoutPreset(widgets, {}, [{ name: "Plain", widgets }], { daily_spending: "full" })).toBe("custom");
+    expect(matchingLayoutPreset(DEFAULT_LAYOUT, {}, [], {})).toBe("default");
   });
 });

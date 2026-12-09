@@ -23,9 +23,25 @@ export type CoreWidgetId =
 
 export type PinnedReportWidgetId = "top_merchants" | "debt_payoff" | "allocation" | "net_worth_by_member";
 
+/** Reports page sections that can also sit on the Dashboard as cards (VS-118). */
+export type ReportCardWidgetId =
+  | "income_summary"
+  | "income_flow"
+  | "categories_by_month"
+  | "daily_spending"
+  | "spending_by_member"
+  | "spending_by_tag"
+  | "savings_rate_trend"
+  | "year_by_year"
+  | "comparison_income"
+  | "comparison_spending"
+  | "comparison_savings"
+  | "comparison_investments"
+  | "comparison_debt";
+
 /** The fixed, always-the-same-shape widgets — the ones `WIDGET_CATALOG`
  * and `LAYOUT_PRESETS` enumerate. */
-export type FixedWidgetId = CoreWidgetId | PinnedReportWidgetId;
+export type FixedWidgetId = CoreWidgetId | PinnedReportWidgetId | ReportCardWidgetId;
 
 /** A widget scoped to one specific account/bucket/investment account,
  * chosen by the user from the "+ Add widget" dialog rather than picked
@@ -100,7 +116,20 @@ export const WIDGET_CATALOG: { id: FixedWidgetId; label: string; group: "core" |
   { id: "top_merchants", label: "Top merchants", group: "report", source: "Cash Flow" },
   { id: "debt_payoff", label: "Debt payoff planner", group: "report", source: "Cash Flow" },
   { id: "allocation", label: "Allocation", group: "report", source: "Investments" },
-  { id: "net_worth_by_member", label: "Net worth by member", group: "report", source: "Reports" },
+  { id: "net_worth_by_member", label: "Net worth by person", group: "report", source: "Reports" },
+  { id: "income_summary", label: "Income, spending and savings rate", group: "report", source: "Reports" },
+  { id: "income_flow", label: "Where income went", group: "report", source: "Reports" },
+  { id: "categories_by_month", label: "Categories by month", group: "report", source: "Reports" },
+  { id: "daily_spending", label: "Daily spending", group: "report", source: "Reports" },
+  { id: "spending_by_member", label: "Spending by person, over a period", group: "report", source: "Reports" },
+  { id: "spending_by_tag", label: "Spending by tag", group: "report", source: "Reports" },
+  { id: "savings_rate_trend", label: "Savings rate", group: "report", source: "Reports" },
+  { id: "year_by_year", label: "Year by year", group: "report", source: "Reports" },
+  { id: "comparison_income", label: "Compare your income", group: "report", source: "Reports" },
+  { id: "comparison_spending", label: "Compare your spending", group: "report", source: "Reports" },
+  { id: "comparison_savings", label: "Compare your savings", group: "report", source: "Reports" },
+  { id: "comparison_investments", label: "Compare your investments", group: "report", source: "Reports" },
+  { id: "comparison_debt", label: "Compare your debt", group: "report", source: "Reports" },
 ];
 
 const CATALOG_IDS = new Set(WIDGET_CATALOG.map((w) => w.id));
@@ -276,10 +305,19 @@ export type CardWidths = Partial<Record<WidgetId, CardWidth>>;
 
 const SMALL_WIDTHS: readonly CardWidth[] = [3, 4, 6];
 const REPORT_WIDTHS: readonly CardWidth[] = [4, 6, 8, 12];
+const WIDE_REPORT_WIDTHS: readonly CardWidth[] = [6, 8, 12];
+
+/** Reports cards that are wide by default (charts and tables with many columns). */
+const WIDE_REPORT_CARDS: readonly WidgetId[] = ["income_flow", "categories_by_month", "daily_spending", "year_by_year"];
 
 export function cardWidthRules(id: WidgetId): { allowed: readonly CardWidth[]; initial: CardWidth } {
   if (STAT_WIDGET_IDS.includes(id)) return { allowed: SMALL_WIDTHS, initial: 3 };
   if (parseWidgetId(id).kind !== "fixed") return { allowed: SMALL_WIDTHS, initial: 4 };
+  if (WIDE_REPORT_CARDS.includes(id)) return { allowed: WIDE_REPORT_WIDTHS, initial: 8 };
+  if (id === "savings_rate_trend") return { allowed: REPORT_WIDTHS, initial: 6 };
+  if (id === "income_summary" || id === "spending_by_member" || id === "spending_by_tag" || id.startsWith("comparison_")) {
+    return { allowed: REPORT_WIDTHS, initial: 4 };
+  }
   if (id === "safe_to_spend") return { allowed: REPORT_WIDTHS, initial: 12 };
   if (id === "runway") return { allowed: [4, 6, 12], initial: 4 };
   if (id === "net_worth_trend") return { allowed: [6, 8, 12], initial: 8 };
@@ -301,6 +339,34 @@ export function cardWidthsFor(widgets: readonly WidgetId[], widths: CardWidths):
     const width = cardWidth(id, widths);
     if (width !== cardWidthRules(id).initial) kept[id] = width;
   }
+  return kept;
+}
+
+/** How much a card shows: its short form, or everything the Reports page shows for it. */
+export type CardDetail = "summary" | "full";
+/** Cards set to show everything. A card at "summary" is not listed. */
+export type CardDetails = Partial<Record<WidgetId, CardDetail>>;
+
+/** Cards that have a summary and a full form. */
+export const CARDS_WITH_DETAIL: ReadonlySet<FixedWidgetId> = new Set<FixedWidgetId>([
+  "income_flow",
+  "categories_by_month",
+  "daily_spending",
+  "spending_by_member",
+  "spending_by_tag",
+  "year_by_year",
+  "net_worth_by_member",
+]);
+
+/** The detail a card is shown at. A card without a detail setting always reads as its summary. */
+export function cardDetail(id: WidgetId, details: CardDetails): CardDetail {
+  return details[id] === "full" && CARDS_WITH_DETAIL.has(id as FixedWidgetId) ? "full" : "summary";
+}
+
+/** `details` cut down to the "full" cards of `widgets` that have a detail setting. A removed card's detail goes with it. */
+export function cardDetailsFor(widgets: readonly WidgetId[], details: CardDetails): CardDetails {
+  const kept: CardDetails = {};
+  for (const id of widgets) if (cardDetail(id, details) === "full") kept[id] = "full";
   return kept;
 }
 
@@ -340,13 +406,17 @@ function parseSaved(raw: string): unknown {
 
 /** The version marker and widths saved beside the layout. A layout from before version 2 has none. A value that is
  * there but cannot be read still counts as version 2, since nothing older writes this key, so the order is left alone. */
-async function loadCardSettings(): Promise<{ beforeV2: boolean; widths: CardWidths }> {
+async function loadCardSettings(): Promise<{ beforeV2: boolean; widths: CardWidths; details: CardDetails }> {
   const raw = await getProfileUiState("dashboard_card_settings");
-  if (!raw) return { beforeV2: true, widths: {} };
-  const saved = parseSaved(raw) as { cards?: Record<string, { width?: CardWidth } | null> | null } | null;
+  if (!raw) return { beforeV2: true, widths: {}, details: {} };
+  const saved = parseSaved(raw) as { cards?: Record<string, { width?: CardWidth; detail?: unknown } | null> | null } | null;
   const widths: CardWidths = {};
-  for (const [id, card] of Object.entries(saved?.cards ?? {})) widths[id as WidgetId] = card?.width;
-  return { beforeV2: false, widths };
+  const details: CardDetails = {};
+  for (const [id, card] of Object.entries(saved?.cards ?? {})) {
+    widths[id as WidgetId] = card?.width;
+    if (card?.detail === "full") details[id as WidgetId] = "full";
+  }
+  return { beforeV2: false, widths, details };
 }
 
 /** Was a per-viewer `localStorage` arrangement (like `loadNavOrder`/`theme` in App.tsx) until Phase E
@@ -388,15 +458,17 @@ async function loadWidgets(beforeV2: boolean): Promise<{ widgets: WidgetId[]; sp
 
 /** The saved arrangement: which cards, in what order, and any widths of their own. A key that is missing or
  * unusable gives the default; `readFailed` means a read threw, and then the arrangement must not be saved. */
-export async function loadDashboard(): Promise<{ widgets: WidgetId[]; widths: CardWidths; readFailed?: true }> {
+export async function loadDashboard(): Promise<{ widgets: WidgetId[]; widths: CardWidths; details: CardDetails; readFailed?: true }> {
   let readFailed: true | undefined;
   const failed = <T>(fallback: T) => () => {
     readFailed = true;
     return fallback;
   };
-  const { beforeV2, widths } = await loadCardSettings().catch(failed({ beforeV2: false, widths: {} as CardWidths }));
+  const { beforeV2, widths, details } = await loadCardSettings().catch(
+    failed({ beforeV2: false, widths: {} as CardWidths, details: {} as CardDetails }),
+  );
   const { widgets, split } = await loadWidgets(beforeV2).catch(failed({ widgets: DEFAULT_LAYOUT, split: undefined }));
-  return { widgets, widths: cardWidthsFor(widgets, { ...split, ...widths }), readFailed };
+  return { widgets, widths: cardWidthsFor(widgets, { ...split, ...widths }), details: cardDetailsFor(widgets, details), readFailed };
 }
 
 /** `loadDashboard` for the app shell: also gives the profile generation read first, and the `owner` its saves pass
@@ -412,11 +484,13 @@ export function openDashboard(ready: () => Promise<unknown> = async () => {}) {
 }
 
 /** The order is its own key, so an older build still reads it; the card settings follow, carrying the version marker. */
-export async function saveDashboard(widgets: WidgetId[], widths: CardWidths, owner: Promise<number>): Promise<void> {
+export async function saveDashboard(widgets: WidgetId[], widths: CardWidths, owner: Promise<number>, details: CardDetails = {}): Promise<void> {
   try {
     const generation = await owner;
     await setProfileUiState("dashboard_layout", JSON.stringify(widgets), generation);
-    const cards = Object.fromEntries(Object.entries(cardWidthsFor(widgets, widths)).map(([id, width]) => [id, { width }]));
+    const cards: Record<string, { width?: CardWidth; detail?: CardDetail }> = {};
+    for (const [id, width] of Object.entries(cardWidthsFor(widgets, widths))) cards[id] = { width };
+    for (const id of Object.keys(cardDetailsFor(widgets, details))) cards[id] = { ...cards[id], detail: "full" };
     await setProfileUiState("dashboard_card_settings", JSON.stringify({ version: 2, cards }), generation);
   } catch {
     // per-viewer preference only — fine to skip if the save fails
@@ -428,7 +502,7 @@ export async function saveDashboard(widgets: WidgetId[], widths: CardWidths, own
  * list keyed by name, where saving under a name already in use replaces
  * it rather than accumulating duplicates). Its dropdown `<option value>`
  * is `custom:${name}` — see `matchingLayoutPreset` below. */
-export type SavedLayoutPreset = { name: string; widgets: WidgetId[]; version?: 2; widths?: CardWidths };
+export type SavedLayoutPreset = { name: string; widgets: WidgetId[]; version?: 2; widths?: CardWidths; details?: CardDetails };
 
 /** The person's own layouts. Throws when the read does, so a caller that saves can tell that from "none". */
 export async function readCustomLayoutPresets(): Promise<SavedLayoutPreset[]> {
@@ -445,7 +519,13 @@ export async function readCustomLayoutPresets(): Promise<SavedLayoutPreset[]> {
     .map((p) => {
       const widgets = upgradeLayoutIds(p.widgets, p.version !== 2);
       const widths = cardWidthsFor(widgets, { ...splitCardWidths(p.widgets, widgets), ...p.widths });
-      return Object.keys(widths).length > 0 ? { name: p.name, widgets, widths } : { name: p.name, widgets };
+      const details = cardDetailsFor(widgets, p.details ?? {});
+      return {
+        name: p.name,
+        widgets,
+        ...(Object.keys(widths).length > 0 && { widths }),
+        ...(Object.keys(details).length > 0 && { details }),
+      };
     })
     .filter((p) => p.widgets.length > 0);
 }
@@ -483,14 +563,16 @@ export function matchingLayoutPreset(
   widgets: WidgetId[],
   widths: CardWidths,
   customPresets: SavedLayoutPreset[] = [],
+  details: CardDetails = {},
 ): LayoutPresetKey | `custom:${string}` | "custom" {
-  const matches = (preset: WidgetId[], presetWidths: CardWidths) =>
-    sameOrder(widgets, preset) && widgets.every((id) => cardWidth(id, widths) === cardWidth(id, presetWidths));
+  const matches = (preset: WidgetId[], presetWidths: CardWidths, presetDetails: CardDetails) =>
+    sameOrder(widgets, preset) &&
+    widgets.every((id) => cardWidth(id, widths) === cardWidth(id, presetWidths) && cardDetail(id, details) === cardDetail(id, presetDetails));
   for (const key of Object.keys(LAYOUT_PRESETS) as LayoutPresetKey[]) {
-    if (matches(LAYOUT_PRESETS[key], LAYOUT_PRESET_WIDTHS[key] ?? {})) return key;
+    if (matches(LAYOUT_PRESETS[key], LAYOUT_PRESET_WIDTHS[key] ?? {}, {})) return key;
   }
   for (const custom of customPresets) {
-    if (matches(custom.widgets, custom.widths ?? {})) return `custom:${custom.name}`;
+    if (matches(custom.widgets, custom.widths ?? {}, custom.details ?? {})) return `custom:${custom.name}`;
   }
   return "custom";
 }
