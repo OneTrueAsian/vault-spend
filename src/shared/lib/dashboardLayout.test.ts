@@ -866,7 +866,9 @@ describe("Reports cards and the per-card detail setting (VS-118)", () => {
 
   it("reads detail as summary for a card that has no detail setting", () => {
     expect(CARDS_WITH_DETAIL.has("daily_spending")).toBe(true);
-    expect(CARDS_WITH_DETAIL.has("net_worth_by_member")).toBe(true);
+    expect(CARDS_WITH_DETAIL.has("spending_by_tag")).toBe(true);
+    expect(CARDS_WITH_DETAIL.has("net_worth_by_member")).toBe(false);
+    expect(CARDS_WITH_DETAIL.has("spending_by_member")).toBe(false);
     expect(CARDS_WITH_DETAIL.has("runway")).toBe(false);
     expect(cardDetail("daily_spending", { daily_spending: "full" })).toBe("full");
     expect(cardDetail("daily_spending", {})).toBe("summary");

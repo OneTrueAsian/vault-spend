@@ -11,6 +11,7 @@ import { ReportPrintActions } from "./ReportPrintActions";
 import { savingsRateByMonth } from "./savingsRate";
 import { heatmapRange } from "./dailySpend";
 import { inProgressNote, summaryFigures } from "./summaryFigures";
+import { spendingByTag } from "./tagBreakdown";
 import type { WidgetId } from "../../shared/lib/dashboardLayout";
 import { netWorthByMember, spendingByMember } from "../../shared/lib/memberBreakdowns";
 import {
@@ -584,13 +585,7 @@ export function ReportsOverview({
 
   const inRange = transactions.filter((t) => inMonthRange(t.date, from, to));
   const memberRows = spendingByMember(inRange);
-  const tagTotals = new Map<string, number>();
-  for (const t of inRange) {
-    const amount = parseFloat(t.amount);
-    if (amount >= 0) continue;
-    for (const tag of t.tags) tagTotals.set(tag, (tagTotals.get(tag) ?? 0) + Math.abs(amount));
-  }
-  const tagRows = Array.from(tagTotals, ([name, amount]) => ({ name, amount }));
+  const tagRows = spendingByTag(transactions, { from, to }).map(({ tag, amount }) => ({ name: tag, amount }));
 
   const netWorthByMemberRows = netWorthByMember(accounts, assets);
 

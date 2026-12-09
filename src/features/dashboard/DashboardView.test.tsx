@@ -1409,7 +1409,7 @@ describe("Hidden accounts note under the money tiles", () => {
   });
 });
 
-describe('Pinned Net worth by member table', () => {
+describe('Pinned Net worth by person table', () => {
   it('lets a long unbroken member name wrap inside the card', async () => {
     const name = 'QA' + 'Unbroken'.repeat(10);
     await render(props({ layoutWidgets: ['net_worth_by_member'], familyMembers: [{ id: 1, name }], accounts: [account({ id: 1, member_id: 1, member_name: name })] }));
@@ -1469,11 +1469,11 @@ describe("Links into pages with tabs (VS-31 step 3)", () => {
     expect(p.onOpenCashFlow).toHaveBeenCalledWith("debt");
   });
 
-  it('"View Reports →" on Net worth by member opens Reports on Tags and people', async () => {
-    const p = props({ layoutWidgets: ["net_worth_by_member"] });
+  it('"Open full report →" on Net worth by person opens Reports on Tags and people', async () => {
+    const p = props({ layoutWidgets: ["net_worth_by_member"], onOpenReport: vi.fn() });
     await render(p);
-    await click(link("View Reports"));
-    expect(p.onOpenReports).toHaveBeenCalledWith("people");
+    await click(link("Open full report"));
+    expect(p.onOpenReport).toHaveBeenCalledWith({ page: "reports", tab: "people" });
   });
 
   it('"View Investments →" on Allocation opens Investments on Mix and targets', async () => {
@@ -1642,7 +1642,7 @@ describe("split cards", () => {
   it("every card says something on a profile with nothing in it", async () => {
     // The Reports cards (VS-118) have no renderer yet; this test covers each as it is registered, so remove its id here then.
     const notRegisteredYet: WidgetId[] = [
-      "spending_by_member", "spending_by_tag", "savings_rate_trend",
+      "savings_rate_trend",
       "year_by_year", "comparison_income", "comparison_spending", "comparison_savings", "comparison_investments", "comparison_debt",
     ];
     const ids = WIDGET_CATALOG.map((w) => w.id).filter((id) => id !== "safe_to_spend" && !notRegisteredYet.includes(id));

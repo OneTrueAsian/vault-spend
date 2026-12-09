@@ -31,7 +31,6 @@ import type { InvestmentsTab } from "../investments/InvestmentsView";
 import { StatDetailPanel } from "../../shared/ui/StatDetailPanel";
 import { formatAmount, formatDisplayDate, toLocalIsoDate } from "../../shared/lib/format";
 import { groupOf, isOverdrawn, netWorthContribution, owedAmount } from "../../shared/lib/accountGroups";
-import { netWorthByMember } from "../../shared/lib/memberBreakdowns";
 import {
   cardWidth,
   cardWidthRules,
@@ -176,7 +175,6 @@ export function DashboardView({
   onOpenBudget,
   onOpenCashFlow,
   onOpenInvestments,
-  onOpenReports,
   onOpenAccounts,
   onOpenIdleAccounts,
   onOpenBuckets,
@@ -579,8 +577,6 @@ export function DashboardView({
     }));
   }, [holdings]);
   const allocationTotal = allocationData.reduce((s, d) => s + d.value, 0);
-
-  const netWorthByMemberRows = useMemo(() => netWorthByMember(accounts, assets), [accounts, assets]);
 
   // Every widget's content, keyed by id — the layout array below just
   // decides which of these render, and in what order. Wrapping each
@@ -1119,44 +1115,6 @@ export function DashboardView({
         )}
         <div className="clickable-row" onClick={() => onOpenInvestments("mix")} title="Go to the Investments tab" style={{ marginTop: 4 }}>
           <span className="category-link">View Investments →</span>
-        </div>
-      </div>
-    ),
-
-    net_worth_by_member: (
-      <div className="card">
-        <div className="card-head">
-          <span className="reports-section-title">Net worth by member</span>
-        </div>
-        {familyMembers.length > 0 ? (
-          <table className="ledger">
-            <thead>
-              <tr>
-                <th>Member</th>
-                <th className="amount-col">Net Worth</th>
-              </tr>
-            </thead>
-            <tbody>
-              {netWorthByMemberRows.map((row) => (
-                <tr key={row.name}>
-                  <td className="member-name-cell">{row.name}</td>
-                  <td className="amount-col">{formatAmount(row.amount)}</td>
-                </tr>
-              ))}
-              {netWorthByMemberRows.length === 0 && (
-                <tr>
-                  <td colSpan={2} className="empty-state">
-                    Nothing to show yet.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        ) : (
-          <p className="empty-state">Add a family member from the Household tab to see this breakdown.</p>
-        )}
-        <div className="clickable-row" onClick={() => onOpenReports("people")} title="Go to the Reports tab" style={{ marginTop: 4 }}>
-          <span className="category-link">View Reports →</span>
         </div>
       </div>
     ),

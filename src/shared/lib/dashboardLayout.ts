@@ -352,10 +352,8 @@ export const CARDS_WITH_DETAIL: ReadonlySet<FixedWidgetId> = new Set<FixedWidget
   "income_flow",
   "categories_by_month",
   "daily_spending",
-  "spending_by_member",
   "spending_by_tag",
   "year_by_year",
-  "net_worth_by_member",
 ]);
 
 /** The detail a card is shown at. A card without a detail setting always reads as its summary. */
