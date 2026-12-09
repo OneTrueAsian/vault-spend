@@ -156,9 +156,13 @@ export function DashboardSortable(props: {
 
   function handleDragOver(event: DragOverEvent) {
     const { source, target } = event.operation;
-    if (session.current.cancelled || !source || !target || source.id === target.id) return;
+    if (session.current.cancelled || !source || !target) return;
     const current = liveRef.current ?? latest.current.order;
-    const next = moveToSlotOf(current, source.id as WidgetId, target.id as WidgetId, latest.current.isHidden);
+    // Held above every card means first. The cards reflow when a move is made, so the pointer can find itself over
+    // empty space above them, where the nearest card to it is no better than a guess (the hero row going away does it).
+    const targetId = heldAboveEveryCard(event, listRef.current, start.current) ? current.find((w) => !latest.current.isHidden(w)) ?? target.id : target.id;
+    if (source.id === targetId) return;
+    const next = moveToSlotOf(current, source.id as WidgetId, targetId as WidgetId, latest.current.isHidden);
     if (next === current) return;
     liveRef.current = next;
     setLive(next);
@@ -204,6 +208,17 @@ function releasedInList(event: DragEndEvent, listRef: RefObject<HTMLElement | nu
   const dx = now.x - start.scroll.x;
   const dy = now.y - start.scroll.y;
   return pointInRect(point, { left: start.rect.left - dx, right: start.rect.right - dx, top: start.rect.top - dy, bottom: start.rect.bottom - dy });
+}
+
+// Is the pointer over the list's own area (now, or where it was when the drag began, as the list can move while a card
+// is held) but above the top of the topmost card? A keyboard drag has no pointer, so never.
+function heldAboveEveryCard(event: DragOverEvent, list: HTMLElement | null, start: { rect: DOMRect } | null): boolean {
+  const point = event.operation.position?.current;
+  if (!list || !point || event.operation.activatorEvent?.type === "keydown" || typeof list.querySelectorAll !== "function") return false;
+  const tops = Array.from(list.querySelectorAll("[data-widget-id]"), (el) => el.getBoundingClientRect().top);
+  if (tops.length === 0) return false;
+  const inList = pointInRect(point, list.getBoundingClientRect()) || (start !== null && pointInRect(point, start.rect));
+  return inList && point.y < Math.min(...tops);
 }
 
 // How far the page and every scrolling parent of the element are scrolled, summed. An element that does not scroll

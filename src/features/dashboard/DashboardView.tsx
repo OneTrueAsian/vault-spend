@@ -52,6 +52,7 @@ import { ledgerSignature } from "../../askVault/common/ledgerSignature";
 import { AccountWidget, BucketWidget, InvestmentWidget, WatchWidget } from "./PinnedWidgets";
 import { categoryWatchTotals, usualMonth, watchFilterValues, watchHistory, watchMonths, watchTotals, type WatchTarget } from "./watchlist";
 import { useDashboardLayoutCustomization } from "./useDashboardLayoutCustomization";
+import { usePackedGrid } from "./usePackedGrid";
 import { DashboardLayoutToolbar } from "./DashboardLayoutToolbar";
 import { FirstRunChecklist } from "./FirstRunChecklist";
 import { moveByStep, visiblePosition } from "./widgetOrder";
@@ -1370,6 +1371,7 @@ export function DashboardView({
   // full card under the title.
   // While a card is held the order drawn is the live one, so the hero slot follows the held card in and out (D-013).
   const listRef = useRef<HTMLDivElement>(null);
+  const packedGridRef = usePackedGrid();
   const heroAvailable = safeToSpendEnabled && safeToSpendForecast !== null;
   const askDraft = useAskVaultDraft();
   const askCard = (
@@ -1457,7 +1459,7 @@ export function DashboardView({
       {showReorderList && <ReorderList order={layoutWidgets} isHidden={isHiddenWidget} labelOf={labelOf} onCommit={commitMove} onRemove={removeWidgetFromList} />}
 
       {!showReorderList && layoutWidgets.length > 0 && (
-        <div className="dashboard-grid">{gridItems(heroSafe ? drawnOrder.filter((id) => id !== "safe_to_spend") : drawnOrder)}</div>
+        <div className="dashboard-grid" ref={packedGridRef}>{gridItems(heroSafe ? drawnOrder.filter((id) => id !== "safe_to_spend") : drawnOrder)}</div>
       )}
       </div>
       {layoutWidgets.length === 0 && (

@@ -14,11 +14,16 @@
 /* The Dashboard is one grid of twelve columns (VS-115); each card spans its own width and is only as tall as
    its content. Narrower windows widen the cards without changing the saved widths. These are media queries on
    purpose: a container query would move the fixed-position menus inside the cards. */
+/* Rows are one pixel tall and each card spans as many as its own height plus the gap (usePackedGrid), with dense
+   placement, so a card takes the first spot it fits instead of waiting below the tallest card in the row above. */
 .dashboard-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: 1px;
+  grid-auto-flow: row dense;
   align-items: start;
-  gap: inherit;
+  column-gap: inherit;
+  row-gap: 0;
 }
 .dashboard-grid > * { min-width: 0; }
 .dashboard-grid > [data-card-width="3"] { grid-column: span 3; }

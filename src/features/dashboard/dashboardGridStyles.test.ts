@@ -35,7 +35,14 @@ describe("Dashboard grid styles (VS-115)", () => {
     expect(grid).toMatch(/display:\s*grid/);
     expect(grid).toMatch(/grid-template-columns:\s*repeat\(12,\s*minmax\(0,\s*1fr\)\)/);
     expect(grid).toMatch(/align-items:\s*start/);
-    expect(css).not.toMatch(/grid-auto-flow|\.dashboard-grid[^{]*\{[^}]*container-type/);
+    expect(css).not.toMatch(/\.dashboard-grid[^{]*\{[^}]*container-type/);
+  });
+
+  it("packs cards into the space under a short card: one-pixel rows, dense placement, no row gap (usePackedGrid sets each card's span)", () => {
+    const grid = block(".dashboard-grid {");
+    expect(grid).toMatch(/grid-auto-rows:\s*1px/);
+    expect(grid).toMatch(/grid-auto-flow:\s*row dense/);
+    expect(grid).toMatch(/row-gap:\s*0/);
   });
 
   it("spans each card by its width, narrows at 1180px and goes to one column at 820px", () => {

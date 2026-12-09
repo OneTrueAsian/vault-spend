@@ -158,12 +158,14 @@ const layoutIssues = () => b.execute(() => {
     if (wide ? share < 0.45 || share > 0.5 : share < 0.99) issues.push({ kind: wide ? "card should be half the grid" : "card should fill the grid", id, share, innerWidth });
     if (r.right > main.getBoundingClientRect().right + 0.5) issues.push({ kind: "card overflows the page", id });
   }
+  // Cards fill the free space under a shorter neighbour (VS-113), so where Upcoming bills sits beside Recent
+  // transactions depends on the cards before them. Below 1180px they always stack; at any width none may overlap.
   const [one, two] = [box("upcoming_bills"), box("recent_transactions")];
-  if (one && two) {
-    const sideBySide = Math.abs(one.top - two.top) < 2;
-    if (wide && !sideBySide) issues.push({ kind: "upcoming bills and recent transactions should sit side by side", innerWidth });
-    if (!wide && sideBySide) issues.push({ kind: "upcoming bills and recent transactions should stack", innerWidth });
-    if (sideBySide && one.right > two.left + 0.5) issues.push({ kind: "pair cards overlap" });
+  if (one && two && !wide && Math.abs(one.top - two.top) < 2) issues.push({ kind: "upcoming bills and recent transactions should stack", innerWidth });
+  const placed = ["spending_this_month", "upcoming_bills", "recent_transactions", "goals_overview"].map((id) => [id, box(id)]).filter(([, r]) => r);
+  for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) {
+    const [x, y] = [placed[i][1], placed[j][1]];
+    if (x.left < y.right - 0.5 && y.left < x.right - 0.5 && x.top < y.bottom - 0.5 && y.top < x.bottom - 0.5) issues.push({ kind: "cards overlap", a: placed[i][0], b: placed[j][0] });
   }
   return issues;
 });
