@@ -6,7 +6,7 @@ import { formatAmount } from "../../../shared/lib/format";
 import { ComparisonCard } from "../../comparisons/ComparisonCard";
 import { adjusted, comparableIncome, hidden, metric, response, result, unavailable } from "../../comparisons/testFixtures";
 import type { CardStatus, CardView, MetricId } from "../../comparisons/types";
-import { CARD_REGISTRY } from "./registry";
+import { CARD_REGISTRY } from "./cardRegistry";
 import type { CardContext } from "./types";
 import { comparisonCards } from "./comparison";
 

@@ -76,7 +76,7 @@ import type { SavedTransactionFilter, Tab } from "../../shared/native/appTypes";
 import type { RangePreset } from "../../shared/lib/reportRange";
 import type { ReportSnapshot } from "../../shared/native/financialContracts";
 import type { ComparisonsReport } from "../comparisons/types";
-import { CARD_REGISTRY } from "./cards/registry";
+import { CARD_REGISTRY } from "./cards/cardRegistry";
 import { OpenFullReport } from "./cards/OpenFullReport";
 import type { CardContext, ReportTarget } from "./cards/types";
 

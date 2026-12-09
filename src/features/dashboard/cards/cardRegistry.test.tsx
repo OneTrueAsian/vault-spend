@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async (cmd: string) => (cmd === "get_current_generation" ? 1 : null)) }));
 
 import { DashboardView } from "../DashboardView";
-import { CARD_REGISTRY } from "./registry";
+import { CARD_REGISTRY } from "./cardRegistry";
 import type { CardModule } from "./types";
 import type { FixedWidgetId, WidgetId } from "../../../shared/lib/dashboardLayout";
 
