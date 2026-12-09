@@ -42,6 +42,7 @@
   border-radius: 0;
 }
 :root[data-phone] .app-shell:not(.sidebar-expanded) .sidebar-scroll {
+  position: relative;
   flex-direction: row;
   align-items: center;
   gap: 6px;
@@ -53,7 +54,17 @@
   display: none;
 }
 :root[data-phone] .app-shell:not(.sidebar-expanded) .brand {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
   padding: 0;
+}
+:root[data-phone] .app-shell:not(.sidebar-expanded) .sidebar-expand {
+  font-size: 36px;
+}
+:root[data-phone] .app-shell:not(.sidebar-expanded) .brand-mark {
+  width: 30px;
+  height: 30px;
 }
 :root[data-phone] .app-shell:not(.sidebar-expanded) .brand-word {
   display: inline;
@@ -105,6 +116,40 @@
   padding-top: 9px;
   padding-bottom: 9px;
   font-size: 18px;
+}
+
+/* Toast messages and their controls need room to read and tap on a phone. */
+:root[data-phone] .toast-stack .status {
+  font-size: 16px;
+}
+:root[data-phone] .toast-stack .status-dismiss {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 28px;
+}
+:root[data-phone] .toast-stack .status-action {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+/* Settings groups use a menu button on phones. */
+:root[data-phone] .settings-select .menu-select-toggle {
+  justify-content: flex-start;
+  gap: 12px;
+  min-height: 48px;
+  font-size: 16px;
+}
+:root[data-phone] .settings-select .menu-select-toggle::before {
+  content: "☰";
+  font-size: 28px;
+  line-height: 1;
+}
+:root[data-phone] .settings-select .account-filter-caret {
+  display: none;
+}
+:root[data-phone] .settings-select .menu-select-panel [role="menuitemradio"] {
+  min-height: 44px;
+  font-size: 16px;
 }
 
 /* Pages */
