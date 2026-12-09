@@ -3,7 +3,7 @@
 //   View Cash Flow → (Top merchants)        -> Cash Flow, "Look at one month"
 //   Open payoff planner → (Debt payoff)      -> Cash Flow, "Debt payoff"
 //   View Investments → (Allocation)          -> Investments, "Mix and targets"
-//   View Reports → (Net worth by member)     -> Reports, "Tags and people"
+//   Open full report → (Net worth by person) -> Reports, "Tags and people"
 import assert from "node:assert/strict";
 import { launchApp, waitUntilOrDiagnose } from "./harness.mjs";
 import { seedFixture } from "./lib/seed.mjs";
@@ -42,7 +42,7 @@ try {
     ["View Cash Flow", "cashflow-tab-one-month", "Cash Flow", "cashflow-tab-forecast"],
     ["Open payoff planner", "cashflow-tab-debt", "Cash Flow", "cashflow-tab-forecast"],
     ["View Investments", "investments-tab-mix", "Investments", "investments-tab-holdings"],
-    ["View Reports", "reports-tab-people", "Reports", "reports-tab-income"],
+    ["Open full report", "reports-tab-people", "Reports", "reports-tab-income"],
   ];
   for (const [label, tabId, page, firstTabId] of cases) {
     await nav("Dashboard");
