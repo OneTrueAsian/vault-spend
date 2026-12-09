@@ -8,6 +8,12 @@ describe("Reports card styles (VS-118)", () => {
   it("keeps the focus outline of a scroll frame visible and lets it print in full", () => {
     expect(cards).toMatch(/\.report-table-scroll\.report-card-scroll:focus-visible \{ outline-offset: -2px; \}/);
     expect(cards).toContain("position: sticky; left: 0");
+    // An overflow:hidden cell in an auto-layout table shrinks to nothing unless it has a real width.
+    const first = cards.match(/:is\(th, td\):first-child \{([^}]*)\}/)![1];
+    expect(first).toMatch(/box-sizing: border-box/);
+    expect(first).toMatch(/min-width: 96px/);
+    expect(first).toMatch(/width: 112px/);
+    expect(first).toMatch(/max-width: 120px/);
     expect(cards).toMatch(/@media print \{[^}]*\.report-card-scroll \{ overflow: visible; \}/);
   });
 
