@@ -661,7 +661,8 @@
 .card-stats .stat-value { white-space: nowrap; }
 .card-stats .stat { min-width: 0; }
 .report-card-scroll { overflow-x: auto; overflow-y: hidden; max-width: 100%; min-width: 0; }
-.report-card-scroll > table.ledger { width: max-content; min-width: 100%; }
+/* .ledger is overflow:hidden, which makes the table its own scroll box and leaves nothing for the pinned columns to stick to; clip does not (as in the Household tables). */
+.report-card-scroll > table.ledger { width: max-content; min-width: 100%; overflow: clip; }
 .report-table-scroll.report-card-scroll:focus-visible { outline-offset: -2px; }
 /* A wide table in a card: tight cells, and the first and last columns stay in view (opaque, in the card's own colour) while the figures between them scroll. */
 .report-card-scroll { --sticky-bg: var(--card-bg, var(--surface)); }

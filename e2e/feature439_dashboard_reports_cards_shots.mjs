@@ -73,12 +73,25 @@ const scrollingTables = () =>
         const info = { id, scrollWidth: frame.scrollWidth, clientWidth: frame.clientWidth, scrolls, problems: [] };
         const f = frame.getBoundingClientRect(), c = cardEl.getBoundingClientRect();
         if (f.right > c.right + 1 || f.left < c.left - 1) info.problems.push("the table frame sticks out of its card");
+        const box = (el) => { const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return { rect: [r.left, r.top, r.width, r.height].map(Math.round), position: cs.position, display: cs.display, width: cs.width, minWidth: cs.minWidth, maxWidth: cs.maxWidth, boxSizing: cs.boxSizing, left: cs.left, overflow: cs.overflow, tableLayout: cs.tableLayout }; };
+        const describe = () => {
+          const head = table.querySelector("thead tr"), row = table.querySelector("tbody tr");
+          const chain = [];
+          for (let el = table; el && el !== cardEl.parentElement; el = el.parentElement) { const cs = getComputedStyle(el); chain.push(`${el.tagName.toLowerCase()}.${el.className}: overflow ${cs.overflow}, position ${cs.position}`); }
+          return {
+            frame: { scrollLeft: frame.scrollLeft, scrollWidth: frame.scrollWidth, clientWidth: frame.clientWidth, rect: [frame.getBoundingClientRect().left, frame.getBoundingClientRect().width].map(Math.round) },
+            table: box(table), tableChildren: [...table.children].map((c) => c.tagName), headFirst: head && box(head.firstElementChild), bodyFirst: row && box(row.firstElementChild),
+            bodyFirstText: row && row.firstElementChild.textContent, chain,
+          };
+        };
+        info.before = describe();
         if (scrolls) {
           frame.scrollLeft = frame.scrollWidth;
           const row = table.querySelector("tbody tr");
           const first = row.firstElementChild.getBoundingClientRect(), last = row.lastElementChild.getBoundingClientRect(), fr = frame.getBoundingClientRect();
           if (first.left < fr.left - 1 || first.right > fr.right + 1) info.problems.push("the first column scrolls out of view");
           if (last.right > fr.right + 1 || last.left < fr.left - 1) info.problems.push("the last column is cut off");
+          info.after = describe();
           frame.scrollLeft = 0;
         }
         out.push(info);
@@ -105,6 +118,7 @@ try {
       for (const t of await scrollingTables()) {
         console.log(`[table] ${combo} ${t.id}: scrollWidth ${t.scrollWidth} / clientWidth ${t.clientWidth}${t.scrolls ? " (scrolls)" : ""}`);
         for (const p of t.problems) failures.push(`${combo}: ${t.id}: ${p}`);
+        if (t.problems.length) failures.push(`  diagnostics: ${JSON.stringify({ before: t.before, after: t.after })}`);
       }
       for (const id of IDS) await shootCard(id, `${combo}-${id}`);
 
