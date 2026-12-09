@@ -40,7 +40,7 @@ export const incomeFlow: CardModule = {
           </div>
           <div className="stat tint-red">
             <span className="stat-value" data-flow-spending>{money(data.totalSpending)}</span>
-            <span className="stat-label">Spending</span>
+            <span className="stat-label">Spent on categories</span>
           </div>
           <div className="stat tint-accent">
             <span className={short ? "stat-value report-over-budget" : "stat-value"} data-flow-leftover>{money(Math.abs(data.leftover))}</span>
@@ -67,7 +67,7 @@ export const incomeFlow: CardModule = {
           <table className="ledger">
             <caption className="field-hint">Biggest categories</caption>
             <tbody>
-              {rows.slice(0, 3).map((r) => (
+              {rows.filter((r) => r.total > 0).slice(0, 3).map((r) => (
                 <tr key={r.category} data-flow-category>
                   <td>{r.category}</td>
                   <td className="amount-col">{money(r.total)}</td>

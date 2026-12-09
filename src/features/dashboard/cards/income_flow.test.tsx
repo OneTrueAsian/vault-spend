@@ -73,6 +73,8 @@ describe("income_flow card (VS-118)", () => {
   it("names the report and the saved range, and shows income, spending, left over and the top 3 categories", () => {
     card(ctx());
     expect(container.textContent).toContain("Where income went");
+    expect(container.textContent).toContain("Spent on categories");
+    expect(container.textContent).not.toContain("Spending");
     expect(container.textContent).toContain("Last 6 months: Jun ’26 – Nov ’26");
     expect(figure("income")).toBe("$3,000.00");
     expect(figure("spending")).toBe("$2,750.00");
@@ -154,5 +156,30 @@ describe("income_flow card (VS-118)", () => {
     expect(figure("income")).toBe(page[0][1]);
     expect(figure("leftover")).toBe(page[page.length - 1][1]);
     expect(pairs("[data-flow-all] tbody tr")).toEqual(page.slice(1, -1));
+  });
+
+  it("leaves out categories with nothing spent (net refunds) from the top 3, so Summary agrees with Full detail", () => {
+    const refunds = snapshot("last_6", "3000.00", [["Rent", "500.00"], ["Refunds", "-80.00"]]);
+    card(ctx({ reportSnapshot: refunds }));
+    expect(pairs("[data-flow-category]")).toEqual([["Rent", "$500.00"]]);
+    card(ctx({ reportSnapshot: refunds }), "full");
+    expect(pairs("[data-flow-all] tbody tr")).toEqual([["Rent", "$500.00"]]);
+  });
+
+  it("shows the same Short by amount as the Reports page's Shortfall when spending is more than income", () => {
+    const snap = snapshot("last_6", "2000.00");
+    read.value = { key: `${snap.flow.months[0].month_label}..${snap.flow.months[snap.flow.months.length - 1].month_label}`, value: snap };
+    show(
+      <ReportsOverview accounts={[]} transactions={[]} assets={[]} familyMembers={[]} onExportCsv={vi.fn()} onPrint={vi.fn()} onOpenBudget={vi.fn()}
+        layoutWidgets={[]} onPinWidget={vi.fn()} preset="last_6" onSetPreset={vi.fn()} renderComparisons={() => null} />,
+    );
+    const page = pairs("[data-report-sankey] tbody tr");
+    const shortfall = page.find((r) => r[0] === "Shortfall");
+    expect(shortfall).toEqual(["Shortfall", "$750.00"]);
+    expect(page.find((r) => r[0] === "Total spending")).toEqual(["Total spending", "$2,750.00"]);
+    card(ctx({ reportSnapshot: snap }), "full");
+    expect(figure("leftover-label")).toBe("Short by");
+    expect(figure("leftover")).toBe(shortfall![1]);
+    expect(figure("spending")).toBe("$2,750.00");
   });
 });
