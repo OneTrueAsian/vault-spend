@@ -196,6 +196,8 @@ export function DashboardView({
   reportSnapshot = null,
   reportSnapshotLoading = false,
   comparisons = null,
+  reportSnapshotFailed = false,
+  comparisonsFailed = false,
   onOpenReport = () => {},
 }: {
   accounts: Account[];
@@ -310,6 +312,8 @@ export function DashboardView({
   reportSnapshot?: ReportSnapshot | null;
   reportSnapshotLoading?: boolean;
   comparisons?: ComparisonsReport | null;
+  reportSnapshotFailed?: boolean;
+  comparisonsFailed?: boolean;
   onOpenReport?: (target: ReportTarget) => void;
 }) {
   const [expandedStat, setExpandedStat] = useState<StatKey | null>(null);
@@ -1229,6 +1233,8 @@ export function DashboardView({
       reportSnapshot,
       reportSnapshotLoading,
       comparisons,
+      reportSnapshotFailed,
+      comparisonsFailed,
       formatAmount,
       onOpenReport,
     };

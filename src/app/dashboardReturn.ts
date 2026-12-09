@@ -1,6 +1,7 @@
 // VS-118: the pure helpers behind a Dashboard card's "Open full report" link and the way back, kept out
 // of App so they can be tested without rendering it.
 import type { WidgetId } from "../shared/lib/dashboardLayout";
+import type { RangePreset } from "../shared/lib/reportRange";
 import type { Tab } from "../shared/native/appTypes";
 import type { ReportTarget } from "../features/dashboard/cards/types";
 import type { CashFlowTab } from "../features/reports/CashFlowView";
@@ -12,6 +13,12 @@ export type PageStartTab = { cashflow?: CashFlowTab; reports?: ReportsTab; inves
 
 /** The page a card's report was opened on, while its "Back to Dashboard" bar is showing. */
 export type DashboardReturn = { page: ReportTarget["page"] } | null;
+
+/** The range to open Reports on: the card's own, and only while the Dashboard return is set. Deriving it from the
+ * return means no navigation away can leave a stale range behind. */
+export function reportsInitialPreset(dashboardReturn: DashboardReturn, preset: RangePreset | undefined): RangePreset | undefined {
+  return dashboardReturn?.page === "reports" ? preset : undefined;
+}
 
 /** The start tabs with the target's tab set for its page; other pages' keys are left as they were. */
 export function startTabsFor(target: ReportTarget, current: PageStartTab): PageStartTab {

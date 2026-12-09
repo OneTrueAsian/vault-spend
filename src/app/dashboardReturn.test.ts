@@ -1,7 +1,7 @@
 // VS-118: the pure helpers behind "Open full report" from a Dashboard card and the way back.
 import { describe, expect, it } from "vitest";
 import type { WidgetId } from "../shared/lib/dashboardLayout";
-import { comparisonsNeeded, snapshotNeeded, startTabsFor, tabForPage } from "./dashboardReturn";
+import { comparisonsNeeded, reportsInitialPreset, snapshotNeeded, startTabsFor, tabForPage } from "./dashboardReturn";
 
 describe("startTabsFor", () => {
   it("sets the Reports tab and leaves the other keys alone", () => {
@@ -29,6 +29,22 @@ describe("tabForPage", () => {
     expect(tabForPage("goals")).toBe("buckets");
     expect(tabForPage("reports")).toBe("reports");
     expect(tabForPage("household")).toBe("household");
+  });
+});
+
+describe("reportsInitialPreset", () => {
+  it("gives the card's range only while the Dashboard return is set", () => {
+    expect(reportsInitialPreset({ page: "reports" }, "last_month")).toBe("last_month");
+  });
+
+  it("is undefined once the return is cleared, so a later visit to Reports uses the saved range", () => {
+    // Open a card's report, change the range, click Transactions in the sidebar (clears the return), then Reports.
+    expect(reportsInitialPreset(null, "last_month")).toBeUndefined();
+  });
+
+  it("is undefined when the opened page is not Reports or no range was given", () => {
+    expect(reportsInitialPreset({ page: "cashflow" }, "last_month")).toBeUndefined();
+    expect(reportsInitialPreset({ page: "reports" }, undefined)).toBeUndefined();
   });
 });
 

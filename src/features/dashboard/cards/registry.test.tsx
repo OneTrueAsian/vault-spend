@@ -121,6 +121,15 @@ describe("Dashboard card registry (VS-118)", () => {
     expect(seen!.formatAmount("12.5")).toContain("12.50");
   });
 
+  it("passes the failed flags into the context, false by default", async () => {
+    let seen: Parameters<CardModule["render"]>[0] | null = null;
+    register("income_summary", { render: (ctx) => { seen = ctx; return <div className="card">x</div>; } });
+    await render(props());
+    expect(seen).toMatchObject({ reportSnapshotFailed: false, comparisonsFailed: false });
+    await render(props({ reportSnapshotFailed: true, comparisonsFailed: true }));
+    expect(seen).toMatchObject({ reportSnapshotFailed: true, comparisonsFailed: true });
+  });
+
   it("renders nothing, and does not crash, for an id with no content and no module", async () => {
     await render(props());
     expect(container.textContent).not.toContain("Stub");

@@ -15,7 +15,7 @@ import { useFinancialRead } from "../shared/hooks/useFinancialRead";
 import type { DashboardSnapshot, ReportSummarySnapshot } from "../shared/native/financialContracts";
 import { FinancialReadState } from "../shared/native/FinancialReadState";
 import type { BudgetSnapshot, ReportSnapshot } from "../shared/native/financialContracts";
-import { comparisonsNeeded, snapshotNeeded, startTabsFor, tabForPage, type DashboardReturn, type PageStartTab } from "./dashboardReturn";
+import { comparisonsNeeded, reportsInitialPreset, snapshotNeeded, startTabsFor, tabForPage, type DashboardReturn, type PageStartTab } from "./dashboardReturn";
 import { BackToDashboardBar } from "../features/reports/BackToDashboardBar";
 import { getComparisons, getComparisonSetup, useGeneration } from "../features/comparisons/api";
 import type { ComparisonsReport } from "../features/comparisons/types";
@@ -1479,7 +1479,9 @@ function App({
   }, [wantsReportSnapshot, dashboardRangeKey, reportSelections.reportsPreset, dependentRevision, loadDashboardReport]);
   const dashboardReportSnapshot = dashboardReportRead.data?.key === dashboardRangeKey ? dashboardReportRead.data.value : null;
   const dashboardReportLoading = wantsReportSnapshot && !dashboardReportSnapshot && dashboardReportRead.state?.error == null;
+  const dashboardReportFailed = wantsReportSnapshot && dashboardReportRead.state?.key === dashboardRangeKey && dashboardReportRead.state.error != null;
   const comparisonsGeneration = useGeneration();
+  const [comparisonsFailed, setComparisonsFailed] = useState(false);
   const [dashboardComparisons, setDashboardComparisons] = useState<ComparisonsReport | null>(null);
   const [comparisonsReload, setComparisonsReload] = useState(0);
   const comparisonsRequest = useRef(0);
@@ -1487,6 +1489,7 @@ function App({
   useEffect(() => {
     if (comparisonsGeneration === null || !wantsComparisons) return;
     const id = ++comparisonsRequest.current;
+    setComparisonsFailed(false);
     Promise.all([getComparisons(comparisonsGeneration), getComparisonSetup(comparisonsGeneration)])
       .then(([response, setup]) => {
         if (id !== comparisonsRequest.current) return;
@@ -1494,7 +1497,9 @@ function App({
         if (setup.revision !== response.setupRevision) setComparisonsReload((n) => n + 1);
         else setDashboardComparisons(response.report);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (id === comparisonsRequest.current) setComparisonsFailed(true);
+      });
   }, [comparisonsGeneration, wantsComparisons, comparisonsReload, accounts, transactions, assets, familyMembers]);
   const watchesACategory = layoutWidgets.some((id) => id.startsWith("watch:category:"));
   useEffect(() => {
@@ -2395,6 +2400,8 @@ function App({
                 reportSnapshot={dashboardReportSnapshot}
                 reportSnapshotLoading={dashboardReportLoading}
                 comparisons={dashboardComparisons}
+                reportSnapshotFailed={dashboardReportFailed}
+                comparisonsFailed={comparisonsFailed}
                 onOpenReport={(target) => {
                   setPageStartTab((cur) => startTabsFor(target, cur));
                   setDashboardPreset(target.preset);
@@ -3081,7 +3088,7 @@ function App({
             <Suspense fallback={null}>
               <ReportsView
                 initialTab={reportRestore?.view.tab ?? pageStartTab.reports}
-                initialPreset={reportRestore?.view.preset ?? dashboardPreset}
+                initialPreset={reportRestore?.view.preset ?? reportsInitialPreset(dashboardReturn, dashboardPreset)}
                 focusCategory={reportRestore?.category}
                 preset={reportSelections.reportsPreset}
                 onSetPreset={(preset) => setReportSelection({ reportsPreset: preset })}
