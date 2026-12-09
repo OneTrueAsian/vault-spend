@@ -14,7 +14,7 @@ export const spendingByMemberCard: CardModule = {
     return (
       <>
         <div className="card-head">
-          <span className="reports-section-title">Spending by person</span>
+          <span className="reports-section-title">Spending by person, over a period</span>
           <span className="field-hint">{periodLabel(ctx.reportsPreset, months)}</span>
         </div>
         {rows.length === 0 ? (

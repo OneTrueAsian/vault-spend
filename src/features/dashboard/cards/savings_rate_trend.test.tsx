@@ -61,7 +61,7 @@ describe("savings_rate_trend card (VS-118)", () => {
 
   it("names the report and the saved range, and lists each month's rate as text", () => {
     card(ctx());
-    expect(container.textContent).toContain("Savings rate trend");
+    expect(container.querySelector(".reports-section-title")?.textContent).toBe("Savings rate");
     expect(container.textContent).toContain("Last 6 months: Jun ’26 – Nov ’26");
     expect(tableRows()).toEqual([["Jun", "60%"], ["Jul", "No income"], ["Nov so far", "75%"]]);
   });

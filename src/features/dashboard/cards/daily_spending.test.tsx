@@ -106,7 +106,7 @@ describe("daily_spending card (VS-118)", () => {
   it("uses the context's amount formatter, as real text", () => {
     card(ctx({ formatAmount: () => "•••" }), "full");
     expect(figure("total")).toBe("•••");
-    expect(container.querySelector("[data-daily-grid] [data-heatmap-day='2026-11-02']")?.getAttribute("title")).toBe(`${formatDisplayDate("2026-11-02")}: •••`);
+    expect(container.querySelector("[data-daily-grid] [data-heatmap-day='2026-11-02']")?.getAttribute("title")).toBeNull();
   });
 
   it("draws the calendar grid in Full detail from the same weeks the page builds, in a labelled scroll region", () => {
@@ -121,7 +121,7 @@ describe("daily_spending card (VS-118)", () => {
     expect(days[days.length - 1]).toBe("2026-11-16");
     const cell = grid.querySelector("[data-heatmap-day='2026-11-05']")!;
     expect(cell.getAttribute("aria-label")).toBe(formatDisplayDate("2026-11-05"));
-    expect(cell.getAttribute("title")).toBe(`${formatDisplayDate("2026-11-05")}: $300.00`);
+    expect(cell.getAttribute("title")).toBeNull(); // an amount in a title would show through Hide amounts
     expect(container.querySelector("[data-daily-grid]")!.closest(".table-scroll")).not.toBeNull();
   });
 

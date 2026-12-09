@@ -20,7 +20,7 @@ export const savingsRateTrend: CardModule = {
     return (
       <>
         <div className="card-head">
-          <span className="reports-section-title">Savings rate trend</span>
+          <span className="reports-section-title">Savings rate</span>
           <span className="field-hint">{periodLabel(ctx.reportsPreset, months)}</span>
         </div>
         {points.length === 0 ? (

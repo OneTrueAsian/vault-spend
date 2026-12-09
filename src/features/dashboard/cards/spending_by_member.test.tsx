@@ -84,7 +84,7 @@ describe("spending_by_member card (VS-118)", () => {
 
   it("names the report and the saved range, and shows each person's total and share, biggest first", () => {
     card(ctx({ familyMembers: MEMBERS, transactions: SPEND }));
-    expect(s.container.textContent).toContain("Spending by person");
+    expect(s.container.querySelector(".reports-section-title")?.textContent).toBe("Spending by person, over a period");
     expect(s.container.textContent).toContain("Last 6 months: Jun ’26 – Nov ’26");
     expect(rows()).toEqual([["Ana", "$80.00", "80%"], ["Ben", "$20.00", "20%"]]);
   });

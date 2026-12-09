@@ -7,6 +7,11 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async (cmd: string) => (c
 
 import { DashboardView } from "../DashboardView";
 import { CARD_REGISTRY } from "./cardRegistry";
+import { startPrivacyMask } from "../../../shared/lib/privacy";
+import { adjusted, comparableIncome, metric, response, result } from "../../comparisons/testFixtures";
+import type { CardView, MetricId } from "../../comparisons/types";
+import type { ReportSnapshot } from "../../../shared/native/financialContracts";
+import type { Transaction } from "../../../shared/lib/types";
 import type { CardModule } from "./types";
 import type { FixedWidgetId, WidgetId } from "../../../shared/lib/dashboardLayout";
 
@@ -61,6 +66,8 @@ function props(over: Partial<Props> = {}): Props {
 let container: HTMLDivElement;
 let root: Root;
 const added: FixedWidgetId[] = [];
+// The tests below swap stub modules in; put the real ones back afterwards.
+const originals = { ...CARD_REGISTRY };
 
 function register(id: FixedWidgetId, over: Partial<CardModule> = {}) {
   CARD_REGISTRY[id] = {
@@ -83,7 +90,10 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   document.body.innerHTML = "";
-  for (const id of added.splice(0)) delete CARD_REGISTRY[id];
+  for (const id of added.splice(0)) {
+    if (originals[id]) CARD_REGISTRY[id] = originals[id];
+    else delete CARD_REGISTRY[id];
+  }
 });
 
 async function render(p: Props) {
@@ -141,6 +151,8 @@ describe("Dashboard card registry (VS-118)", () => {
   });
 
   it("renders nothing, and does not crash, for an id with no content and no module", async () => {
+    added.push("income_summary");
+    delete CARD_REGISTRY.income_summary;
     await render(props());
     expect(container.textContent).not.toContain("Stub");
     expect(links()).toHaveLength(0);
@@ -155,5 +167,61 @@ describe("Dashboard card registry (VS-118)", () => {
     expect(container.textContent).toContain("Stub income_summary at summary");
     await render(props({ layoutWidgets, cardDetails: {} }));
     expect(container.textContent).toContain("Stub income_flow at summary");
+  });
+
+  it("hides every amount on all 14 Reports cards with Hide amounts on, in text and in every attribute", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 16, 12));
+    const ids = ["income_summary", "income_flow", "categories_by_month", "daily_spending", "spending_by_member", "spending_by_tag", "net_worth_by_member",
+      "savings_rate_trend", "year_by_year", "comparison_income", "comparison_spending", "comparison_savings", "comparison_investments", "comparison_debt"] as FixedWidgetId[];
+    const months = ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"];
+    const snapshot = {
+      fromYear: 2026, fromMonth: 6, toYear: 2026, toMonth: 11,
+      cells: months.flatMap((m, i) => ["Rent", "Groceries", "Fuel"].map((category, c) => ({ month: m, category, amount: `${(c + 1) * 100 + i * 7}.25` }))),
+      flow: {
+        months: months.map((m) => ({ year: 2026, month: Number(m.slice(5)), month_label: m, income: "3210.50", expense: "1234.56" })),
+        top_categories: [], top_merchants: [], total_income: "19263.00", total_expense: "7407.36",
+      },
+      daily: [{ date: "2026-11-02", amount: "1234.56" }, { date: "2026-11-05", amount: "87.65" }],
+    } as unknown as ReportSnapshot;
+    const tx = (id: number, date: string, amount: string, over: Partial<Transaction> = {}) => ({
+      id, transfer_counterpart_id: null, date, description: "Test", amount, category: "Dining Out", category_source: "user", confidence: null, account_id: 1,
+      account_name: "Everyday", applied_to_debt: null, principal_amount: null, split_count: 0, tags: [], member_id: null, member_name: null, notes: null,
+      excluded_from_budget: false, ...over,
+    }) as Transaction;
+    const transactions = [
+      tx(1, "2026-10-05", "-123.45", { member_id: 1, member_name: "Jordan", tags: ["trip"] }), tx(2, "2026-10-06", "-67.89", { member_id: 2, member_name: "Alex", tags: ["trip"] }),
+      tx(3, "2026-09-06", "2500.75", { category: "Income" }), tx(4, "2026-11-04", "-45.50", { member_id: 1, member_name: "Jordan" }),
+    ];
+    const views = (["income", "spending", "savings", "investments", "debt"] as MetricId[]).map((m): CardView => ({
+      ...comparableIncome(), metric: metric(m),
+      result: result(m, "comparable", { localValue: "120000", reference: adjusted({ metric: m }), dollarDifference: "-15000", percentDifference: "-12.5" }),
+    }));
+    const layoutWidgets = ids as WidgetId[];
+    const cardDetails = Object.fromEntries(ids.map((id) => [id, "full"])) as Record<string, "full">;
+    await render(props({
+      layoutWidgets, cardDetails, reportSnapshot: snapshot, transactions, comparisons: response({}, views).report, comparisonsConfigured: true,
+      familyMembers: [{ id: 1, name: "Jordan" }, { id: 2, name: "Alex" }] as never,
+      accounts: [{ id: 1, name: "Everyday", account_type: "checking", starting_balance: "4000.00", current_balance: "4321.09", member_id: 1, member_name: "Jordan", hidden: false } as never],
+    }));
+    const amount = /[-−–]?\$\s?\d/;
+    const card = (id: string) => container.querySelector<HTMLElement>(`[data-widget-id="${id}"]`)!;
+    for (const id of ids) expect([id, card(id).textContent ?? ""]).not.toEqual([id, ""]);
+    document.documentElement.setAttribute("data-privacy", "on");
+    const stop = startPrivacyMask(container);
+    try {
+      for (const id of ids) {
+        expect([id, amount.test(card(id).textContent ?? "")]).toEqual([id, false]);
+        for (const el of card(id).querySelectorAll("*")) {
+          for (const attr of el.getAttributeNames()) expect([id, attr, amount.test(el.getAttribute(attr) ?? "")]).toEqual([id, attr, false]);
+        }
+      }
+      // The mask is really on: the cards that draw money show it.
+      for (const id of ["income_summary", "income_flow", "categories_by_month", "daily_spending", "year_by_year", "comparison_income"]) expect([id, card(id).textContent]).toEqual([id, expect.stringContaining("••••")]);
+    } finally {
+      document.documentElement.removeAttribute("data-privacy");
+      stop();
+      vi.useRealTimers();
+    }
   });
 });

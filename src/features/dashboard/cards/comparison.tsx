@@ -52,7 +52,7 @@ function comparisonCard(id: FixedWidgetId, which: MetricId): CardModule {
             <div className="stats card-stats" style={STATS_GRID_STYLE}>
               <div className="stat tint-blue">
                 <span className="stat-value" data-cmp-you>{formatWhole(shown)}</span>
-                <span className="stat-label">{metric.unit === "usd_balance" ? "Your" : "You"} <span data-cmp-unit>{unitSuffix(metric.unit)}</span></span>
+                <span className="stat-label">{metric.unit === "usd_balance" ? "Your" : "Your amount"} <span data-cmp-unit>{unitSuffix(metric.unit)}</span></span>
               </div>
               {comparing && (
                 <div className="stat tint-accent">

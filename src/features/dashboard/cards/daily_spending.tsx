@@ -10,8 +10,8 @@ import type { CardModule } from "./types";
 
 const BUCKET_COLORS = ["var(--surface-2)", "color-mix(in srgb, var(--accent) 25%, var(--surface))", "color-mix(in srgb, var(--accent) 50%, var(--surface))", "color-mix(in srgb, var(--accent) 75%, var(--surface))", "var(--accent)"];
 
-/** The calendar grid, scrolled to its newest weeks. Cells carry the date as their label and the amount in their
- * title, as real text from the context's formatter, so Hide amounts masks it. */
+/** The calendar grid, scrolled to its newest weeks. Cells carry the date as their label and nothing else: a title or
+ * label would show the amount while Hide amounts is on (the mask only reaches text). The amounts are in the text table below. */
 function DailyGrid({ daily, from, to, formatAmount }: { daily: DailyAmount[]; from: string; to: string; formatAmount: (amount: string) => string }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const weeks = buildHeatmapWeeks(daily, from, to);
@@ -35,7 +35,6 @@ function DailyGrid({ daily, from, to, formatAmount }: { daily: DailyAmount[]; fr
                   data-heatmap-day={day.date}
                   style={{ background: BUCKET_COLORS[heatmapBucket(day.amount, max)], cursor: "default" }}
                   aria-label={formatDisplayDate(day.date)}
-                  title={`${formatDisplayDate(day.date)}: ${formatAmount(day.amount.toFixed(2))}`}
                 />
               ) : (
                 <div key={day.date} className="heatmap-cell" aria-hidden="true" style={{ visibility: "hidden" }} />

@@ -141,7 +141,7 @@ describe("comparison cards (VS-118)", () => {
     card("comparison_investments", ctx({ comparisons: report([view("investments")]) }));
     expect(container.querySelector("[data-cmp-you]")?.parentElement?.querySelector(".stat-label")?.textContent).toBe("Your balance");
     card("comparison_income", ctx({ comparisons: report([view("income")]) }));
-    expect(container.querySelector("[data-cmp-you]")?.parentElement?.querySelector(".stat-label")?.textContent).toBe("You per year");
+    expect(container.querySelector("[data-cmp-you]")?.parentElement?.querySelector(".stat-label")?.textContent).toBe("Your amount per year");
   });
 
   it("picks its own metric's card, not the first one", () => {
