@@ -9,6 +9,7 @@ import { formatAmount, formatDisplayDate, toLocalIsoDate } from "../../shared/li
 import { PinToDashboardButton } from "../../shared/ui/PinToDashboardButton";
 import { ReportPrintActions } from "./ReportPrintActions";
 import { savingsRateByMonth } from "./savingsRate";
+import { inProgressNote, summaryFigures } from "./summaryFigures";
 import type { WidgetId } from "../../shared/lib/dashboardLayout";
 import { netWorthByMember, spendingByMember } from "../../shared/lib/memberBreakdowns";
 import {
@@ -508,10 +509,7 @@ export function ReportsOverview({
   const months = monthKeys(from, to);
   const rangeKey = `${months[0]}..${months[months.length - 1]}`;
   const rangeEnd = monthEndDate(to);
-  // The report queries whole months, including any entries dated later this month.
-  const periodNote = rangeEnd.slice(0, 7) === currentMonth
-    ? `${today.toLocaleDateString("en-US", { month: "long" })} is still in progress. Totals include entries dated through ${formatDisplayDate(rangeEnd, today)}.`
-    : null;
+  const periodNote = inProgressNote(rangeEnd, today);
 
   const reportRead = useFinancialRead<ReportSnapshot>();
   const loadReport = reportRead.refresh;
@@ -571,10 +569,7 @@ export function ReportsOverview({
     }
   }
 
-  const income = flow ? parseFloat(flow.total_income) : 0;
-  const spending = flow ? parseFloat(flow.total_expense) : 0;
-  const net = income - spending;
-  const savingsRate = income > 0 ? (net / income) * 100 : null;
+  const { income, spending, net, savingsRate } = flow ? summaryFigures(flow) : { income: 0, spending: 0, net: 0, savingsRate: null };
 
   const table = buildCategoryTable(cells, months);
   const showYear = from.year !== to.year;
