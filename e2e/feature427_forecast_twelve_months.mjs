@@ -70,8 +70,9 @@ try {
     assert.ok(!(await read()).hint.includes("After 90 days"), `${style}: a 90-day forecast has no note about later days`);
 
     await clickTab("6 months");
+    // The lowest balance is the same as at 90 days, so only the note shows that the 6-month figures have arrived.
+    await waitUntilOrDiagnose(b, async () => (await read()).hint.includes(NOTE), { timeout: 10000, timeoutMsg: `${style}: the 6-month note` });
     await waitLowest(`Lowest balance: -$650.00 on ${display(90)}`, `${style} 6 months: flat after day 90, bill not reached yet`);
-    assert.ok((await read()).hint.includes(NOTE), `${style}: the 6-month note`);
 
     await clickTab("12 months");
     await waitLowest(`Lowest balance: -$1,650.00 on ${display(200)}`, `${style} 12 months: the yearly bill lands on its date`);
