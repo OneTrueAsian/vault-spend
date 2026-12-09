@@ -1,4 +1,5 @@
 import { cardAttr, SettingStar } from "../../shared/ui/SettingStar";
+import { isPhone } from "../../shared/lib/isPhone";
 import { MoreInfo } from "../../shared/ui/MoreInfo";
 import { type Backup } from "../../shared/lib/types";
 import { useCardFeedback, Feedback } from "../../shared/ui/CardFeedback";
@@ -26,17 +27,19 @@ export function DataFileBlock({
         <h2 className="reports-section-title">Data file</h2>
         <SettingStar id="data-file" />
       </div>
-      <p className="modal-message-secondary">Everything you enter is saved in this file.</p>
-      <CopyablePath path={dataFileLocation} />
-      <div className="settings-action">
-        <button type="button" className="modal-secondary" onClick={() => { feedback.begin(); onRelocateDataFile(); }}>
-          Move data file
-        </button>
-        <p className="modal-message-secondary">
-          Changes where your data is kept. Switches to a copy of your data in an empty folder you choose, as the same profile. Your old file is left where it is, untouched, but is no longer used.{" "}
-          <MoreInfo>Backups you've already made stay beside the old file, so they no longer appear under Restore. New backups are saved beside the new file.</MoreInfo>
-        </p>
-      </div>
+      <p className="modal-message-secondary">{isPhone() ? "Everything you enter is saved on this phone." : "Everything you enter is saved in this file."}</p>
+      {!isPhone() && <CopyablePath path={dataFileLocation} />}
+      {!isPhone() && (
+        <div className="settings-action">
+          <button type="button" className="modal-secondary" onClick={() => { feedback.begin(); onRelocateDataFile(); }}>
+            Move data file
+          </button>
+          <p className="modal-message-secondary">
+            Changes where your data is kept. Switches to a copy of your data in an empty folder you choose, as the same profile. Your old file is left where it is, untouched, but is no longer used.{" "}
+            <MoreInfo>Backups you've already made stay beside the old file, so they no longer appear under Restore. New backups are saved beside the new file.</MoreInfo>
+          </p>
+        </div>
+      )}
       <div className="settings-action">
         <button type="button" className="modal-secondary" onClick={() => { feedback.begin(); onExportDatabase(); }}>
           Export a copy
@@ -47,19 +50,21 @@ export function DataFileBlock({
           <MoreInfo>Good for a backup on another drive, or to bring your data to another computer.</MoreInfo>
         </p>
       </div>
-      <div className="settings-action">
-        <button type="button" className="modal-secondary" onClick={() => { feedback.begin(); onUseExistingDataFile(); }}>
-          Use existing file
-        </button>
-        <p className="modal-message-secondary">
-          Opens a data file you already have. Opens as a new profile next to your current one.{" "}
-          <MoreInfo>
-            Use it when moving to a new computer, upgrading from an older version that used a different file name, or
-            switching back to a file you exported earlier. The file is checked for real account and transaction data
-            before it is used. It does the same as Settings → Profiles &amp; security → Profiles → Use existing file.
-          </MoreInfo>
-        </p>
-      </div>
+      {!isPhone() && (
+        <div className="settings-action">
+          <button type="button" className="modal-secondary" onClick={() => { feedback.begin(); onUseExistingDataFile(); }}>
+            Use existing file
+          </button>
+          <p className="modal-message-secondary">
+            Opens a data file you already have. Opens as a new profile next to your current one.{" "}
+            <MoreInfo>
+              Use it when moving to a new computer, upgrading from an older version that used a different file name, or
+              switching back to a file you exported earlier. The file is checked for real account and transaction data
+              before it is used. It does the same as Settings → Profiles &amp; security → Profiles → Use existing file.
+            </MoreInfo>
+          </p>
+        </div>
+      )}
       <Feedback text={feedback.text} kind={feedback.kind} />
     </div>
   );

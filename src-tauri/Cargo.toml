@@ -47,6 +47,7 @@ x509-parser = { version = "0.18", features = ["verify"] }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 security-framework = "3"
+time = "0.3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = "=4.2.0"

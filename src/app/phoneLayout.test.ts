@@ -46,6 +46,23 @@ test("while the keyboard is up the app shrinks to the space above it and keeps t
   expect(height()).toBe("");
 });
 
+test("scrolling is left alone when no text box is in use, even if the visible area is shorter", () => {
+  // A real iPhone: the status bar and home indicator leave the visible area over 100px short with no keyboard.
+  const viewport = Object.assign(new EventTarget(), { height: 787 });
+  const scrollTo = vi.fn();
+  window.scrollTo = scrollTo;
+  Object.defineProperty(window, "innerHeight", { value: 900, configurable: true });
+  followKeyboard(viewport as unknown as VisualViewport);
+  for (const body of ["<h1 tabindex='-1'>Legal notice</h1>", "<input type='checkbox'>", "<button>Continue</button>"]) {
+    document.body.innerHTML = body;
+    (document.body.firstElementChild as HTMLElement).focus();
+    viewport.dispatchEvent(new Event("scroll"));
+    viewport.dispatchEvent(new Event("resize"));
+  }
+  expect(scrollTo).not.toHaveBeenCalled();
+  expect(document.documentElement.style.getPropertyValue("--visible-height")).toBe("");
+});
+
 test("a computer is left exactly as it was", () => {
   applyPhoneLayout(false);
   expect(document.documentElement.dataset.phone).toBeUndefined();

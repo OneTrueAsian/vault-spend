@@ -1,0 +1,16 @@
+/* Each label sits above its box, and the boxes span the card. */
+.phone-connection label {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 14px;
+  font-weight: 600;
+}
+.phone-connection :is(input, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  font-weight: 400;
+}
+.phone-connection textarea {
+  resize: vertical;
+  word-break: break-all;
+}

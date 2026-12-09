@@ -16,9 +16,15 @@ export function sidebarToggleName(open: boolean, phone = isPhone()): string {
 export function followKeyboard(viewport: VisualViewport | null = window.visualViewport): void {
   if (!viewport) return;
   const root = document.documentElement;
+  // The keyboard only opens for these. Without one in use, a shorter visible area is just the status
+  // bar and home indicator, and moving the page then would stop the person scrolling it.
+  const typing = () =>
+    document.activeElement?.matches(
+      "textarea, [contenteditable='true'], input:not([type='checkbox'], [type='radio'], [type='range'], [type='button'], [type='submit'])",
+    ) ?? false;
   const update = () => {
     // Less than this is a toolbar coming or going, not a keyboard.
-    if (window.innerHeight - viewport.height < 100) {
+    if (!typing() || window.innerHeight - viewport.height < 100) {
       root.style.removeProperty("--visible-height");
       return;
     }
@@ -27,8 +33,7 @@ export function followKeyboard(viewport: VisualViewport | null = window.visualVi
   };
   viewport.addEventListener("resize", () => {
     update();
-    const active = document.activeElement;
-    if (active !== document.body) active?.scrollIntoView?.({ block: "nearest" });
+    if (typing()) document.activeElement?.scrollIntoView?.({ block: "nearest" });
   });
   viewport.addEventListener("scroll", update);
 }

@@ -1,4 +1,5 @@
 import { useDismissOnEscape, ProfileIcon, IconPicker, PROFILE_ICON_OPTIONS, isProfileIconKey, type ProfileIconKey } from "../../shared/ui/icons";
+import { isPhone } from "../../shared/lib/isPhone";
 import { createPortal } from "react-dom";
 import { type Profile } from "../../shared/lib/types";
 import { useState, FormEvent } from "react";
@@ -217,9 +218,11 @@ export function ProfilesSection({
         <button type="submit" disabled={!newProfileName.trim()}>
           New profile
         </button>
-        <button type="button" className="modal-secondary" onClick={onUseExistingDataFile}>
-          Use existing file
-        </button>
+        {!isPhone() && (
+          <button type="button" className="modal-secondary" onClick={onUseExistingDataFile}>
+            Use existing file
+          </button>
+        )}
         <label className="checkbox-label">
           <input
             type="checkbox"
@@ -233,14 +236,16 @@ export function ProfilesSection({
           <small className="field-problem" role="status" data-new-profile-missing>Enter a name for the new profile.</small>
         )}
       </form>
-      <p className="modal-message-secondary">
-        Moving to a new computer, or upgrading from an older version? "Use existing file" opens a data file you
-        already have, as a new profile, instead of starting empty.{" "}
-        <MoreInfo>
-          It's checked for real account and transaction data before it is used. A file that isn't a Vault Spend
-          database is turned down with a clear reason.
-        </MoreInfo>
-      </p>
+      {!isPhone() && (
+        <p className="modal-message-secondary">
+          Moving to a new computer, or upgrading from an older version? "Use existing file" opens a data file you
+          already have, as a new profile, instead of starting empty.{" "}
+          <MoreInfo>
+            It's checked for real account and transaction data before it is used. A file that isn't a Vault Spend
+            database is turned down with a clear reason.
+          </MoreInfo>
+        </p>
+      )}
       {pendingProtectedProfile && (
         <ProtectionSetupDialog
           targetProfileId={null}

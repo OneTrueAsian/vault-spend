@@ -5,6 +5,8 @@
 //! signs in. All of it is off until switched on in Settings.
 use budget_core::store::BillReminder;
 use chrono::NaiveDate;
+#[cfg(any(mobile, test))]
+use chrono::NaiveDateTime;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -321,6 +323,108 @@ pub fn run_reminder_check(
     })
 }
 
+#[cfg(any(mobile, test))]
+/// A phone cannot keep checking once the app is closed, so it hands the system each reminder ahead of time.
+const PHONE_REMINDER_HOUR: u32 = 9;
+#[cfg(any(mobile, test))]
+/// iOS keeps no more than this many notifications waiting.
+const PHONE_REMINDER_LIMIT: usize = 64;
+
+#[cfg(any(mobile, test))]
+#[derive(Debug, PartialEq)]
+pub struct PhoneReminder {
+    pub recurring_id: i64,
+    pub due_date: NaiveDate,
+    /// When the system should show it; `None` means now.
+    pub at: Option<NaiveDateTime>,
+    pub body: String,
+}
+
+#[cfg(any(mobile, test))]
+/// One reminder for each active bill's next due date. A row marked for a time still ahead is one
+/// already handed over, so it keeps that time; a mark for a time gone by means it has been shown.
+pub fn phone_reminders(store: &budget_core::store::Store, now: NaiveDateTime) -> Result<Vec<PhoneReminder>, String> {
+    let today = now.date();
+    let show_names = should_show_bill_names(store.is_encrypted(), store.show_bill_names_in_reminders().unwrap_or(false));
+    let bills = store.list_recurring(today).map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    for row in store.reminder_projection(today).map_err(|e| e.to_string())? {
+        let day = row
+            .last_notified
+            .unwrap_or_else(|| (row.due_date - chrono::Duration::days(REMINDER_WINDOW_DAYS)).max(today));
+        let Some(time) = day.and_hms_opt(PHONE_REMINDER_HOUR, 0, 0) else { continue };
+        let at = (time > now).then_some(time);
+        if at.is_none() && row.last_notified.is_some() {
+            continue;
+        }
+        let Some(bill) = bills.iter().find(|b| b.id == row.recurring_id) else { continue };
+        let reminder = budget_core::store::BillReminder {
+            recurring_id: bill.id,
+            merchant: bill.merchant.clone(),
+            amount: bill.amount,
+            due_date: row.due_date,
+        };
+        let shown_on = at.map_or(today, |t| t.date());
+        out.push(PhoneReminder {
+            recurring_id: bill.id,
+            due_date: row.due_date,
+            at,
+            body: reminder_body(&reminder, shown_on, show_names),
+        });
+    }
+    out.sort_by_key(|r| r.at);
+    out.truncate(PHONE_REMINDER_LIMIT);
+    Ok(out)
+}
+
+/// Replaces what the phone has waiting with the open profile's reminders. While the profile is locked
+/// nothing is touched, so what was already handed over still arrives.
+#[cfg(mobile)]
+pub fn refresh_phone_reminders(app: &AppHandle) -> Result<(), String> {
+    use tauri_plugin_notification::Schedule;
+    static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let now = chrono::Local::now().naive_local();
+    // The session is released before talking to the system, which answers on the main thread.
+    let planned = {
+        let runtime = app.state::<AppStateHandle>();
+        let Ok(session) = runtime.lock() else { return Ok(()) };
+        if tray_enabled(app) {
+            phone_reminders(&session.store, now)?
+        } else {
+            Vec::new()
+        }
+    };
+    // Waiting notifications are numbered by slot, so clearing every slot clears all of ours.
+    app.notification()
+        .cancel((0..PHONE_REMINDER_LIMIT as i32).collect())
+        .map_err(|e| e.to_string())?;
+    for (slot, reminder) in planned.iter().enumerate() {
+        let mut builder = app.notification().builder().title("Upcoming bill").body(&reminder.body);
+        if let Some(at) = reminder.at {
+            // The iOS side reads the clock time as local, whatever zone is written after it.
+            let date = time::OffsetDateTime::from_unix_timestamp(at.and_utc().timestamp()).map_err(|e| e.to_string())?;
+            builder = builder
+                .id(slot as i32)
+                .schedule(Schedule::At { date, repeating: false, allow_while_idle: true });
+        }
+        builder.show().map_err(|e| e.to_string())?;
+        if let Ok(session) = app.state::<AppStateHandle>().lock() {
+            let shown_on = reminder.at.map_or(now.date(), |t| t.date());
+            let _ = session.store.mark_reminder_sent(reminder.recurring_id, reminder.due_date, shown_on);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(mobile)]
+fn check_reminders(app: &AppHandle) {
+    if refresh_phone_reminders(app).is_err() {
+        eprintln!("Could not set up bill reminders.");
+    }
+}
+
+#[cfg(desktop)]
 fn check_reminders(app: &AppHandle) {
     let result = run_reminder_check(
         &app.state::<AppStateHandle>(),
@@ -433,6 +537,30 @@ mod tests {
         ] {
             assert!(!text.contains(forbidden), "cache leaked {forbidden}");
         }
+    }
+
+    #[test]
+    fn a_phone_is_handed_each_bill_once_ahead_of_its_due_date() {
+        let store = budget_core::store::Store::open_in_memory().unwrap();
+        let bill = |name: &str, due: &str| {
+            store
+                .create_recurring(name, None, "-10.00".parse().unwrap(), "monthly", day(due), None)
+                .unwrap()
+        };
+        let soon = bill("Soon", "2026-09-19");
+        let later = bill("Later", "2026-09-30");
+        let now = day("2026-09-18").and_hms_opt(12, 0, 0).unwrap();
+
+        let plan = phone_reminders(&store, now).unwrap();
+        assert_eq!(plan.iter().map(|r| r.recurring_id).collect::<Vec<_>>(), vec![soon, later]);
+        assert_eq!(plan[0].at, None, "already within 3 days, so it is shown now");
+        assert_eq!(plan[1].at, day("2026-09-27").and_hms_opt(9, 0, 0));
+        assert_eq!(plan[1].body, "Later — $10.00 due Sep 30");
+
+        store.mark_reminder_sent(soon, day("2026-09-19"), day("2026-09-18")).unwrap();
+        store.mark_reminder_sent(later, day("2026-09-30"), day("2026-09-27")).unwrap();
+        let again = phone_reminders(&store, now).unwrap();
+        assert_eq!(again, vec![plan.into_iter().nth(1).unwrap()], "the waiting one is kept, the shown one is not repeated");
     }
 
     #[test]

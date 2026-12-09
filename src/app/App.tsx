@@ -1,4 +1,5 @@
 import { useProfileActions } from "../features/profiles/useProfileActions";
+import { isPhone } from "../shared/lib/isPhone";
 import { useAccountActions } from "../features/transactions/useAccountActions";
 import { useFamilyMemberActions } from "../features/household/useFamilyMemberActions";
 import { useCategoryActions } from "../features/transactions/useCategoryActions";
@@ -640,6 +641,7 @@ function App({
   async function handleSetTray(enabled: boolean) {
     try {
       await invokeProfile("set_tray_enabled", { enabled });
+      if (isPhone()) await invoke("phone_refresh_reminders");
       const settings = await invokeProfile("get_background_settings");
       // Turning the tray off also ends "start at sign-in" — hidden in a tray
       // that isn't there would leave nothing to bring the window back.
@@ -648,7 +650,8 @@ function App({
         settings.autostart_enabled = false;
       }
       setBackgroundSettings(settings);
-      setStatus(enabled ? "Vault Spend will keep running in the tray and remind you about bills." : "Background reminders are off.", "success");
+      const on = isPhone() ? "Vault Spend will remind you about bills." : "Vault Spend will keep running in the tray and remind you about bills.";
+      setStatus(enabled ? on : isPhone() ? "Bill reminders are off." : "Background reminders are off.", "success");
     } catch (e) {
       setStatus(errorMessage(e));
     }
@@ -2247,7 +2250,7 @@ function App({
       <div className="main" ref={mainScrollRef}>
         <div className={activeTab === "ledger" ? "page page-ledger" : activeTab === "settings" ? "page page-settings" : "page"} role="main">
 
-          <UpdateBanner />
+          {!isPhone() && <UpdateBanner />}
           {/* Body level, like the dialogs: `position: fixed` inside `.page` is laid out
           against the whole page under the Transparent style's backdrop-filter. */}
           {createPortal(

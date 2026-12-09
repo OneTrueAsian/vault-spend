@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -68,6 +69,13 @@ test("forgetting says when the computer could not be told", async () => {
 test("the Mobile snapshots shortcut can find this card", async () => {
   await act(async () => root.render(<PhoneConnection />));
   expect(document.querySelector('[data-setting-card="mobile-snapshots"]')).not.toBeNull();
+});
+
+test("each label is stacked above its box", async () => {
+  await act(async () => root.render(<PhoneConnection />));
+  expect(document.querySelectorAll(".phone-connection label")).toHaveLength(2);
+  const css = readFileSync("src/mobile/PhoneConnection.css", "utf8");
+  expect(css).toMatch(/\.phone-connection label \{[^}]*display: grid/);
 });
 
 test("only phones get this screen", () => {

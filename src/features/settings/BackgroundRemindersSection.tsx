@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { isPhone } from "../../shared/lib/isPhone";
 import { type BackgroundSettings } from "../../shared/lib/types";
 import { settingAttr, SettingStar } from "../../shared/ui/SettingStar";
 import { MoreInfo } from "../../shared/ui/MoreInfo";
@@ -19,39 +22,63 @@ export function BackgroundRemindersSection({
   showBillNamesInReminders: boolean;
   onSetShowBillNamesInReminders: (enabled: boolean) => void;
 }) {
+  const phone = isPhone();
+  const [refused, setRefused] = useState(false);
   if (!settings) return null;
+  // A phone shows nothing until it has been allowed to, so ask before turning reminders on or testing them.
+  const withPermission = async (then: () => void) => {
+    const allowed = !phone || (await invoke<boolean>("phone_allow_notifications"));
+    setRefused(!allowed);
+    if (allowed) then();
+  };
   return (
     <div className="card" data-background-reminders>
       <div className="card-head">
-        <h2 className="reports-section-title">Background reminders</h2>
+        <h2 className="reports-section-title">{phone ? "Bill reminders" : "Background reminders"}</h2>
         <span className="setting-inline" {...settingAttr("test-reminder")}>
-          <button type="button" className="modal-secondary" onClick={onSendTest} data-test-reminder>
+          <button type="button" className="modal-secondary" onClick={() => void withPermission(onSendTest)} data-test-reminder>
             Send a test reminder
           </button>
           <SettingStar id="test-reminder" />
         </span>
       </div>
-      <p className="modal-message-secondary">
-        Off by default. Turn this on to keep getting reminders after you close the window.{" "}
-        <MoreInfo>
-          Reminders normally only appear while Vault Spend is open. When this is on, it stays in the system tray and
-          reminds you about bills due in the next 3 days.
-        </MoreInfo>
-      </p>
+      {phone ? (
+        <p className="modal-message-secondary">
+          Off by default. Sends a notification at 9:00 in the morning, 3 days before a bill is due.{" "}
+          <MoreInfo>
+            Each reminder is set up for a bill's next due date while you use Vault Spend, so open it now and then.
+          </MoreInfo>
+        </p>
+      ) : (
+        <p className="modal-message-secondary">
+          Off by default. Turn this on to keep getting reminders after you close the window.{" "}
+          <MoreInfo>
+            Reminders normally only appear while Vault Spend is open. When this is on, it stays in the system tray and
+            reminds you about bills due in the next 3 days.
+          </MoreInfo>
+        </p>
+      )}
+      {refused && (
+        <p className="field-problem" role="alert">
+          Notifications are turned off for Vault Spend. Allow them in iPhone Settings, under Notifications, then try again.
+        </p>
+      )}
       <div className="feature-toggle-list">
         <div className="setting-row" {...settingAttr("keep-running-in-tray")}>
 <label className="feature-toggle-row">
-          <input type="checkbox" checked={settings.tray_enabled} onChange={(e) => onSetTray(e.target.checked)} data-tray-toggle />
+          <input type="checkbox" checked={settings.tray_enabled} onChange={(e) => (e.target.checked ? void withPermission(() => onSetTray(true)) : onSetTray(false))} data-tray-toggle />
           <span className="feature-toggle-text">
-            <span className="feature-toggle-label">Keep Vault Spend running in the tray</span>
-            <span className="modal-message-secondary">
-              Closing the window hides it instead of quitting. Use the tray icon's menu to open it again or to quit.
-            </span>
+            <span className="feature-toggle-label">{phone ? "Remind me about bills" : "Keep Vault Spend running in the tray"}</span>
+            {!phone && (
+              <span className="modal-message-secondary">
+                Closing the window hides it instead of quitting. Use the tray icon's menu to open it again or to quit.
+              </span>
+            )}
           </span>
         </label>
 <SettingStar id="keep-running-in-tray" />
 </div>
-        {settings.autostart_supported && (
+        {!phone && settings.autostart_supported && (
           <div className="setting-row" {...settingAttr("start-when-i-sign-in")}>
 <label className="feature-toggle-row">
             <input

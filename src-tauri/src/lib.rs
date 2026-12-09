@@ -524,6 +524,10 @@ pub fn run() {
             phone_commands::phone_paired,
             #[cfg(mobile)]
             phone_commands::phone_forget,
+            #[cfg(mobile)]
+            phone_commands::phone_allow_notifications,
+            #[cfg(mobile)]
+            phone_commands::phone_refresh_reminders,
             mobile_commands::mobile_pending_pairings,
             mobile_commands::mobile_pairing_profiles,
             mobile_commands::mobile_decide_pairing,

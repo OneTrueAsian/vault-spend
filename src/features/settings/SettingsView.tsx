@@ -200,7 +200,7 @@ export function SettingsView({
                 onImportSetupData={onImportSetupData}
                 isProtected={profiles.find((profile) => profile.is_active)?.is_password_protected ?? false}
               />
-              {folderImportsCard}
+              {!isPhone() && folderImportsCard}
               {isPhone() ? <PhoneConnection /> : <MobileSettings />}
             </>
           ),

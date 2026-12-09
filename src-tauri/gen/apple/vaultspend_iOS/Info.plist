@@ -42,5 +42,10 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Vault Spend connects to your computer on your home network to pair and sync.</string>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<true/>
+	</dict>
 </dict>
 </plist>

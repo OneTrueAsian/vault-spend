@@ -76,7 +76,7 @@ pub fn acknowledge_legal_notice(version: String, device: tauri::State<crate::dev
 
 /// Sends a sample reminder so the user can see what one looks like and that
 /// notifications get through.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn send_test_reminder(app: tauri::AppHandle) -> Result<(), String> {
     crate::background::notify(
         &app,

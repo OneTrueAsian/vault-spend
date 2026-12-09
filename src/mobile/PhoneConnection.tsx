@@ -1,12 +1,12 @@
+import "./PhoneConnection.css";
+import { isPhone } from "../shared/lib/isPhone";
+
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { errorMessage } from "../shared/lib/errorMessage";
 import { cardAttr } from "../shared/ui/SettingStar";
 
-/** iPads report themselves as Macs, but unlike Macs have a touch screen. */
-export function isPhone(agent = navigator.userAgent, touches = navigator.maxTouchPoints): boolean {
-  return /iPhone|iPad|Android/.test(agent) || (/Macintosh/.test(agent) && touches > 1);
-}
+export { isPhone };
 
 /** The phone app's side of pairing. The computer's side is MobileSettings. */
 export function PhoneConnection() {
@@ -51,7 +51,7 @@ export function PhoneConnection() {
   };
 
   return (
-    <section className="card" aria-labelledby="phone-connection-title" {...cardAttr("mobile-snapshots")}>
+    <section className="card phone-connection" aria-labelledby="phone-connection-title" {...cardAttr("mobile-snapshots")}>
       <div className="card-head">
         <h2 id="phone-connection-title" className="reports-section-title">
           Your computer

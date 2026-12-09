@@ -3,7 +3,7 @@ import { MenuSelect } from "../../shared/ui/MenuSelect";
 import { QuickSettingsContext } from "../../shared/ui/SettingStar";
 import { useQuickSettings } from "./quickSettings";
 import { readSettingsGroup, writeSettingsGroup } from "./settingsGroupPref";
-import { SETTINGS_GROUPS, SETTING_ENTRIES, isKnownSettingId, searchSettings, type SettingEntry, type SettingsGroupId } from "../../shared/lib/settingsIndex";
+import { SETTINGS_GROUPS, isKnownSettingId, visibleSettings, searchSettings, type SettingEntry, type SettingsGroupId } from "../../shared/lib/settingsIndex";
 
 const FLASH_MS = 2200;
 
@@ -69,7 +69,7 @@ export function SettingsPage({
   }, []);
 
   const jumpTo = useCallback((id: string) => {
-    const entry = SETTING_ENTRIES.find((e) => e.id === id);
+    const entry = visibleSettings().find((e) => e.id === id);
     if (!entry) return;
     chooseGroup(entry.group);
     setPendingJump(id);
@@ -165,8 +165,8 @@ export function SettingsPage({
   }
 
   const results = searching ? searchSettings(query) : [];
-  const pickable = (pickQuery.trim() ? searchSettings(pickQuery).map((h) => h.entry) : SETTING_ENTRIES.filter((e) => !e.conditional)).filter((e) => !quick.has(e.id));
-  const quickEntries = (quick.ids ?? []).map((id) => SETTING_ENTRIES.find((e) => e.id === id)).filter((e): e is SettingEntry => !!e);
+  const pickable = (pickQuery.trim() ? searchSettings(pickQuery).map((h) => h.entry) : visibleSettings().filter((e) => !e.conditional)).filter((e) => !quick.has(e.id));
+  const quickEntries = (quick.ids ?? []).map((id) => visibleSettings().find((e) => e.id === id)).filter((e): e is SettingEntry => !!e);
 
   return (
     <QuickSettingsContext.Provider value={context}>

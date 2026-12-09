@@ -1,3 +1,5 @@
+import { isPhone } from "./isPhone";
+
 export type SettingsGroupId = "quick" | "display" | "profiles" | "data" | "features" | "about";
 type ListedGroupId = Exclude<SettingsGroupId, "quick">;
 
@@ -59,7 +61,25 @@ export const SETTING_ENTRIES: SettingEntry[] = [
   { id: "about", group: "about", card: "About Vault Spend", label: "About Vault Spend", description: "What Vault Spend is and who makes it.", keywords: "version legal independent open source" },
 ];
 
-export const isKnownSettingId = (id: string): boolean => SETTING_ENTRIES.some((e) => e.id === id);
+/** The phone app has no tray, sign-in start, watched folder or second backup folder (null), and words
+ * a few other settings its own way. */
+const ON_PHONE: Record<string, Partial<SettingEntry> | null> = {
+  "folder-imports": null,
+  "backup-copy": null,
+  "start-when-i-sign-in": null,
+  "data-file": { description: "Save a copy of your data.", keywords: "export save copy" },
+  "mobile-snapshots": { card: "Your computer", label: "Your computer", description: "Pair this phone with your computer.", keywords: "pair pairing code computer wifi mobile" },
+  "keep-running-in-tray": { card: "Bill reminders", label: "Remind me about bills", description: "Get a notification before a bill is due.", keywords: "notification reminders bills due" },
+  "show-bill-names": { card: "Bill reminders" },
+  "test-reminder": { card: "Bill reminders" },
+};
+
+export function visibleSettings(phone = isPhone()): SettingEntry[] {
+  if (!phone) return SETTING_ENTRIES;
+  return SETTING_ENTRIES.flatMap((e) => (ON_PHONE[e.id] === null ? [] : [{ ...e, ...ON_PHONE[e.id] }]));
+}
+
+export const isKnownSettingId = (id: string): boolean => visibleSettings().some((e) => e.id === id);
 
 /** Plain substring search (never a pattern), case-insensitive, over name, description, keywords and card title.
  * A name match ranks 0 and anything else 1; within a rank the page order is kept. Conditional cards are skipped. */
@@ -67,7 +87,7 @@ export function searchSettings(query: string): { entry: SettingEntry; rank: 0 | 
   const q = query.trim().toLowerCase();
   if (!q) return [];
   const hits: { entry: SettingEntry; rank: 0 | 1 }[] = [];
-  for (const entry of SETTING_ENTRIES) {
+  for (const entry of visibleSettings()) {
     if (entry.conditional) continue;
     if (entry.label.toLowerCase().includes(q)) hits.push({ entry, rank: 0 });
     else if ([entry.description, entry.keywords, entry.card].some((text) => text.toLowerCase().includes(q))) hits.push({ entry, rank: 1 });

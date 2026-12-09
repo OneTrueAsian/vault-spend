@@ -28,3 +28,16 @@ pub fn phone_paired(phone: State<'_, Phone>) -> Result<bool, String> {
 pub async fn phone_forget(phone: State<'_, Phone>) -> Result<bool, String> {
     phone.forget().await
 }
+
+/// Asks the phone to let Vault Spend show notifications; it only asks the person the first time.
+#[tauri::command]
+pub async fn phone_allow_notifications(app: tauri::AppHandle) -> Result<bool, String> {
+    use tauri_plugin_notification::{NotificationExt, PermissionState};
+    let state = app.notification().request_permission().map_err(|e| e.to_string())?;
+    Ok(state == PermissionState::Granted)
+}
+
+#[tauri::command]
+pub async fn phone_refresh_reminders(app: tauri::AppHandle) -> Result<(), String> {
+    crate::background::refresh_phone_reminders(&app)
+}
