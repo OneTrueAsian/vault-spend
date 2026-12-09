@@ -1,4 +1,4 @@
-import { monthEndDate, monthHeading, monthKeys, PRESET_LABELS, presetRange } from "../../../shared/lib/reportRange";
+import { monthEndDate, monthKeys, periodLabel, presetRange } from "../../../shared/lib/reportRange";
 import { inProgressNote, summaryFigures } from "../../reports/summaryFigures";
 import type { CardModule } from "./types";
 
@@ -12,7 +12,7 @@ export const incomeSummary: CardModule = {
     const head = (
       <div className="card-head">
         <span className="reports-section-title">Income, spending and savings rate</span>
-        <span className="field-hint">{PRESET_LABELS[ctx.reportsPreset]}: {monthHeading(months[0], true)} – {monthHeading(months[months.length - 1], true)}</span>
+        <span className="field-hint">{periodLabel(ctx.reportsPreset, months)}</span>
       </div>
     );
     const message = (text: string) => <>{head}<p className="empty-state">{text}</p></>;

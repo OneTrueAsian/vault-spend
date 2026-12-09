@@ -123,3 +123,8 @@ export function yearlySummary(months: { year: number; month: number; income: str
       savingsRate: income > 0 ? ((income - expense) / income) * 100 : null,
     }));
 }
+
+/** How the Reports page and the Dashboard's Reports cards name a range: "Last 6 months: Jun ’26 – Nov ’26". */
+export function periodLabel(preset: RangePreset, months: string[]): string {
+  return `${PRESET_LABELS[preset]}: ${monthHeading(months[0], true)} – ${monthHeading(months[months.length - 1], true)}`;
+}

@@ -67,7 +67,6 @@ describe("income_summary card (VS-118)", () => {
     expect(container.textContent).toContain("Last 6 months: Jun ’26 – Nov ’26");
     expect(values()).toEqual(["$3,000.00", "$1,200.00", "$1,800.00", "60%"]);
     for (const label of ["Income", "Spending", "Income minus spending", "Savings rate"]) expect(container.textContent).toContain(label);
-    expect(container.querySelector(".stat-value")!.textContent).toBe("$3,000.00");
   });
 
   it("follows the saved range", () => {

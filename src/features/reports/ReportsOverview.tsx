@@ -19,6 +19,7 @@ import {
   monthHeading,
   monthKeys,
   monthStartDate,
+  periodLabel,
   PRESET_LABELS,
   presetRange,
   yearlySummary,
@@ -792,7 +793,7 @@ export function ReportsOverview({
         <div className="page-top">
           <div>
             <p className="view-sub" style={{ marginTop: 0 }}>
-              {PRESET_LABELS[preset]}: {monthHeading(months[0], true)} – {monthHeading(months[months.length - 1], true)}.
+              {periodLabel(preset, months)}.
             </p>
           </div>
           <ReportPrintActions
