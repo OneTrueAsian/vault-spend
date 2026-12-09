@@ -55,6 +55,7 @@ const assertSizes = (cards, label) => {
   assert.equal(card(cards, "upcoming_bills").width, 12, `${label}: Upcoming bills stays full width`);
   assert.ok(card(cards, "upcoming_bills").share >= 0.99, `${label}: and is drawn the grid's width: ${card(cards, "upcoming_bills").share}`);
   assert.equal(card(cards, "month_budget").width, 6, `${label}: an unsized card keeps its default`);
+  assert.equal(card(cards, "net_worth_trend").width, 6, `${label}: the trend split out of the combined card is half width`);
   assert.equal(card(cards, "stat_cash").width, 3, `${label}: a stat tile keeps its default`);
 };
 
@@ -81,7 +82,7 @@ try {
   assert.deepEqual(await menuOptionLabels(size), ["One third width", "Half width", "Two thirds width", "Full width"]);
   await chooseMenuOption(size, { label: "Full width" });
   await until(() => saved("dashboard_card_settings"), (s) => s?.cards?.upcoming_bills?.width === 12, "the width should be saved");
-  assert.deepEqual(await saved("dashboard_card_settings"), { version: 2, cards: { upcoming_bills: { width: 12 } } });
+  assert.deepEqual(await saved("dashboard_card_settings"), { version: 2, cards: { net_worth_trend: { width: 6 }, upcoming_bills: { width: 12 } } });
   assert.deepEqual(await saved("dashboard_layout"), UPGRADED, "choosing a size leaves the order alone");
 
   const remove = await app.browser.$('[data-widget-id="insights"] button[aria-label="Remove widget"]');

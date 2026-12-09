@@ -1,5 +1,5 @@
 import { MenuSelect } from "../../shared/ui/MenuSelect";
-import { LAYOUT_PRESETS, LAYOUT_PRESET_LABELS, type CardWidths, type LayoutPresetKey, type WidgetId } from "../../shared/lib/dashboardLayout";
+import { LAYOUT_PRESETS, LAYOUT_PRESET_LABELS, LAYOUT_PRESET_WIDTHS, type CardWidths, type LayoutPresetKey, type WidgetId } from "../../shared/lib/dashboardLayout";
 import type { useDashboardLayoutCustomization } from "./useDashboardLayoutCustomization";
 
 /** The Layout menu's last entry: turns Customize on or off. Not a layout, so never saved as one. */
@@ -39,7 +39,7 @@ export function DashboardLayoutToolbar({
             const found = customPresets.find((p) => p.name === value.slice("custom:".length));
             if (found) onSetLayout([...found.widgets], { ...found.widths });
           } else {
-            onSetLayout([...LAYOUT_PRESETS[value as LayoutPresetKey]], {});
+            onSetLayout([...LAYOUT_PRESETS[value as LayoutPresetKey]], { ...LAYOUT_PRESET_WIDTHS[value as LayoutPresetKey] });
           }
         }}
       />

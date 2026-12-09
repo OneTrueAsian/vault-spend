@@ -525,6 +525,15 @@ describe("Layout menu", () => {
     expect(p.onSetLayout).toHaveBeenCalledWith(LAYOUT_PRESETS.bills_focus, {});
   });
 
+  it("Investor Focus comes with a half-width Net worth trend, beside Spending", async () => {
+    const p = props();
+    await render(p);
+
+    chooseLayoutOption("Investor Focus");
+
+    expect(p.onSetLayout).toHaveBeenCalledWith(LAYOUT_PRESETS.investor_focus, { net_worth_trend: 6 });
+  });
+
   it("keeps Custom (unsaved) and + Save as for an edited layout", async () => {
     const edited: WidgetId[] = DEFAULT_LAYOUT.filter((id) => id !== "runway");
     await render(props({ layoutWidgets: edited }));

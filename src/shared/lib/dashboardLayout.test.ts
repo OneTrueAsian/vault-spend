@@ -500,6 +500,35 @@ describe("splitting the combined cards", () => {
     });
   }
 
+  // Net worth trend and Spending sat side by side in one card; at two thirds the trend leaves no room for a half card.
+  it("makes the split trend card half width, so it still fits beside a half card", async () => {
+    uiState({ dashboard_layout: ["stat_cash", "stat_net_worth", "needs_a_look", "budget_bills", "trend_spending", "recent_transactions"] });
+    const loaded = await loadDashboard();
+    expect(loaded.widgets).toEqual(["stat_cash", "stat_net_worth", "needs_a_look", "insights", "month_budget", "upcoming_bills", "net_worth_trend", "spending_this_month", "recent_transactions"]);
+    expect(loaded.widths).toEqual({ net_worth_trend: 6 });
+  });
+
+  it("leaves the split trend card two thirds wide where exactly that room is free beside it", async () => {
+    uiState({ dashboard_layout: ["needs_a_look", "runway", "trend_spending"] });
+    // To do and Insights fill a row; Runway takes a third of the next, and the trend the other two.
+    expect((await loadDashboard()).widths).toEqual({});
+  });
+
+  it("keeps a width already saved for the trend card, and does not narrow one that was never combined", async () => {
+    uiState({ dashboard_layout: ["trend_spending"], dashboard_card_settings: { version: 2, cards: { net_worth_trend: { width: 12 } } } });
+    expect((await loadDashboard()).widths).toEqual({ net_worth_trend: 12 });
+    uiState({ dashboard_layout: ["net_worth_trend", "spending_this_month"], dashboard_card_settings: MARKED });
+    expect((await loadDashboard()).widths).toEqual({});
+  });
+
+  it("gives the person's own saved layouts the same half-width trend", async () => {
+    uiState({ dashboard_custom_layouts: [{ name: "Before", widgets: ["trend_spending"] }, { name: "After", version: 2, widgets: ["net_worth_trend"] }] });
+    expect(await loadCustomLayoutPresets()).toEqual([
+      { name: "Before", widgets: ["net_worth_trend", "spending_this_month"], widths: { net_worth_trend: 6 } },
+      { name: "After", widgets: ["net_worth_trend"] },
+    ]);
+  });
+
   it("replaces each combined card in place, without duplicating a card already there", async () => {
     uiState({ dashboard_layout: ["upcoming_bills", "trend_spending", "runway", "budget_bills", "net_worth_trend"] });
     expect(await loadDashboardLayout()).toEqual(["upcoming_bills", "net_worth_trend", "spending_this_month", "runway", "month_budget"]);
@@ -533,7 +562,7 @@ describe("splitting the combined cards", () => {
 
     await saveDashboard(first.widgets.filter((id) => id !== "insights"), first.widths, Promise.resolve(1));
     expect(await loadDashboardLayout()).toEqual(["needs_a_look", "net_worth_trend", "spending_this_month"]);
-    expect(state.values.get("dashboard_card_settings")).toBe(JSON.stringify(MARKED));
+    expect(state.values.get("dashboard_card_settings")).toBe(JSON.stringify({ version: 2, cards: { net_worth_trend: { width: 6 } } }));
   });
 
   it("checks for an untouched old default on the saved list as it is, not on the split one", async () => {

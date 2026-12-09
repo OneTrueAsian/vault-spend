@@ -259,6 +259,11 @@ export const LAYOUT_PRESETS = {
 
 export type LayoutPresetKey = keyof typeof LAYOUT_PRESETS;
 
+/** Widths a built-in preset gives its cards. Investor Focus had Net worth trend and Spending side by side in one card. */
+export const LAYOUT_PRESET_WIDTHS: Partial<Record<LayoutPresetKey, CardWidths>> = {
+  investor_focus: { net_worth_trend: 6 },
+};
+
 export const LAYOUT_PRESET_LABELS: Record<LayoutPresetKey, string> = {
   default: "Default",
   bills_focus: "Bills Focus",
@@ -307,6 +312,20 @@ export function renameCategoryWatchWidths(widgets: WidgetId[], widths: CardWidth
   return widgets.includes(to) ? rest : { ...rest, [to]: width };
 }
 
+/** Net worth trend and Spending were one card, side by side. At its usual two thirds the trend leaves no room for a
+ * half card, so a list that still names the combined card shows it at half width, unless exactly two thirds of its row
+ * are free. `widgets` is the list after the split; Safe to spend, when first, sits in the top row and not in the grid. */
+function splitCardWidths(saved: readonly unknown[], widgets: WidgetId[]): CardWidths {
+  const trend = widgets.indexOf("net_worth_trend");
+  if (!saved.includes("trend_spending") || trend === -1) return {};
+  let used = 0;
+  for (const id of widgets.slice(widgets[0] === "safe_to_spend" ? 1 : 0, trend)) {
+    const width = cardWidthRules(id).initial;
+    used = used + width > 12 ? width : used + width;
+  }
+  return used === 4 ? {} : { net_worth_trend: 6 };
+}
+
 /** Cards only a build with the version marker puts in a list. */
 const VERSION_2_IDS: readonly string[] = ["insights", "net_worth_trend", "spending_this_month", "month_budget", "upcoming_bills"];
 
@@ -342,15 +361,15 @@ async function loadCardSettings(): Promise<{ beforeV2: boolean; widths: CardWidt
  * A saved list that is exactly an earlier default (`OLD_DEFAULT_LAYOUT_V1` before 1.3.0,
  * `OLD_DEFAULT_LAYOUT_V2` before Savings goals, `OLD_DEFAULT_LAYOUT_V3` before Safe to spend moved to
  * the top) comes back as the new `DEFAULT_LAYOUT`. */
-async function loadWidgets(beforeV2: boolean): Promise<WidgetId[]> {
+async function loadWidgets(beforeV2: boolean): Promise<{ widgets: WidgetId[]; split?: CardWidths }> {
   const raw = await getProfileUiState("dashboard_layout");
-  if (!raw) return DEFAULT_LAYOUT;
+  if (!raw) return { widgets: DEFAULT_LAYOUT };
   const parsed = parseSaved(raw);
-  if (!Array.isArray(parsed)) return DEFAULT_LAYOUT;
+  if (!Array.isArray(parsed)) return { widgets: DEFAULT_LAYOUT };
   const saved = parsed
     .flatMap((id): readonly unknown[] => (id === "stats" ? STAT_WIDGET_IDS : [id]))
     .filter((id): id is SavedWidgetId => isLegacyId(id) || isValidWidgetId(id));
-  if (saved.length === 0) return DEFAULT_LAYOUT;
+  if (saved.length === 0) return { widgets: DEFAULT_LAYOUT };
   // Someone who never rearranged their Dashboard has the old default saved (the first save after
   // any change writes the whole list). They get the new order; it is saved the next time the
   // layout changes, not here. If they named that exact order as one of their own layouts, they
@@ -358,10 +377,11 @@ async function loadWidgets(beforeV2: boolean): Promise<WidgetId[]> {
   const oldDefault = [OLD_DEFAULT_LAYOUT_V1, OLD_DEFAULT_LAYOUT_V2, OLD_DEFAULT_LAYOUT_V3].find((old) => sameOrder(saved, old));
   if (oldDefault) {
     const named = await readCustomLayoutPresets();
-    if (!named.some((p) => sameOrder(p.widgets, upgradeLayoutIds(oldDefault, true)))) return DEFAULT_LAYOUT;
+    if (!named.some((p) => sameOrder(p.widgets, upgradeLayoutIds(oldDefault, true)))) return { widgets: DEFAULT_LAYOUT };
   }
   // The marker is written after the list, so a first save that stopped half way left a new list without it.
-  return upgradeLayoutIds(saved, beforeV2 && !saved.some((id) => VERSION_2_IDS.includes(id)));
+  const widgets = upgradeLayoutIds(saved, beforeV2 && !saved.some((id) => VERSION_2_IDS.includes(id)));
+  return { widgets, split: splitCardWidths(saved, widgets) };
 }
 
 /** The saved arrangement: which cards, in what order, and any widths of their own. A key that is missing or
@@ -373,8 +393,8 @@ export async function loadDashboard(): Promise<{ widgets: WidgetId[]; widths: Ca
     return fallback;
   };
   const { beforeV2, widths } = await loadCardSettings().catch(failed({ beforeV2: false, widths: {} as CardWidths }));
-  const widgets = await loadWidgets(beforeV2).catch(failed(DEFAULT_LAYOUT));
-  return { widgets, widths: cardWidthsFor(widgets, widths), readFailed };
+  const { widgets, split } = await loadWidgets(beforeV2).catch(failed({ widgets: DEFAULT_LAYOUT, split: undefined }));
+  return { widgets, widths: cardWidthsFor(widgets, { ...split, ...widths }), readFailed };
 }
 
 /** `loadDashboard` for the app shell: also gives the profile generation read first, and the `owner` its saves pass
@@ -422,7 +442,7 @@ export async function readCustomLayoutPresets(): Promise<SavedLayoutPreset[]> {
     )
     .map((p) => {
       const widgets = upgradeLayoutIds(p.widgets, p.version !== 2);
-      const widths = cardWidthsFor(widgets, p.widths ?? {});
+      const widths = cardWidthsFor(widgets, { ...splitCardWidths(p.widgets, widgets), ...p.widths });
       return Object.keys(widths).length > 0 ? { name: p.name, widgets, widths } : { name: p.name, widgets };
     })
     .filter((p) => p.widgets.length > 0);
@@ -455,8 +475,8 @@ export async function saveCustomLayoutPresets(presets: SavedLayoutPreset[], owne
  * and its "Custom (unsaved)" fallback. Purely derived from the layout
  * rather than tracked as its own piece of state, so there's no way for it
  * to drift out of sync with a hand-edited layout. Checks the 3 built-in
- * presets first (they use default widths), then any saved custom ones (returned as `custom:${name}`,
- * matching their dropdown `<option value>`). */
+ * presets first, then any saved custom ones (returned as `custom:${name}`,
+ * matching their dropdown `<option value>`). A built-in preset's widths are `LAYOUT_PRESET_WIDTHS`. */
 export function matchingLayoutPreset(
   widgets: WidgetId[],
   widths: CardWidths,
@@ -465,7 +485,7 @@ export function matchingLayoutPreset(
   const matches = (preset: WidgetId[], presetWidths: CardWidths) =>
     sameOrder(widgets, preset) && widgets.every((id) => cardWidth(id, widths) === cardWidth(id, presetWidths));
   for (const key of Object.keys(LAYOUT_PRESETS) as LayoutPresetKey[]) {
-    if (matches(LAYOUT_PRESETS[key], {})) return key;
+    if (matches(LAYOUT_PRESETS[key], LAYOUT_PRESET_WIDTHS[key] ?? {})) return key;
   }
   for (const custom of customPresets) {
     if (matches(custom.widgets, custom.widths ?? {})) return `custom:${custom.name}`;
