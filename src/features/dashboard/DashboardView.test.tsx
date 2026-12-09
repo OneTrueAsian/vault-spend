@@ -1642,8 +1642,7 @@ describe("split cards", () => {
   it("every card says something on a profile with nothing in it", async () => {
     // The Reports cards (VS-118) have no renderer yet; this test covers each as it is registered, so remove its id here then.
     const notRegisteredYet: WidgetId[] = [
-      "savings_rate_trend",
-      "year_by_year", "comparison_income", "comparison_spending", "comparison_savings", "comparison_investments", "comparison_debt",
+      "comparison_income", "comparison_spending", "comparison_savings", "comparison_investments", "comparison_debt",
     ];
     const ids = WIDGET_CATALOG.map((w) => w.id).filter((id) => id !== "safe_to_spend" && !notRegisteredYet.includes(id));
     for (const enoughHistory of [false, true]) {

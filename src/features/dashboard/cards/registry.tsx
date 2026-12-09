@@ -4,8 +4,10 @@ import { dailySpending } from "./daily_spending";
 import { incomeFlow } from "./income_flow";
 import { incomeSummary } from "./income_summary";
 import { netWorthByMemberCard } from "./net_worth_by_member";
+import { savingsRateTrend } from "./savings_rate_trend";
 import { spendingByMemberCard } from "./spending_by_member";
 import { spendingByTagCard } from "./spending_by_tag";
+import { yearByYear } from "./year_by_year";
 import type { CardModule } from "./types";
 
 /** Reports cards drawn by DashboardView through `renderWidget`'s lookup; each card's task adds its entry. */
@@ -17,4 +19,6 @@ export const CARD_REGISTRY: Partial<Record<FixedWidgetId, CardModule>> = {
   spending_by_member: spendingByMemberCard,
   spending_by_tag: spendingByTagCard,
   net_worth_by_member: netWorthByMemberCard,
+  savings_rate_trend: savingsRateTrend,
+  year_by_year: yearByYear,
 };

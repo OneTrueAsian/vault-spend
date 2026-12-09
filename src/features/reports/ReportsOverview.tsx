@@ -9,6 +9,7 @@ import { formatAmount, formatDisplayDate, toLocalIsoDate } from "../../shared/li
 import { PinToDashboardButton } from "../../shared/ui/PinToDashboardButton";
 import { ReportPrintActions } from "./ReportPrintActions";
 import { savingsRateByMonth } from "./savingsRate";
+import { yearCaption } from "./yearCaption";
 import { heatmapRange } from "./dailySpend";
 import { inProgressNote, summaryFigures } from "./summaryFigures";
 import { spendingByTag } from "./tagBreakdown";
@@ -743,21 +744,12 @@ export function ReportsOverview({
               </thead>
               <tbody>
                 {years.map((y) => {
-                  const startMonth = y.year === from.year ? from.month : 1;
-                  const endMonth = y.year === to.year ? to.month : 12;
-                  const partialYear = startMonth !== 1 || endMonth !== 12 || (periodNote !== null && y.year === to.year);
-                  const yearReference = new Date(y.year, 0, 1);
+                  const caption = yearCaption(y.year, from, to, periodNote !== null);
                   return (
                     <tr key={y.year} data-report-year={y.year}>
                       <td>
                         {y.year}
-                        {partialYear && (
-                          <div className="field-hint">
-                            {formatDisplayDate(monthStartDate({ year: y.year, month: startMonth }), yearReference)}
-                            {" – "}
-                            {formatDisplayDate(monthEndDate({ year: y.year, month: endMonth }), yearReference)}
-                          </div>
-                        )}
+                        {caption && <div className="field-hint">{caption}</div>}
                       </td>
                       <td className="amount-col">{formatAmount(y.income.toFixed(2))}</td>
                       <td className="amount-col">{formatAmount(y.expense.toFixed(2))}</td>
