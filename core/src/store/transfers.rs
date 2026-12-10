@@ -186,7 +186,7 @@ impl Store {
     /// skipped too. Returns only the pairs newly inserted this call, so
     /// Undo can restore exactly those and no others.
     pub fn dismiss_transfer_candidates(&self, pairs: &[(i64, i64)]) -> rusqlite::Result<Vec<TransferCandidate>> {
-        let sql_tx = self.conn.unchecked_transaction()?;
+        let sql_tx = self.write_scope()?;
         let mut newly = Vec::new();
         for &(a, b) in pairs {
             let amount_of = |id: i64| -> rusqlite::Result<Decimal> {
@@ -235,7 +235,7 @@ impl Store {
     /// Undoes exactly the named dismissals — an already-dismissed pair not
     /// in this list is left alone. Powers Undo after `dismiss_transfer_candidates`.
     pub fn restore_transfer_candidates(&self, pairs: &[(i64, i64)]) -> rusqlite::Result<()> {
-        let sql_tx = self.conn.unchecked_transaction()?;
+        let sql_tx = self.write_scope()?;
         for &(out_id, in_id) in pairs {
             sql_tx.execute(
                 "DELETE FROM transfer_candidate_dismissals WHERE out_transaction_id = ?1 AND in_transaction_id = ?2",

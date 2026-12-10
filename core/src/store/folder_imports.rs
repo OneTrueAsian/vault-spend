@@ -690,7 +690,7 @@ impl Store {
         row_version: i64,
         now: &str,
     ) -> Result<ImportBatchOutcome, FolderImportError> {
-        let sql_tx = self.conn.unchecked_transaction()?;
+        let sql_tx = self.write_scope()?;
         let Some(staged) = self.folder_import_batch(batch_id)? else {
             return Err(FolderImportError::UnknownBatch);
         };

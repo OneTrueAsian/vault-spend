@@ -139,20 +139,84 @@ fn migration_fault(_stage: usize) -> rusqlite::Result<()> {
 
 const STAGES: usize = 7;
 
-struct AtomicScope<'a> {
+pub(super) struct AtomicScope<'a> {
     conn: &'a Connection,
-    nested: bool,
+    failed_cleanup: &'a std::cell::Cell<bool>,
+    name: Option<String>,
     open: bool,
 }
 
+impl<'a> AtomicScope<'a> {
+    pub(super) fn begin(conn: &'a Connection, failed_cleanup: &'a std::cell::Cell<bool>) -> rusqlite::Result<Self> {
+        Self::begin_with(conn, failed_cleanup, "BEGIN IMMEDIATE")
+    }
+    pub(super) fn begin_read(conn: &'a Connection, failed_cleanup: &'a std::cell::Cell<bool>) -> rusqlite::Result<Self> {
+        Self::begin_with(conn, failed_cleanup, "BEGIN DEFERRED")
+    }
+    fn begin_with(conn: &'a Connection, failed_cleanup: &'a std::cell::Cell<bool>, begin_sql: &str) -> rusqlite::Result<Self> {
+        if failed_cleanup.get() {
+            return Err(rusqlite::Error::InvalidQuery);
+        }
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let name = if conn.is_autocommit() {
+            None
+        } else {
+            Some(format!("vs_scope_{}", NEXT.fetch_add(1, Ordering::Relaxed)))
+        };
+        conn.execute_batch(&match &name {
+            Some(n) => format!("SAVEPOINT {n}"),
+            None => begin_sql.into(),
+        })?;
+        Ok(Self {
+            conn,
+            failed_cleanup,
+            name,
+            open: true,
+        })
+    }
+    pub(super) fn commit(mut self) -> rusqlite::Result<()> {
+        if self.conn.is_autocommit() {
+            return Err(rusqlite::Error::InvalidQuery);
+        }
+        self.conn.execute_batch(&match &self.name {
+            Some(n) => format!("RELEASE {n}"),
+            None => "COMMIT".into(),
+        })?;
+        self.open = false;
+        Ok(())
+    }
+    pub(super) fn rollback(mut self) -> rusqlite::Result<()> {
+        if let Err(error) = self.undo() {
+            self.failed_cleanup.set(true);
+            return Err(error);
+        }
+        self.open = false;
+        Ok(())
+    }
+    fn undo(&self) -> rusqlite::Result<()> {
+        if self.conn.is_autocommit() {
+            return Ok(());
+        }
+        self.conn.execute_batch(&match &self.name {
+            Some(n) => format!("ROLLBACK TO {n}; RELEASE {n}"),
+            None => "ROLLBACK".into(),
+        })
+    }
+}
+impl std::ops::Deref for AtomicScope<'_> {
+    type Target = Connection;
+    fn deref(&self) -> &Connection {
+        self.conn
+    }
+}
 impl Drop for AtomicScope<'_> {
     fn drop(&mut self) {
         if self.open {
-            let _ = self.conn.execute_batch(if self.nested {
-                "ROLLBACK TO atomically; RELEASE atomically"
-            } else {
-                "ROLLBACK"
-            });
+            // The executor must explicitly abort the outer unit after any cleanup error.
+            if self.undo().is_err() {
+                self.failed_cleanup.set(true);
+            }
         }
     }
 }
@@ -422,20 +486,30 @@ impl Store {
         Ok(value)
     }
 
-    /// Runs `f` as one unit: inside a transaction already open (a move) it is a savepoint, otherwise an
-    /// immediate transaction, so a capture and its numbers are read and written under one write lock.
+    /// A deferred snapshot, or a savepoint inside the caller's existing transaction.
+    pub(super) fn read_scope(&self) -> rusqlite::Result<AtomicScope<'_>> {
+        AtomicScope::begin_read(&self.conn, &self.failed_write_cleanup)
+    }
+
+    /// Takes the standalone write lock before reads; nested operations use a savepoint.
+    pub(super) fn write_scope(&self) -> rusqlite::Result<AtomicScope<'_>> {
+        AtomicScope::begin(&self.conn, &self.failed_write_cleanup)
+    }
+
+    /// Runs `f` as one unit without committing a caller's surrounding transaction.
     pub(super) fn atomically<T>(&self, f: impl FnOnce() -> rusqlite::Result<T>) -> rusqlite::Result<T> {
-        let nested = !self.conn.is_autocommit();
-        self.conn.execute_batch(if nested { "SAVEPOINT atomically" } else { "BEGIN IMMEDIATE" })?;
-        let mut scope = AtomicScope {
-            conn: &self.conn,
-            nested,
-            open: true,
-        };
-        let value = f()?;
-        self.conn.execute_batch(if nested { "RELEASE atomically" } else { "COMMIT" })?;
-        scope.open = false;
-        Ok(value)
+        let scope = self.write_scope()?;
+        match f() {
+            Ok(value) => {
+                scope.commit()?;
+                Ok(value)
+            }
+            Err(error) => {
+                scope.rollback()?;
+                *self.anomaly_cache.borrow_mut() = None;
+                Err(error)
+            }
+        }
     }
 
     /// The checkpoint a balance read as of `as_of` starts from. Eligible means both its effective day and its

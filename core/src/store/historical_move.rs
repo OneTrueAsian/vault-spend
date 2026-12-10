@@ -711,14 +711,22 @@ impl Store {
                     )
                     .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::other(e.to_string()))))
                 });
-                if applied.is_err() {
-                    self.log_activity(&format!(
-                        "{name}: {} transaction(s) changed but the saved balance record could not be updated",
-                        effect.row_count
-                    ));
+                if let Err(error) = applied {
+                    if self.strict_saved_balance_effects.get() {
+                        return Err(error);
+                    }
+                    self.log_activity(&format!("{name}: saved balance correction failed"));
                 }
             }
             Verdict::NeedsConfirmation | Verdict::Integrity => {
+                if self.strict_saved_balance_effects.get() {
+                    *self.saved_balance_review.borrow_mut() = Some(super::sync::SavedBalanceReview {
+                        account_id: super::sync::SyncRowId::new(effect.account_id).map_err(|_| rusqlite::Error::InvalidQuery)?,
+                        integrity: effect.plan.verdict == Verdict::Integrity,
+                        reasons: effect.plan.reasons.clone(),
+                    });
+                    return Err(rusqlite::Error::InvalidQuery);
+                }
                 self.log_activity(&format!(
                     "{name}: {} transaction(s) changed without changing a saved balance — {}",
                     effect.row_count,

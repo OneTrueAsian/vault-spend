@@ -12,6 +12,7 @@ impl Store {
         if dest.exists() {
             return Err("the phone copy already exists".into());
         }
+        self.ensure_no_pending_sync_changes().map_err(|e| e.to_string())?;
         let result = self.backup_to(dest).and_then(|()| self.strip_for_phone(dest)).map_err(|e| e.to_string());
         if result.is_err() {
             let _ = std::fs::remove_file(dest);
@@ -26,7 +27,13 @@ impl Store {
         }
         // VACUUM rewrites the file, so the cleared value isn't left behind in unused space.
         connection.execute_batch(&format!(
-            "UPDATE live_price_settings SET api_key = NULL;
+            "DELETE FROM sync_journal;
+             DELETE FROM sync_local_outputs;
+             DELETE FROM sync_applied;
+             DELETE FROM sync_id_maps;
+             DELETE FROM sync_base_rows;
+             DELETE FROM sync_copies;
+             UPDATE live_price_settings SET api_key = NULL;
              INSERT OR REPLACE INTO profile_ui_state (key, value) VALUES ('{VIEW_ONLY}', datetime('now'));
              VACUUM;"
         ))

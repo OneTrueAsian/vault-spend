@@ -248,7 +248,7 @@ impl Store {
     /// leave one committed with the other lost.
     pub fn create_transaction(&self, account_id: i64, tx: &Transaction, notes: Option<&str>) -> Result<i64, NotesError> {
         let normalized_notes = normalize_notes(notes)?;
-        let sql_tx = self.conn.unchecked_transaction()?;
+        let sql_tx = self.write_scope()?;
         // `save_transactions_with_ids`, not `save_transactions` +
         // `last_insert_rowid()`: the latter isn't necessarily this row's id
         // — `save_transactions` may itself run a later insert afterward
@@ -439,6 +439,17 @@ impl Store {
         }
     }
 
+    /// Recounts the old or new revision only inside strict sync execution.
+    fn recount_financial_edit(&self, account_id: i64, id: i64, incoming: bool) -> rusqlite::Result<()> {
+        if self.strict_saved_balance_effects.get() {
+            // In a single write scope, remove the recorded old revision before editing, then insert
+            // the new revision. Never guess what an opaque checkpoint counted.
+            let effect = self.plan_rows_against_saved_balances(account_id, &[id], incoming)?;
+            self.apply_saved_balance_effect(effect)?;
+        }
+        Ok(())
+    }
+
     /// Corrects a transaction's amount after the fact (a wrong sign or a
     /// misread value shouldn't require re-importing the whole file). The
     /// fingerprint is recomputed so dedup keeps keying off the corrected
@@ -457,6 +468,7 @@ impl Store {
     /// summed to zero (no ratio to scale by) splits the new amount evenly
     /// instead, for the same reason.
     pub fn update_transaction_amount(&self, id: i64, amount: Decimal) -> rusqlite::Result<bool> {
+        let sql_tx = self.write_scope()?;
         let existing = self.conn.query_row(
             "SELECT account_id, date, description, amount FROM transactions WHERE id = ?1",
             params![id],
@@ -487,8 +499,8 @@ impl Store {
 
         // All-or-nothing: an overflow while rescaling the splits must not
         // leave the new amount saved beside the old splits.
-        let sql_tx = self.conn.unchecked_transaction()?;
         let before = self.displayed_balance_for_log(account_id);
+        self.recount_financial_edit(account_id, id, false)?;
         self.conn.execute(
             "UPDATE transactions SET amount = ?1, fingerprint = ?2 WHERE id = ?3",
             params![amount.to_string(), fp, id],
@@ -548,6 +560,7 @@ impl Store {
         // is still set — correcting `amount` alone doesn't move the
         // balance until that override is cleared, which is exactly the
         // kind of surprise this log exists to surface.
+        self.recount_financial_edit(account_id, id, true)?;
         let after = self.displayed_balance_for_log(account_id);
         sql_tx.commit()?;
         let snapshot = Self::describe_balance_snapshot(before, after);
@@ -572,6 +585,7 @@ impl Store {
     /// transaction, so correcting it can't affect dedup. An unknown id is
     /// a harmless no-op, matching `update_transaction_amount`.
     pub fn update_transaction_principal_amount(&self, id: i64, principal_amount: Option<Decimal>) -> rusqlite::Result<()> {
+        let sql_tx = self.write_scope()?;
         let existing = self.conn.query_row(
             "SELECT account_id, principal_amount FROM transactions WHERE id = ?1",
             params![id],
@@ -584,10 +598,12 @@ impl Store {
         };
 
         let before = self.displayed_balance_for_log(account_id);
+        self.recount_financial_edit(account_id, id, false)?;
         self.conn.execute(
             "UPDATE transactions SET principal_amount = ?1 WHERE id = ?2",
             params![principal_amount.map(|a| a.to_string()), id],
         )?;
+        self.recount_financial_edit(account_id, id, true)?;
         let after = self.displayed_balance_for_log(account_id);
         let snapshot = Self::describe_balance_snapshot(before, after);
         let describe = |s: &Option<String>| s.clone().unwrap_or_else(|| "full amount".to_string());
@@ -597,6 +613,7 @@ impl Store {
             describe(&old_principal_str),
             describe(&principal_amount.map(|a| a.to_string())),
         ));
+        sql_tx.commit()?;
         Ok(())
     }
 
@@ -634,6 +651,7 @@ impl Store {
     /// fingerprint is recomputed since it includes the date. An unknown id
     /// is a harmless no-op, same convention as `update_transaction_amount`.
     pub fn update_transaction_date(&self, id: i64, date: NaiveDate) -> rusqlite::Result<()> {
+        let sql_tx = self.write_scope()?;
         let existing = self.conn.query_row(
             "SELECT account_id, description, amount FROM transactions WHERE id = ?1",
             params![id],
@@ -655,10 +673,13 @@ impl Store {
             },
         );
 
+        self.recount_financial_edit(account_id, id, false)?;
         self.conn.execute(
             "UPDATE transactions SET date = ?1, fingerprint = ?2 WHERE id = ?3",
             params![date.to_string(), fp, id],
         )?;
+        self.recount_financial_edit(account_id, id, true)?;
+        sql_tx.commit()?;
         Ok(())
     }
 
@@ -902,6 +923,18 @@ impl Store {
         Ok(())
     }
 
+    /// Replaces all tags atomically, including an explicit empty set.
+    pub fn set_transaction_tags(&self, transaction_id: i64, tags: &[String]) -> rusqlite::Result<()> {
+        self.atomically(|| {
+            self.conn
+                .execute("DELETE FROM transaction_tags WHERE transaction_id=?1", [transaction_id])?;
+            for tag in tags {
+                self.add_tag(transaction_id, tag)?;
+            }
+            Ok(())
+        })
+    }
+
     /// Adds a tag to a transaction (a no-op if it's already there, since
     /// tags have no ordering or count that a duplicate would affect).
     pub fn add_tag(&self, transaction_id: i64, tag: &str) -> rusqlite::Result<()> {
@@ -968,15 +1001,17 @@ impl Store {
     /// trust-the-UI stance as every other setter in this crate that
     /// doesn't re-validate what the caller already checked.
     pub fn set_transaction_splits(&self, transaction_id: i64, splits: &[(String, Decimal, Option<String>)]) -> rusqlite::Result<()> {
-        self.conn
-            .execute("DELETE FROM transaction_splits WHERE transaction_id = ?1", params![transaction_id])?;
-        for (category, amount, note) in splits {
-            self.conn.execute(
-                "INSERT INTO transaction_splits (transaction_id, category, amount, note) VALUES (?1, ?2, ?3, ?4)",
-                params![transaction_id, category, amount.to_string(), note],
-            )?;
-        }
-        Ok(())
+        self.atomically(|| {
+            self.conn
+                .execute("DELETE FROM transaction_splits WHERE transaction_id = ?1", params![transaction_id])?;
+            for (category, amount, note) in splits {
+                self.conn.execute(
+                    "INSERT INTO transaction_splits (transaction_id, category, amount, note) VALUES (?1, ?2, ?3, ?4)",
+                    params![transaction_id, category, amount.to_string(), note],
+                )?;
+            }
+            Ok(())
+        })
     }
 
     /// A transaction's split lines, in the order they were saved. Empty
@@ -1051,7 +1086,7 @@ impl Store {
         }
         let signed_amount = amount.abs();
         // The generated row and its link row are written together or not at all.
-        let sql_tx = self.conn.unchecked_transaction()?;
+        let sql_tx = self.write_scope()?;
         let before = self.displayed_balance_for_log(debt_account_id);
 
         let description = format!("Payment applied from: {source_description}");
