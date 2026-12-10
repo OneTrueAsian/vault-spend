@@ -743,6 +743,21 @@ impl crate::mobile::api::Routes for PairingOnly {
             use http_body_util::BodyExt;
             let now = chrono::Utc::now().timestamp();
             let path = request.uri().path().to_owned();
+            let token = request
+                .headers()
+                .get("cookie")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.split_once('='))
+                .map(|(_, v)| v.to_owned())
+                .unwrap_or_default();
+            if let Some(opaque) = path.strip_prefix("/api/copy/") {
+                let (status, bytes) = match self.0.authorize_copy(&token, opaque, now) {
+                    Ok(profile) => (200, crate::mobile::copy::encode(&profile, 1, None, b"database bytes")),
+                    Err(error) => (403, serde_json::json!({ "error": error }).to_string().into_bytes()),
+                };
+                let (parts, _) = reply_with(status).into_parts();
+                return hyper::Response::from_parts(parts, crate::mobile::api::Delivery::plain(bytes.into()));
+            }
             let body = request.into_body().collect().await.unwrap().to_bytes();
             let value: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
             let text = |name: &str| value[name].as_str().unwrap_or_default().to_owned();
@@ -758,6 +773,14 @@ impl crate::mobile::api::Routes for PairingOnly {
                         serde_json::json!({ "error": error }),
                         None,
                     ),
+                },
+                "/api/status" => match self.0.grant_for(&token, "main", now) {
+                    Ok(grant) => (
+                        200,
+                        serde_json::json!({"profiles":[{"id":grant.opaque,"name":"Main","refreshable":true}]}),
+                        None,
+                    ),
+                    Err(error) => (401, serde_json::json!({ "error": error }), None),
                 },
                 _ => (404, serde_json::json!({}), None),
             };
@@ -830,4 +853,36 @@ fn the_computers_pairing_code_is_the_one_the_app_reads() {
     assert_eq!(read.code, "c".repeat(64));
     let by_address = MobileConfig { hostname: None, ..config };
     assert!(app_pairing_text(&by_address, &fingerprint, &"c".repeat(64)).is_err());
+}
+
+#[test]
+fn an_approved_app_downloads_the_open_profile() {
+    use crate::mobile::client::PairingText;
+    use crate::mobile::pairing::Phone;
+    let devices = test_devices();
+    let (running, computer) = app_server_with(chrono::Utc::now().timestamp(), false, Arc::new(PairingOnly(devices.clone())));
+    let phone = Phone::new(Arc::new(MemorySecrets::default()));
+    let now = || chrono::Utc::now().timestamp();
+    let code = devices.begin_app(now()).unwrap();
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        assert!(phone.fetch_copy().await.is_err(), "nothing to fetch before pairing");
+        phone
+            .begin(
+                PairingText {
+                    computer: computer.clone(),
+                    code,
+                },
+                "My phone",
+            )
+            .await
+            .unwrap();
+        let request = devices.pending(now()).remove(0);
+        devices.decide(&request.id, Some(vec!["main".into()]), now()).unwrap();
+        phone.check().await.unwrap();
+
+        let copy = phone.fetch_copy().await.unwrap();
+        assert_eq!(copy.profile_name, "main");
+        assert_eq!(copy.database, b"database bytes");
+    });
+    running.stop();
 }

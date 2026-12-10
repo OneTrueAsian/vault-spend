@@ -82,6 +82,7 @@ pub use self::ask_vault::{
 };
 pub use self::reports::{AccountContributionDelta, CategoryMonthAmount, DailySpendAmount, NetWorthBreakdown};
 mod mobile_snapshot;
+mod phone_copy;
 pub use self::mobile_snapshot::{
     MOBILE_REFRESH_INTERVAL, MobileRefreshDenied, MobileSnapshotContext, MobileSnapshotError, MobileSnapshotRefreshGate, MobileSnapshotRefreshPermit,
 };
@@ -392,6 +393,7 @@ impl Store {
             anomaly_cache: Box::new(std::cell::RefCell::new(None)),
         };
         store.init_schema()?;
+        store.enforce_view_only()?;
         Ok(store)
     }
 

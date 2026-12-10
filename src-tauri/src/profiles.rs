@@ -217,7 +217,7 @@ pub fn registry_file_exists(config_path: &Path) -> bool {
 /// because `backups_dir_for` anchors off the live db's *parent* directory —
 /// flat siblings would merge two profiles' backup histories (and their
 /// 15-file prune caps) into one.
-fn profiles_dir(config_path: &Path) -> PathBuf {
+pub(crate) fn profiles_dir(config_path: &Path) -> PathBuf {
     config_path.parent().unwrap_or_else(|| Path::new(".")).join("profiles")
 }
 

@@ -118,6 +118,27 @@ impl Phone {
         Ok(self.saved()?.is_some())
     }
 
+    /// Downloads the profile that is open on the computer.
+    pub async fn fetch_copy(&self) -> Result<crate::mobile::copy::Copy, String> {
+        let (computer, token) = self.saved()?.ok_or("Pair with your computer first.")?;
+        let status = send(&computer, Some(&token), Route::Status).await.map_err(message)?;
+        if status.status == 401 {
+            return Err("Your computer no longer recognizes this phone. Pair again.".into());
+        }
+        let body: serde_json::Value = serde_json::from_slice(&status.body).unwrap_or_default();
+        let open = body["profiles"]
+            .as_array()
+            .and_then(|profiles| profiles.iter().find(|p| p["refreshable"] == true))
+            .and_then(|p| p["id"].as_str())
+            .ok_or("Open and unlock your profile on your computer, then try again.")?;
+        let route = Route::parse(&format!("/api/copy/{open}"), None, None).map_err(message)?;
+        let reply = send(&computer, Some(&token), route).await.map_err(message)?;
+        if reply.status != 200 {
+            return Err("Your computer didn't send the copy. Keep your profile open there and try again.".into());
+        }
+        crate::mobile::copy::decode(&reply.body)
+    }
+
     /// Removes the pairing from this phone first, then tells the computer if it can be reached.
     /// Returns whether the computer was told.
     pub async fn forget(&self) -> Result<bool, String> {

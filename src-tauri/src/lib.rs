@@ -51,6 +51,10 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .on_window_event(background::handle_window_event)
         .setup(|app| {
+            #[cfg(mobile)]
+            app.handle().plugin(tauri_plugin_biometric::init())?;
+            #[cfg(mobile)]
+            app.handle().plugin(tauri_plugin_barcode_scanner::init())?;
             // This app's earlier names were Meadow, Pennywise and Penny Worth;
             // its current name is Vault Spend. Each rename changed the
             // identifier (tauri.conf.json) and the default database filename
@@ -524,6 +528,10 @@ pub fn run() {
             phone_commands::phone_paired,
             #[cfg(mobile)]
             phone_commands::phone_forget,
+            #[cfg(mobile)]
+            phone_commands::phone_get_copy,
+            #[cfg(mobile)]
+            phone_commands::phone_copy_date,
             #[cfg(mobile)]
             phone_commands::phone_allow_notifications,
             #[cfg(mobile)]

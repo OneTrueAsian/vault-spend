@@ -41,6 +41,10 @@ pub struct Device {
     pub grants: Vec<String>,
     #[serde(default)]
     pub last_seen: Option<i64>,
+    /// Set for the phone app, which downloads whole profiles. Left out otherwise, so an older version
+    /// of Vault Spend can still read the list.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    full_copy: bool,
 }
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -51,9 +55,11 @@ struct Registry {
     profiles: BTreeMap<String, Grant>,
 }
 #[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Pending {
     pub id: String,
     pub label: String,
+    pub full_copy: bool,
 }
 struct Pairing {
     id: String,
@@ -62,6 +68,7 @@ struct Pairing {
     claim: Option<String>,
     label: String,
     grants: Option<Vec<String>>,
+    full_copy: bool,
 }
 #[derive(Default)]
 struct State {
@@ -125,6 +132,13 @@ impl Devices {
         state.pairs.retain(|p| now >= p.created && now - p.created < 300);
     }
     pub fn begin(&self, now: i64) -> Result<String, String> {
+        self.offer(false, now)
+    }
+    /// A code for the phone app, whose approval also allows full copies.
+    pub fn begin_app(&self, now: i64) -> Result<String, String> {
+        self.offer(true, now)
+    }
+    fn offer(&self, full_copy: bool, now: i64) -> Result<String, String> {
         let mut state = self.state.lock().map_err(|_| DENIED)?;
         self.read()?;
         Self::trim(&mut state, now);
@@ -139,6 +153,7 @@ impl Devices {
             claim: None,
             label: String::new(),
             grants: None,
+            full_copy,
         });
         Ok(code)
     }
@@ -174,6 +189,7 @@ impl Devices {
             .map(|p| Pending {
                 id: p.id.clone(),
                 label: p.label.clone(),
+                full_copy: p.full_copy,
             })
             .collect()
     }
@@ -242,6 +258,7 @@ impl Devices {
             expires: now + LIFETIME,
             grants,
             last_seen: Some(now),
+            full_copy: pair.full_copy,
         });
         self.save(&registry)?;
         state.pairs.remove(index);
@@ -287,6 +304,13 @@ impl Devices {
             .find(|(internal, g)| g.opaque == opaque && device.grants.contains(internal))
             .ok_or(DENIED)?;
         Ok((internal.clone(), grant.clone()))
+    }
+    /// The profile a phone app may download in full.
+    pub fn authorize_copy(&self, token: &str, opaque: &str, now: i64) -> Result<String, String> {
+        if !self.authenticate(token, now)?.full_copy {
+            return Err(DENIED.into());
+        }
+        Ok(self.authorize(token, opaque, now)?.0)
     }
     pub fn grant_for(&self, token: &str, internal: &str, now: i64) -> Result<Grant, String> {
         let _guard = self.state.lock().map_err(|_| DENIED)?;
@@ -579,5 +603,33 @@ mod tests {
         assert!(devices.begin(105).is_err());
         devices.reset_grants().unwrap();
         assert!(devices.list().unwrap().is_empty());
+    }
+    #[test]
+    fn only_an_approved_phone_app_may_take_a_full_copy() {
+        let devices = Devices::new(Arc::new(Memory::default()));
+        let pair = |app: bool, profile: &str| {
+            let code = if app {
+                devices.begin_app(100).unwrap()
+            } else {
+                devices.begin(100).unwrap()
+            };
+            let claim = devices.redeem(&code, "Phone", 101).unwrap();
+            let request = devices.pending(101).remove(0);
+            assert_eq!(request.full_copy, app);
+            devices.decide(&request.id, Some(vec![profile.into()]), 102).unwrap();
+            devices.complete(&claim, "root", 103).unwrap()
+        };
+        let browser = pair(false, "personal");
+        let app = pair(true, "personal");
+        let other = pair(true, "work");
+        let opaque = devices.grant_for(&app, "personal", 104).unwrap().opaque;
+
+        assert_eq!(devices.authorize_copy(&app, &opaque, 104).unwrap(), "personal");
+        assert!(
+            devices.authorize_copy(&browser, &opaque, 104).is_err(),
+            "a browser phone only gets summaries"
+        );
+        assert!(devices.authorize_copy(&other, &opaque, 104).is_err(), "not approved for this profile");
+        assert!(devices.authorize(&browser, &opaque, 104).is_ok(), "summaries still work for the browser");
     }
 }

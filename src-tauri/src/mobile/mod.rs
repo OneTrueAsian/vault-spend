@@ -1,6 +1,6 @@
 //! The phone-access service, one concern per file: `server` (HTTPS listener and assets), `api` (the
 //! authenticated routes), `bootstrap` (guided setup page, embedded from `setup/`), `certificates`,
-//! `devices` (pairing and grants), `discovery` and `secrets`. The Tauri command adapters over these
+//! `devices` (pairing and grants), `copy` (a whole profile for the phone app), `discovery` and `secrets`. The Tauri command adapters over these
 //! stay in `mobile_commands.rs`.
 
 pub(crate) mod api;
@@ -9,8 +9,11 @@ pub(crate) mod certificates;
 /// Used by the phone build; desktop builds compile it only to test it against the real server.
 #[cfg(any(mobile, test))]
 pub(crate) mod client;
+pub(crate) mod copy;
 pub(crate) mod devices;
 pub(crate) mod discovery;
+#[cfg(any(mobile, test))]
+pub(crate) mod install;
 #[cfg(any(mobile, test))]
 pub(crate) mod pairing;
 #[cfg(debug_assertions)]

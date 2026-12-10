@@ -1,5 +1,5 @@
 //! The phone app's side of the connection. It trusts only the root whose fingerprint was in the
-//! pairing code, and can request only the five phone routes, never an address of the caller's choosing.
+//! pairing code, and can request only the six phone routes, never an address of the caller's choosing.
 use crate::mobile::{certificates::local_hostname, devices::COOKIE};
 use rustls::{
     client::{
@@ -52,6 +52,7 @@ pub enum Route {
     Complete { body: String },
     Status,
     Snapshot { id: String },
+    Copy { id: String },
     Logout { csrf: String },
 }
 
@@ -114,8 +115,9 @@ impl Route {
             ("/api/pair/complete", Some(body), None) => Self::Complete { body },
             ("/api/status", None, None) => Self::Status,
             ("/api/logout", Some(body), Some(csrf)) if body == "{}" && hex(&csrf, 64) => Self::Logout { csrf },
-            (path, None, None) => match path.strip_prefix("/api/snapshot/") {
-                Some(id) if hex(id, 64) => Self::Snapshot { id: id.into() },
+            (path, None, None) => match (path.strip_prefix("/api/snapshot/"), path.strip_prefix("/api/copy/")) {
+                (Some(id), _) if hex(id, 64) => Self::Snapshot { id: id.into() },
+                (_, Some(id)) if hex(id, 64) => Self::Copy { id: id.into() },
                 _ => return Err(ClientError::RouteNotAllowed),
             },
             _ => return Err(ClientError::RouteNotAllowed),
@@ -129,6 +131,7 @@ impl Route {
             Self::Complete { .. } => "/api/pair/complete".into(),
             Self::Status => "/api/status".into(),
             Self::Snapshot { id } => format!("/api/snapshot/{id}"),
+            Self::Copy { id } => format!("/api/copy/{id}"),
             Self::Logout { .. } => "/api/logout".into(),
         }
     }
@@ -138,6 +141,8 @@ impl Route {
         match self {
             Self::Status => 65_536,
             Self::Snapshot { .. } => 16 * 1024 * 1024,
+            // The database plus its short description.
+            Self::Copy { .. } => crate::mobile::copy::LIMIT + 65_536,
             _ => 4096,
         }
     }
@@ -255,7 +260,7 @@ pub async fn send(computer: &Computer, token: Option<&str>, route: Route) -> Res
             .header("Content-Type", "application/json")
             .header("X-Vault-CSRF", csrf)
             .body("{}"),
-        Route::Status | Route::Snapshot { .. } => client.get(url),
+        Route::Status | Route::Snapshot { .. } | Route::Copy { .. } => client.get(url),
     };
     request = request.header("Origin", &origin).header("X-Vault-Request", "1");
     if let Some(token) = token {
@@ -325,7 +330,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_five_phone_routes_can_be_requested() {
+    fn only_the_six_phone_routes_can_be_requested() {
         let id = "b".repeat(64);
         let body = || Some("{}".to_string());
         assert!(Route::parse("/api/pair/redeem", body(), None).is_ok());
@@ -336,6 +341,7 @@ mod tests {
             Ok(Route::Snapshot { id: id.clone() })
         );
         assert!(Route::parse("/api/logout", body(), Some("d".repeat(64))).is_ok());
+        assert!(Route::parse(&format!("/api/copy/{id}"), None, None).is_ok());
         for (path, body, csrf) in [
             ("https://example.com/api/status".to_string(), None, None),
             ("/api/status?x=1".to_string(), None, None),

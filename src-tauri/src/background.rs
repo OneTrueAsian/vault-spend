@@ -352,12 +352,16 @@ pub fn phone_reminders(store: &budget_core::store::Store, now: NaiveDateTime) ->
         let day = row
             .last_notified
             .unwrap_or_else(|| (row.due_date - chrono::Duration::days(REMINDER_WINDOW_DAYS)).max(today));
-        let Some(time) = day.and_hms_opt(PHONE_REMINDER_HOUR, 0, 0) else { continue };
+        let Some(time) = day.and_hms_opt(PHONE_REMINDER_HOUR, 0, 0) else {
+            continue;
+        };
         let at = (time > now).then_some(time);
         if at.is_none() && row.last_notified.is_some() {
             continue;
         }
-        let Some(bill) = bills.iter().find(|b| b.id == row.recurring_id) else { continue };
+        let Some(bill) = bills.iter().find(|b| b.id == row.recurring_id) else {
+            continue;
+        };
         let reminder = budget_core::store::BillReminder {
             recurring_id: bill.id,
             merchant: bill.merchant.clone(),
@@ -404,9 +408,11 @@ pub fn refresh_phone_reminders(app: &AppHandle) -> Result<(), String> {
         if let Some(at) = reminder.at {
             // The iOS side reads the clock time as local, whatever zone is written after it.
             let date = time::OffsetDateTime::from_unix_timestamp(at.and_utc().timestamp()).map_err(|e| e.to_string())?;
-            builder = builder
-                .id(slot as i32)
-                .schedule(Schedule::At { date, repeating: false, allow_while_idle: true });
+            builder = builder.id(slot as i32).schedule(Schedule::At {
+                date,
+                repeating: false,
+                allow_while_idle: true,
+            });
         }
         builder.show().map_err(|e| e.to_string())?;
         if let Ok(session) = app.state::<AppStateHandle>().lock() {
@@ -560,7 +566,11 @@ mod tests {
         store.mark_reminder_sent(soon, day("2026-09-19"), day("2026-09-18")).unwrap();
         store.mark_reminder_sent(later, day("2026-09-30"), day("2026-09-27")).unwrap();
         let again = phone_reminders(&store, now).unwrap();
-        assert_eq!(again, vec![plan.into_iter().nth(1).unwrap()], "the waiting one is kept, the shown one is not repeated");
+        assert_eq!(
+            again,
+            vec![plan.into_iter().nth(1).unwrap()],
+            "the waiting one is kept, the shown one is not repeated"
+        );
     }
 
     #[test]

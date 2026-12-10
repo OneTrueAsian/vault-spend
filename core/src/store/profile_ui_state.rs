@@ -65,10 +65,12 @@ impl Store {
     }
 
     pub fn set_ui_state(&self, key: UiStateKey, value: &str) -> rusqlite::Result<()> {
-        self.conn.execute(
-            "INSERT INTO profile_ui_state (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            rusqlite::params![key.as_str(), value],
-        )?;
+        self.even_if_view_only(|| {
+            self.conn.execute(
+                "INSERT INTO profile_ui_state (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                rusqlite::params![key.as_str(), value],
+            )
+        })?;
         Ok(())
     }
 

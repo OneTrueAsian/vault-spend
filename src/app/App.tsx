@@ -1,5 +1,6 @@
 import { useProfileActions } from "../features/profiles/useProfileActions";
 import { isPhone } from "../shared/lib/isPhone";
+import { ViewOnlyNotice } from "../mobile/ViewOnlyNotice";
 import { useAccountActions } from "../features/transactions/useAccountActions";
 import { useFamilyMemberActions } from "../features/household/useFamilyMemberActions";
 import { useCategoryActions } from "../features/transactions/useCategoryActions";
@@ -2251,6 +2252,7 @@ function App({
         <div className={activeTab === "ledger" ? "page page-ledger" : activeTab === "settings" ? "page page-settings" : "page"} role="main">
 
           {!isPhone() && <UpdateBanner />}
+          {isPhone() && <ViewOnlyNotice />}
           {/* Body level, like the dialogs: `position: fixed` inside `.page` is laid out
           against the whole page under the Transparent style's backdrop-filter. */}
           {createPortal(

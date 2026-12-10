@@ -9,6 +9,10 @@
     <key>UIApplicationSupportsMultipleScenes</key>
     <true/>
   </dict>
+  <key>NSCameraUsageDescription</key>
+  <string>Vault Spend uses the camera to scan the pairing code on your computer.</string>
+  <key>NSFaceIDUsageDescription</key>
+  <string>Vault Spend uses Face ID to keep your money details private.</string>
   <key>NSLocalNetworkUsageDescription</key>
   <string>Vault Spend connects to your computer on your home network to pair and sync.</string>
 </dict>

@@ -7,6 +7,8 @@ import { PhoneConnection, isPhone } from "./PhoneConnection";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+const camera = vi.hoisted(() => ({ checkPermissions: vi.fn(), requestPermissions: vi.fn(), scan: vi.fn(), cancel: vi.fn() }));
+vi.mock("@tauri-apps/plugin-barcode-scanner", () => ({ ...camera, Format: { QRCode: "QR_CODE" } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root, container: HTMLDivElement, paired: boolean, progress: string[];
@@ -17,6 +19,10 @@ beforeEach(() => {
   root = createRoot(container);
   paired = false;
   progress = ["waiting", "paired"];
+  camera.checkPermissions.mockReset().mockResolvedValue("prompt");
+  camera.requestPermissions.mockReset().mockResolvedValue("granted");
+  camera.scan.mockReset().mockResolvedValue({ content: "vault-spend-app:1?i=scanned" });
+  camera.cancel.mockReset().mockResolvedValue(undefined);
   invoke.mockReset();
   invoke.mockImplementation(async (command: string) => {
     if (command === "phone_paired") return paired;
@@ -84,4 +90,58 @@ test("only phones get this screen", () => {
   expect(isPhone("Mozilla/5.0 (Macintosh; Intel Mac OS X)", 5)).toBe(true); // iPad
   expect(isPhone("Mozilla/5.0 (Macintosh; Intel Mac OS X)", 0)).toBe(false);
   expect(isPhone("Mozilla/5.0 (Windows NT 10.0)", 10)).toBe(false);
+});
+
+test("a paired phone gets the data from the computer and starts again on it", async () => {
+  paired = true;
+  const reload = vi.fn();
+  vi.stubGlobal("location", { ...window.location, reload });
+  await act(async () => root.render(<PhoneConnection />));
+  await act(async () => button("Get my data").click());
+  expect(invoke).toHaveBeenCalledWith("phone_get_copy");
+  expect(reload).toHaveBeenCalled();
+  vi.unstubAllGlobals();
+});
+
+test("a failed download says why and keeps what is on screen", async () => {
+  paired = true;
+  invoke.mockImplementation(async (command: string) => {
+    if (command === "phone_paired") return true;
+    throw "Open and unlock your profile on your computer, then try again.";
+  });
+  await act(async () => root.render(<PhoneConnection />));
+  await act(async () => button("Get my data").click());
+  expect(document.querySelector("[role=alert]")?.textContent).toContain("Open and unlock");
+});
+
+test("scanning the computer's code pairs without any typing", async () => {
+  await act(async () => root.render(<PhoneConnection />));
+  await act(async () => button("Scan the code").click());
+  expect(camera.requestPermissions).toHaveBeenCalled();
+  expect(camera.scan).toHaveBeenCalledWith({ windowed: true, formats: ["QR_CODE"] });
+  expect(invoke).toHaveBeenCalledWith("phone_pair_begin", { code: "vault-spend-app:1?i=scanned", label: "My phone" });
+  expect(document.body.textContent).toContain("Approve this phone on your computer");
+  expect(document.documentElement.classList.contains("scanning")).toBe(false);
+});
+
+test("while the camera is open the page steps aside and Cancel closes it", async () => {
+  let stop: (reason: string) => void = () => undefined;
+  camera.scan.mockReturnValue(new Promise((_, reject) => (stop = reject)));
+  camera.cancel.mockImplementation(async () => stop("cancelled"));
+  await act(async () => root.render(<PhoneConnection />));
+  await act(async () => button("Scan the code").click());
+  expect(document.documentElement.classList.contains("scanning")).toBe(true);
+  await act(async () => button("Cancel").click());
+  expect(document.documentElement.classList.contains("scanning")).toBe(false);
+  expect(document.querySelector("[role=alert]")).toBeNull();
+  expect(invoke).not.toHaveBeenCalledWith("phone_pair_begin", expect.anything());
+});
+
+test("a refused camera is explained and pasting still works", async () => {
+  camera.requestPermissions.mockResolvedValue("denied");
+  await act(async () => root.render(<PhoneConnection />));
+  await act(async () => button("Scan the code").click());
+  expect(camera.scan).not.toHaveBeenCalled();
+  expect(document.querySelector("[role=alert]")?.textContent).toContain("camera");
+  expect(document.querySelector("textarea")).not.toBeNull();
 });

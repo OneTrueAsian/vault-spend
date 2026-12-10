@@ -14,3 +14,33 @@
   resize: vertical;
   word-break: break-all;
 }
+
+/* While scanning, only the camera, a hint and Cancel show. The camera is behind the page. */
+html.scanning,
+html.scanning body {
+  background: transparent !important;
+}
+html.scanning::before,
+html.scanning body::before,
+html.scanning body::after {
+  display: none;
+}
+html.scanning body > :not(.scan-overlay) {
+  visibility: hidden;
+}
+/* The app lock still has to show over the camera. */
+html.scanning .app-lock {
+  visibility: visible;
+}
+.scan-overlay {
+  position: fixed;
+  inset: auto 0 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 20px 20px calc(24px + env(safe-area-inset-bottom));
+  background: rgb(0 0 0 / 70%);
+  color: #fff;
+  text-align: center;
+}

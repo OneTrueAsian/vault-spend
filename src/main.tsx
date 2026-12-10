@@ -8,17 +8,23 @@ import { StartupGate } from "./app/StartupGate";
 import "./themes/default.css";
 import "./features/dashboard/DashboardLayout.css";
 import { applyPhoneLayout } from "./app/phoneLayout";
+import { AppLock } from "./mobile/AppLock";
 
 applyPhoneLayout();
 // Leaving the app is the last chance to hand the phone the reminders for what was just changed.
 if (isPhone()) document.addEventListener("visibilitychange", () => void invoke("phone_refresh_reminders").catch(() => undefined));
 
+// Only the phone app locks behind Face ID; the computer has its own profile locking.
+const Lock = isPhone() ? AppLock : React.Fragment;
+
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    <LegalNoticeGate>
-      <StartupGate>
-        <App />
-      </StartupGate>
-    </LegalNoticeGate>
+    <Lock>
+      <LegalNoticeGate>
+        <StartupGate>
+          <App />
+        </StartupGate>
+      </LegalNoticeGate>
+    </Lock>
   </React.StrictMode>,
 );

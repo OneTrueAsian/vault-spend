@@ -45,7 +45,7 @@ pub fn mobile_begin_app_pairing(app: tauri::AppHandle, service: State<'_, Mobile
     let code = app
         .state::<crate::mobile::api::MobileAccess>()
         .devices
-        .begin(chrono::Utc::now().timestamp())?;
+        .begin_app(chrono::Utc::now().timestamp())?;
     crate::mobile::server::app_pairing_text(&config, &fingerprint, &code)
 }
 #[tauri::command]

@@ -2,7 +2,9 @@ import "./PhoneConnection.css";
 import { isPhone } from "../shared/lib/isPhone";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
+import { cancel, checkPermissions, Format, requestPermissions, scan } from "@tauri-apps/plugin-barcode-scanner";
 import { errorMessage } from "../shared/lib/errorMessage";
 import { cardAttr } from "../shared/ui/SettingStar";
 
@@ -15,12 +17,21 @@ export function PhoneConnection() {
     [code, setCode] = useState(""),
     [label, setLabel] = useState("My phone"),
     [notice, setNotice] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [scanning, setScanning] = useState(false);
+  const cancelled = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
     invoke<boolean>("phone_paired").then(setPaired, (error) => setNotice(errorMessage(error)));
-    return () => clearTimeout(timer.current);
+    return () => {
+      clearTimeout(timer.current);
+      // The camera must not stay open, or the page stay see-through, once this card is gone.
+      if (document.documentElement.classList.contains("scanning")) {
+        document.documentElement.classList.remove("scanning");
+        void cancel().catch(() => undefined);
+      }
+    };
   }, []);
 
   const check = async () => {
@@ -50,6 +61,34 @@ export function PhoneConnection() {
     }
   };
 
+  const pair = async (text: string) => {
+    await invoke("phone_pair_begin", { code: text.trim(), label: label.trim() || "My phone" });
+    setWaiting(true);
+    await check();
+  };
+
+  const scanCode = async () => {
+    let allowed = await checkPermissions();
+    if (allowed !== "granted") allowed = await requestPermissions();
+    if (allowed !== "granted")
+      throw "Vault Spend can't use the camera. Allow it in your phone's settings for Vault Spend, or paste the code below.";
+    cancelled.current = false;
+    // The camera sits behind the page, so the page has to get out of its way.
+    document.documentElement.classList.add("scanning");
+    setScanning(true);
+    let found: string;
+    try {
+      found = (await scan({ windowed: true, formats: [Format.QRCode] })).content;
+    } catch (error) {
+      if (cancelled.current) return;
+      throw error;
+    } finally {
+      document.documentElement.classList.remove("scanning");
+      setScanning(false);
+    }
+    await pair(found);
+  };
+
   return (
     <section className="card phone-connection" aria-labelledby="phone-connection-title" {...cardAttr("mobile-snapshots")}>
       <div className="card-head">
@@ -59,8 +98,20 @@ export function PhoneConnection() {
       </div>
       {paired ? (
         <>
-          <p role="status">Paired with your computer. Syncing your data isn't available yet.</p>
+          <p role="status">Paired with your computer.</p>
+          <p>Keep your profile open on your computer, on the same Wi-Fi. This phone gets a view-only copy of it.</p>
           <div className="settings-actions">
+            <button
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  await invoke("phone_get_copy");
+                  window.location.reload();
+                })
+              }
+            >
+              Get my data
+            </button>
             <button
               className="modal-secondary"
               disabled={busy}
@@ -78,7 +129,13 @@ export function PhoneConnection() {
         </>
       ) : (
         <>
-          <p>On your computer, open Settings, then Mobile snapshots, and choose Pair the phone app. Paste its code here.</p>
+          <p>On your computer, open Settings, then Mobile snapshots, and choose Pair the phone app. Scan the code it shows.</p>
+          <div className="settings-actions">
+            <button disabled={busy || waiting} onClick={() => void run(scanCode)}>
+              Scan the code
+            </button>
+          </div>
+          <p>If you can't scan it, paste the code instead.</p>
           <label>
             Pairing code
             <textarea rows={4} value={code} autoCapitalize="off" autoCorrect="off" spellCheck={false} onChange={(e) => setCode(e.target.value)} />
@@ -90,13 +147,7 @@ export function PhoneConnection() {
           <div className="settings-actions">
             <button
               disabled={busy || waiting || !code.trim() || !label.trim()}
-              onClick={() =>
-                void run(async () => {
-                  await invoke("phone_pair_begin", { code: code.trim(), label: label.trim() });
-                  setWaiting(true);
-                  await check();
-                })
-              }
+              onClick={() => void run(() => pair(code))}
             >
               Pair with computer
             </button>
@@ -105,6 +156,22 @@ export function PhoneConnection() {
         </>
       )}
       {notice && <p role="alert">{notice}</p>}
+      {scanning &&
+        createPortal(
+          <div className="scan-overlay">
+            <p>Point the camera at the code on your computer.</p>
+            <button
+              type="button"
+              onClick={() => {
+                cancelled.current = true;
+                void cancel();
+              }}
+            >
+              Cancel
+            </button>
+          </div>,
+          document.body,
+        )}
     </section>
   );
 }

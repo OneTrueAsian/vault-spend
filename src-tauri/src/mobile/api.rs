@@ -179,7 +179,10 @@ pub async fn respond(
     if !route.starts_with("/api/") {
         return public_response(request, host, origin).await;
     }
-    if !matches!(route.as_str(), "/api/pair/redeem" | "/api/pair/complete" | "/api/status" | "/api/logout") && !route.starts_with("/api/snapshot/") {
+    if !matches!(route.as_str(), "/api/pair/redeem" | "/api/pair/complete" | "/api/status" | "/api/logout")
+        && !route.starts_with("/api/snapshot/")
+        && !route.starts_with("/api/copy/")
+    {
         return error(StatusCode::NOT_FOUND, "not_found");
     }
     if request.headers().get_all("host").iter().count() != 1
@@ -323,12 +326,17 @@ pub async fn respond(
         cookie(&mut response, &credential, device.expires - now);
         return response;
     }
-    let Some(opaque) = route.strip_prefix("/api/snapshot/") else {
+    let full = route.starts_with("/api/copy/");
+    let Some(opaque) = route.strip_prefix("/api/snapshot/").or_else(|| route.strip_prefix("/api/copy/")) else {
         return error(StatusCode::NOT_FOUND, "not_found");
     };
-    let (internal, _) = match access.devices.authorize(&credential, opaque, now) {
-        Ok(result) => result,
-        Err(_) => return error(StatusCode::FORBIDDEN, "mobile_access_denied"),
+    let allowed = if full {
+        access.devices.authorize_copy(&credential, opaque, now)
+    } else {
+        access.devices.authorize(&credential, opaque, now).map(|(internal, _)| internal)
+    };
+    let Ok(internal) = allowed else {
+        return error(StatusCode::FORBIDDEN, "mobile_access_denied");
     };
     let permit = match access.gate.try_start(opaque) {
         Ok(permit) => permit,
@@ -360,6 +368,7 @@ pub async fn respond(
             &queued_installation,
             stamp,
             &cancelled,
+            full,
         );
         let _ = send.send((result, permit));
     }));
@@ -371,7 +380,12 @@ pub async fn respond(
     let opaque = opaque.to_string();
     let access = access.clone();
     let cookie_token = credential.clone();
-    let mut response = crate::mobile::server::reply(StatusCode::OK, b"", "application/json; charset=utf-8").map(|_| Delivery {
+    let kind = if full {
+        "application/octet-stream"
+    } else {
+        "application/json; charset=utf-8"
+    };
+    let mut response = crate::mobile::server::reply(StatusCode::OK, b"", kind).map(|_| Delivery {
         bytes: Some(Bytes::from(bytes)),
         permit: Some(permit),
         check: Some(Box::new(move || {
@@ -410,6 +424,7 @@ fn project(
     installation: &str,
     stamp: SessionStamp,
     cancelled: &AtomicBool,
+    full: bool,
 ) -> Result<Vec<u8>, String> {
     let access = app.state::<MobileAccess>();
     if cancelled.load(Ordering::SeqCst) {
@@ -429,6 +444,12 @@ fn project(
         .ok_or("mobile_profile_unavailable")?;
     #[cfg(debug_assertions)]
     crate::mobile::race::pause(app, "building")?;
+    if full {
+        let bytes = crate::mobile::copy::build(&session.store, &profile.name, &profile.db_path).map_err(|_| "mobile_copy_unavailable")?;
+        drop(session);
+        valid_session(app, &access, token, opaque, stamp)?;
+        return Ok(bytes);
+    }
     let (_, grant) = access.devices.next(token, opaque, installation, chrono::Utc::now().timestamp())?;
     let mut alias = [0u8; 32];
     for (i, pair) in grant.alias.as_bytes().as_chunks::<2>().0.iter().enumerate() {

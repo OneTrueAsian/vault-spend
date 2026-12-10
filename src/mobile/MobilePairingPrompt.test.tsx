@@ -27,4 +27,9 @@ test("reject sends no profile grants", async () => {
   await act(async () => root.render(<MobilePairingPrompt />));
   await act(async () => button("Reject").click());
   expect(invoke).toHaveBeenCalledWith("mobile_decide_pairing", { id: "request", profiles: null });
+});test("the phone app is told apart from a browser: approving it hands over a full copy", async () => {
+  invoke.mockImplementation((command: string) => Promise.resolve(command === "mobile_pending_pairings" ? [{ id: "request", label: "Phone", fullCopy: true }] : command === "mobile_pairing_profiles" ? [] : undefined));
+  await act(async () => root.render(<MobilePairingPrompt />));
+  expect(document.body.textContent).toContain("full copy of your data");
+  expect(document.body.textContent).not.toContain("read-only snapshots");
 });

@@ -47,5 +47,9 @@
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<true/>
 	</dict>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Vault Spend uses Face ID to keep your money details private.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Vault Spend uses the camera to scan the pairing code on your computer.</string>
 </dict>
 </plist>

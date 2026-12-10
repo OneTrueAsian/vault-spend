@@ -341,10 +341,12 @@ impl Store {
     /// Records that the reminder for this bill and due date went out, so it
     /// isn't sent again. Recording twice is harmless.
     pub fn mark_reminder_sent(&self, recurring_id: i64, due_date: NaiveDate, today: NaiveDate) -> rusqlite::Result<()> {
-        self.conn.execute(
-            "INSERT OR IGNORE INTO reminders_sent (recurring_id, due_date, sent_on) VALUES (?1, ?2, ?3)",
-            params![recurring_id, due_date.to_string(), today.to_string()],
-        )?;
+        self.even_if_view_only(|| {
+            self.conn.execute(
+                "INSERT OR IGNORE INTO reminders_sent (recurring_id, due_date, sent_on) VALUES (?1, ?2, ?3)",
+                params![recurring_id, due_date.to_string(), today.to_string()],
+            )
+        })?;
         Ok(())
     }
 

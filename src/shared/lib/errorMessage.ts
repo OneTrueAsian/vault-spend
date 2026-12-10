@@ -44,6 +44,7 @@ function plainErrorMessage(raw: string): string {
 }
 
 const PLAIN: [RegExp, string][] = [
+  [/readonly database/i, "This is a view-only copy from your computer. Make changes on your computer, then get your data again."],
   [/UNIQUE constraint failed/i, "That name is already in use. Choose a different one."],
   [/FOREIGN KEY constraint failed/i, "Something else still uses this, so it can't be changed that way."],
   [/database is locked|database table is locked|SQLITE_BUSY/i, "Vault Spend is busy saving. Try again in a moment."],
