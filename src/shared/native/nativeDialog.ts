@@ -20,8 +20,12 @@ async function withNativeDialogOpen<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
+// An iPhone answers with a file address; the commands that read the file want a path.
+const asPath = (picked: unknown): unknown =>
+  Array.isArray(picked) ? picked.map(asPath) : typeof picked === "string" && picked.startsWith("file://") ? decodeURIComponent(new URL(picked).pathname) : picked;
+
 export const open: typeof tauriOpen = ((options?: Parameters<typeof tauriOpen>[0]) =>
-  withNativeDialogOpen(() => tauriOpen(options))) as typeof tauriOpen;
+  withNativeDialogOpen(async () => asPath(await tauriOpen(options)))) as typeof tauriOpen;
 
 export const save: typeof tauriSave = ((options?: Parameters<typeof tauriSave>[0]) =>
   withNativeDialogOpen(() => tauriSave(options))) as typeof tauriSave;

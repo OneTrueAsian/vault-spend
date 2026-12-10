@@ -3,6 +3,7 @@
 //! docs/STATEMENT-RECONCILE.md.
 
 use super::*;
+use crate::commands::phone_record as phone;
 use crate::statement_review::{new_token, Session, Source};
 pub use crate::statement_review::{Sessions, STALE};
 use budget_core::csv_loader::LoadResult;
@@ -1052,10 +1053,14 @@ pub fn finish_statement_reconciliation_for(
             statement_shares,
             layout: layout.clone(),
         };
-        let done = state
-            .store
-            .finish_statement_reconciliation(&finish, chrono::Local::now().naive_local())
-            .map_err(|e| e.to_string())?;
+        // A phone records the reviewed statement; the computer finishes it again when it syncs.
+        let done = match phone::finish_statement(state, &finish)? {
+            Some(done) => done,
+            None => state
+                .store
+                .finish_statement_reconciliation(&finish, chrono::Local::now().naive_local())
+                .map_err(|e| e.to_string())?,
+        };
         Ok(StatementFinishedDto {
             reconciliation_id: done.reconciliation_id,
             added: done.added,

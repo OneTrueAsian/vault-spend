@@ -157,6 +157,16 @@ impl Store {
         Ok(result)
     }
 
+    /// The transactions in this account that `tx` would repeat, oldest first.
+    pub(super) fn matching_transaction_ids(&self, account_id: i64, tx: &Transaction) -> rusqlite::Result<Vec<i64>> {
+        let mut query = self
+            .conn
+            .prepare_cached("SELECT id FROM transactions WHERE account_id = ?1 AND fingerprint = ?2 AND deleted_at IS NULL ORDER BY id")?;
+        query
+            .query_map(params![account_id, fingerprint(account_id, tx)], |row| row.get(0))?
+            .collect()
+    }
+
     /// Inserts every transaction given, unconditionally. Duplicate handling
     /// is entirely the caller's responsibility (see `check_duplicates`) —
     /// this used to skip anything matching an existing fingerprint, but

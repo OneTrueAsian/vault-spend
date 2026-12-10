@@ -255,6 +255,19 @@ impl Store {
                     }
                 }
             }
+            let importing = match &local {
+                TransactionAction::Plan { plan } if plan.op.is_import() => Some(plan),
+                _ => None,
+            };
+            if let Some(plan) = importing
+                && !allow.overwrite
+                && !allow.skip_existing
+            {
+                let count = self.import_already_there(plan)?;
+                if count > 0 {
+                    return Err(SyncError::Held(SyncHold::AlreadyThere { count }));
+                }
+            }
             for output in &entry.outputs {
                 let base: bool = self.conn.query_row(
                     "SELECT EXISTS(SELECT 1 FROM sync_base_rows WHERE scope_key=?1 AND entity=?2 AND row_id=?3)",
@@ -268,7 +281,11 @@ impl Store {
             let created = if nothing_to_do {
                 Vec::new()
             } else {
-                self.execute_sync_action(&local, now).map_err(|error| match error {
+                match importing {
+                    Some(plan) => self.execute_import(plan, allow.skip_existing, now),
+                    None => self.execute_sync_action(&local, now),
+                }
+                .map_err(|error| match error {
                     // The recorded values were valid on the phone; they don't fit what is here now.
                     SyncError::InvalidInput(_) | SyncError::Refused(_) => SyncError::Held(SyncHold::NoLongerFits),
                     other => other,

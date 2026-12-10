@@ -13,8 +13,6 @@ pub enum Class {
     Upkeep,
     /// Refused on the phone.
     ComputerOnly,
-    /// Reading a file into the data. Refused on the phone until stage 6.
-    FileImport,
 }
 
 /// In the order of the handler list in `lib.rs`.
@@ -83,7 +81,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("list_protection_leftovers", Class::Read),
     ("delete_protection_leftovers", Class::ComputerOnly),
     ("preview_setup_import", Class::Read),
-    ("commit_setup_import", Class::FileImport),
+    ("commit_setup_import", Class::Synced),
     ("count_import_signs", Class::Read),
     ("inspect_import_columns", Class::Read),
     ("flip_transaction_signs", Class::Synced),
@@ -92,7 +90,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("get_transaction_account_move", Class::Read),
     ("list_transaction_account_moves", Class::Read),
     ("preview_import", Class::Read),
-    ("commit_import", Class::FileImport),
+    ("commit_import", Class::Synced),
     ("get_folder_imports", Class::Read),
     ("set_folder_imports_enabled", Class::ComputerOnly),
     ("set_folder_import_folder", Class::ComputerOnly),
@@ -222,7 +220,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("create_holding", Class::Synced),
     ("load_holding_import", Class::DeviceOnly),
     ("preview_holding_import", Class::Read),
-    ("commit_holding_import", Class::FileImport),
+    ("commit_holding_import", Class::Synced),
     ("cancel_holding_import", Class::DeviceOnly),
     ("list_holding_import_files", Class::Read),
     ("list_holdings", Class::Read),
@@ -240,12 +238,12 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("read_statement", Class::Read),
     ("review_statement", Class::Read),
     ("statement_lines", Class::Read),
-    ("teach_statement_layout", Class::FileImport),
-    ("finish_statement_reconciliation", Class::FileImport),
+    ("teach_statement_layout", Class::DeviceOnly),
+    ("finish_statement_reconciliation", Class::Synced),
     ("cancel_statement_review", Class::DeviceOnly),
     ("list_statement_layouts", Class::Read),
-    ("rename_statement_layout", Class::FileImport),
-    ("delete_statement_layout", Class::FileImport),
+    ("rename_statement_layout", Class::ComputerOnly),
+    ("delete_statement_layout", Class::ComputerOnly),
     ("investment_accumulation", Class::Read),
     ("list_investment_accumulation", Class::Read),
     ("account_value_history", Class::Read),
@@ -346,7 +344,6 @@ pub fn class_of(command: &str) -> Option<Class> {
 pub fn refusal_on_phone(command: &str) -> Option<&'static str> {
     match class_of(command) {
         Some(Class::Read | Class::Synced | Class::DeviceOnly | Class::Upkeep) => None,
-        Some(Class::FileImport) => Some("Files can't be brought in on this phone yet. Do this on your computer, then sync."),
         Some(Class::ComputerOnly) | None => Some("This can only be done on your computer."),
     }
 }
@@ -376,8 +373,11 @@ mod tests {
             include_str!("commands/assets.rs"),
             include_str!("commands/budgets.rs"),
             include_str!("commands/categories.rs"),
+            include_str!("commands/holding_import.rs"),
+            include_str!("commands/import.rs"),
             include_str!("commands/investments.rs"),
             include_str!("commands/recurring.rs"),
+            include_str!("commands/statements.rs"),
             include_str!("commands/system.rs"),
             include_str!("commands/transactions.rs"),
             include_str!("comparison_commands.rs"),
@@ -410,7 +410,20 @@ mod tests {
     #[test]
     fn synced_commands_record_their_change_and_no_others_do() {
         let bodies = bodies();
-        let records = |name: &str| bodies.get(name).is_some_and(|body| body.contains("phone::"));
+        // These two record in a helper the command calls, which other code shares.
+        let helpers = [
+            ("commit_import_for(", include_str!("commands/import.rs"), "phone::import("),
+            (
+                "finish_statement_reconciliation_for(",
+                include_str!("commands/statements.rs"),
+                "phone::finish_statement(",
+            ),
+        ];
+        let records = |name: &str| {
+            bodies.get(name).is_some_and(|body| {
+                body.contains("phone::") || helpers.iter().any(|(call, file, record)| body.contains(call) && file.contains(record))
+            })
+        };
         let silent: Vec<_> = COMMANDS
             .iter()
             .filter(|(name, class)| *class == Class::Synced && !records(name))
@@ -427,17 +440,15 @@ mod tests {
     #[test]
     fn what_is_unlisted_or_belongs_to_the_computer_is_refused_on_the_phone() {
         assert!(refusal_on_phone("some_command_added_later").is_some());
-        for name in [
-            "restore_backup",
-            "change_password",
-            "refresh_live_prices",
-            "commit_import",
-            "commit_setup_import",
-        ] {
+        for name in ["restore_backup", "change_password", "refresh_live_prices", "rename_statement_layout"] {
             assert!(refusal_on_phone(name).is_some(), "{name}");
         }
         for name in [
             "set_tray_enabled",
+            "commit_import",
+            "commit_holding_import",
+            "commit_setup_import",
+            "finish_statement_reconciliation",
             "create_asset",
             "save_rule",
             "phone_sync",

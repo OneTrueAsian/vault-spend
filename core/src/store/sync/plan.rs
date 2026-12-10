@@ -72,6 +72,12 @@ pub enum PlanOp {
     AccountMove,
     AnomalyDismiss,
     ComparisonSave,
+    /// A reviewed file import: the settled rows, never the file.
+    TransactionImport,
+    HoldingImport,
+    SetupImport,
+    /// A statement reconciliation: the reviewed matches, rows and share changes.
+    StatementFinish,
 }
 
 /// What a reference in a planning change points at.
@@ -114,6 +120,16 @@ pub struct PlanAction<R> {
     pub refs: Vec<(PlanRole, R)>,
     #[serde(default)]
     pub values: BTreeMap<String, String>,
+}
+impl PlanOp {
+    /// A file import: one change that adds many rows.
+    pub(super) fn is_import(self) -> bool {
+        matches!(self, Self::StatementFinish) || self.adds_the_rest()
+    }
+    /// An import that can be applied leaving out what is here already.
+    pub(super) fn adds_the_rest(self) -> bool {
+        matches!(self, Self::TransactionImport | Self::HoldingImport | Self::SetupImport)
+    }
 }
 impl<R> PlanAction<R> {
     pub fn new(op: PlanOp) -> Self {
@@ -526,6 +542,7 @@ impl Store {
                 return output(SyncEntity::Transaction, generated);
             }
             Op::DebtUnapply => self.unapply_debt_payment(transaction()?)?,
+            Op::TransactionImport | Op::HoldingImport | Op::SetupImport | Op::StatementFinish => return self.execute_import(plan, false, now),
             _ => return self.execute_rest(plan, now),
         }
         Ok(Vec::new())
@@ -557,6 +574,9 @@ impl Store {
             money: money(label),
         };
         let at = |state: Option<&PlanState>, label: &str| state.and_then(|s| s.get(label)).cloned().unwrap_or_default();
+        if plan.op.is_import() {
+            return self.import_rows(plan);
+        }
         let mut rows = Vec::new();
         let deletes = matches!(
             plan.op,
@@ -658,6 +678,8 @@ fn kind_of(op: PlanOp) -> &'static str {
         Op::AccountMove => "Account move",
         Op::AnomalyDismiss => "Alert",
         Op::ComparisonSave => "Comparison setup",
+        Op::TransactionImport | Op::HoldingImport | Op::SetupImport => "Import",
+        Op::StatementFinish => "Reconciliation",
     }
 }
 
@@ -703,6 +725,9 @@ pub(super) fn title<R>(plan: &PlanAction<R>, recorded: Option<&PlanState>) -> St
         .and_then(|s| s.get("_name"))
         .map(String::as_str)
         .or_else(|| ["name", "merchant", "category", "pattern"].iter().find_map(|k| plan.optional(k)));
+    if plan.op.is_import() {
+        return super::import::title(plan);
+    }
     match name {
         Some(name) => format!("{}: {name}", kind_of(plan.op)),
         None => kind_of(plan.op).into(),

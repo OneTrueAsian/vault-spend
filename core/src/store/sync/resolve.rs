@@ -8,12 +8,14 @@ pub(super) struct Allow {
     pub overwrite: bool,
     /// Accounts whose saved balance may be left as it is.
     pub balances: Vec<i64>,
+    /// An import leaves the rows the computer already has.
+    pub skip_existing: bool,
 }
 impl Allow {
     /// Widens what is allowed by the one hold the person accepted. False if it can't be accepted.
     fn accept(&mut self, hold: &SyncHold) -> bool {
         match hold {
-            SyncHold::FieldsChanged { .. } if !self.overwrite => self.overwrite = true,
+            SyncHold::FieldsChanged { .. } | SyncHold::AlreadyThere { .. } if !self.overwrite => self.overwrite = true,
             SyncHold::BalanceReview { review } if !review.integrity && !self.balances.contains(&review.account_id.get()) => {
                 self.balances.push(review.account_id.get())
             }
@@ -129,7 +131,10 @@ impl Store {
             return Ok(SyncItemOutcome::Waiting { on });
         }
         let choice = choices.iter().find(|c| c.operation_id == entry.operation_id);
-        if choice.is_some_and(|c| c.keep == SyncKeep::Computer) {
+        let computers = choice.is_some_and(|c| c.keep == SyncKeep::Computer);
+        // For an import, "the computer's" means its rows stay and only the missing ones are added.
+        let import = matches!(&entry.action, TransactionAction::Plan { plan } if plan.op.adds_the_rest());
+        if computers && !import {
             return Ok(SyncItemOutcome::Applied(self.discard_sync_entry(authority, entry)?));
         }
         let mut allow = Allow::default();
@@ -147,6 +152,16 @@ impl Store {
                 SyncApplyOutcome::Held(hold) => hold,
             };
             let conflict = self.sync_conflict(entry, hold)?;
+            if computers {
+                if !matches!(conflict.hold, SyncHold::AlreadyThere { .. }) || allow.skip_existing {
+                    return Ok(SyncItemOutcome::Applied(self.discard_sync_entry(authority, entry)?));
+                }
+                if choice.is_some_and(|c| c.seen.contains(&conflict.token)) {
+                    allow.skip_existing = true;
+                    continue;
+                }
+                return Ok(SyncItemOutcome::Held(conflict));
+            }
             // Only a version the person was actually shown is applied over.
             let agreed = conflict.can_keep_phone && choice.is_some_and(|c| c.seen.contains(&conflict.token));
             if !(agreed && allow.accept(&conflict.hold)) {
@@ -166,6 +181,10 @@ impl Store {
             SyncHold::FieldsChanged { .. } if matches!(entry.action, TransactionAction::Plan { .. }) => true,
             SyncHold::FieldsChanged { .. } => current.as_ref().is_some_and(|c| !c.linked),
             SyncHold::BalanceReview { review } => !review.integrity,
+            // An account can't hold one symbol twice, so there is no adding the phone's anyway.
+            SyncHold::AlreadyThere { .. } => {
+                matches!(&entry.action, TransactionAction::Plan { plan } if plan.op == super::PlanOp::TransactionImport)
+            }
             _ => false,
         };
         let conflicting = match &hold {

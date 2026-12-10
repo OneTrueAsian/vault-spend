@@ -2,10 +2,13 @@
 //! Each function returns `None` on any other database, and the command then carries on as usual.
 //! A command with no function here is refused on such a copy, so nothing is made only on the phone.
 use super::AppState;
+use budget_core::holding_import::HoldingInput;
+use budget_core::setup_import::SetupImportResult;
 use budget_core::store::sync::{
     FieldChange, LocalTransactionAction, PlanAction, PlanOp, PlanRole, SyncError, SyncHold, SyncOutput, SyncSplit, TransactionAction,
     TransactionDraft, TransactionPatch,
 };
+use budget_core::store::{ImportBatch, ImportBatchOutcome, RowCategory, SetupImportOutcome, StatementFinish, StatementFinished};
 use rust_decimal::Decimal;
 
 type Recorded<T> = Result<Option<T>, String>;
@@ -54,6 +57,80 @@ fn run(state: &AppState, action: LocalTransactionAction) -> Result<Vec<SyncOutpu
 
 fn created(outputs: &[SyncOutput]) -> Result<i64, String> {
     outputs.first().map(|o| o.id.get()).ok_or_else(|| "The new item wasn't saved.".into())
+}
+
+/// A reviewed file import. `None` leaves it to the command.
+pub(crate) fn import(state: &AppState, batch: &ImportBatch) -> Recorded<ImportBatchOutcome> {
+    if !records(state)? {
+        return Ok(None);
+    }
+    let plan = state.store.import_plan(batch).map_err(message)?;
+    let scope = state
+        .store
+        .issued_sync_scope()
+        .map_err(message)?
+        .ok_or("This copy can't send changes. Sync again from your computer.")?;
+    let operation = crate::mobile::devices::random()?;
+    let recorded = state
+        .store
+        .record_sync_transaction(&scope, &operation, TransactionAction::Plan { plan }, chrono::Local::now().naive_local())
+        .map_err(|error| match error {
+            SyncError::LimitExceeded => {
+                "This file is too big to bring in on the phone. Split it into smaller files, or import it on your computer.".into()
+            }
+            other => message(other),
+        })?;
+    let taught = batch
+        .rows
+        .iter()
+        .filter_map(|row| match &row.category {
+            RowCategory::Chosen(category) => Some((row.transaction.description.clone(), category.clone())),
+            _ => None,
+        })
+        .collect();
+    Ok(Some(ImportBatchOutcome {
+        inserted_ids: recorded.outputs.iter().map(|o| o.id.get()).collect(),
+        taught,
+    }))
+}
+
+/// Reviewed holdings from a file. Returns how many were added.
+pub(crate) fn import_holdings(state: &AppState, account_id: i64, rows: &[HoldingInput]) -> Recorded<usize> {
+    if !records(state)? {
+        return Ok(None);
+    }
+    let import = state.store.holding_import_plan(account_id, rows).map_err(message)?;
+    plan(state, import)?;
+    Ok(Some(rows.len()))
+}
+
+/// Reviewed rows from a setup file.
+pub(crate) fn import_setup(state: &AppState, data: &SetupImportResult, period: &str) -> Recorded<SetupImportOutcome> {
+    if !records(state)? {
+        return Ok(None);
+    }
+    let (import, outcome) = state.store.setup_import_plan(data, period).map_err(message)?;
+    plan(state, import)?;
+    Ok(Some(outcome))
+}
+
+/// A finished statement review. What the computer would refuse is refused here, in the same words.
+pub(crate) fn finish_statement(state: &AppState, finish: &StatementFinish) -> Recorded<StatementFinished> {
+    if !records(state)? {
+        return Ok(None);
+    }
+    let change = state.store.statement_plan(finish).map_err(message)?;
+    plan(state, change)?;
+    let reconciliation_id = state
+        .store
+        .latest_reconciliation(finish.account_id)
+        .map_err(|e| e.to_string())?
+        .ok_or("The reconciliation wasn't saved.")?;
+    Ok(Some(StatementFinished {
+        reconciliation_id,
+        added: finish.add.len(),
+        layout_id: None,
+    }))
 }
 
 /// Any planning change. Returns the new row's number for one that makes something, else zero.
@@ -511,6 +588,137 @@ mod tests {
         assert_ne!(pot, account);
         assert_eq!(pair.mac.get_comparison_setup().unwrap().setup.unwrap().spending.account_ids, vec![pot]);
         assert_eq!(pair.mac.all_transactions().unwrap()[0].transaction.amount, money("4.50"));
+    }
+
+    #[test]
+    fn a_file_imported_on_the_phone_arrives_on_the_computer_as_reviewed() {
+        use crate::commands::import::{commit_import_for, preview_import_for, CommitImportRequest};
+        let pair = pair("import");
+        let mut phone = AppState::open(pair.dir.join("phone.db")).unwrap();
+        let account = phone.store.find_account_by_name("Practice Checking").unwrap().unwrap();
+        let file = pair.dir.join("bank.csv");
+        std::fs::write(&file, "Date,Description,Amount\n2026-12-09,Corner Cafe,-4.50\n2026-12-08,Grocer,-20.00\n").unwrap();
+        let path = file.to_string_lossy().into_owned();
+        let preview = preview_import_for(&mut phone, &path, false, account, None, None).unwrap();
+
+        // Choose "leave it" only for the rows the review would ask about.
+        let asks = preview.rows.iter().filter(|r| r.matched_category.is_none() && r.suggestion.is_none());
+        let row_choices = asks.map(|r| (r.index, None)).collect();
+
+        let summary = commit_import_for(
+            &mut phone,
+            CommitImportRequest {
+                path,
+                invert_amounts: false,
+                default_account_id: account,
+                review_token: preview.review_token,
+                included_indices: vec![0, 1],
+                account_overrides: Default::default(),
+                category_choices: None,
+                row_choices,
+                column_map: None,
+                column_headers: None,
+            },
+        )
+        .unwrap();
+
+        assert_eq!(summary.inserted, 2);
+        assert_eq!(pair.send(), 1, "one import is one change");
+        let mut arrived: Vec<String> = pair
+            .mac
+            .all_transactions()
+            .unwrap()
+            .into_iter()
+            .map(|t| t.transaction.description)
+            .collect();
+        arrived.sort();
+        assert_eq!(arrived, ["Corner Cafe", "Grocer"]);
+    }
+
+    #[test]
+    fn holdings_imported_on_the_phone_arrive_on_the_computer() {
+        let pair = pair("holdings");
+        let state = &pair.phone;
+        let account = create_account(state, "Broker", "investment", None, None, None, None).unwrap().unwrap();
+        let rows = [budget_core::holding_import::HoldingInput {
+            symbol: "ABC".into(),
+            name: "Practice Fund".into(),
+            shares: "3".into(),
+            price: "10".into(),
+            cost_basis: "25".into(),
+            asset_class: None,
+        }];
+
+        assert_eq!(import_holdings(state, account, &rows).unwrap(), Some(1));
+        pair.send();
+
+        let arrived = pair.mac.list_holdings(date()).unwrap();
+        assert_eq!(arrived.len(), 1);
+        assert_eq!(arrived[0].symbol, "ABC");
+    }
+
+    #[test]
+    fn a_setup_file_imported_on_the_phone_arrives_on_the_computer() {
+        let pair = pair("setup");
+        let file = pair.dir.join("setup.csv");
+        std::fs::write(&file, "Accounts\nName,Type,Starting Balance\nTravel Pot,savings,50\n").unwrap();
+        let data = budget_core::setup_import::load_setup_csv(&file).unwrap();
+        assert_eq!(data.accounts.len(), 1, "{:?}", data.errors);
+
+        let outcome = import_setup(&pair.phone, &data, "2026-12").unwrap().unwrap();
+        assert_eq!(outcome.accounts_created, 1);
+        pair.send();
+
+        assert!(pair.mac.find_account_by_name("Travel Pot").unwrap().is_some());
+    }
+
+    #[test]
+    fn a_statement_reconciled_on_the_phone_reconciles_the_computer() {
+        use crate::commands::statements::{finish_statement_reconciliation_for, read_statement_for, FinishDecisionsDto, ReadStatementArgs};
+        let pair = pair("statement");
+        let mut phone = AppState::open(pair.dir.join("phone.db")).unwrap();
+        let account = phone.store.find_account_by_name("Practice Checking").unwrap().unwrap();
+        let file = pair.dir.join("statement.csv");
+        std::fs::write(&file, "Date,Description,Amount\n2026-12-05,Corner Cafe,-4.50\n").unwrap();
+        let sessions = crate::statement_review::Sessions::default();
+        let review = read_statement_for(
+            &mut phone,
+            &sessions,
+            1,
+            ReadStatementArgs {
+                path: file.to_string_lossy().into_owned(),
+                account_id: account,
+                period_start: "2026-12-01".into(),
+                period_end: "2026-12-09".into(),
+            },
+        )
+        .unwrap()
+        .review
+        .unwrap();
+        let row = &review.rows[0];
+
+        let done = finish_statement_reconciliation_for(
+            &mut phone,
+            &sessions,
+            1,
+            &review.token,
+            FinishDecisionsDto {
+                add: vec![crate::commands::statements::AddDecision {
+                    row: row.index,
+                    date: row.date.clone(),
+                    description: row.description.clone(),
+                    amount: row.amount.clone(),
+                }],
+                starting_balance: Some("0".into()),
+                ending_balance: Some("-4.50".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        assert_eq!(done.added, 1);
+        assert_eq!(pair.send(), 1);
+        assert_eq!(pair.mac.last_balance_reconciliation(account).unwrap().map(|r| r.0), Some(date()));
     }
 
     #[test]

@@ -1868,7 +1868,7 @@ function App({
         keywords: t.category ?? undefined,
       });
     }
-    return phoneCopy ? entries.filter((e) => e.id !== "action:import" && e.id !== "action:backup") : entries;
+    return phoneCopy ? entries.filter((e) => e.id !== "action:backup") : entries;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderedNavItems.map((i) => i.id).join(","), privacyPrefs.hidden, inboxCount, accounts, buckets, transactions, profiles, phoneCopy]);
 
@@ -2746,9 +2746,7 @@ function App({
               emptyAction={transactions.length === 0
                 ? accounts.length === 0
                   ? { label: "Add an account", onClick: handleNewAccount, disabled: busy }
-                  : phoneCopy
-                    ? { label: "Add transaction", onClick: () => setNewTransactionOpen(true), disabled: busy }
-                    : { label: "Import transactions", onClick: handleImport, disabled: busy || importReview.pendingImport !== null }
+                  : { label: "Import transactions", onClick: handleImport, disabled: busy || importReview.pendingImport !== null }
                 : { label: "Clear filters", onClick: () => openLedgerFiltered({ category: "all", accountIds: [], from: "", to: "" }) }}
             />
             </>

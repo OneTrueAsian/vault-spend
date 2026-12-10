@@ -8,6 +8,7 @@ import { ProfileProtectionSection } from "../profiles/ProfileProtectionSection";
 import { TransactionsPageActions } from "../transactions/TransactionsPageActions";
 import { AccountDetailView } from "../transactions/AccountDetailView";
 import { InvestmentsView } from "../investments/InvestmentsView";
+import { HoldingImportDialog } from "../investments/HoldingImportDialog";
 import { searchSettings, visibleSettings } from "../../shared/lib/settingsIndex";
 import type { ImportReview } from "../imports/useImportReview";
 import type { Account, Profile } from "../../shared/lib/types";
@@ -20,6 +21,10 @@ const { invoke, copy } = vi.hoisted(() => {
   };
 });
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+const picker = vi.hoisted(() => ({ open: vi.fn(), save: vi.fn() }));
+vi.mock("../../shared/native/nativeDialog", () => picker);
+vi.mock("@tauri-apps/api/webview", () => ({ getCurrentWebview: () => ({ onDragDropEvent: async () => () => undefined }) }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => undefined }));
 vi.mock("../investments/AccumulationSection", () => ({ AccountAccumulationSection: () => null, AccumulationSummaryCard: () => null }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -65,9 +70,10 @@ const protection = (isProtected: boolean) => (
 );
 
 describe("a phone showing the computer's copy", () => {
-  test("the data page offers no export, backups or setup import", async () => {
+  test("the data page offers the setup import, and no export or backups", async () => {
     await render(data);
-    expect(container.textContent).not.toMatch(/Export a copy|Back up now|Restore|Setup data|Import setup data/);
+    expect(container.textContent).toContain("Import setup data");
+    expect(container.textContent).not.toMatch(/Export a copy|Back up now|Restore|Download setup template/);
   });
 
   test("password actions are left out, and automatic locking stays", async () => {
@@ -80,23 +86,33 @@ describe("a phone showing the computer's copy", () => {
     expect(container.textContent).not.toContain("Turn on password protection");
   });
 
-  test("importing transactions, holdings and statements is not offered", async () => {
+  test("transactions, holdings and statements can be brought in", async () => {
     await render(transactions);
-    expect(container.textContent).not.toContain("Import transactions");
+    expect(container.textContent).toContain("Import transactions");
     expect(container.textContent).toContain("Categorize uncategorized");
     await render(account);
-    expect(container.textContent).not.toMatch(/Upload a statement|CSV or OFX download/);
+    expect(container.textContent).toMatch(/Upload a statement|CSV or OFX download/);
     expect(container.querySelector("[data-statement-balance]")).not.toBeNull();
     await render(investments);
-    expect(container.textContent).not.toContain("Import holdings");
+    expect(container.textContent).toContain("Import holdings");
+  });
+
+  test("a holdings file is chosen with the iPhone's own file picker", async () => {
+    picker.open.mockResolvedValue("/private/var/mobile/Inbox/holdings.csv");
+    await render(<HoldingImportDialog accounts={[{ ...checking, id: 1, name: "Retirement", account_type: "investment" }]} onClose={nothing} onSaved={later} />);
+    const choose = [...document.querySelectorAll("button")].find((b) => b.textContent === "Choose a CSV file");
+    await act(async () => choose!.click());
+    expect(picker.open).toHaveBeenCalled();
+    expect(document.body.textContent).toContain("holdings.csv");
+    expect(document.body.textContent).not.toMatch(/Browse files|full path/);
   });
 
   test("search and quick settings leave out the cards that are not there", () => {
     const ids = visibleSettings(true, true).map((entry) => entry.id);
-    for (const id of ["data-file", "backups", "backup-history", "setup-data", "live-prices", "statement-layouts", "protection-leftovers"]) {
+    for (const id of ["data-file", "backups", "backup-history", "live-prices", "statement-layouts", "protection-leftovers"]) {
       expect(ids).not.toContain(id);
     }
-    for (const id of ["password-protection", "automatic-locking", "mobile-snapshots", "categorization-rules"]) expect(ids).toContain(id);
+    for (const id of ["password-protection", "automatic-locking", "mobile-snapshots", "categorization-rules", "setup-data"]) expect(ids).toContain(id);
     expect(searchSettings("backup", true)).toEqual([]);
   });
 });

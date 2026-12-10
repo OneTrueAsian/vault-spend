@@ -105,6 +105,12 @@ test("a name the computer already has is explained as that", async () => {
   expect(text()).not.toContain("waiting for an earlier change");
 });
 
+test("an import with rows the computer already has says so", async () => {
+  await render(result({ waiting: [held("a", { hold: { reason: "already_there", count: 3 } })] }));
+  expect(text()).toContain("Your computer already has 3 of these transactions");
+  expect(text()).not.toContain("waiting for an earlier change");
+});
+
 test("says why a choice could not be saved and keeps the question open", async () => {
   invoke.mockRejectedValueOnce("Your computer couldn't be reached.");
   await render(result({ waiting: [held("a")] }));

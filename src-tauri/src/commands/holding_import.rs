@@ -1,4 +1,5 @@
 use super::*;
+use crate::commands::phone_record as phone;
 use crate::holding_import::{Session, Sessions};
 use budget_core::holding_import::{map_rows, parse_source, ImportRow, Mapping, MAX_BYTES};
 use std::{
@@ -155,9 +156,15 @@ pub fn commit_holding_import(
     Sessions::prune(&mut cache, generation);
     let session = cache.get(&id).ok_or("This preview expired or was already saved. Load your rows again.")?;
     let (account_id, holdings) = session.selected_holdings(&selected_rows)?;
-    let ids = state.store.import_holdings(account_id, &holdings, chrono::Local::now().date_naive())?;
+    let count = match phone::import_holdings(&state, account_id, &holdings)? {
+        Some(count) => count,
+        None => state
+            .store
+            .import_holdings(account_id, &holdings, chrono::Local::now().date_naive())?
+            .len(),
+    };
     cache.remove(&id);
-    Ok(ids.len())
+    Ok(count)
 }
 
 #[tauri::command]

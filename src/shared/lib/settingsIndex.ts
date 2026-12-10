@@ -75,7 +75,7 @@ const ON_PHONE: Record<string, Partial<SettingEntry> | null> = {
 };
 
 /** Cards a phone leaves out while it shows the computer's copy: each would only be refused there. */
-const NOT_ON_A_COPY = new Set(["data-file", "backups", "backup-history", "setup-data", "live-prices", "statement-layouts", "protection-leftovers"]);
+const NOT_ON_A_COPY = new Set(["data-file", "backups", "backup-history", "live-prices", "statement-layouts", "protection-leftovers"]);
 
 export function visibleSettings(phone = isPhone(), copy = false): SettingEntry[] {
   if (!phone) return SETTING_ENTRIES;

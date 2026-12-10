@@ -17,7 +17,6 @@ import { HelpLink } from "../../shared/ui/HelpLink";
 import type { Tab } from "../../shared/native/appTypes";
 import { PageTabs } from "../../shared/ui/PageTabs";
 import { SegmentBar } from "../../shared/ui/SegmentBar";
-import { usePhoneCopy } from "../../shared/lib/usePhoneCopy";
 
 
 const PROJECTION_YEAR_OPTIONS = [5, 10, 15, 20, 25, 30, 40];
@@ -516,8 +515,6 @@ export function InvestmentsView({
   }, []);
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<number | null>(null);
   const [importOpen, setImportOpen] = useState(false);
-  // Files are brought in on the computer.
-  const phoneCopy = usePhoneCopy();
   useAutoCancelDelete(confirmingDeleteId, () => setConfirmingDeleteId(null));
   const [editingPrice, setEditingPrice] = useState<{ id: number; value: string } | null>(null);
   const [expandedGainStat, setExpandedGainStat] = useState<"total" | "day" | null>(null);
@@ -855,7 +852,7 @@ export function InvestmentsView({
           </div>
         </div>
       ))}
-      {!phoneCopy && <button type="button" className="modal-secondary" onClick={() => setImportOpen(true)}>Import holdings</button>}
+      <button type="button" className="modal-secondary" onClick={() => setImportOpen(true)}>Import holdings</button>
       {importOpen && <HoldingImportDialog accounts={accounts} onClose={() => setImportOpen(false)} onSaved={onImportSaved} />}
       {holdings.length > 0 && holdingForm}
         </>

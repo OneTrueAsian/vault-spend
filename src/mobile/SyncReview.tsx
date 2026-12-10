@@ -9,7 +9,7 @@ import { justSynced } from "./AutoSync";
 type Row = { label: string; phone: string; computer: string; money: boolean };
 type Conflict = {
   title: string;
-  hold: { reason: string; name?: string; review?: { integrity: boolean; reasons: string[] } };
+  hold: { reason: string; name?: string; count?: number; review?: { integrity: boolean; reasons: string[] } };
   rows: Row[];
   can_keep_phone: boolean;
   token: string;
@@ -40,6 +40,8 @@ function why({ hold, can_keep_phone }: Conflict) {
       return hold.review?.integrity
         ? "A saved balance on this account is damaged. Repair it on your computer and sync again, or keep your computer's version."
         : `This account has a saved balance that can't be recalculated. ${hold.review?.reasons.join(". ") ?? ""}`;
+    case "already_there":
+      return `Your computer already has ${hold.count === 1 ? "1 of these transactions" : `${hold.count} of these transactions`}.`;
     case "name_taken":
       return `Your computer already has "${hold.name}", so the phone's can't be added. Keep your computer's, then add yours under another name.`;
     case "missing_reference":

@@ -104,6 +104,12 @@ pub(super) fn normalize_action<R>(action: &mut TransactionAction<R>) -> Result<(
                 if setup && value.len() <= crate::comparisons::setup::MAX_PAYLOAD_BYTES {
                     continue;
                 }
+                if plan.op.is_import() && key == "batch" {
+                    if value.len() > import::MAX_IMPORT_ENTRY_BYTES {
+                        return Err(SyncError::LimitExceeded);
+                    }
+                    continue;
+                }
                 if value.chars().count() > super::super::NOTES_MAX_CHARS {
                     return Err(SyncError::LimitExceeded);
                 }
@@ -123,6 +129,13 @@ pub(super) fn output_shape<R>(action: &TransactionAction<R>) -> Vec<(SyncEntity,
         TransactionAction::Edit { patch, .. } => patch.splits.as_ref(),
         TransactionAction::Plan { plan } => {
             shape.extend(plan.creates().map(|entity| (entity, 0)));
+            if plan.op == super::PlanOp::StatementFinish {
+                shape.extend(statement::shape(plan));
+            } else if plan.op == super::PlanOp::SetupImport {
+                shape.extend(setup::shape(plan));
+            } else if plan.op.is_import() {
+                shape.extend((0..import::row_count(plan)).map(|slot| (import::entity(plan.op), slot as u32)));
+            }
             None
         }
         _ => None,

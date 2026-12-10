@@ -280,16 +280,35 @@ pub struct SyncEntry {
 }
 impl SyncEntry {
     pub fn from_json(json: &str) -> Result<Self, SyncError> {
-        if json.len() > MAX_SYNC_ENTRY_BYTES {
+        if json.len() > super::import::MAX_IMPORT_ENTRY_BYTES {
             return Err(SyncError::LimitExceeded);
         }
-        serde_json::from_str(json).map_err(|_| SyncError::InvalidInput("invalid transaction change"))
+        let entry: Self = serde_json::from_str(json).map_err(|_| {
+            if json.len() > MAX_SYNC_ENTRY_BYTES {
+                SyncError::LimitExceeded
+            } else {
+                SyncError::InvalidInput("invalid transaction change")
+            }
+        })?;
+        entry.within_limit(json.len())?;
+        Ok(entry)
+    }
+    /// A file import is the one change allowed to be large.
+    fn within_limit(&self, bytes: usize) -> Result<(), SyncError> {
+        let import = matches!(&self.action, TransactionAction::Plan { plan } if plan.op.is_import());
+        let limit = if import {
+            super::import::MAX_IMPORT_ENTRY_BYTES
+        } else {
+            MAX_SYNC_ENTRY_BYTES
+        };
+        if bytes > limit {
+            return Err(SyncError::LimitExceeded);
+        }
+        Ok(())
     }
     pub fn to_json(&self) -> Result<String, SyncError> {
         let json = serde_json::to_string(self)?;
-        if json.len() > MAX_SYNC_ENTRY_BYTES {
-            return Err(SyncError::LimitExceeded);
-        }
+        self.within_limit(json.len())?;
         Ok(json)
     }
 }
@@ -403,6 +422,10 @@ pub enum SyncHold {
     },
     LinkedTransaction,
     MoveNeedsReview,
+    /// Rows an import would add are on the computer already.
+    AlreadyThere {
+        count: u32,
+    },
     /// The phone's values no longer add up against what the computer has.
     NoLongerFits,
     /// Something else on the computer already has this name.
