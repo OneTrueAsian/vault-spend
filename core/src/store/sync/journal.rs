@@ -250,7 +250,7 @@ impl Store {
                         .collect::<std::collections::BTreeSet<_>>()
                         .into_iter()
                         .collect();
-                    if !fields.is_empty() {
+                    if !fields.is_empty() && !self.rest_already_so(plan)? {
                         return Err(SyncError::Held(SyncHold::FieldsChanged { fields }));
                     }
                 }
@@ -270,7 +270,7 @@ impl Store {
             } else {
                 self.execute_sync_action(&local, now).map_err(|error| match error {
                     // The recorded values were valid on the phone; they don't fit what is here now.
-                    SyncError::InvalidInput(_) => SyncError::Held(SyncHold::NoLongerFits),
+                    SyncError::InvalidInput(_) | SyncError::Refused(_) => SyncError::Held(SyncHold::NoLongerFits),
                     other => other,
                 })?
             };

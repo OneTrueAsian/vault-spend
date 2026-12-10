@@ -1,5 +1,6 @@
 import { cardAttr, SettingStar } from "../../shared/ui/SettingStar";
 import { isPhone } from "../../shared/lib/isPhone";
+import { usePhoneCopy } from "../../shared/lib/usePhoneCopy";
 import { MoreInfo } from "../../shared/ui/MoreInfo";
 import { type Backup } from "../../shared/lib/types";
 import { useCardFeedback, Feedback } from "../../shared/ui/CardFeedback";
@@ -100,6 +101,8 @@ export function DataSection({
   onImportSetupData: () => void;
   isProtected: boolean;
 }) {
+  // Exporting, backups and setup imports all belong to the computer.
+  if (usePhoneCopy()) return null;
   return (
     <>
       <DataFileBlock

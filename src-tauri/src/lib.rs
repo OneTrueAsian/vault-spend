@@ -31,6 +31,7 @@ mod retirement_stage_trace;
 mod runtime;
 mod startup;
 mod statement_review;
+mod sync_actions;
 mod system_session;
 pub mod updater;
 mod window_state;

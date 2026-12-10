@@ -10,7 +10,8 @@ use rust_decimal::Decimal;
 
 type Recorded<T> = Result<Option<T>, String>;
 
-fn records(state: &AppState) -> Result<bool, String> {
+/// Whether this copy records changes for a computer.
+pub(crate) fn records(state: &AppState) -> Result<bool, String> {
     state.store.records_changes().map_err(|e| e.to_string())
 }
 
@@ -31,6 +32,7 @@ fn message(error: SyncError) -> String {
             }
         }
         SyncError::InvalidInput(reason) => format!("That change couldn't be saved: {reason}."),
+        SyncError::Refused(message) => message,
         other => other.to_string(),
     }
 }
@@ -183,6 +185,137 @@ pub(crate) fn restore(state: &AppState, ids: &[i64]) -> Recorded<()> {
     Ok(Some(()))
 }
 
+/// A category chosen by hand also teaches the rule for that description, as it does on the computer.
+pub(crate) fn recategorize(state: &AppState, ids: &[i64], name: &str) -> Recorded<()> {
+    if edit(state, ids, || category(name))?.is_none() {
+        return Ok(None);
+    }
+    for &id in ids {
+        let Some(description) = state.store.transaction_description(id).map_err(|e| e.to_string())? else {
+            continue;
+        };
+        let teach = on(PlanOp::RuleTeach, PlanRole::Transaction, id)
+            .set("pattern", description.trim())
+            .set("category", name.trim());
+        plan(state, teach)?;
+    }
+    Ok(Some(()))
+}
+
+/// Flips the sign of the transactions that are still there. Returns them with their accounts.
+pub(crate) fn flip_signs(state: &AppState, ids: &[i64]) -> Recorded<(usize, Vec<i64>)> {
+    if !records(state)? {
+        return Ok(None);
+    }
+    let all = state.store.all_transactions().map_err(|e| e.to_string())?;
+    let found: Vec<_> = all.iter().filter(|t| ids.contains(&t.id)).collect();
+    if found.is_empty() {
+        return Ok(Some((0, Vec::new())));
+    }
+    let mut change = PlanAction::new(PlanOp::SignsFlip);
+    for t in &found {
+        change = change.with(PlanRole::Transaction, t.id);
+    }
+    plan(state, change)?;
+    let accounts: std::collections::BTreeSet<i64> = found.iter().map(|t| t.account_id).collect();
+    Ok(Some((found.len(), accounts.into_iter().collect())))
+}
+
+/// Records a move the person has reviewed, with the balances they gave. The caller has checked that
+/// the plan they saw is still the plan.
+pub(crate) fn account_move(
+    state: &AppState,
+    ids: &[i64],
+    destination: i64,
+    operation: &str,
+    balances: &[budget_core::store::BalanceInput],
+) -> Recorded<()> {
+    if !records(state)? {
+        return Ok(None);
+    }
+    let mut change = on(PlanOp::AccountMove, PlanRole::Account, destination).set("operation", operation);
+    for &id in ids {
+        change = change.with(PlanRole::Transaction, id);
+    }
+    for (n, balance) in balances.iter().enumerate() {
+        let given = if balance.keep {
+            "keep"
+        } else {
+            balance.value.as_deref().unwrap_or_default()
+        };
+        change = change.with(PlanRole::Balance, balance.account_id).set(&format!("balance.{n}"), given);
+    }
+    plan(state, change)?;
+    Ok(Some(()))
+}
+
+/// Records a finished reconciliation, or says it doesn't balance without recording anything.
+pub(crate) fn reconcile(state: &AppState, req: &budget_core::store::FinishReconciliation) -> Recorded<bool> {
+    if !records(state)? {
+        return Ok(None);
+    }
+    let status = state
+        .store
+        .reconcile_status(req.account_id, req.statement_date, req.statement_start, req.statement_end)
+        .map_err(|e| e.to_string())?;
+    if status.difference != Some(Decimal::ZERO) {
+        return Ok(Some(false));
+    }
+    let change = on(PlanOp::ReconcileFinish, PlanRole::Account, req.account_id)
+        .set("date", req.statement_date)
+        .set("end", req.statement_end)
+        .maybe("start", req.statement_start)
+        .maybe("period_start", req.period_start);
+    plan(state, change)?;
+    Ok(Some(true))
+}
+
+/// Records a comparison setup. Rows it names that were made on this phone are renumbered at sync.
+pub(crate) fn comparison(state: &AppState, setup: &budget_core::comparisons::setup::ComparisonSetup) -> Recorded<()> {
+    if !records(state)? {
+        return Ok(None);
+    }
+    let payload = serde_json::to_value(setup).map_err(|e| e.to_string())?;
+    let mut referenced = std::collections::BTreeSet::new();
+    references(&payload, &mut referenced);
+    let mut change = PlanAction::new(PlanOp::ComparisonSave).set("payload", &payload);
+    let mut named = Vec::new();
+    for (kind, id) in referenced {
+        let role = match kind.as_str() {
+            "account" => PlanRole::Account,
+            "asset" => PlanRole::Asset,
+            _ => PlanRole::Member,
+        };
+        // Something already deleted keeps its number and is reported by the setup screen as before.
+        if state.store.sync_knows_row(role, id).map_err(|e| e.to_string())? {
+            change = change.with(role, id);
+            named.push(format!("{kind}:{id}"));
+        }
+    }
+    plan(state, change.set("ids", named.join(",")))?;
+    Ok(Some(()))
+}
+
+/// Every account, asset and household member a comparison setup points at.
+fn references(value: &serde_json::Value, found: &mut std::collections::BTreeSet<(String, i64)>) {
+    use serde_json::Value;
+    match value {
+        Value::Object(map) => {
+            if let (Some(kind @ ("account" | "asset" | "member")), Some(id)) =
+                (map.get("kind").and_then(Value::as_str), map.get("id").and_then(Value::as_i64))
+            {
+                found.insert((kind.into(), id));
+            }
+            if let Some(Value::Array(accounts)) = map.get("accountIds") {
+                found.extend(accounts.iter().filter_map(Value::as_i64).map(|id| ("account".to_string(), id)));
+            }
+            map.values().for_each(|v| references(v, found));
+        }
+        Value::Array(items) => items.iter().for_each(|v| references(v, found)),
+        _ => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -277,6 +410,107 @@ mod tests {
         };
         assert_eq!(row(&pair.mac), row(&state.store));
         assert_eq!(row(&pair.mac).2, vec!["later".to_string()]);
+    }
+
+    #[test]
+    fn a_category_chosen_on_the_phone_teaches_the_rule_on_both() {
+        let pair = pair("teach");
+        let state = &pair.phone;
+        let account = state.store.find_account_by_name("Practice Checking").unwrap().unwrap();
+        let id = create_transaction(state, account, date(), "Corner Cafe", money("-4.50"), None, None, None)
+            .unwrap()
+            .unwrap();
+        recategorize(state, &[id], "Dining Out").unwrap().unwrap();
+        pair.send();
+        for store in [&pair.mac, &state.store] {
+            let rules = store.list_rules().unwrap();
+            assert!(
+                rules.iter().any(|r| r.pattern == "Corner Cafe" && r.category == "Dining Out"),
+                "{rules:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_move_reviewed_on_the_phone_answers_like_the_computer_and_arrives_there() {
+        let pair = pair("move");
+        let state = &pair.phone;
+        let find = |name: &str| state.store.find_account_by_name(name).unwrap().unwrap();
+        let (from, to) = (find("Practice Checking"), find("Practice Savings"));
+        let id = create_transaction(state, from, date(), "Coffee", money("-4.50"), None, None, None)
+            .unwrap()
+            .unwrap();
+        let preview = state.store.preview_account_move(&[id], to, date()).unwrap();
+        let ask = |token: &str| {
+            let reply = crate::commands::transactions::record_account_move(state, &[id], to, token, date(), "move-1", &[], account_move).unwrap();
+            serde_json::to_value(reply).unwrap()
+        };
+        assert_eq!(ask("an older plan")["status"], "stale_preview");
+        let moved = ask(&preview.token);
+        assert_eq!((moved["status"].as_str(), moved["movedCount"].as_u64()), (Some("moved"), Some(1)));
+        // Asked again after a lost reply, it answers the same without moving twice.
+        assert_eq!(ask(&preview.token)["replayed"], true);
+        pair.send();
+        let account = pair.mac.all_transactions().unwrap()[0].account_id;
+        assert_eq!(
+            pair.mac
+                .list_accounts(date())
+                .unwrap()
+                .iter()
+                .find(|a| a.id == account)
+                .unwrap()
+                .account
+                .name,
+            "Practice Savings"
+        );
+    }
+
+    #[test]
+    fn a_reconciliation_is_recorded_only_when_it_balances() {
+        let pair = pair("reconcile");
+        let state = &pair.phone;
+        let account = state.store.find_account_by_name("Practice Checking").unwrap().unwrap();
+        let id = create_transaction(state, account, date(), "Coffee", money("-4.50"), None, None, None)
+            .unwrap()
+            .unwrap();
+        edit(state, &[id], || TransactionPatch {
+            cleared: Some(true),
+            ..Default::default()
+        })
+        .unwrap();
+        let request = |end: &str| budget_core::store::FinishReconciliation {
+            account_id: account,
+            period_start: None,
+            statement_date: date(),
+            statement_start: Some(money("100")),
+            statement_end: money(end),
+            source: budget_core::store::ReconcileSource::Manual,
+        };
+        assert_eq!(reconcile(state, &request("90")).unwrap(), Some(false));
+        assert_eq!(reconcile(state, &request("95.50")).unwrap(), Some(true));
+        pair.send();
+        assert!(pair.mac.last_balance_reconciliation(account).unwrap().is_some());
+    }
+
+    #[test]
+    fn flipped_amounts_and_a_comparison_naming_a_new_account_arrive() {
+        let pair = pair("flip");
+        let state = &pair.phone;
+        // The computer takes the next account number first.
+        pair.mac.create_account("Elsewhere", AccountType::Checking).unwrap();
+        let account = create_account(state, "Pot", "savings", None, None, None, None).unwrap().unwrap();
+        let id = create_transaction(state, account, date(), "Coffee", money("-4.50"), None, None, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(flip_signs(state, &[id]).unwrap(), Some((1, vec![account])));
+        let mut setup = budget_core::comparisons::setup::ComparisonSetup::empty();
+        setup.spending.account_ids = vec![account];
+        comparison(state, &setup).unwrap().unwrap();
+        pair.send();
+        let pot = pair.mac.find_account_by_name("Pot").unwrap().unwrap();
+        assert_ne!(pot, account);
+        assert_eq!(pair.mac.get_comparison_setup().unwrap().setup.unwrap().spending.account_ids, vec![pot]);
+        assert_eq!(pair.mac.all_transactions().unwrap()[0].transaction.amount, money("4.50"));
     }
 
     #[test]

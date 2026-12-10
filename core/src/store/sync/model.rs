@@ -69,6 +69,8 @@ pub enum SyncEntity {
     TransactionSplit,
     Goal,
     Bill,
+    Asset,
+    Holding,
 }
 impl SyncEntity {
     pub(super) fn table(self) -> &'static str {
@@ -79,6 +81,8 @@ impl SyncEntity {
             Self::TransactionSplit => "transaction_splits",
             Self::Goal => "buckets",
             Self::Bill => "recurring",
+            Self::Asset => "assets",
+            Self::Holding => "holdings",
         }
     }
     pub(super) fn name(self) -> &'static str {
@@ -89,15 +93,19 @@ impl SyncEntity {
             Self::TransactionSplit => "transaction_split",
             Self::Goal => "goal",
             Self::Bill => "bill",
+            Self::Asset => "asset",
+            Self::Holding => "holding",
         }
     }
-    pub(super) const ALL: [Self; 6] = [
+    pub(super) const ALL: [Self; 8] = [
         Self::Account,
         Self::Member,
         Self::Transaction,
         Self::TransactionSplit,
         Self::Goal,
         Self::Bill,
+        Self::Asset,
+        Self::Holding,
     ];
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -422,12 +430,17 @@ pub enum SyncError {
     NestedExecution,
     UnusableConnection,
     BackupFailed,
+    /// The change was refused for a reason worth telling the person, in its own words.
+    Refused(String),
     /// Used internally to try a change and undo it.
     DryRun,
     Held(SyncHold),
 }
 impl fmt::Display for SyncError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Self::Refused(message) = self {
+            return f.write_str(message);
+        }
         f.write_str(match self {
             Self::Storage(_) => "The change could not be saved. Nothing was applied.",
             Self::InvalidInput(_) => "That transaction change is invalid.",
@@ -441,6 +454,7 @@ impl fmt::Display for SyncError {
             Self::NestedExecution => "A sync entry must own its outer transaction.",
             Self::UnusableConnection => "Close and reopen the profile before trying again.",
             Self::DryRun => "The change was only tried.",
+            Self::Refused(_) => "",
             Self::BackupFailed => "A backup couldn't be made first, so nothing was changed.",
             Self::Held(_) => "This change needs review before it can be applied.",
         })

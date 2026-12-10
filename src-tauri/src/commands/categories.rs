@@ -90,6 +90,22 @@ pub fn save_rule(
         return Err("Pick the category this rule should assign.".to_string());
     }
 
+    if phone::records(&state)? {
+        let changed = if apply_to_existing {
+            let preview = state.store.preview_rule(&pattern, &category, replacing.as_deref());
+            preview.map_err(|e| e.to_string())?.would_change
+        } else {
+            0
+        };
+        let change = PlanAction::new(PlanOp::RuleSave)
+            .set("pattern", &pattern)
+            .set("category", &category)
+            .set("apply", apply_to_existing)
+            .maybe("replacing", replacing.as_deref());
+        phone::plan(&state, change)?;
+        reload_rules(&mut state)?;
+        return Ok(changed);
+    }
     state.store.create_category(&category, None).map_err(|e| e.to_string())?;
     match replacing.as_deref() {
         Some(old) => state.store.rename_rule(old, &pattern, &category),
@@ -109,6 +125,9 @@ pub fn save_rule(
 #[tauri::command]
 pub fn delete_rule(pattern: String, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let mut state = state.lock()?;
+    if phone::plan(&state, PlanAction::new(PlanOp::RuleDelete).set("pattern", &pattern))?.is_some() {
+        return reload_rules(&mut state);
+    }
     state.store.delete_rule(&pattern).map_err(|e| e.to_string())?;
     reload_rules(&mut state)
 }

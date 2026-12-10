@@ -1,6 +1,8 @@
 //! Commands: tray, start-up, reminders, the legal notice, updates, app-wide switches and maintenance.
 
+use super::phone_record as phone;
 use super::*;
+use budget_core::store::sync::{PlanAction, PlanOp};
 
 #[derive(Serialize)]
 pub struct BackgroundSettingsDto {
@@ -130,18 +132,27 @@ pub fn get_app_settings(state: tauri::State<AppStateHandle>) -> Result<AppSettin
 #[tauri::command]
 pub fn set_apply_to_debt_enabled(enabled: bool, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::plan(&state, setting("apply_to_debt", enabled))?.is_some() {
+        return Ok(());
+    }
     state.store.set_apply_to_debt_enabled(enabled).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn set_split_purchases_enabled(enabled: bool, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::plan(&state, setting("split_purchases", enabled))?.is_some() {
+        return Ok(());
+    }
     state.store.set_split_purchases_enabled(enabled).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn set_envelope_caps_enabled(enabled: bool, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::plan(&state, setting("envelope_caps", enabled))?.is_some() {
+        return Ok(());
+    }
     state.store.set_envelope_caps_enabled(enabled).map_err(|e| e.to_string())
 }
 
@@ -151,6 +162,9 @@ pub fn set_envelope_caps_enabled(enabled: bool, state: tauri::State<AppStateHand
 #[tauri::command]
 pub fn set_rollover_enabled(enabled: bool, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::plan(&state, setting("rollover", enabled))?.is_some() {
+        return Ok(());
+    }
     state.store.set_rollover_enabled(enabled).map_err(|e| e.to_string())
 }
 
@@ -159,12 +173,18 @@ pub fn set_rollover_enabled(enabled: bool, state: tauri::State<AppStateHandle>) 
 #[tauri::command]
 pub fn set_budget_exclusion_enabled(enabled: bool, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::plan(&state, setting("budget_exclusion", enabled))?.is_some() {
+        return Ok(());
+    }
     state.store.set_budget_exclusion_enabled(enabled).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn set_safe_to_spend_enabled(enabled: bool, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::plan(&state, setting("safe_to_spend", enabled))?.is_some() {
+        return Ok(());
+    }
     state.store.set_safe_to_spend_enabled(enabled).map_err(|e| e.to_string())
 }
 
@@ -175,6 +195,9 @@ pub fn set_safe_to_spend_enabled(enabled: bool, state: tauri::State<AppStateHand
 #[tauri::command]
 pub fn set_auto_link_transfers(enabled: bool, state: tauri::State<AppStateHandle>) -> Result<usize, String> {
     let state = state.lock()?;
+    if phone::plan(&state, setting("auto_link", enabled))?.is_some() {
+        return Ok(0);
+    }
     state.store.set_auto_link_transfers(enabled).map_err(|e| e.to_string())?;
     if enabled {
         Ok(state.store.auto_link_transfers().map_err(|e| e.to_string())?.len())
@@ -197,4 +220,8 @@ pub struct RolledAccountDto {
 #[tauri::command]
 pub fn take_maintenance_summary(state: tauri::State<AppStateHandle>) -> Result<crate::maintenance::MaintenanceSummary, String> {
     state.take_notice()
+}
+
+fn setting(name: &str, enabled: bool) -> PlanAction<i64> {
+    PlanAction::new(PlanOp::Setting).set("name", name).set("enabled", enabled)
 }

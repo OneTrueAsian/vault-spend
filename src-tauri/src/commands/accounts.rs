@@ -2,7 +2,7 @@
 
 use super::phone_record::{self as phone, on};
 use super::*;
-use budget_core::store::sync::{PlanOp, PlanRole, TransactionPatch};
+use budget_core::store::sync::{PlanAction, PlanOp, PlanRole, TransactionPatch};
 
 #[cfg(test)]
 mod tests;
@@ -248,6 +248,9 @@ pub fn set_account_member(id: i64, member_id: Option<i64>, state: tauri::State<A
 #[tauri::command]
 pub fn create_family_member(name: String, state: tauri::State<AppStateHandle>) -> Result<i64, String> {
     let state = state.lock()?;
+    if let Some(id) = phone::plan(&state, PlanAction::new(PlanOp::MemberCreate).set("name", &name))? {
+        return Ok(id);
+    }
     state.store.create_family_member(&name).map_err(|e| {
         let msg = e.to_string();
         if msg.contains("UNIQUE constraint failed") {
@@ -268,12 +271,18 @@ pub fn list_family_members(state: tauri::State<AppStateHandle>) -> Result<Vec<Fa
 #[tauri::command]
 pub fn rename_family_member(id: i64, new_name: String, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::plan(&state, on(PlanOp::MemberRename, PlanRole::Member, id).set("name", &new_name))?.is_some() {
+        return Ok(());
+    }
     state.store.rename_family_member(id, &new_name).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn delete_family_member(id: i64, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::plan(&state, on(PlanOp::MemberDelete, PlanRole::Member, id))?.is_some() {
+        return Ok(());
+    }
     state.store.delete_family_member(id).map_err(|e| e.to_string())
 }
 
@@ -443,6 +452,9 @@ pub fn finish_reconciliation(
         statement_end: parse_amount(&statement_end)?,
         source: budget_core::store::ReconcileSource::Manual,
     };
+    if let Some(finished) = phone::reconcile(&state, &req)? {
+        return Ok(finished);
+    }
     state
         .store
         .finish_reconciliation(&req, chrono::Local::now().naive_local())

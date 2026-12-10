@@ -65,6 +65,8 @@ test("refusing permission leaves reminders off and says how to allow them", asyn
 });
 
 test("the data card keeps only what works on a phone", async () => {
+  // The phone's own profile, not the computer's copy.
+  invoke.mockResolvedValue(false);
   await render(
     <DataSection dataFileLocation="/var/mobile/x.db" onRelocateDataFile={nothing} onExportDatabase={nothing} onUseExistingDataFile={nothing}
       backups={[]} onCreateBackupNow={nothing} onRestoreBackup={nothing} copyDir={null} onSetCopyDir={nothing} onBrowseCopyDir={nothing}

@@ -315,6 +315,11 @@ impl Store {
                     outputs.extend(self.apply_sync_splits(id, &draft.splits)?);
                 }
                 self.apply_sync_tags(id, &draft.tags)?;
+                // The computer guesses and links once everything from the phone has arrived.
+                if draft.category.is_none() && draft.splits.is_empty() {
+                    self.note_followup("guess", id)?;
+                }
+                self.note_followup("link", 0)?;
                 Ok(outputs)
             }
             TransactionAction::Edit { transaction, patch } => {

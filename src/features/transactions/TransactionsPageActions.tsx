@@ -1,3 +1,4 @@
+import { usePhoneCopy } from "../../shared/lib/usePhoneCopy";
 import type * as React from "react";
 import type { ReactNode } from "react";
 import type { ImportReview } from "../imports/useImportReview";
@@ -50,9 +51,11 @@ export function TransactionsPageActions({
   folderActivity = null,
 }: TransactionsPageActionsProps) {
   const unavailable = busy || importReview.pendingImport !== null || !dataLoaded;
+  // Files are brought in on the computer.
+  const phoneCopy = usePhoneCopy();
   return (
     <div className="import-controls">
-      {!narrow && (
+      {!narrow && !phoneCopy && (
         <button onClick={handleImport} disabled={unavailable}>
           {busy ? "Importing…" : "Import transactions"}
         </button>
@@ -98,16 +101,18 @@ export function TransactionsPageActions({
           <div className={moreMenuClosing ? "more-menu-panel more-menu-panel-closing" : "more-menu-panel"}>
             {narrow && (
               <>
-                <button
-                  type="button"
-                  className="more-menu-item"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    void handleImport();
-                  }}
-                >
-                  Import transactions
-                </button>
+                {!phoneCopy && (
+                  <button
+                    type="button"
+                    className="more-menu-item"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      void handleImport();
+                    }}
+                  >
+                    Import transactions
+                  </button>
+                )}
                 <button
                   type="button"
                   className="more-menu-item"

@@ -175,7 +175,11 @@ pub fn update_bucket_details(
 pub fn check_sinking_fund_contributions(state: tauri::State<AppStateHandle>) -> Result<Vec<SinkingFundContributionDto>, String> {
     let state = state.lock()?;
     let today = chrono::Local::now().date_naive();
-    let applied = state.store.apply_sinking_fund_contributions(today).map_err(|e| e.to_string())?;
+    // Worked out on each device for its own screens; a phone doesn't send these.
+    let applied = state
+        .store
+        .local_upkeep(|| state.store.apply_sinking_fund_contributions(today))
+        .map_err(|e| e.to_string())?;
     Ok(applied
         .into_iter()
         .map(|(bucket_id, bucket_name, amount)| SinkingFundContributionDto {

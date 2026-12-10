@@ -74,20 +74,23 @@ const ON_PHONE: Record<string, Partial<SettingEntry> | null> = {
   "test-reminder": { card: "Bill reminders" },
 };
 
-export function visibleSettings(phone = isPhone()): SettingEntry[] {
+/** Cards a phone leaves out while it shows the computer's copy: each would only be refused there. */
+const NOT_ON_A_COPY = new Set(["data-file", "backups", "backup-history", "setup-data", "live-prices", "statement-layouts", "protection-leftovers"]);
+
+export function visibleSettings(phone = isPhone(), copy = false): SettingEntry[] {
   if (!phone) return SETTING_ENTRIES;
-  return SETTING_ENTRIES.flatMap((e) => (ON_PHONE[e.id] === null ? [] : [{ ...e, ...ON_PHONE[e.id] }]));
+  return SETTING_ENTRIES.flatMap((e) => (ON_PHONE[e.id] === null || (copy && NOT_ON_A_COPY.has(e.id)) ? [] : [{ ...e, ...ON_PHONE[e.id] }]));
 }
 
 export const isKnownSettingId = (id: string): boolean => visibleSettings().some((e) => e.id === id);
 
 /** Plain substring search (never a pattern), case-insensitive, over name, description, keywords and card title.
  * A name match ranks 0 and anything else 1; within a rank the page order is kept. Conditional cards are skipped. */
-export function searchSettings(query: string): { entry: SettingEntry; rank: 0 | 1 }[] {
+export function searchSettings(query: string, copy = false): { entry: SettingEntry; rank: 0 | 1 }[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
   const hits: { entry: SettingEntry; rank: 0 | 1 }[] = [];
-  for (const entry of visibleSettings()) {
+  for (const entry of visibleSettings(isPhone(), copy)) {
     if (entry.conditional) continue;
     if (entry.label.toLowerCase().includes(q)) hits.push({ entry, rank: 0 });
     else if ([entry.description, entry.keywords, entry.card].some((text) => text.toLowerCase().includes(q))) hits.push({ entry, rank: 1 });

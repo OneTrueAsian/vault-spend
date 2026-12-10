@@ -7,6 +7,7 @@ import { AutoLockSettings } from "./AutoLockSettings";
 import { SettingStar, cardAttr } from "../../shared/ui/SettingStar";
 import { getCurrentGeneration } from "../../shared/lib/profileUiState";
 import type { Profile } from "../../shared/lib/types";
+import { usePhoneCopy } from "../../shared/lib/usePhoneCopy";
 
 /** The Profile section's password-protection status and entry point into `ProtectionSetupDialog` —
  * mounted once in `SettingsView` for whichever profile is currently active. Once the dialog reports
@@ -25,6 +26,8 @@ export function ProfileProtectionSection({
   const [regenerateGeneration, setRegenerateGeneration] = useState<number | null>(null);
   const [removeGeneration, setRemoveGeneration] = useState<number | null>(null);
   const active = profiles.find((p) => p.is_active);
+  // Passwords are set on the computer.
+  const phoneCopy = usePhoneCopy();
 
   if (!active) return null;
 
@@ -44,14 +47,14 @@ export function ProfileProtectionSection({
         Password protection: {active.is_password_protected ? "On" : "Off"}
       </p>
       {active.is_password_protected && <p className="modal-message-secondary">Your active data is encrypted, but the original file and older backups made before protection are still unencrypted until you delete them below. Exports and external copies may also be readable. Cleanup cannot detect every external copy or guarantee secure erasure.</p>}
-      {!active.is_password_protected && (
+      {!phoneCopy && !active.is_password_protected && (
         <div className="settings-actions">
           <button type="button" className="modal-secondary" onClick={() => void openSetup()}>
             Turn on password protection
           </button>
         </div>
       )}
-      {active.is_password_protected && (
+      {!phoneCopy && active.is_password_protected && (
         <div className="settings-actions">
           <button type="button" className="modal-secondary" onClick={() => void getCurrentGeneration().then(setChangeGeneration)}>
             Change password
@@ -64,7 +67,8 @@ export function ProfileProtectionSection({
           </button>
         </div>
       )}
-      <AutoLockSettings enabled={active.is_password_protected} />
+      {/* Without a password there is nothing to lock, and a phone copy can't add one. */}
+      {(!phoneCopy || active.is_password_protected) && <AutoLockSettings enabled={active.is_password_protected} />}
       {dialogGeneration !== null && (
         <ProtectionSetupDialog
           targetProfileId={active.id}

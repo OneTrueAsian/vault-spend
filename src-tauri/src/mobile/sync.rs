@@ -123,6 +123,11 @@ pub fn issue(store: &Store, admission: &Admission, sender: &Sender<'_>, held: Op
         .map_err(|_| Refusal::Failed)?;
     let keep: Vec<&str> = [Some(copy_id.as_str()), held].into_iter().flatten().collect();
     store.retire_sync_copies(sender.device_id, &keep).map_err(refusal)?;
+    // Every change is answered by now, so guessing and linking can't disagree with one still coming.
+    // A failure leaves them for the next copy; it doesn't withhold this one.
+    if let Err(error) = store.run_sync_followups() {
+        eprintln!("{error}");
+    }
     Ok(SyncCopyIdentity {
         profile_id: sender.profile_id.into(),
         incarnation,
@@ -300,6 +305,19 @@ pub(crate) mod tests {
         issue(Some(&second));
         assert_eq!(pair.send(&entries).unwrap_err(), Refusal::NotAdmitted);
         assert_eq!(pair.count(), 1);
+    }
+
+    #[test]
+    fn what_the_phone_added_is_categorized_when_its_next_copy_is_made() {
+        let pair = Pair::new("followups");
+        pair.mac.create_category("Dining Out", None).unwrap();
+        pair.mac.upsert_rule("coffee", "Dining Out").unwrap();
+        pair.add("add-one");
+        pair.send(&pending(&pair.phone).unwrap()).unwrap();
+        let category = || pair.mac.all_transactions().unwrap()[0].transaction.category.clone();
+        assert_eq!(category(), None);
+        issue(&pair.mac, &pair.admission, &pair.sender(), Some("copy-1")).unwrap();
+        assert_eq!(category().as_deref(), Some("Dining Out"));
     }
 
     #[test]

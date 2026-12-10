@@ -18,6 +18,7 @@ import { errorMessage } from "../../shared/lib/errorMessage";
 import { holdingCount } from "../investments/holdingImport";
 import { MenuSelect } from "../../shared/ui/MenuSelect";
 import { LEDGER_STEPS, transactionsShownLabel, showMoreLabel } from "./transactionPaging";
+import { usePhoneCopy } from "../../shared/lib/usePhoneCopy";
 // Loaded on demand like the app's other views, so the chart and projection code stay out of the main chunk.
 const AccountAccumulationSection = lazy(() => import("../investments/AccumulationSection").then((m) => ({ default: m.AccountAccumulationSection })));
 
@@ -87,6 +88,8 @@ export function AccountDetailView({
   const endDateId = useId();
 
   const reconcileCardRef = useRef<HTMLDivElement>(null);
+  // Statement files are read on the computer; ticking by hand works on both.
+  const phoneCopy = usePhoneCopy();
   const statement = useStatementReconcile(account.id, (done) => {
     // The page was left while the statement saved: reload the rest of the app and say it finished.
     Promise.resolve(onDataChanged?.()).catch(() => {});
@@ -380,33 +383,35 @@ export function AccountDetailView({
               {startProblem && <p className="reconcile-note field-problem" data-statement-start-balance-problem>{startProblem}</p>}
               {endProblem && <p className="reconcile-note field-problem" data-statement-balance-problem>{endProblem}</p>}
             </form>
-            <div className="reconcile-upload">
-              <p className="modal-message-secondary">
-                Or let the app check your statement for you. Enter the statement's start and end dates above, then upload it.
-              </p>
-              <button
-                type="button"
-                disabled={!periodStart || !dates.valid || statement.busy}
-                onClick={() => void statement.start(periodStart, statementDate)}
-                data-upload-statement
-              >
-                Upload a statement
-              </button>
-              <button
-                type="button"
-                className="modal-secondary"
-                disabled={!periodStart || !dates.valid || statement.busy}
-                onClick={() => void statement.start(periodStart, statementDate, "download")}
-                data-upload-download
-              >
-                Use a CSV or OFX download
-              </button>
-              {statement.error && statement.phase.kind === "idle" && (
-                <p className="statement-error" role="alert" data-statement-error>
-                  {statement.error}
+            {!phoneCopy && (
+              <div className="reconcile-upload">
+                <p className="modal-message-secondary">
+                  Or let the app check your statement for you. Enter the statement's start and end dates above, then upload it.
                 </p>
-              )}
-            </div>
+                <button
+                  type="button"
+                  disabled={!periodStart || !dates.valid || statement.busy}
+                  onClick={() => void statement.start(periodStart, statementDate)}
+                  data-upload-statement
+                >
+                  Upload a statement
+                </button>
+                <button
+                  type="button"
+                  className="modal-secondary"
+                  disabled={!periodStart || !dates.valid || statement.busy}
+                  onClick={() => void statement.start(periodStart, statementDate, "download")}
+                  data-upload-download
+                >
+                  Use a CSV or OFX download
+                </button>
+                {statement.error && statement.phase.kind === "idle" && (
+                  <p className="statement-error" role="alert" data-statement-error>
+                    {statement.error}
+                  </p>
+                )}
+              </div>
+            )}
           </>
         ) : (
           <>

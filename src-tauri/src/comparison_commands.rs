@@ -2,6 +2,7 @@
 //! Each one holds the open-profile guard while it works and refuses when the page's generation is no
 //! longer the active profile's, so a late reply can never land on (or save into) another profile
 //! after a lock, switch, restore or relocation. Nothing here logs the person's figures.
+use crate::commands::phone_record as phone;
 use crate::commands::AppStateHandle;
 use crate::config::AppPaths;
 use budget_core::comparisons::service::{self, ComparisonsResponse, SaveResponse, SetupResponse};
@@ -62,6 +63,15 @@ pub fn save_comparison_setup(
 ) -> Result<SaveResponse, String> {
     let session = state.lock()?;
     ensure_current(paths.current_generation(), expected_generation)?;
+    // A setup saved against an older version is left to the ordinary path, which reports it.
+    let current = session.store.get_comparison_setup().map_err(|e| e.to_string())?.revision;
+    if current == expected_revision && phone::comparison(&session, &setup)?.is_some() {
+        let saved = session.store.get_comparison_setup().map_err(|e| e.to_string())?;
+        return Ok(SaveResponse::Saved {
+            revision: saved.revision,
+            setup: Box::new(setup),
+        });
+    }
     service::save_setup(&session.store, expected_revision, &setup, today())
 }
 

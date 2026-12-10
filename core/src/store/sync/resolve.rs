@@ -31,7 +31,10 @@ fn touched(entry: &SyncEntry) -> Vec<Item> {
         let mut items: Vec<Item> = plan
             .refs
             .iter()
-            .filter(|(role, _)| !matches!(role, super::PlanRole::Member))
+            .filter(|(role, _)| {
+                // Assigning someone doesn't change them; renaming or removing them does.
+                !matches!(role, super::PlanRole::Member) || matches!(plan.op, super::PlanOp::MemberRename | super::PlanOp::MemberDelete)
+            })
             .map(|(role, r)| (role.entity(), r.id.get(), r.created_by.clone()))
             .collect();
         items.extend(entry.outputs.iter().map(|o| (o.entity, o.id.get(), Some(entry.operation_id.clone()))));

@@ -1,5 +1,6 @@
 import { useProfileActions } from "../features/profiles/useProfileActions";
 import { isPhone } from "../shared/lib/isPhone";
+import { usePhoneCopy } from "../shared/lib/usePhoneCopy";
 import { listen } from "@tauri-apps/api/event";
 import { ViewOnlyNotice } from "../mobile/ViewOnlyNotice";
 import { AutoSync } from "../mobile/AutoSync";
@@ -1830,6 +1831,9 @@ function App({
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [paletteOpen, setNewTransactionOpen]);
 
+  // On the computer's copy a phone leaves out what only the computer can do.
+  const phoneCopy = usePhoneCopy();
+
   // Recent transactions only — the palette filters on every keystroke.
   const paletteEntries = useMemo<PaletteEntry[]>(() => {
     const entries: PaletteEntry[] = [];
@@ -1864,9 +1868,9 @@ function App({
         keywords: t.category ?? undefined,
       });
     }
-    return entries;
+    return phoneCopy ? entries.filter((e) => e.id !== "action:import" && e.id !== "action:backup") : entries;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orderedNavItems.map((i) => i.id).join(","), privacyPrefs.hidden, inboxCount, accounts, buckets, transactions, profiles]);
+  }, [orderedNavItems.map((i) => i.id).join(","), privacyPrefs.hidden, inboxCount, accounts, buckets, transactions, profiles, phoneCopy]);
 
   function runPaletteEntry(entry: PaletteEntry) {
     setPaletteOpen(false);
@@ -2742,7 +2746,9 @@ function App({
               emptyAction={transactions.length === 0
                 ? accounts.length === 0
                   ? { label: "Add an account", onClick: handleNewAccount, disabled: busy }
-                  : { label: "Import transactions", onClick: handleImport, disabled: busy || importReview.pendingImport !== null }
+                  : phoneCopy
+                    ? { label: "Add transaction", onClick: () => setNewTransactionOpen(true), disabled: busy }
+                    : { label: "Import transactions", onClick: handleImport, disabled: busy || importReview.pendingImport !== null }
                 : { label: "Clear filters", onClick: () => openLedgerFiltered({ category: "all", accountIds: [], from: "", to: "" }) }}
             />
             </>

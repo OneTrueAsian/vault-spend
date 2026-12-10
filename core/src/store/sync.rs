@@ -6,6 +6,7 @@ mod journal;
 mod model;
 mod plan;
 mod resolve;
+mod rest;
 mod schema;
 mod validation;
 use super::Store;
@@ -24,3 +25,5 @@ mod copy_tests;
 mod conflict_tests;
 #[cfg(test)]
 mod plan_tests;
+#[cfg(test)]
+mod rest_tests;

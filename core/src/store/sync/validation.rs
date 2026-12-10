@@ -98,7 +98,12 @@ pub(super) fn normalize_action<R>(action: &mut TransactionAction<R>) -> Result<(
             if plan.refs.len() > 1000 || plan.values.len() > 24 {
                 return Err(SyncError::LimitExceeded);
             }
-            for value in plan.values.values() {
+            for (key, value) in &plan.values {
+                // A saved comparison setup is one document, with its own limit.
+                let setup = plan.op == super::PlanOp::ComparisonSave && key == "payload";
+                if setup && value.len() <= crate::comparisons::setup::MAX_PAYLOAD_BYTES {
+                    continue;
+                }
                 if value.chars().count() > super::super::NOTES_MAX_CHARS {
                     return Err(SyncError::LimitExceeded);
                 }

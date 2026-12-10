@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { isPhone } from "../../shared/lib/isPhone";
 import { useAutoCancelDelete } from "../../shared/hooks/useAutoCancelDelete";
 import { errorMessage } from "../../shared/lib/errorMessage";
 import { distinctMerchants, similarOfferText } from "./similarRules";
@@ -147,7 +149,8 @@ export function useTransactionBulkActions({ data, list, onStatus: setStatus, onB
         setStatus(`Categorized ${ids.length} transaction${ids.length === 1 ? "" : "s"} — review below and fix any mistakes.`, "success");
       } else {
         setReviewIds(null);
-        setStatus("Nothing new to categorize.", "info");
+        const sends = isPhone() && (await invoke<boolean>("phone_records_changes").catch(() => false));
+        setStatus(sends ? "Your computer will categorize these when you sync." : "Nothing new to categorize.", "info");
       }
     } catch (e) {
       setStatus(errorMessage(e));

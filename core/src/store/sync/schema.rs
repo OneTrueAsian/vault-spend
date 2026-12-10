@@ -19,6 +19,7 @@ impl Store {
         self.atomically(||self.conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS sync_schema_state(id INTEGER PRIMARY KEY CHECK(id=1),version INTEGER NOT NULL);
              INSERT OR IGNORE INTO sync_schema_state VALUES(1,1);
+             CREATE TABLE IF NOT EXISTS sync_followups(kind TEXT NOT NULL,row_id INTEGER NOT NULL,PRIMARY KEY(kind,row_id));
              CREATE TABLE IF NOT EXISTS sync_copies(
                  scope_key TEXT PRIMARY KEY, scope_json TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1 CHECK(active IN(0,1)),
                  next_sequence INTEGER NOT NULL DEFAULT 1 CHECK(next_sequence>0), last_applied_sequence INTEGER NOT NULL DEFAULT 0 CHECK(last_applied_sequence>=0));

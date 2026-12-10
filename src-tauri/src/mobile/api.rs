@@ -471,7 +471,7 @@ fn apply_upload(app: &tauri::AppHandle, token: &str, opaque: &str, stamp: Sessio
     let access = app.state::<MobileAccess>();
     valid_session(app, &access, token, opaque, stamp)?;
     let runtime = app.state::<crate::runtime::AppRuntime>();
-    let session = runtime.lock().map_err(|_| "mobile_profile_unavailable")?;
+    let mut session = runtime.lock().map_err(|_| "mobile_profile_unavailable")?;
     if app.state::<crate::config::AppPaths>().current_generation() != stamp.generation || runtime.current_revision() != stamp.revision {
         return Err("mobile_profile_changed".into());
     }
@@ -491,6 +491,9 @@ fn apply_upload(app: &tauri::AppHandle, token: &str, opaque: &str, stamp: Sessio
         crate::backups::create_sync_backup(&session.store, &profile.db_path, &backups, chrono::Local::now().naive_local()).map(|_| ())
     })
     .map_err(|refusal| refusal.code().to_string())?;
+    // The phone may have taught or removed rules.
+    let rules = session.store.load_rules().map_err(|_| "mobile_profile_unavailable")?;
+    session.rules = rules;
     let _ = app.emit("phone-changes-applied", ());
     Ok(reply)
 }

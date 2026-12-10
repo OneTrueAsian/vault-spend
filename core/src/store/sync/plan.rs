@@ -48,6 +48,30 @@ pub enum PlanOp {
     TransferReviewed,
     DebtApply,
     DebtUnapply,
+    MemberCreate,
+    MemberRename,
+    MemberDelete,
+    AssetCreate,
+    AssetValue,
+    AssetMember,
+    AssetDelete,
+    HoldingCreate,
+    HoldingPrice,
+    HoldingDelete,
+    InvestmentPlan,
+    AllocationTarget,
+    Setting,
+    ReconcileFinish,
+    RuleSave,
+    RuleDelete,
+    /// The rule a category chosen for one transaction teaches.
+    RuleTeach,
+    /// "Categorize uncategorized": the computer does the guessing.
+    Categorize,
+    SignsFlip,
+    AccountMove,
+    AnomalyDismiss,
+    ComparisonSave,
 }
 
 /// What a reference in a planning change points at.
@@ -62,11 +86,17 @@ pub enum PlanRole {
     /// The other side of a transfer.
     Second,
     DebtAccount,
+    Asset,
+    Holding,
+    /// An account whose balance the person confirmed for a move, in the order of the `balance.N` values.
+    Balance,
 }
 impl PlanRole {
     pub(super) fn entity(self) -> SyncEntity {
         match self {
-            Self::Account | Self::DebtAccount => SyncEntity::Account,
+            Self::Account | Self::DebtAccount | Self::Balance => SyncEntity::Account,
+            Self::Asset => SyncEntity::Asset,
+            Self::Holding => SyncEntity::Holding,
             Self::Member => SyncEntity::Member,
             Self::Goal => SyncEntity::Goal,
             Self::Bill => SyncEntity::Bill,
@@ -113,6 +143,9 @@ impl<R> PlanAction<R> {
             PlanOp::GoalCreate => Some(SyncEntity::Goal),
             PlanOp::BillCreate => Some(SyncEntity::Bill),
             PlanOp::DebtApply => Some(SyncEntity::Transaction),
+            PlanOp::MemberCreate => Some(SyncEntity::Member),
+            PlanOp::AssetCreate => Some(SyncEntity::Asset),
+            PlanOp::HoldingCreate => Some(SyncEntity::Holding),
             _ => None,
         }
     }
@@ -128,29 +161,29 @@ const SAVED_BALANCES: &str = "COALESCE((SELECT GROUP_CONCAT(reset_date||' '||bal
 const PERSON: &str = "(SELECT name FROM family_members WHERE id=member_id) AS \"Person\"";
 
 impl<R> PlanAction<R> {
-    fn text(&self, key: &str) -> Result<&str, SyncError> {
+    pub(super) fn text(&self, key: &str) -> Result<&str, SyncError> {
         self.values
             .get(key)
             .map(String::as_str)
             .ok_or(SyncError::InvalidInput("a value is missing"))
     }
-    fn optional(&self, key: &str) -> Option<&str> {
+    pub(super) fn optional(&self, key: &str) -> Option<&str> {
         self.values.get(key).map(String::as_str).filter(|v| !v.is_empty())
     }
-    fn parsed<T: std::str::FromStr>(&self, key: &str) -> Result<T, SyncError> {
+    pub(super) fn parsed<T: std::str::FromStr>(&self, key: &str) -> Result<T, SyncError> {
         self.text(key)?.parse().map_err(|_| SyncError::InvalidInput("a value is invalid"))
     }
-    fn parsed_optional<T: std::str::FromStr>(&self, key: &str) -> Result<Option<T>, SyncError> {
+    pub(super) fn parsed_optional<T: std::str::FromStr>(&self, key: &str) -> Result<Option<T>, SyncError> {
         self.optional(key)
             .map(|v| v.parse().map_err(|_| SyncError::InvalidInput("a value is invalid")))
             .transpose()
     }
 }
 impl PlanAction<i64> {
-    fn optional_ref(&self, role: PlanRole) -> Option<i64> {
+    pub(super) fn optional_ref(&self, role: PlanRole) -> Option<i64> {
         self.refs.iter().find(|(r, _)| *r == role).map(|(_, id)| *id)
     }
-    fn reference(&self, role: PlanRole) -> Result<i64, SyncError> {
+    pub(super) fn reference(&self, role: PlanRole) -> Result<i64, SyncError> {
         self.optional_ref(role).ok_or(SyncError::InvalidInput("a reference is missing"))
     }
     fn pairs(&self) -> Result<Vec<(i64, i64)>, SyncError> {
@@ -165,7 +198,7 @@ impl PlanAction<i64> {
 
 impl Store {
     /// The first row of a query as column name to text; empty when there is no row.
-    fn plan_row(&self, sql: &str, params: &[&dyn rusqlite::ToSql]) -> Result<PlanState, SyncError> {
+    pub(super) fn plan_row(&self, sql: &str, params: &[&dyn rusqlite::ToSql]) -> Result<PlanState, SyncError> {
         let mut query = self.conn.prepare(sql)?;
         let names: Vec<String> = query.column_names().map(str::to_owned).collect();
         let mut rows = query.query(params)?;
@@ -317,6 +350,7 @@ impl Store {
                  FROM transactions WHERE id=?1 AND deleted_at IS NULL",
                 &[&plan.reference(PlanRole::Transaction)?],
             )?)),
+            _ => self.rest_state(plan),
         }
     }
 
@@ -327,6 +361,8 @@ impl Store {
             Op::AccountCreate => ("accounts", plan.text("name")?, None),
             Op::GoalCreate => ("buckets", plan.text("name")?, None),
             Op::GoalRename => ("buckets", plan.text("name")?, Some(plan.reference(PlanRole::Goal)?)),
+            Op::MemberCreate => ("family_members", plan.text("name")?, None),
+            Op::MemberRename => ("family_members", plan.text("name")?, Some(plan.reference(PlanRole::Member)?)),
             Op::CategoryCreate => ("categories", plan.text("name")?, None),
             Op::CategoryRename if !plan.text("name")?.eq_ignore_ascii_case(plan.text("new")?) => ("categories", plan.text("new")?, None),
             _ => return Ok(None),
@@ -490,8 +526,8 @@ impl Store {
                 return output(SyncEntity::Transaction, generated);
             }
             Op::DebtUnapply => self.unapply_debt_payment(transaction()?)?,
+            _ => return self.execute_rest(plan, now),
         }
-        let _ = now;
         Ok(Vec::new())
     }
 
@@ -502,7 +538,16 @@ impl Store {
         let money = |label: &str| {
             matches!(
                 label,
-                "Starting balance" | "Balance" | "Amount" | "Target" | "Monthly amount" | "Total" | "Payment"
+                "Starting balance"
+                    | "Balance"
+                    | "Amount"
+                    | "Target"
+                    | "Monthly amount"
+                    | "Total"
+                    | "Payment"
+                    | "Value"
+                    | "Price"
+                    | "Statement balance"
             )
         };
         let row = |label: &str, phone: String, computer: String| SyncConflictRow {
@@ -515,7 +560,15 @@ impl Store {
         let mut rows = Vec::new();
         let deletes = matches!(
             plan.op,
-            Op::AccountDelete | Op::GoalDelete | Op::BudgetDelete | Op::CategoryDelete | Op::BillDelete
+            Op::AccountDelete
+                | Op::GoalDelete
+                | Op::BudgetDelete
+                | Op::CategoryDelete
+                | Op::BillDelete
+                | Op::MemberDelete
+                | Op::AssetDelete
+                | Op::HoldingDelete
+                | Op::RuleDelete
         );
         if deletes {
             rows.push(row(
@@ -523,6 +576,11 @@ impl Store {
                 "Deleted".into(),
                 if now.is_empty() { "Gone" } else { "Kept" }.into(),
             ));
+        } else if let Some(wanted) = self.rest_wanted(plan) {
+            for (label, value) in wanted {
+                let computer = at(Some(&now), &label);
+                rows.push(row(&label, value, computer));
+            }
         } else {
             let person = |role: PlanRole, table: &str| {
                 plan.optional_ref(role).map(|id| {
@@ -587,6 +645,19 @@ fn kind_of(op: PlanOp) -> &'static str {
         }
         Op::TransferLink | Op::TransferUnlink | Op::TransferDismiss | Op::TransferRestore | Op::TransferReviewed => "Transfer",
         Op::DebtApply | Op::DebtUnapply => "Debt payment",
+        Op::MemberCreate | Op::MemberRename | Op::MemberDelete => "Household member",
+        Op::AssetCreate | Op::AssetValue | Op::AssetMember | Op::AssetDelete => "Asset",
+        Op::HoldingCreate | Op::HoldingPrice | Op::HoldingDelete => "Holding",
+        Op::InvestmentPlan => "Investment plan",
+        Op::AllocationTarget => "Target mix",
+        Op::Setting => "Setting",
+        Op::ReconcileFinish => "Reconciliation",
+        Op::RuleSave | Op::RuleDelete | Op::RuleTeach => "Rule",
+        Op::Categorize => "Categorizing",
+        Op::SignsFlip => "Flipped amounts",
+        Op::AccountMove => "Account move",
+        Op::AnomalyDismiss => "Alert",
+        Op::ComparisonSave => "Comparison setup",
     }
 }
 
@@ -631,7 +702,7 @@ pub(super) fn title<R>(plan: &PlanAction<R>, recorded: Option<&PlanState>) -> St
     let name = recorded
         .and_then(|s| s.get("_name"))
         .map(String::as_str)
-        .or_else(|| ["name", "merchant", "category"].iter().find_map(|k| plan.optional(k)));
+        .or_else(|| ["name", "merchant", "category", "pattern"].iter().find_map(|k| plan.optional(k)));
     match name {
         Some(name) => format!("{}: {name}", kind_of(plan.op)),
         None => kind_of(plan.op).into(),

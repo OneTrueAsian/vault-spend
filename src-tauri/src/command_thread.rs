@@ -52,6 +52,17 @@ impl CommandQueue {
     }
 }
 
+/// A phone whose copy goes back to a computer runs only what `sync_actions` allows there.
+#[cfg(mobile)]
+fn refused_on_this_phone<R: Runtime>(invoke: &Invoke<R>) -> Option<&'static str> {
+    use tauri::Manager;
+    let refused = crate::sync_actions::refusal_on_phone(invoke.message.command())?;
+    let webview = invoke.message.webview();
+    let runtime = webview.try_state::<crate::runtime::AppRuntime>()?;
+    let records = runtime.lock().ok()?.store.records_changes().unwrap_or(false);
+    records.then_some(refused)
+}
+
 /// Wraps the command handler so every app command runs on the command thread.
 pub fn off_main_thread<R, H>(handler: H) -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static
 where
@@ -82,6 +93,11 @@ where
         queue.run(Box::new(move || {
             crate::open_timing::set_queue_wait(queued.elapsed());
             let _session = crate::request_session::enter(expected);
+            #[cfg(mobile)]
+            if let Some(refused) = refused_on_this_phone(&invoke) {
+                resolver.reject(refused);
+                return;
+            }
             let outcome = catch_unwind(AssertUnwindSafe(|| handler(invoke)));
             match outcome {
                 // Tauri rejects an unknown command after the handler returns false; the handler now

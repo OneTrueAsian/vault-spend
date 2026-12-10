@@ -4,6 +4,8 @@ import { QuickSettingsContext } from "../../shared/ui/SettingStar";
 import { useQuickSettings } from "./quickSettings";
 import { readSettingsGroup, writeSettingsGroup } from "./settingsGroupPref";
 import { SETTINGS_GROUPS, isKnownSettingId, visibleSettings, searchSettings, type SettingEntry, type SettingsGroupId } from "../../shared/lib/settingsIndex";
+import { isPhone } from "../../shared/lib/isPhone";
+import { usePhoneCopy } from "../../shared/lib/usePhoneCopy";
 
 const FLASH_MS = 2200;
 
@@ -164,9 +166,11 @@ export function SettingsPage({
     searchRef.current?.focus();
   }
 
-  const results = searching ? searchSettings(query) : [];
-  const pickable = (pickQuery.trim() ? searchSettings(pickQuery).map((h) => h.entry) : visibleSettings().filter((e) => !e.conditional)).filter((e) => !quick.has(e.id));
-  const quickEntries = (quick.ids ?? []).map((id) => visibleSettings().find((e) => e.id === id)).filter((e): e is SettingEntry => !!e);
+  const copy = usePhoneCopy();
+  const visible = visibleSettings(isPhone(), copy);
+  const results = searching ? searchSettings(query, copy) : [];
+  const pickable = (pickQuery.trim() ? searchSettings(pickQuery, copy).map((h) => h.entry) : visible.filter((e) => !e.conditional)).filter((e) => !quick.has(e.id));
+  const quickEntries = (quick.ids ?? []).map((id) => visible.find((e) => e.id === id)).filter((e): e is SettingEntry => !!e);
 
   return (
     <QuickSettingsContext.Provider value={context}>
