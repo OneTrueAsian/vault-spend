@@ -681,7 +681,7 @@ fn start_listener_with_app(
                         let Ok(Ok(tls))=tokio::time::timeout(Duration::from_secs(5),acceptor.accept(socket)).await else{return;};
                         let service=service_fn(move|request|{let origin=origin.clone();let host=host.clone();let app=app.clone();let installation=installation.clone();async move{Ok::<_,Infallible>(match app {Some(routes)=>routes.respond(request,host,origin,installation).await,None=>crate::mobile::api::public_response(request,&host,&origin).await})}});
                         let mut http=hyper::server::conn::http1::Builder::new();http.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(5)).max_buf_size(16384).max_headers(40).keep_alive(false);
-                        let _=tokio::time::timeout(Duration::from_secs(20),http.serve_connection(TokioIo::new(tls),service)).await;
+                        let _=tokio::time::timeout(Duration::from_secs(90),http.serve_connection(TokioIo::new(tls),service)).await;
                     });
                 }
             }

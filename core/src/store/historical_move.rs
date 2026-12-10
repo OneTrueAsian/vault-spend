@@ -719,7 +719,10 @@ impl Store {
                 }
             }
             Verdict::NeedsConfirmation | Verdict::Integrity => {
-                if self.strict_saved_balance_effects.get() {
+                // The person may agree to leave an unknown saved balance alone, never a damaged one.
+                let accepted =
+                    effect.plan.verdict == Verdict::NeedsConfirmation && self.accepted_balance_reviews.borrow().contains(&effect.account_id);
+                if self.strict_saved_balance_effects.get() && !accepted {
                     *self.saved_balance_review.borrow_mut() = Some(super::sync::SavedBalanceReview {
                         account_id: super::sync::SyncRowId::new(effect.account_id).map_err(|_| rusqlite::Error::InvalidQuery)?,
                         integrity: effect.plan.verdict == Verdict::Integrity,

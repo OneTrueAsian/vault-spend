@@ -43,6 +43,9 @@ interface Device {
   profiles: string[];
   lastSeen: number | null;
   expires: number;
+  /** Absent until editing on the phone is available. */
+  canAllowChanges?: boolean;
+  mayWrite?: boolean;
 }
 
 interface Profile {
@@ -454,6 +457,23 @@ export function MobileSettings() {
                 </button>
               </div>
             ))}
+            {device.canAllowChanges && (
+              <button
+                className="modal-secondary"
+                disabled={busy}
+                onClick={() =>
+                  setConfirm({
+                    title: device.mayWrite ? "Stop changes from this phone?" : "Allow changes from this phone?",
+                    copy: device.mayWrite
+                      ? `${device.label} can still get copies, but what is changed on it will no longer reach this computer.`
+                      : `Changes made on ${device.label} will be added to this computer when it syncs. A backup is made first.`,
+                    action: () => invoke("mobile_set_write_access", { id: device.id, allowed: !device.mayWrite }),
+                  })
+                }
+              >
+                {device.mayWrite ? "Stop changes from this phone" : "Allow changes from this phone"}
+              </button>
+            )}
             <button
               className="modal-secondary"
               disabled={busy}

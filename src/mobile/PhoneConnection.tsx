@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { cancel, checkPermissions, Format, requestPermissions, scan } from "@tauri-apps/plugin-barcode-scanner";
+import { justSynced } from "./AutoSync";
+import { SyncReview, needsReview, type SyncResult } from "./SyncReview";
 import { errorMessage } from "../shared/lib/errorMessage";
 import { cardAttr } from "../shared/ui/SettingStar";
 
@@ -18,7 +20,8 @@ export function PhoneConnection() {
     [label, setLabel] = useState("My phone"),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
-    [scanning, setScanning] = useState(false);
+    [scanning, setScanning] = useState(false),
+    [asking, setAsking] = useState<SyncResult | null>(null);
   const cancelled = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -99,18 +102,21 @@ export function PhoneConnection() {
       {paired ? (
         <>
           <p role="status">Paired with your computer.</p>
-          <p>Keep your profile open on your computer, on the same Wi-Fi. This phone gets a view-only copy of it.</p>
+          <p>Keep your profile open on your computer, on the same Wi-Fi. This phone gets a copy of it, and checks for a newer one when you open the app.</p>
           <div className="settings-actions">
             <button
               disabled={busy}
               onClick={() =>
                 void run(async () => {
-                  await invoke("phone_get_copy");
+                  const result = await invoke<SyncResult>("phone_sync", { automatic: false });
+                  if (needsReview(result)) setAsking(result);
+                  if (!result.replaced) return;
+                  justSynced();
                   window.location.reload();
                 })
               }
             >
-              Get my data
+              Sync now
             </button>
             <button
               className="modal-secondary"
@@ -156,6 +162,7 @@ export function PhoneConnection() {
         </>
       )}
       {notice && <p role="alert">{notice}</p>}
+      {asking && <SyncReview initial={asking} onClose={() => setAsking(null)} />}
       {scanning &&
         createPortal(
           <div className="scan-overlay">

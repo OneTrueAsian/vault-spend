@@ -1,6 +1,8 @@
 //! Commands: budgets, goals (buckets), month reviews and budget alerts.
 
+use super::phone_record::{self as phone, on};
 use super::*;
+use budget_core::store::sync::{PlanAction, PlanOp, PlanRole};
 
 #[derive(Serialize)]
 pub struct BucketDto {
@@ -42,6 +44,19 @@ pub fn create_bucket(
     let target_amount = target_amount.map(|a| parse_amount(&a)).transpose()?;
     let target_date = target_date.map(|d| parse_date(&d)).transpose()?;
     let sinking_amount = sinking_amount.map(|a| parse_amount(&a)).transpose()?;
+    let mut change = PlanAction::new(PlanOp::GoalCreate)
+        .set("name", &name)
+        .maybe("target", target_amount)
+        .maybe("target_date", target_date)
+        .maybe("sinking", sinking_amount)
+        .maybe("color", color.as_deref())
+        .maybe("icon", icon_key.as_deref());
+    if let Some(account) = account_id {
+        change = change.with(PlanRole::Account, account);
+    }
+    if let Some(id) = phone::plan(&state, change)? {
+        return Ok(id);
+    }
     state
         .store
         .create_bucket(
@@ -87,6 +102,9 @@ pub fn list_buckets(state: tauri::State<AppStateHandle>) -> Result<Vec<BucketDto
 #[tauri::command]
 pub fn rename_bucket(id: i64, new_name: String, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::plan(&state, on(PlanOp::GoalRename, PlanRole::Goal, id).set("name", &new_name))?.is_some() {
+        return Ok(());
+    }
     state.store.rename_bucket(id, &new_name).map_err(|e| match e {
         budget_core::store::StoreError::InvalidParameterName(message) => message,
         other => other.to_string(),
@@ -98,6 +116,9 @@ pub fn rename_bucket(id: i64, new_name: String, state: tauri::State<AppStateHand
 #[tauri::command]
 pub fn set_bucket_tracks_account(id: i64, tracks_account: bool, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::plan(&state, on(PlanOp::GoalTracksAccount, PlanRole::Goal, id).set("tracks", tracks_account))?.is_some() {
+        return Ok(());
+    }
     state.store.set_bucket_tracks_account(id, tracks_account).map_err(|e| e.to_string())
 }
 
@@ -119,6 +140,18 @@ pub fn update_bucket_details(
     let target_amount = target_amount.map(|a| parse_amount(&a)).transpose()?;
     let target_date = target_date.map(|d| parse_date(&d)).transpose()?;
     let sinking_amount = sinking_amount.map(|a| parse_amount(&a)).transpose()?;
+    let mut change = on(PlanOp::GoalDetails, PlanRole::Goal, id)
+        .maybe("target", target_amount)
+        .maybe("target_date", target_date)
+        .maybe("sinking", sinking_amount)
+        .maybe("color", color.as_deref())
+        .maybe("icon", icon_key.as_deref());
+    if let Some(account) = account_id {
+        change = change.with(PlanRole::Account, account);
+    }
+    if phone::plan(&state, change)?.is_some() {
+        return Ok(());
+    }
     state
         .store
         .update_bucket_details(
@@ -163,6 +196,13 @@ pub struct SinkingFundContributionDto {
 #[tauri::command]
 pub fn set_bucket_member(id: i64, member_id: Option<i64>, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    let mut change = on(PlanOp::GoalMember, PlanRole::Goal, id);
+    if let Some(member) = member_id {
+        change = change.with(PlanRole::Member, member);
+    }
+    if phone::plan(&state, change)?.is_some() {
+        return Ok(());
+    }
     state.store.set_bucket_member(id, member_id).map_err(|e| e.to_string())
 }
 
@@ -177,6 +217,17 @@ pub fn add_bucket_contribution(
     let state = state.lock()?;
     let date = parse_date(&date)?;
     let amount = parse_amount(&amount)?;
+    if phone::plan(
+        &state,
+        on(PlanOp::GoalContribution, PlanRole::Goal, bucket_id)
+            .set("date", date)
+            .set("amount", amount)
+            .maybe("note", note.as_deref()),
+    )?
+    .is_some()
+    {
+        return Ok(());
+    }
     state
         .store
         .add_bucket_contribution(bucket_id, date, amount, note.as_deref())
@@ -186,6 +237,9 @@ pub fn add_bucket_contribution(
 #[tauri::command]
 pub fn delete_bucket(id: i64, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::plan(&state, on(PlanOp::GoalDelete, PlanRole::Goal, id))?.is_some() {
+        return Ok(());
+    }
     state.store.delete_bucket(id).map_err(|e| e.to_string())
 }
 
@@ -205,6 +259,18 @@ pub fn set_budget(
 ) -> Result<(), String> {
     let state = state.lock()?;
     let monthly_amount = parse_amount(&monthly_amount)?;
+    if phone::plan(
+        &state,
+        PlanAction::new(PlanOp::BudgetSet)
+            .set("category", &category)
+            .set("period", &period)
+            .set("amount", monthly_amount)
+            .set("group", &budget_group),
+    )?
+    .is_some()
+    {
+        return Ok(());
+    }
     state
         .store
         .set_budget(&category, &period, monthly_amount, &budget_group)
@@ -214,6 +280,14 @@ pub fn set_budget(
 #[tauri::command]
 pub fn delete_budget(category: String, period: String, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::plan(
+        &state,
+        PlanAction::new(PlanOp::BudgetDelete).set("category", &category).set("period", &period),
+    )?
+    .is_some()
+    {
+        return Ok(());
+    }
     state.store.delete_budget(&category, &period).map_err(|e| e.to_string())
 }
 
@@ -243,6 +317,17 @@ pub fn budget_actuals_for_month(year: i32, month: u32, state: tauri::State<AppSt
 #[tauri::command]
 pub fn set_budget_rollover(category: String, period: String, rollover_enabled: bool, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::plan(
+        &state,
+        PlanAction::new(PlanOp::BudgetRollover)
+            .set("category", &category)
+            .set("period", &period)
+            .set("enabled", rollover_enabled),
+    )?
+    .is_some()
+    {
+        return Ok(());
+    }
     state
         .store
         .set_budget_rollover(&category, &period, rollover_enabled)
@@ -283,6 +368,17 @@ pub fn monthly_budget_actuals_by_member(year: i32, month: u32, state: tauri::Sta
 #[tauri::command]
 pub fn set_budget_cap(category: String, period: String, cap_enabled: bool, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::plan(
+        &state,
+        PlanAction::new(PlanOp::BudgetCap)
+            .set("category", &category)
+            .set("period", &period)
+            .set("enabled", cap_enabled),
+    )?
+    .is_some()
+    {
+        return Ok(());
+    }
     state.store.set_budget_cap(&category, &period, cap_enabled).map_err(|e| e.to_string())
 }
 
@@ -374,6 +470,9 @@ pub fn month_review(year: i32, month: u32, state: tauri::State<AppStateHandle>) 
 #[tauri::command]
 pub fn set_month_reviewed(year: i32, month: u32, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::plan(&state, PlanAction::new(PlanOp::MonthReviewed).set("year", year).set("month", month))?.is_some() {
+        return Ok(());
+    }
     state.store.set_month_reviewed(year, month).map_err(|e| e.to_string())
 }
 

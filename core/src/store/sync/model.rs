@@ -67,6 +67,8 @@ pub enum SyncEntity {
     Member,
     Transaction,
     TransactionSplit,
+    Goal,
+    Bill,
 }
 impl SyncEntity {
     pub(super) fn table(self) -> &'static str {
@@ -75,6 +77,8 @@ impl SyncEntity {
             Self::Member => "family_members",
             Self::Transaction => "transactions",
             Self::TransactionSplit => "transaction_splits",
+            Self::Goal => "buckets",
+            Self::Bill => "recurring",
         }
     }
     pub(super) fn name(self) -> &'static str {
@@ -83,9 +87,18 @@ impl SyncEntity {
             Self::Member => "member",
             Self::Transaction => "transaction",
             Self::TransactionSplit => "transaction_split",
+            Self::Goal => "goal",
+            Self::Bill => "bill",
         }
     }
-    pub(super) const ALL: [Self; 4] = [Self::Account, Self::Member, Self::Transaction, Self::TransactionSplit];
+    pub(super) const ALL: [Self; 6] = [
+        Self::Account,
+        Self::Member,
+        Self::Transaction,
+        Self::TransactionSplit,
+        Self::Goal,
+        Self::Bill,
+    ];
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -195,10 +208,24 @@ impl<R> TransactionPatch<R> {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum TransactionAction<R> {
-    Create { account: R, draft: TransactionDraft<R> },
-    Edit { transaction: R, patch: TransactionPatch<R> },
-    Delete { transaction: R },
-    Restore { transaction: R },
+    Create {
+        account: R,
+        draft: TransactionDraft<R>,
+    },
+    Edit {
+        transaction: R,
+        patch: TransactionPatch<R>,
+    },
+    Delete {
+        transaction: R,
+    },
+    Restore {
+        transaction: R,
+    },
+    /// Everything that isn't a transaction edit.
+    Plan {
+        plan: super::PlanAction<R>,
+    },
 }
 pub type LocalTransactionAction = TransactionAction<i64>;
 
@@ -237,6 +264,9 @@ pub struct SyncEntry {
     pub recorded_at: String,
     pub action: TransactionAction<SyncReference>,
     pub before: Option<TransactionSnapshot<SyncReference>>,
+    /// What a planning change overwrote, in words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<std::collections::BTreeMap<String, String>>,
     pub outputs: Vec<SyncOutput>,
     pub dependencies: Vec<String>,
 }
@@ -271,6 +301,66 @@ pub struct SyncReceipt {
     pub sequence: u64,
     pub entry_digest: String,
     pub outputs: Vec<SyncMappedOutput>,
+    /// "Keep computer's": answered for good without applying anything.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub discarded: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SyncKeep {
+    Phone,
+    Computer,
+}
+/// What the person decided about one held change.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyncChoice {
+    pub operation_id: String,
+    pub keep: SyncKeep,
+    /// The conflicts the person was shown and chose the phone's version over.
+    #[serde(default)]
+    pub seen: Vec<String>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyncConflictRow {
+    pub label: String,
+    pub phone: String,
+    pub computer: String,
+    pub money: bool,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyncConflict {
+    pub title: String,
+    pub hold: SyncHold,
+    pub rows: Vec<SyncConflictRow>,
+    pub can_keep_phone: bool,
+    /// Changes when what the person would be deciding about changes.
+    pub token: String,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "status", content = "result", rename_all = "snake_case", deny_unknown_fields)]
+pub enum SyncItemOutcome {
+    Applied(SyncReceipt),
+    Held(SyncConflict),
+    /// Touches the same item as a held change, so it waits for that decision.
+    Waiting {
+        on: String,
+    },
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SyncBatchItem {
+    pub operation_id: String,
+    pub sequence: u64,
+    pub outcome: SyncItemOutcome,
+}
+/// A change still on the phone, in words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SyncUnsent {
+    pub title: String,
+    pub rows: Vec<SyncConflictRow>,
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordedSyncChange {
@@ -287,13 +377,30 @@ pub struct SavedBalanceReview {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "reason", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SyncHold {
-    FieldsChanged { fields: Vec<String> },
-    MissingReference { entity: SyncEntity, id: SyncRowId },
-    DependencyPending { operation_id: String },
-    OutOfOrder { expected_sequence: u64 },
-    BalanceReview { review: SavedBalanceReview },
+    FieldsChanged {
+        fields: Vec<String>,
+    },
+    MissingReference {
+        entity: SyncEntity,
+        id: SyncRowId,
+    },
+    DependencyPending {
+        operation_id: String,
+    },
+    OutOfOrder {
+        expected_sequence: u64,
+    },
+    BalanceReview {
+        review: SavedBalanceReview,
+    },
     LinkedTransaction,
     MoveNeedsReview,
+    /// The phone's values no longer add up against what the computer has.
+    NoLongerFits,
+    /// Something else on the computer already has this name.
+    NameTaken {
+        name: String,
+    },
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "status", content = "result", rename_all = "snake_case", deny_unknown_fields)]
@@ -314,6 +421,9 @@ pub enum SyncError {
     PendingChanges,
     NestedExecution,
     UnusableConnection,
+    BackupFailed,
+    /// Used internally to try a change and undo it.
+    DryRun,
     Held(SyncHold),
 }
 impl fmt::Display for SyncError {
@@ -330,6 +440,8 @@ impl fmt::Display for SyncError {
             Self::PendingChanges => "This copy still has changes waiting for the computer.",
             Self::NestedExecution => "A sync entry must own its outer transaction.",
             Self::UnusableConnection => "Close and reopen the profile before trying again.",
+            Self::DryRun => "The change was only tried.",
+            Self::BackupFailed => "A backup couldn't be made first, so nothing was changed.",
             Self::Held(_) => "This change needs review before it can be applied.",
         })
     }

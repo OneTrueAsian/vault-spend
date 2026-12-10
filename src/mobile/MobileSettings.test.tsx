@@ -85,3 +85,23 @@ test("the phone app gets its own pairing code, only once the computer has a loca
  expect(document.querySelector("[data-app-pairing]")).toBeNull();
  expect(invoke).toHaveBeenCalledWith("mobile_cancel_pairing");
 });
+
+test("changes from a phone are offered only when available, and need a confirmation", async () => {
+ await act(async () => root.render(<MobileSettings />));
+ expect(document.body.textContent).not.toContain("changes from this phone");
+ const base = invoke.getMockImplementation()!;
+ let mayWrite = false;
+ invoke.mockImplementation((command: string, args?: unknown) =>
+  command === "mobile_list_devices" ? Promise.resolve([{id:"phone",label:"My phone",profiles:["personal"],lastSeen:1,expires:1900000000,canAllowChanges:true,mayWrite}]) : base(command, args));
+ act(() => root.unmount());
+ root = createRoot(container);
+ await act(async () => root.render(<MobileSettings />));
+ await act(async () => button("Allow changes from this phone").click());
+ expect(invoke).not.toHaveBeenCalledWith("mobile_set_write_access", expect.anything());
+ mayWrite = true;
+ await act(async () => button("Confirm").click());
+ expect(invoke).toHaveBeenCalledWith("mobile_set_write_access", { id: "phone", allowed: true });
+ await act(async () => button("Stop changes from this phone").click());
+ await act(async () => button("Confirm").click());
+ expect(invoke).toHaveBeenCalledWith("mobile_set_write_access", { id: "phone", allowed: false });
+});

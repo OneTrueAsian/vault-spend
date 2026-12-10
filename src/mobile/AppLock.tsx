@@ -14,6 +14,9 @@ function justReloaded() {
   return at > 0 && age >= 0 && age < RELOAD_LIMIT;
 }
 
+/** Sent each time the person gets back in. */
+export const UNLOCKED = "vault-spend-unlocked";
+
 /** Asks for Face ID or the phone's passcode at start and after a minute away. Phone app only. */
 export function AppLock({ children }: { children: ReactNode }) {
   const [locked, setLocked] = useState(() => !justReloaded());
@@ -34,6 +37,7 @@ export function AppLock({ children }: { children: ReactNode }) {
       lockedNow.current = false;
       setLocked(false);
       setOpened(true);
+      window.dispatchEvent(new Event(UNLOCKED));
     } catch {
       // Stays locked; the Unlock button asks again.
     } finally {

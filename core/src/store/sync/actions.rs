@@ -52,6 +52,17 @@ pub(super) fn map_action<R: Clone, S>(
         TransactionAction::Restore { transaction } => TransactionAction::Restore {
             transaction: map(SyncEntity::Transaction, transaction)?,
         },
+        TransactionAction::Plan { plan } => TransactionAction::Plan {
+            plan: super::PlanAction {
+                op: plan.op,
+                refs: plan
+                    .refs
+                    .iter()
+                    .map(|(role, reference)| Ok((*role, map(role.entity(), reference)?)))
+                    .collect::<Result<_, SyncError>>()?,
+                values: plan.values.clone(),
+            },
+        },
     })
 }
 pub(super) fn map_snapshot<R: Clone, S>(
@@ -279,6 +290,7 @@ impl Store {
     }
     pub(super) fn execute_sync_action(&self, action: &LocalTransactionAction, now: chrono::NaiveDateTime) -> Result<Vec<SyncOutput>, SyncError> {
         match action {
+            TransactionAction::Plan { plan } => self.execute_plan(plan, now),
             TransactionAction::Create { account, draft } => {
                 self.require_local_reference(SyncEntity::Account, *account)?;
                 if let Some(member) = draft.member {

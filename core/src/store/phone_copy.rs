@@ -4,39 +4,64 @@ use rusqlite::{Connection, OptionalExtension};
 use std::path::Path;
 
 const VIEW_ONLY: &str = "view_only_copy";
+const RECORDS_CHANGES: &str = "phone_records_changes";
+
+/// Turned on only once every editing action can be recorded and replayed. Until then no phone can be
+/// allowed to make changes and every copy is view only.
+pub const PHONE_EDITING_ENABLED: bool = cfg!(feature = "phone-editing");
+#[cfg(all(feature = "phone-editing", not(debug_assertions)))]
+compile_error!("phone editing is a developer switch for practice data until it is finished");
 
 impl Store {
     /// A new file holding this database as the phone should get it: protected the same way, with the
     /// live-price key left behind. Never overwrites, and leaves nothing behind if it fails.
     pub fn export_phone_copy(&self, dest: &Path) -> Result<(), String> {
+        self.export_copy_for_phone(dest, None, true)
+    }
+
+    /// `scope` is the one sync scope the copy keeps, so the phone can record changes against it.
+    pub(super) fn export_copy_for_phone(&self, dest: &Path, scope: Option<&str>, view_only: bool) -> Result<(), String> {
         if dest.exists() {
             return Err("the phone copy already exists".into());
         }
         self.ensure_no_pending_sync_changes().map_err(|e| e.to_string())?;
-        let result = self.backup_to(dest).and_then(|()| self.strip_for_phone(dest)).map_err(|e| e.to_string());
+        let result = self
+            .backup_to(dest)
+            .and_then(|()| self.strip_for_phone(dest, scope, view_only))
+            .map_err(|e| e.to_string());
         if result.is_err() {
             let _ = std::fs::remove_file(dest);
         }
         result
     }
 
-    fn strip_for_phone(&self, copy: &Path) -> rusqlite::Result<()> {
+    fn strip_for_phone(&self, copy: &Path, scope: Option<&str>, view_only: bool) -> rusqlite::Result<()> {
         let connection = Connection::open(copy)?;
         if let Some(key) = &self.db_key {
             connection.execute_batch(&encryption::key_pragma(key))?;
         }
-        // VACUUM rewrites the file, so the cleared value isn't left behind in unused space.
-        connection.execute_batch(&format!(
+        connection.execute_batch(
             "DELETE FROM sync_journal;
              DELETE FROM sync_local_outputs;
              DELETE FROM sync_applied;
              DELETE FROM sync_id_maps;
-             DELETE FROM sync_base_rows;
-             DELETE FROM sync_copies;
-             UPDATE live_price_settings SET api_key = NULL;
-             INSERT OR REPLACE INTO profile_ui_state (key, value) VALUES ('{VIEW_ONLY}', datetime('now'));
-             VACUUM;"
-        ))
+             UPDATE live_price_settings SET api_key = NULL;",
+        )?;
+        let scope = scope.unwrap_or_default();
+        connection.execute("DELETE FROM sync_base_rows WHERE scope_key <> ?1", [scope])?;
+        connection.execute("DELETE FROM sync_copies WHERE scope_key <> ?1", [scope])?;
+        connection.execute("UPDATE sync_copies SET next_sequence = 1, last_applied_sequence = 0", [])?;
+        let (kept, dropped) = if view_only {
+            (VIEW_ONLY, RECORDS_CHANGES)
+        } else {
+            (RECORDS_CHANGES, VIEW_ONLY)
+        };
+        let mark = format!(
+            "INSERT OR REPLACE INTO profile_ui_state (key, value) VALUES ('{kept}', datetime('now'));
+             DELETE FROM profile_ui_state WHERE key = '{dropped}';"
+        );
+        // VACUUM rewrites the file, so cleared values aren't left behind in unused space.
+        connection.execute_batch(&format!("{mark} VACUUM;"))
     }
 
     /// When this file was copied from a computer (UTC), or `None` for a file that can be changed.
@@ -46,9 +71,34 @@ impl Store {
             .optional()
     }
 
+    /// A phone copy that can send changes back. It takes recorded changes and nothing else, so a change
+    /// that can't be sent is refused instead of being lost with the next copy.
+    pub fn records_changes(&self) -> rusqlite::Result<bool> {
+        self.conn
+            .query_row("SELECT EXISTS(SELECT 1 FROM profile_ui_state WHERE key = ?1)", [RECORDS_CHANGES], |row| {
+                row.get(0)
+            })
+    }
+
+    /// Month-end figures and goal contributions are worked out on each device for its own screens.
+    /// On a copy that sends changes back they may write, and are never sent.
+    pub fn local_upkeep<T>(&self, work: impl FnOnce() -> T) -> T {
+        struct Guard<'a>(&'a Connection);
+        impl Drop for Guard<'_> {
+            fn drop(&mut self) {
+                let _ = self.0.pragma_update(None, "query_only", true);
+            }
+        }
+        if !self.records_changes().unwrap_or(false) || self.conn.pragma_update(None, "query_only", false).is_err() {
+            return work();
+        }
+        let _guard = Guard(&self.conn);
+        work()
+    }
+
     /// Run on every open: a copy from a computer refuses changes, since the next copy would lose them.
     pub(super) fn enforce_view_only(&self) -> rusqlite::Result<()> {
-        if self.view_only_since()?.is_some() {
+        if self.view_only_since()?.is_some() || self.records_changes()? {
             self.conn.pragma_update(None, "query_only", true)?;
         }
         Ok(())

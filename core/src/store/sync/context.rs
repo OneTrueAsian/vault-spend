@@ -21,9 +21,25 @@ impl Store {
             return Err(SyncError::NestedExecution);
         }
         let readonly: bool = self.conn.query_row("PRAGMA query_only", [], |r| r.get(0))?;
-        if readonly || self.view_only_since()?.is_some() {
+        if self.view_only_since()?.is_some() || (readonly && !self.records_changes()?) {
             return Err(SyncError::InvalidInput("view-only copy"));
         }
+        // A phone copy refuses everything but recorded changes, so the guard comes off only for this.
+        struct Guard<'a>(&'a Store, bool);
+        impl Drop for Guard<'_> {
+            fn drop(&mut self) {
+                if self.1 {
+                    // Failing to restore it would leave the copy writable, so the connection is given up.
+                    if self.0.conn.pragma_update(None, "query_only", true).is_err() {
+                        self.0.failed_write_cleanup.set(true);
+                    }
+                }
+            }
+        }
+        if readonly {
+            self.conn.pragma_update(None, "query_only", false)?;
+        }
+        let _guard = Guard(self, readonly);
         let _context = StrictContext {
             store: self,
             previous: self.strict_saved_balance_effects.replace(true),

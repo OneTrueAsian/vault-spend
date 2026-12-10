@@ -94,6 +94,16 @@ pub(super) fn normalize_action<R>(action: &mut TransactionAction<R>) -> Result<(
                 normalize_tags(v)?;
             }
         }
+        TransactionAction::Plan { plan } => {
+            if plan.refs.len() > 1000 || plan.values.len() > 24 {
+                return Err(SyncError::LimitExceeded);
+            }
+            for value in plan.values.values() {
+                if value.chars().count() > super::super::NOTES_MAX_CHARS {
+                    return Err(SyncError::LimitExceeded);
+                }
+            }
+        }
         _ => {}
     }
     Ok(())
@@ -106,6 +116,10 @@ pub(super) fn output_shape<R>(action: &TransactionAction<R>) -> Vec<(SyncEntity,
             Some(&draft.splits)
         }
         TransactionAction::Edit { patch, .. } => patch.splits.as_ref(),
+        TransactionAction::Plan { plan } => {
+            shape.extend(plan.creates().map(|entity| (entity, 0)));
+            None
+        }
         _ => None,
     };
     if let Some(splits) = splits {
@@ -117,7 +131,7 @@ pub(super) fn output_shape<R>(action: &TransactionAction<R>) -> Vec<(SyncEntity,
 }
 pub(super) fn target<R>(action: &TransactionAction<R>) -> Option<&R> {
     match action {
-        TransactionAction::Create { .. } => None,
+        TransactionAction::Create { .. } | TransactionAction::Plan { .. } => None,
         TransactionAction::Edit { transaction, .. } | TransactionAction::Delete { transaction } | TransactionAction::Restore { transaction } => {
             Some(transaction)
         }

@@ -3,7 +3,9 @@
 use crate::mobile::{
     client::{send, ClientError, Computer, PairingText, Reply, Route, Token},
     secrets::SecretStore,
+    sync::{Reply as Changes, Upload},
 };
+use budget_core::store::sync::{SyncChoice, SyncEntry};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 
@@ -22,6 +24,31 @@ struct Saved {
 pub enum Progress {
     Waiting,
     Paired,
+}
+
+/// Why changes couldn't be sent. `NotAdmitted` means the computer can never take these ones.
+#[derive(Debug, PartialEq, Eq)]
+pub enum SendError {
+    NotAdmitted,
+    Other(String),
+}
+impl std::fmt::Display for SendError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::NotAdmitted => "Your computer can't accept these changes. They are still saved on this phone.",
+            Self::Other(message) => message,
+        })
+    }
+}
+impl From<String> for SendError {
+    fn from(message: String) -> Self {
+        Self::Other(message)
+    }
+}
+impl From<&str> for SendError {
+    fn from(message: &str) -> Self {
+        Self::Other(message.into())
+    }
 }
 
 pub struct Phone {
@@ -118,8 +145,8 @@ impl Phone {
         Ok(self.saved()?.is_some())
     }
 
-    /// Downloads the profile that is open on the computer.
-    pub async fn fetch_copy(&self) -> Result<crate::mobile::copy::Copy, String> {
+    /// The profile open on the computer, and what's needed to ask about it.
+    async fn open_profile(&self) -> Result<(Computer, String, String, serde_json::Value), String> {
         let (computer, token) = self.saved()?.ok_or("Pair with your computer first.")?;
         let status = send(&computer, Some(&token), Route::Status).await.map_err(message)?;
         if status.status == 401 {
@@ -130,13 +157,44 @@ impl Phone {
             .as_array()
             .and_then(|profiles| profiles.iter().find(|p| p["refreshable"] == true))
             .and_then(|p| p["id"].as_str())
-            .ok_or("Open and unlock your profile on your computer, then try again.")?;
-        let route = Route::parse(&format!("/api/copy/{open}"), None, None).map_err(message)?;
+            .ok_or("Open and unlock your profile on your computer, then try again.")?
+            .to_owned();
+        Ok((computer, token, open, body))
+    }
+
+    /// Downloads the profile that is open on the computer. `held` names the copy this phone has now.
+    pub async fn fetch_copy(&self, held: Option<String>) -> Result<crate::mobile::copy::Copy, String> {
+        let (computer, token, open, _) = self.open_profile().await?;
+        let mut route = Route::parse(&format!("/api/copy/{open}"), None, None).map_err(message)?;
+        if let Route::Copy { held: slot, .. } = &mut route {
+            *slot = held;
+        }
         let reply = send(&computer, Some(&token), route).await.map_err(message)?;
         if reply.status != 200 {
             return Err("Your computer didn't send the copy. Keep your profile open there and try again.".into());
         }
         crate::mobile::copy::decode(&reply.body)
+    }
+
+    /// Sends changes made on this phone, and any decisions about held ones, and returns what the
+    /// computer did with each.
+    pub async fn send_changes(&self, entries: Vec<SyncEntry>, choices: Vec<SyncChoice>) -> Result<Changes, SendError> {
+        let (computer, token, open, status) = self.open_profile().await?;
+        let csrf = status["csrf"].as_str().ok_or_else(refused)?.to_owned();
+        let body = serde_json::to_string(&Upload { entries, choices }).map_err(|_| SendError::from("This phone couldn't prepare its changes."))?;
+        let reply = send(&computer, Some(&token), Route::Changes { id: open, body, csrf })
+            .await
+            .map_err(message)?;
+        if reply.status == 200 {
+            return serde_json::from_slice(&reply.body).map_err(|_| "Your computer's answer couldn't be read. Try again.".into());
+        }
+        Err(match field(&reply, "error").as_deref() {
+            Some("sync_not_admitted") => SendError::NotAdmitted,
+            Some("sync_not_allowed") => "Your computer isn't accepting changes from this phone.".into(),
+            Some("sync_update_needed") => "Update Vault Spend on both devices, then sync again.".into(),
+            Some("sync_backup_failed") => "Your computer couldn't make a backup first, so nothing was changed.".into(),
+            _ => "Your computer couldn't apply the changes. They are still saved on this phone.".into(),
+        })
     }
 
     /// Removes the pairing from this phone first, then tells the computer if it can be reached.

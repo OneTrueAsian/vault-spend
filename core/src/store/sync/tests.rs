@@ -1,6 +1,6 @@
 use super::*;
 use crate::models::AccountType;
-fn now() -> chrono::NaiveDateTime {
+pub(super) fn now() -> chrono::NaiveDateTime {
     "2026-12-09T12:00:00".parse().unwrap()
 }
 fn identity() -> SyncCopyIdentity {
@@ -80,7 +80,7 @@ fn clone_store(s: &Store) -> Store {
     }
     copy
 }
-fn pair_with(setup: impl FnOnce(&Store)) -> (Store, Store, SyncScope, SyncAuthority) {
+pub(super) fn pair_with(setup: impl FnOnce(&Store)) -> (Store, Store, SyncScope, SyncAuthority) {
     let mac = fixture();
     setup(&mac);
     let scope = mac.register_sync_copy(identity()).unwrap();
@@ -94,10 +94,10 @@ fn pair_with(setup: impl FnOnce(&Store)) -> (Store, Store, SyncScope, SyncAuthor
 fn pair() -> (Store, Store, SyncScope, SyncAuthority) {
     pair_with(|_| {})
 }
-fn account(s: &Store) -> i64 {
+pub(super) fn account(s: &Store) -> i64 {
     s.find_account_by_name("Practice Checking").unwrap().unwrap()
 }
-fn create(s: &Store, scope: &SyncScope, op: &str) -> RecordedSyncChange {
+pub(super) fn create(s: &Store, scope: &SyncScope, op: &str) -> RecordedSyncChange {
     s.record_sync_transaction(
         scope,
         op,
@@ -109,7 +109,7 @@ fn create(s: &Store, scope: &SyncScope, op: &str) -> RecordedSyncChange {
     )
     .unwrap()
 }
-fn edit(s: &Store, scope: &SyncScope, op: &str, id: i64, patch: TransactionPatch<i64>) -> RecordedSyncChange {
+pub(super) fn edit(s: &Store, scope: &SyncScope, op: &str, id: i64, patch: TransactionPatch<i64>) -> RecordedSyncChange {
     s.record_sync_transaction(scope, op, TransactionAction::Edit { transaction: id, patch }, now())
         .unwrap()
 }
@@ -119,7 +119,7 @@ fn apply(s: &Store, a: &SyncAuthority, e: &SyncEntry) -> SyncReceipt {
     };
     r
 }
-fn initial_row(s: &Store) -> i64 {
+pub(super) fn initial_row(s: &Store) -> i64 {
     s.create_transaction(
         account(s),
         &crate::models::Transaction {
@@ -505,14 +505,17 @@ fn wrong_profile_incarnation_copy_and_contract_are_refused() {
     assert!(matches!(mac.replay_sync_transaction(&a, &wrong), Err(SyncError::IncompatibleVersion)));
     assert_eq!(dump(&mac), before);
 }
+// Owner decision, stage 3: a database update on the computer doesn't strand the phone's changes. The
+// contract version is what says the changes still mean the same thing.
 #[test]
-fn schema_drift_is_refused_before_applying() {
+fn a_database_update_does_not_strand_recorded_changes() {
     let (mac, phone, scope, a) = pair();
     let e = create(&phone, &scope, "one").entry;
-    mac.conn.execute_batch("ALTER TABLE accounts ADD COLUMN unexpected TEXT").unwrap();
-    let before = dump(&mac);
-    assert!(matches!(mac.replay_sync_transaction(&a, &e), Err(SyncError::IncompatibleVersion)));
-    assert_eq!(dump(&mac), before);
+    mac.conn.execute_batch("ALTER TABLE accounts ADD COLUMN added_later TEXT").unwrap();
+    assert!(matches!(mac.replay_sync_transaction(&a, &e).unwrap(), SyncApplyOutcome::Applied(_)));
+    let mut older = e.clone();
+    older.scope.contract_version += 1;
+    assert!(matches!(mac.replay_sync_transaction(&a, &older), Err(SyncError::IncompatibleVersion)));
 }
 #[test]
 fn base_reference_cannot_be_forged_for_an_unrecorded_phone_row() {

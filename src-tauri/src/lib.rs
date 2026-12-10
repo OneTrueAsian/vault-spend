@@ -132,6 +132,13 @@ pub fn run() {
                 generation: std::sync::atomic::AtomicU64::new(0),
             });
             app.manage(startup::LaunchStatus::new(default_dir.clone()));
+            // Before anything opens the copy from the computer.
+            #[cfg(mobile)]
+            for repair in [mobile::install::follow_data_folder, mobile::install::recover] {
+                if let Err(error) = repair(&config_path) {
+                    eprintln!("{error}");
+                }
+            }
             app.manage(protection::session::Sessions::new());
             app.manage(auto_lock::AutoLockController::new());
             mobile.attach(app.handle().clone());
@@ -529,9 +536,13 @@ pub fn run() {
             #[cfg(mobile)]
             phone_commands::phone_forget,
             #[cfg(mobile)]
-            phone_commands::phone_get_copy,
+            phone_commands::phone_sync,
+            #[cfg(mobile)]
+            phone_commands::phone_discard_changes,
             #[cfg(mobile)]
             phone_commands::phone_copy_date,
+            #[cfg(mobile)]
+            phone_commands::phone_records_changes,
             #[cfg(mobile)]
             phone_commands::phone_allow_notifications,
             #[cfg(mobile)]
@@ -543,6 +554,7 @@ pub fn run() {
             mobile_commands::mobile_list_devices,
             mobile_commands::mobile_revoke_device,
             mobile_commands::mobile_remove_grant,
+            mobile_commands::mobile_set_write_access,
             mobile_commands::mobile_network_interfaces,
             mobile_commands::mobile_configure,
             mobile_commands::mobile_configure_guided,

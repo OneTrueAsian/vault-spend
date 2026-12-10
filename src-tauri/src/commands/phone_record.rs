@@ -1,0 +1,293 @@
+//! On a phone copy that sends its changes back, a command records the change instead of writing it.
+//! Each function returns `None` on any other database, and the command then carries on as usual.
+//! A command with no function here is refused on such a copy, so nothing is made only on the phone.
+use super::AppState;
+use budget_core::store::sync::{
+    FieldChange, LocalTransactionAction, PlanAction, PlanOp, PlanRole, SyncError, SyncHold, SyncOutput, SyncSplit, TransactionAction,
+    TransactionDraft, TransactionPatch,
+};
+use rust_decimal::Decimal;
+
+type Recorded<T> = Result<Option<T>, String>;
+
+fn records(state: &AppState) -> Result<bool, String> {
+    state.store.records_changes().map_err(|e| e.to_string())
+}
+
+fn message(error: SyncError) -> String {
+    match error {
+        SyncError::Held(SyncHold::BalanceReview { .. }) => {
+            "This account has a saved balance that can't be recalculated here. Make this change on your computer.".into()
+        }
+        SyncError::Held(SyncHold::LinkedTransaction) => {
+            "This transaction is linked to a transfer or payment. Make this change on your computer.".into()
+        }
+        SyncError::Held(SyncHold::MoveNeedsReview) => "This change has to be made on your computer.".into(),
+        SyncError::Storage(rusqlite_error) => {
+            let text = rusqlite_error.to_string();
+            match rusqlite_error {
+                budget_core::store::StoreError::InvalidParameterName(message) => message,
+                _ => text,
+            }
+        }
+        SyncError::InvalidInput(reason) => format!("That change couldn't be saved: {reason}."),
+        other => other.to_string(),
+    }
+}
+
+fn run(state: &AppState, action: LocalTransactionAction) -> Result<Vec<SyncOutput>, String> {
+    let scope = state
+        .store
+        .issued_sync_scope()
+        .map_err(message)?
+        .ok_or("This copy can't send changes. Sync again from your computer.")?;
+    let operation = crate::mobile::devices::random()?;
+    let now = chrono::Local::now().naive_local();
+    state
+        .store
+        .record_sync_transaction(&scope, &operation, action, now)
+        .map(|recorded| recorded.outputs)
+        .map_err(message)
+}
+
+fn created(outputs: &[SyncOutput]) -> Result<i64, String> {
+    outputs.first().map(|o| o.id.get()).ok_or_else(|| "The new item wasn't saved.".into())
+}
+
+/// Any planning change. Returns the new row's number for one that makes something, else zero.
+pub(crate) fn plan(state: &AppState, plan: PlanAction<i64>) -> Recorded<i64> {
+    if !records(state)? {
+        return Ok(None);
+    }
+    let outputs = run(state, TransactionAction::Plan { plan })?;
+    Ok(Some(outputs.first().map_or(0, |o| o.id.get())))
+}
+
+pub(crate) fn on(op: PlanOp, role: PlanRole, id: i64) -> PlanAction<i64> {
+    PlanAction::new(op).with(role, id)
+}
+
+/// A new account and everything given with it.
+pub(crate) fn create_account(
+    state: &AppState,
+    name: &str,
+    kind: &str,
+    starting_balance: Option<Decimal>,
+    institution: Option<&str>,
+    mask: Option<&str>,
+    icon: Option<&str>,
+) -> Recorded<i64> {
+    let create = PlanAction::new(PlanOp::AccountCreate).set("name", name).set("type", kind);
+    let Some(id) = plan(state, create)? else { return Ok(None) };
+    if let Some(balance) = starting_balance {
+        plan(state, on(PlanOp::AccountStartingBalance, PlanRole::Account, id).set("balance", balance))?;
+    }
+    if institution.is_some() || mask.is_some() {
+        let details = on(PlanOp::AccountDetails, PlanRole::Account, id);
+        plan(state, details.maybe("institution", institution).maybe("mask", mask))?;
+    }
+    if let Some(icon) = icon {
+        plan(state, on(PlanOp::AccountIcon, PlanRole::Account, id).set("icon", icon))?;
+    }
+    Ok(Some(id))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn create_transaction(
+    state: &AppState,
+    account: i64,
+    date: chrono::NaiveDate,
+    description: &str,
+    amount: Decimal,
+    category: Option<String>,
+    member: Option<i64>,
+    notes: Option<String>,
+) -> Recorded<i64> {
+    if !records(state)? {
+        return Ok(None);
+    }
+    let mut draft = TransactionDraft::new(date.to_string(), description, amount.to_string());
+    draft.category = category;
+    draft.member = member;
+    draft.notes = notes;
+    created(&run(state, TransactionAction::Create { account, draft })?).map(Some)
+}
+
+/// The same edit to each of these transactions.
+pub(crate) fn edit(state: &AppState, ids: &[i64], patch: impl Fn() -> TransactionPatch<i64>) -> Recorded<()> {
+    if !records(state)? {
+        return Ok(None);
+    }
+    for &transaction in ids {
+        run(state, TransactionAction::Edit { transaction, patch: patch() })?;
+    }
+    Ok(Some(()))
+}
+
+pub(crate) fn category(name: &str) -> TransactionPatch<i64> {
+    TransactionPatch {
+        category: FieldChange::Set(Some(name.into())),
+        ..Default::default()
+    }
+}
+
+pub(crate) fn splits(lines: &[(String, Decimal, Option<String>)]) -> TransactionPatch<i64> {
+    TransactionPatch {
+        splits: Some(
+            lines
+                .iter()
+                .map(|(category, amount, note)| SyncSplit {
+                    category: Some(category.clone()),
+                    amount: amount.to_string(),
+                    note: note.clone(),
+                })
+                .collect(),
+        ),
+        ..Default::default()
+    }
+}
+
+/// Adds or removes one tag, keeping the others.
+pub(crate) fn tag(state: &AppState, transaction: i64, name: &str, add: bool) -> Recorded<()> {
+    if !records(state)? {
+        return Ok(None);
+    }
+    let mut tags = state.store.transaction_tags(transaction).map_err(|e| e.to_string())?;
+    tags.retain(|t| !t.eq_ignore_ascii_case(name.trim()));
+    if add {
+        tags.push(name.into());
+    }
+    edit(state, &[transaction], || TransactionPatch {
+        tags: Some(tags.clone()),
+        ..Default::default()
+    })
+}
+
+pub(crate) fn delete(state: &AppState, ids: &[i64]) -> Recorded<()> {
+    if !records(state)? {
+        return Ok(None);
+    }
+    for &transaction in ids {
+        run(state, TransactionAction::Delete { transaction })?;
+    }
+    Ok(Some(()))
+}
+
+pub(crate) fn restore(state: &AppState, ids: &[i64]) -> Recorded<()> {
+    if !records(state)? {
+        return Ok(None);
+    }
+    for &transaction in ids {
+        run(state, TransactionAction::Restore { transaction })?;
+    }
+    Ok(Some(()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use budget_core::models::AccountType;
+    use budget_core::store::{
+        sync::{SyncAuthority, SyncCopyIdentity},
+        Store,
+    };
+
+    struct Pair {
+        mac: Store,
+        phone: AppState,
+        dir: std::path::PathBuf,
+    }
+    impl Drop for Pair {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+    fn pair(name: &str) -> Pair {
+        let dir = std::env::temp_dir().join(format!("phone-record-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mac = AppState::open(dir.join("computer.db")).unwrap().store;
+        mac.create_account("Practice Checking", AccountType::Checking).unwrap();
+        mac.create_account("Practice Savings", AccountType::Savings).unwrap();
+        let identity = SyncCopyIdentity {
+            profile_id: "main".into(),
+            incarnation: "one".into(),
+            device_id: "phone".into(),
+            copy_id: "copy".into(),
+        };
+        mac.export_sync_copy(&dir.join("phone.db"), identity, true).unwrap();
+        let phone = AppState::open(dir.join("phone.db")).expect("an editable copy opens");
+        Pair { mac, phone, dir }
+    }
+    impl Pair {
+        fn send(&self) -> usize {
+            let scope = self.phone.store.issued_sync_scope().unwrap().unwrap();
+            let entries = self.phone.store.pending_sync_entries(&scope, 1000).unwrap();
+            let authority = SyncAuthority {
+                profile_id: "main".into(),
+                incarnation: "one".into(),
+            };
+            for item in self.mac.replay_sync_batch(&authority, &entries, &[], &mut || Ok(())).unwrap() {
+                assert!(matches!(item.outcome, budget_core::store::sync::SyncItemOutcome::Applied(_)), "{item:?}");
+            }
+            entries.len()
+        }
+    }
+    fn money(value: &str) -> Decimal {
+        value.parse().unwrap()
+    }
+    fn date() -> chrono::NaiveDate {
+        "2026-12-09".parse().unwrap()
+    }
+
+    #[test]
+    fn what_is_recorded_on_the_phone_arrives_on_the_computer() {
+        let pair = pair("flow");
+        let state = &pair.phone;
+        let account = create_account(state, "Pot", "savings", Some(money("100")), Some("Bank"), Some("1111"), Some("savings"))
+            .unwrap()
+            .unwrap();
+        let id = create_transaction(state, account, date(), "Coffee", money("-4.50"), Some("Groceries".into()), None, None)
+            .unwrap()
+            .unwrap();
+        edit(state, &[id], || category("Dining Out")).unwrap().unwrap();
+        edit(state, &[id], || {
+            splits(&[("Groceries".into(), money("-2"), None), ("Dining Out".into(), money("-2.50"), None)])
+        })
+        .unwrap()
+        .unwrap();
+        tag(state, id, "work", true).unwrap().unwrap();
+        tag(state, id, "later", true).unwrap().unwrap();
+        tag(state, id, "work", false).unwrap().unwrap();
+        delete(state, &[id]).unwrap().unwrap();
+        restore(state, &[id]).unwrap().unwrap();
+        plan(state, on(PlanOp::AccountHidden, PlanRole::Account, account).set("hidden", true))
+            .unwrap()
+            .unwrap();
+        assert!(pair.send() > 10);
+        let account_row = |s: &Store| {
+            let all = s.list_accounts(date()).unwrap();
+            let a = all.into_iter().find(|a| a.account.name == "Pot").unwrap();
+            (a.starting_balance, a.institution, a.mask, a.icon_key, a.hidden, a.current_balance)
+        };
+        assert_eq!(account_row(&pair.mac), account_row(&state.store));
+        let row = |s: &Store| {
+            let t = s.all_transactions().unwrap().pop().unwrap();
+            (t.transaction.description.clone(), t.transaction.amount, s.transaction_tags(t.id).unwrap())
+        };
+        assert_eq!(row(&pair.mac), row(&state.store));
+        assert_eq!(row(&pair.mac).2, vec!["later".to_string()]);
+    }
+
+    #[test]
+    fn an_ordinary_database_is_left_to_the_command() {
+        let pair = pair("ordinary");
+        let computer = AppState::open(pair.dir.join("computer.db")).unwrap();
+        assert_eq!(
+            plan(&computer, PlanAction::new(PlanOp::CategoryCreate).set("name", "Pets")).unwrap(),
+            None
+        );
+        assert_eq!(delete(&computer, &[1]).unwrap(), None);
+        assert_eq!(tag(&computer, 1, "x", true).unwrap(), None);
+    }
+}

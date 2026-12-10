@@ -1,3 +1,4 @@
+use super::resolve::Allow;
 use super::*;
 use super::{
     actions::{dependencies, map_action, map_snapshot},
@@ -61,6 +62,10 @@ impl Store {
                 .as_ref()
                 .map(|value| map_snapshot(value, |entity, id| self.local_sync_reference(&key, entity, *id)))
                 .transpose()?;
+            let state = match &action {
+                TransactionAction::Plan { plan } => self.plan_state(plan)?,
+                _ => None,
+            };
             let outputs = self.execute_sync_action(&action, now)?;
             let entry = SyncEntry {
                 scope: scope.clone(),
@@ -69,6 +74,7 @@ impl Store {
                 recorded_at: now.format("%Y-%m-%dT%H:%M:%S%.f").to_string(),
                 action: wire_action,
                 before: wire_before,
+                state,
                 outputs: outputs.clone(),
                 dependencies: vec![],
             };
@@ -149,41 +155,46 @@ impl Store {
         }
         Ok(())
     }
-    /// Offline apply only. The caller supplies trusted profile/incarnation authority; stage 2 adds admission/backup/network handling.
+    /// Offline apply only. The caller supplies trusted profile/incarnation authority.
     pub fn replay_sync_transaction(&self, authority: &SyncAuthority, entry: &SyncEntry) -> Result<SyncApplyOutcome, SyncError> {
+        self.replay_sync_entry(authority, entry, &Allow::default(), &[], true)
+    }
+    fn check_sync_authority(&self, authority: &SyncAuthority, entry: &SyncEntry) -> Result<(), SyncError> {
         if authority.profile_id != entry.scope.identity.profile_id {
             return Err(SyncError::WrongProfile);
         }
         if authority.incarnation != entry.scope.identity.incarnation {
             return Err(SyncError::WrongIncarnation);
         }
-        self.validate_sync_entry(entry)?;
+        self.validate_sync_entry(entry)
+    }
+    /// `held_earlier` are the sequences before this one still waiting on the person, none of which
+    /// touch what this entry touches. With `commit` false the entry is only tried.
+    pub(super) fn replay_sync_entry(
+        &self,
+        authority: &SyncAuthority,
+        entry: &SyncEntry,
+        allow: &Allow,
+        held_earlier: &[u64],
+        commit: bool,
+    ) -> Result<SyncApplyOutcome, SyncError> {
+        self.check_sync_authority(authority, entry)?;
         let entry_digest = digest(entry)?;
+        let previous = self.accepted_balance_reviews.replace(allow.balances.clone());
         let result = self.sync_unit(|| {
             let key = self.require_sync_scope(&entry.scope)?;
-            let earlier: Option<(String, String)> = self
-                .conn
-                .query_row(
-                    "SELECT entry_digest,receipt_json FROM sync_applied WHERE scope_key=?1 AND operation_id=?2",
-                    params![key, entry.operation_id],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
-                )
-                .optional()?;
-            if let Some((saved, raw)) = earlier {
-                if saved != entry_digest {
-                    return Err(SyncError::OperationReuse);
-                }
-                return Ok(serde_json::from_str::<SyncReceipt>(&raw)?);
+            if let Some(saved) = self.saved_sync_answer(entry)? {
+                return Ok(saved);
             }
-            let last: i64 = self
-                .conn
-                .query_row("SELECT last_applied_sequence FROM sync_copies WHERE scope_key=?1", [&key], |r| r.get(0))?;
-            if last == i64::MAX {
-                return Err(SyncError::LimitExceeded);
-            }
-            if entry.sequence != (last as u64) + 1 {
+            let answered: i64 = self.conn.query_row(
+                "SELECT COUNT(*) FROM sync_applied WHERE scope_key=?1 AND sequence<?2",
+                params![key, entry.sequence as i64],
+                |r| r.get(0),
+            )?;
+            let waiting = held_earlier.iter().filter(|s| **s < entry.sequence).count() as u64;
+            if answered as u64 + waiting != entry.sequence - 1 {
                 return Err(SyncError::Held(SyncHold::OutOfOrder {
-                    expected_sequence: (last as u64) + 1,
+                    expected_sequence: self.first_unanswered(&key)?,
                 }));
             }
             for dependency in &entry.dependencies {
@@ -199,14 +210,50 @@ impl Store {
                 }
             }
             let local = map_action(&entry.action, |entity, reference| self.resolve_sync_reference(&key, entity, reference))?;
+            let now = entry
+                .recorded_at
+                .parse::<chrono::NaiveDateTime>()
+                .map_err(|_| SyncError::InvalidInput("invalid record time"))?;
+            // Keeping the phone's version may already be how the computer has it.
+            let mut nothing_to_do = false;
             if let Some(transaction) = target(&local) {
                 let current = self.sync_transaction_snapshot(*transaction)?;
-                self.check_transaction_before(
-                    &key,
-                    &local,
-                    entry.before.as_ref().ok_or(SyncError::InvalidInput("missing before-values"))?,
-                    &current,
-                )?;
+                if !allow.overwrite {
+                    self.check_transaction_before(
+                        &key,
+                        &local,
+                        entry.before.as_ref().ok_or(SyncError::InvalidInput("missing before-values"))?,
+                        &current,
+                    )?;
+                } else {
+                    match &local {
+                        TransactionAction::Delete { .. } => nothing_to_do = current.deleted,
+                        TransactionAction::Restore { .. } => nothing_to_do = !current.deleted,
+                        TransactionAction::Edit { .. } if current.deleted => {
+                            self.restore_transactions(&[*transaction])?;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            if let TransactionAction::Plan { plan } = &local {
+                if let Some(name) = self.plan_name_taken(plan)? {
+                    return Err(SyncError::Held(SyncHold::NameTaken { name }));
+                }
+                if let (Some(recorded), false) = (&entry.state, allow.overwrite) {
+                    let now_there = self.plan_state(plan)?.unwrap_or_default();
+                    let fields: Vec<String> = recorded
+                        .keys()
+                        .chain(now_there.keys())
+                        .filter(|key| recorded.get(*key) != now_there.get(*key))
+                        .cloned()
+                        .collect::<std::collections::BTreeSet<_>>()
+                        .into_iter()
+                        .collect();
+                    if !fields.is_empty() {
+                        return Err(SyncError::Held(SyncHold::FieldsChanged { fields }));
+                    }
+                }
             }
             for output in &entry.outputs {
                 let base: bool = self.conn.query_row(
@@ -218,11 +265,15 @@ impl Store {
                     return Err(SyncError::InvalidInput("created output aliases the base copy"));
                 }
             }
-            let now = entry
-                .recorded_at
-                .parse::<chrono::NaiveDateTime>()
-                .map_err(|_| SyncError::InvalidInput("invalid record time"))?;
-            let created = self.execute_sync_action(&local, now)?;
+            let created = if nothing_to_do {
+                Vec::new()
+            } else {
+                self.execute_sync_action(&local, now).map_err(|error| match error {
+                    // The recorded values were valid on the phone; they don't fit what is here now.
+                    SyncError::InvalidInput(_) => SyncError::Held(SyncHold::NoLongerFits),
+                    other => other,
+                })?
+            };
             if created.iter().map(|o| (o.entity, o.slot)).collect::<Vec<_>>() != output_shape(&entry.action) {
                 return Err(SyncError::InvalidInput("unexpected created outputs"));
             }
@@ -239,34 +290,94 @@ impl Store {
                     slot: phone.slot,
                 });
             }
-            let receipt = SyncReceipt {
+            let receipt = self.save_sync_answer(&key, entry, &entry_digest, mappings, false)?;
+            if !commit {
+                return Err(SyncError::DryRun);
+            }
+            Ok(receipt)
+        });
+        self.accepted_balance_reviews.replace(previous);
+        match result {
+            Ok(receipt) => Ok(SyncApplyOutcome::Applied(receipt)),
+            Err(SyncError::DryRun) => Ok(SyncApplyOutcome::Applied(SyncReceipt {
                 scope: entry.scope.clone(),
                 operation_id: entry.operation_id.clone(),
                 sequence: entry.sequence,
-                entry_digest: entry_digest.clone(),
-                outputs: mappings,
-            };
-            self.conn.execute(
-                "INSERT INTO sync_applied(scope_key,operation_id,sequence,entry_digest,receipt_json) VALUES(?1,?2,?3,?4,?5)",
-                params![
-                    key,
-                    entry.operation_id,
-                    entry.sequence as i64,
-                    entry_digest,
-                    serde_json::to_string(&receipt)?
-                ],
-            )?;
-            self.conn.execute(
-                "UPDATE sync_copies SET last_applied_sequence=?1 WHERE scope_key=?2",
-                params![entry.sequence as i64, key],
-            )?;
-            Ok(receipt)
-        });
-        match result {
-            Ok(receipt) => Ok(SyncApplyOutcome::Applied(receipt)),
+                entry_digest,
+                outputs: vec![],
+                discarded: false,
+            })),
             Err(SyncError::Held(hold)) => Ok(SyncApplyOutcome::Held(hold)),
             Err(other) => Err(other),
         }
+    }
+    /// "Keep computer's": answers the entry for good without touching the data.
+    pub(super) fn discard_sync_entry(&self, authority: &SyncAuthority, entry: &SyncEntry) -> Result<SyncReceipt, SyncError> {
+        self.check_sync_authority(authority, entry)?;
+        let entry_digest = digest(entry)?;
+        self.sync_unit(|| {
+            let key = self.require_sync_scope(&entry.scope)?;
+            if let Some(saved) = self.saved_sync_answer(entry)? {
+                return Ok(saved);
+            }
+            self.save_sync_answer(&key, entry, &entry_digest, vec![], true)
+        })
+    }
+    fn save_sync_answer(
+        &self,
+        key: &str,
+        entry: &SyncEntry,
+        entry_digest: &str,
+        outputs: Vec<SyncMappedOutput>,
+        discarded: bool,
+    ) -> Result<SyncReceipt, SyncError> {
+        let receipt = SyncReceipt {
+            scope: entry.scope.clone(),
+            operation_id: entry.operation_id.clone(),
+            sequence: entry.sequence,
+            entry_digest: entry_digest.into(),
+            outputs,
+            discarded,
+        };
+        self.conn.execute(
+            "INSERT INTO sync_applied(scope_key,operation_id,sequence,entry_digest,receipt_json) VALUES(?1,?2,?3,?4,?5)",
+            params![
+                key,
+                entry.operation_id,
+                entry.sequence as i64,
+                entry_digest,
+                serde_json::to_string(&receipt)?
+            ],
+        )?;
+        self.conn.execute(
+            "UPDATE sync_copies SET last_applied_sequence=MAX(last_applied_sequence,?1) WHERE scope_key=?2",
+            params![entry.sequence as i64, key],
+        )?;
+        Ok(receipt)
+    }
+    fn first_unanswered(&self, key: &str) -> Result<u64, SyncError> {
+        let first: i64 = self.conn.query_row(
+            "SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM sync_applied WHERE scope_key=?1 AND sequence=1) THEN 1
+             ELSE (SELECT MIN(a.sequence)+1 FROM sync_applied a WHERE a.scope_key=?1
+                   AND NOT EXISTS(SELECT 1 FROM sync_applied b WHERE b.scope_key=?1 AND b.sequence=a.sequence+1)) END",
+            [key],
+            |r| r.get(0),
+        )?;
+        Ok(first as u64)
+    }
+    pub(super) fn discarded_sync_change(&self, key: &str, operation_id: &str) -> Result<bool, SyncError> {
+        let raw: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT receipt_json FROM sync_applied WHERE scope_key=?1 AND operation_id=?2",
+                params![key, operation_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(match raw {
+            Some(raw) => serde_json::from_str::<SyncReceipt>(&raw)?.discarded,
+            None => false,
+        })
     }
     /// Marks one immutable entry answered, without deleting retry information or changing local row IDs.
     pub fn acknowledge_sync_transaction(&self, receipt: &SyncReceipt) -> Result<(), SyncError> {
@@ -283,7 +394,9 @@ impl Store {
                 .optional()?
                 .ok_or(SyncError::InvalidInput("unknown acknowledgement"))?;
             let entry = SyncEntry::from_json(&raw)?;
-            if entry.sequence != receipt.sequence || digest(&entry)? != receipt.entry_digest || entry.outputs.len() != receipt.outputs.len() {
+            // A change given up has no outputs on the computer.
+            let expected = if receipt.discarded { 0 } else { entry.outputs.len() };
+            if entry.sequence != receipt.sequence || digest(&entry)? != receipt.entry_digest || expected != receipt.outputs.len() {
                 return Err(SyncError::InvalidInput("acknowledgement does not match the change"));
             }
             for (original, mapped) in entry.outputs.iter().zip(&receipt.outputs) {

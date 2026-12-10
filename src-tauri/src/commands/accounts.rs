@@ -1,6 +1,8 @@
 //! Commands: accounts, household members, balance history and reconciling.
 
+use super::phone_record::{self as phone, on};
 use super::*;
+use budget_core::store::sync::{PlanOp, PlanRole, TransactionPatch};
 
 #[cfg(test)]
 mod tests;
@@ -59,6 +61,17 @@ pub fn create_account(
     // account behind because validation happened after the first write in
     // this sequence of otherwise-separate calls.
     let starting_balance = starting_balance.map(|b| parse_amount(&b)).transpose()?;
+    if let Some(id) = phone::create_account(
+        &state,
+        &name,
+        account_type.as_str(),
+        starting_balance,
+        institution.as_deref(),
+        mask.as_deref(),
+        icon_key.as_deref(),
+    )? {
+        return Ok(id);
+    }
     // Never reuse an account with the same name: the balance and details below would overwrite it.
     let Some(id) = state.store.create_account(&name, account_type).map_err(|e| e.to_string())? else {
         return Err(format!(
@@ -115,6 +128,9 @@ pub(super) fn account_dto(a: budget_core::store::StoredAccount) -> AccountDto {
 pub fn set_account_interest_rate(id: i64, rate: Option<String>, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
     let rate = rate.map(|r| parse_amount(&r)).transpose()?;
+    if phone::plan(&state, on(PlanOp::AccountRate, PlanRole::Account, id).maybe("rate", rate))?.is_some() {
+        return Ok(());
+    }
     state.store.set_account_interest_rate(id, rate).map_err(|e| e.to_string())
 }
 
@@ -122,18 +138,34 @@ pub fn set_account_interest_rate(id: i64, rate: Option<String>, state: tauri::St
 #[tauri::command]
 pub fn set_account_hidden(id: i64, hidden: bool, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::plan(&state, on(PlanOp::AccountHidden, PlanRole::Account, id).set("hidden", hidden))?.is_some() {
+        return Ok(());
+    }
     state.store.set_account_hidden(id, hidden).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn set_account_excluded_from_debt_payoff(id: i64, excluded: bool, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::plan(&state, on(PlanOp::AccountDebtPayoff, PlanRole::Account, id).set("excluded", excluded))?.is_some() {
+        return Ok(());
+    }
     state.store.set_account_excluded_from_debt_payoff(id, excluded).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn set_account_details(id: i64, institution: Option<String>, mask: Option<String>, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::plan(
+        &state,
+        on(PlanOp::AccountDetails, PlanRole::Account, id)
+            .maybe("institution", institution.as_deref())
+            .maybe("mask", mask.as_deref()),
+    )?
+    .is_some()
+    {
+        return Ok(());
+    }
     state
         .store
         .set_account_details(id, institution.as_deref(), mask.as_deref())
@@ -144,6 +176,9 @@ pub fn set_account_details(id: i64, institution: Option<String>, mask: Option<St
 pub fn set_account_starting_balance(id: i64, balance: String, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
     let balance = parse_amount(&balance)?;
+    if phone::plan(&state, on(PlanOp::AccountStartingBalance, PlanRole::Account, id).set("balance", balance))?.is_some() {
+        return Ok(());
+    }
     state.store.set_account_starting_balance(id, balance).map_err(|e| e.to_string())
 }
 
@@ -154,6 +189,16 @@ pub fn set_account_balance_override(id: i64, balance: String, state: tauri::Stat
     let state = state.lock()?;
     let balance = parse_amount(&balance)?;
     let today = chrono::Local::now().date_naive();
+    if phone::plan(
+        &state,
+        on(PlanOp::AccountBalanceOverride, PlanRole::Account, id)
+            .set("balance", balance)
+            .set("date", today),
+    )?
+    .is_some()
+    {
+        return Ok(());
+    }
     state.store.set_account_balance_override(id, balance, today).map_err(|e| e.to_string())
 }
 
@@ -161,6 +206,9 @@ pub fn set_account_balance_override(id: i64, balance: String, state: tauri::Stat
 pub fn update_account_type(id: i64, account_type: String, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
     let account_type = AccountType::parse(&account_type).unwrap_or(AccountType::Other);
+    if phone::plan(&state, on(PlanOp::AccountType, PlanRole::Account, id).set("type", account_type.as_str()))?.is_some() {
+        return Ok(());
+    }
     state.store.update_account_type(id, account_type).map_err(|e| e.to_string())
 }
 
@@ -168,18 +216,32 @@ pub fn update_account_type(id: i64, account_type: String, state: tauri::State<Ap
 pub fn set_account_icon(id: i64, icon_key: Option<String>, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     crate::icon_keys::check_icon_key(icon_key.as_deref())?;
     let state = state.lock()?;
+    if phone::plan(&state, on(PlanOp::AccountIcon, PlanRole::Account, id).maybe("icon", icon_key.as_deref()))?.is_some() {
+        return Ok(());
+    }
     state.store.set_account_icon(id, icon_key.as_deref()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn delete_account(id: i64, state: tauri::State<AppStateHandle>) -> Result<usize, String> {
     let state = state.lock()?;
+    let removed = state.store.transaction_count_for_account(id).map_err(|e| e.to_string())?;
+    if phone::plan(&state, on(PlanOp::AccountDelete, PlanRole::Account, id))?.is_some() {
+        return Ok(removed);
+    }
     state.store.delete_account(id).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn set_account_member(id: i64, member_id: Option<i64>, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    let mut change = on(PlanOp::AccountMember, PlanRole::Account, id);
+    if let Some(member) = member_id {
+        change = change.with(PlanRole::Member, member);
+    }
+    if phone::plan(&state, change)?.is_some() {
+        return Ok(());
+    }
     state.store.set_account_member(id, member_id).map_err(|e| e.to_string())
 }
 
@@ -295,6 +357,14 @@ pub fn reconcile_candidates(
 #[tauri::command]
 pub fn set_transactions_cleared(ids: Vec<i64>, cleared: bool, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::edit(&state, &ids, || TransactionPatch {
+        cleared: Some(cleared),
+        ..Default::default()
+    })?
+    .is_some()
+    {
+        return Ok(());
+    }
     state.store.set_transactions_cleared(&ids, cleared).map_err(|e| e.to_string())
 }
 

@@ -54,6 +54,7 @@ mod assets;
 pub use self::assets::*;
 mod statements;
 pub use self::statements::*;
+pub(crate) mod phone_record;
 
 /// The data file path this session is actually using right now — may
 /// differ from what `startup::open_from_disk` opened at launch, since

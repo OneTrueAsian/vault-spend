@@ -108,7 +108,9 @@ impl Store {
         ] {
             identifier(id)?;
         }
-        if scope.contract_version != SYNC_CONTRACT_VERSION || scope.schema_fingerprint != self.sync_schema_fingerprint()? {
+        // The contract version says what a recorded change means. A database update on either device
+        // doesn't change that, so it must not strand changes already recorded.
+        if scope.contract_version != SYNC_CONTRACT_VERSION {
             return Err(SyncError::IncompatibleVersion);
         }
         let key = scope_key(scope)?;
@@ -158,11 +160,18 @@ impl Store {
                     |r| r.get(0),
                 )
                 .optional()?;
-            mapped.ok_or_else(|| {
-                SyncError::Held(SyncHold::DependencyPending {
-                    operation_id: producer.clone(),
-                })
-            })?
+            match mapped {
+                Some(id) => id,
+                // A change given up never creates its row, so nothing will ever supply it.
+                None if self.discarded_sync_change(key, producer)? => {
+                    return Err(SyncError::Held(SyncHold::MissingReference { entity, id: reference.id }));
+                }
+                None => {
+                    return Err(SyncError::Held(SyncHold::DependencyPending {
+                        operation_id: producer.clone(),
+                    }));
+                }
+            }
         } else {
             let base: bool = self.conn.query_row(
                 "SELECT EXISTS(SELECT 1 FROM sync_base_rows WHERE scope_key=?1 AND entity=?2 AND row_id=?3)",

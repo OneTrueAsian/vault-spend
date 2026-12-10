@@ -1,6 +1,8 @@
 //! Commands: categories and categorization rules.
 
+use super::phone_record as phone;
 use super::*;
+use budget_core::store::sync::{PlanAction, PlanOp};
 
 #[derive(Serialize)]
 pub struct CategoryDto {
@@ -134,6 +136,16 @@ pub fn list_categories_with_icons(state: tauri::State<AppStateHandle>) -> Result
 pub fn create_category(name: String, icon_key: Option<String>, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     crate::icon_keys::check_icon_key(icon_key.as_deref())?;
     let state = state.lock()?;
+    if phone::plan(
+        &state,
+        PlanAction::new(PlanOp::CategoryCreate)
+            .set("name", &name)
+            .maybe("icon", icon_key.as_deref()),
+    )?
+    .is_some()
+    {
+        return Ok(());
+    }
     state.store.create_category(&name, icon_key.as_deref()).map_err(|e| e.to_string())
 }
 
@@ -141,12 +153,31 @@ pub fn create_category(name: String, icon_key: Option<String>, state: tauri::Sta
 pub fn set_category_icon(name: String, icon_key: Option<String>, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     crate::icon_keys::check_icon_key(icon_key.as_deref())?;
     let state = state.lock()?;
+    if phone::plan(
+        &state,
+        PlanAction::new(PlanOp::CategoryIcon)
+            .set("name", &name)
+            .maybe("icon", icon_key.as_deref()),
+    )?
+    .is_some()
+    {
+        return Ok(());
+    }
     state.store.set_category_icon(&name, icon_key.as_deref()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn rename_category(old_name: String, new_name: String, state: tauri::State<AppStateHandle>) -> Result<usize, String> {
     let mut state = state.lock()?;
+    let moved = state.store.transaction_count_for_category(&old_name).map_err(|e| e.to_string())?;
+    if phone::plan(
+        &state,
+        PlanAction::new(PlanOp::CategoryRename).set("name", &old_name).set("new", &new_name),
+    )?
+    .is_some()
+    {
+        return Ok(moved);
+    }
     let affected = state.store.rename_category(&old_name, &new_name).map_err(|e| e.to_string())?;
     reload_rules(&mut state)?;
     Ok(affected)
@@ -155,6 +186,10 @@ pub fn rename_category(old_name: String, new_name: String, state: tauri::State<A
 #[tauri::command]
 pub fn delete_category(name: String, state: tauri::State<AppStateHandle>) -> Result<usize, String> {
     let mut state = state.lock()?;
+    let cleared = state.store.transaction_count_for_category(&name).map_err(|e| e.to_string())?;
+    if phone::plan(&state, PlanAction::new(PlanOp::CategoryDelete).set("name", &name))?.is_some() {
+        return Ok(cleared);
+    }
     let affected = state.store.delete_category(&name).map_err(|e| e.to_string())?;
     reload_rules(&mut state)?;
     Ok(affected)

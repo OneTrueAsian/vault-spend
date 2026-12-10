@@ -45,6 +45,9 @@ pub struct Device {
     /// of Vault Spend can still read the list.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     full_copy: bool,
+    /// Approved separately to send changes. Left out otherwise, for the same reason as `full_copy`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    may_write: bool,
 }
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -259,6 +262,7 @@ impl Devices {
             grants,
             last_seen: Some(now),
             full_copy: pair.full_copy,
+            may_write: false,
         });
         self.save(&registry)?;
         state.pairs.remove(index);
@@ -311,6 +315,25 @@ impl Devices {
             return Err(DENIED.into());
         }
         Ok(self.authorize(token, opaque, now)?.0)
+    }
+    /// A change from the phone app: the profile it may write to, and which phone it is.
+    pub fn authorize_write(&self, token: &str, opaque: &str, now: i64) -> Result<(String, String), String> {
+        let device = self.authenticate(token, now)?;
+        if !device.full_copy || !device.may_write {
+            return Err(DENIED.into());
+        }
+        Ok((self.authorize(token, opaque, now)?.0, device.id))
+    }
+    pub fn set_may_write(&self, id: &str, allowed: bool) -> Result<(), String> {
+        let _guard = self.state.lock().map_err(|_| DENIED)?;
+        let mut registry = self.read()?;
+        let device = registry
+            .devices
+            .iter_mut()
+            .find(|d| d.id == id && (d.full_copy || !allowed))
+            .ok_or(DENIED)?;
+        device.may_write = allowed;
+        self.save(&registry)
     }
     pub fn grant_for(&self, token: &str, internal: &str, now: i64) -> Result<Grant, String> {
         let _guard = self.state.lock().map_err(|_| DENIED)?;
@@ -405,7 +428,7 @@ impl Devices {
             .read()?
             .devices
             .into_iter()
-            .map(|d| serde_json::json!({"id":d.id,"label":d.label,"profiles":d.grants,"lastSeen":d.last_seen,"expires":d.expires}))
+            .map(|d| serde_json::json!({"id":d.id,"label":d.label,"profiles":d.grants,"lastSeen":d.last_seen,"expires":d.expires,"fullCopy":d.full_copy,"mayWrite":d.may_write}))
             .collect())
     }
 }
@@ -603,6 +626,35 @@ mod tests {
         assert!(devices.begin(105).is_err());
         devices.reset_grants().unwrap();
         assert!(devices.list().unwrap().is_empty());
+    }
+    #[test]
+    fn making_changes_needs_its_own_approval() {
+        let memory = Arc::new(Memory::default());
+        let devices = Devices::new(memory.clone());
+        let pair = |app: bool| {
+            let code = if app {
+                devices.begin_app(100).unwrap()
+            } else {
+                devices.begin(100).unwrap()
+            };
+            let claim = devices.redeem(&code, "Phone", 101).unwrap();
+            let request = devices.pending(101).remove(0);
+            devices.decide(&request.id, Some(vec!["main".into()]), 102).unwrap();
+            devices.complete(&claim, "root", 103).unwrap()
+        };
+        let (app, browser) = (pair(true), pair(false));
+        let opaque = devices.grant_for(&app, "main", 104).unwrap().opaque;
+        assert!(devices.authorize_write(&app, &opaque, 104).is_err(), "pairing alone never allows changes");
+        assert!(!String::from_utf8(memory.0.lock().unwrap().clone().unwrap())
+            .unwrap()
+            .contains("may_write"));
+        let id = |token: &str| devices.authenticate(token, 104).unwrap().id;
+        assert!(devices.set_may_write(&id(&browser), true).is_err(), "a browser phone can't make changes");
+        devices.set_may_write(&id(&app), true).unwrap();
+        assert_eq!(devices.authorize_write(&app, &opaque, 104).unwrap(), ("main".to_string(), id(&app)));
+        assert!(devices.authorize_write(&browser, &opaque, 104).is_err());
+        devices.set_may_write(&id(&app), false).unwrap();
+        assert!(devices.authorize_write(&app, &opaque, 104).is_err());
     }
     #[test]
     fn only_an_approved_phone_app_may_take_a_full_copy() {

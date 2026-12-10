@@ -92,14 +92,18 @@ test("only phones get this screen", () => {
   expect(isPhone("Mozilla/5.0 (Windows NT 10.0)", 10)).toBe(false);
 });
 
-test("a paired phone gets the data from the computer and starts again on it", async () => {
+test("Sync now brings the data from the computer and starts again on it", async () => {
   paired = true;
+  sessionStorage.clear();
+  invoke.mockImplementation(async (command: string) => (command === "phone_paired" ? true : { replaced: true }));
   const reload = vi.fn();
   vi.stubGlobal("location", { ...window.location, reload });
   await act(async () => root.render(<PhoneConnection />));
-  await act(async () => button("Get my data").click());
-  expect(invoke).toHaveBeenCalledWith("phone_get_copy");
+  await act(async () => button("Sync now").click());
+  expect(invoke).toHaveBeenCalledWith("phone_sync", { automatic: false });
   expect(reload).toHaveBeenCalled();
+  // The restarted page must not ask for the same copy again.
+  expect(Number(sessionStorage.getItem("vault-spend-last-auto-sync"))).toBeGreaterThan(0);
   vi.unstubAllGlobals();
 });
 
@@ -110,7 +114,7 @@ test("a failed download says why and keeps what is on screen", async () => {
     throw "Open and unlock your profile on your computer, then try again.";
   });
   await act(async () => root.render(<PhoneConnection />));
-  await act(async () => button("Get my data").click());
+  await act(async () => button("Sync now").click());
   expect(document.querySelector("[role=alert]")?.textContent).toContain("Open and unlock");
 });
 

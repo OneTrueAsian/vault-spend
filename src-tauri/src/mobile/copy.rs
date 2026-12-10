@@ -1,5 +1,5 @@
 //! One profile on its way to the phone: a short description followed by the database file.
-use budget_core::store::Store;
+use budget_core::store::{sync::SyncCopyIdentity, Store, PHONE_EDITING_ENABLED};
 use sha2::{Digest, Sha256};
 use std::path::Path;
 
@@ -16,6 +16,9 @@ struct Description {
     key_file: Option<Vec<u8>>,
     length: usize,
     sha256: [u8; 32],
+    /// The phone may change this copy and send the changes back.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    editable: bool,
 }
 
 #[cfg(any(mobile, test))]
@@ -24,15 +27,17 @@ pub struct Copy {
     pub schema_version: i64,
     pub key_file: Option<Vec<u8>>,
     pub database: Vec<u8>,
+    pub editable: bool,
 }
 
-pub fn encode(profile_name: &str, schema_version: i64, key_file: Option<&[u8]>, database: &[u8]) -> Vec<u8> {
+pub fn encode(profile_name: &str, schema_version: i64, key_file: Option<&[u8]>, database: &[u8], editable: bool) -> Vec<u8> {
     let description = serde_json::to_vec(&Description {
         profile_name: profile_name.into(),
         schema_version,
         key_file: key_file.map(<[u8]>::to_vec),
         length: database.len(),
         sha256: Sha256::digest(database).into(),
+        editable,
     })
     .expect("typed JSON");
     [MARK, &(description.len() as u32).to_be_bytes()[..], &description, database].concat()
@@ -53,11 +58,12 @@ pub fn decode(bytes: &[u8]) -> Result<Copy, String> {
         schema_version: description.schema_version,
         key_file: description.key_file,
         database: database.to_vec(),
+        editable: description.editable,
     })
 }
 
 /// Makes the copy beside the live file, reads it and removes it again.
-pub fn build(store: &Store, profile_name: &str, db_path: &Path) -> Result<Vec<u8>, String> {
+pub fn build(store: &Store, profile_name: &str, db_path: &Path, sync: Option<SyncCopyIdentity>) -> Result<Vec<u8>, String> {
     struct Remove(std::path::PathBuf);
     impl Drop for Remove {
         fn drop(&mut self) {
@@ -66,7 +72,13 @@ pub fn build(store: &Store, profile_name: &str, db_path: &Path) -> Result<Vec<u8
     }
     let file = Remove(db_path.with_extension("phone-copy"));
     let _ = std::fs::remove_file(&file.0); // left behind only if the app was stopped mid-copy
-    store.export_phone_copy(&file.0)?;
+    let editable = sync.is_some() && PHONE_EDITING_ENABLED;
+    match sync {
+        Some(identity) => {
+            store.export_sync_copy(&file.0, identity, editable)?;
+        }
+        None => store.export_phone_copy(&file.0)?,
+    }
     let database = std::fs::read(&file.0).map_err(|e| e.to_string())?;
     if database.len() > LIMIT {
         return Err("the database is too large to send".into());
@@ -78,7 +90,7 @@ pub fn build(store: &Store, profile_name: &str, db_path: &Path) -> Result<Vec<u8
         None
     };
     let schema = store.schema_user_version().map_err(|e| e.to_string())?;
-    Ok(encode(profile_name, schema, key_file.as_deref(), &database))
+    Ok(encode(profile_name, schema, key_file.as_deref(), &database, editable))
 }
 
 #[cfg(test)]
@@ -87,7 +99,7 @@ mod tests {
 
     #[test]
     fn a_copy_arrives_as_it_was_sent_and_damage_is_refused() {
-        let bytes = encode("Main", 12, Some(b"key file"), b"database bytes");
+        let bytes = encode("Main", 12, Some(b"key file"), b"database bytes", false);
         let copy = decode(&bytes).unwrap();
         assert_eq!((copy.profile_name.as_str(), copy.schema_version), ("Main", 12));
         assert_eq!(copy.key_file.as_deref(), Some(&b"key file"[..]));
@@ -110,7 +122,7 @@ mod tests {
         let store = Store::open(&path).unwrap();
         let before = std::fs::read_dir(&dir).unwrap().count();
 
-        let copy = decode(&build(&store, "Main", &path).unwrap()).unwrap();
+        let copy = decode(&build(&store, "Main", &path, None).unwrap()).unwrap();
         assert!(copy.key_file.is_none());
         assert!(copy.database.starts_with(b"SQLite format 3"));
         assert_eq!(copy.schema_version, store.schema_user_version().unwrap());

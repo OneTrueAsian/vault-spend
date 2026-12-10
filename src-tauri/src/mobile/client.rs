@@ -52,7 +52,8 @@ pub enum Route {
     Complete { body: String },
     Status,
     Snapshot { id: String },
-    Copy { id: String },
+    Copy { id: String, held: Option<String> },
+    Changes { id: String, body: String, csrf: String },
     Logout { csrf: String },
 }
 
@@ -117,7 +118,7 @@ impl Route {
             ("/api/logout", Some(body), Some(csrf)) if body == "{}" && hex(&csrf, 64) => Self::Logout { csrf },
             (path, None, None) => match (path.strip_prefix("/api/snapshot/"), path.strip_prefix("/api/copy/")) {
                 (Some(id), _) if hex(id, 64) => Self::Snapshot { id: id.into() },
-                (_, Some(id)) if hex(id, 64) => Self::Copy { id: id.into() },
+                (_, Some(id)) if hex(id, 64) => Self::Copy { id: id.into(), held: None },
                 _ => return Err(ClientError::RouteNotAllowed),
             },
             _ => return Err(ClientError::RouteNotAllowed),
@@ -131,7 +132,8 @@ impl Route {
             Self::Complete { .. } => "/api/pair/complete".into(),
             Self::Status => "/api/status".into(),
             Self::Snapshot { id } => format!("/api/snapshot/{id}"),
-            Self::Copy { id } => format!("/api/copy/{id}"),
+            Self::Copy { id, .. } => format!("/api/copy/{id}"),
+            Self::Changes { id, .. } => format!("/api/sync/{id}"),
             Self::Logout { .. } => "/api/logout".into(),
         }
     }
@@ -143,6 +145,7 @@ impl Route {
             Self::Snapshot { .. } => 16 * 1024 * 1024,
             // The database plus its short description.
             Self::Copy { .. } => crate::mobile::copy::LIMIT + 65_536,
+            Self::Changes { .. } => crate::mobile::sync::MAX_UPLOAD,
             _ => 4096,
         }
     }
@@ -249,7 +252,8 @@ pub async fn send(computer: &Computer, token: Option<&str>, route: Route) -> Res
         .no_proxy()
         .https_only(true)
         .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(16))
+        // The computer backs up and applies before it answers.
+        .timeout(Duration::from_secs(if matches!(route, Route::Changes { .. }) { 75 } else { 16 }))
         .build()
         .map_err(unreachable)?;
     let url = format!("{origin}{}", route.path());
@@ -260,6 +264,12 @@ pub async fn send(computer: &Computer, token: Option<&str>, route: Route) -> Res
             .header("Content-Type", "application/json")
             .header("X-Vault-CSRF", csrf)
             .body("{}"),
+        Route::Changes { body, csrf, .. } => client
+            .post(url)
+            .header("Content-Type", "application/json")
+            .header("X-Vault-CSRF", csrf)
+            .body(body.clone()),
+        Route::Copy { held: Some(held), .. } => client.get(url).header("X-Vault-Copy", held),
         Route::Status | Route::Snapshot { .. } | Route::Copy { .. } => client.get(url),
     };
     request = request.header("Origin", &origin).header("X-Vault-Request", "1");

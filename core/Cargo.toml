@@ -3,6 +3,10 @@ name = "budget_core"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+# Developer switch for phone editing on practice data. Refused in release builds.
+phone-editing = []
+
 [dependencies]
 ring = "0.17"
 csv = "1"

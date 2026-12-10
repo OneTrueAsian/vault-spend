@@ -1737,7 +1737,7 @@ fn every_place_that_writes_a_saved_balance_is_known_so_a_new_writer_cannot_bypas
                 if path.file_name().unwrap() != "tests" {
                     walk(&path, out);
                 }
-            } else if path.extension().is_some_and(|e| e == "rs") {
+            } else if path.extension().is_some_and(|e| e == "rs") && !path.file_name().unwrap().to_string_lossy().ends_with("tests.rs") {
                 let text = std::fs::read_to_string(&path).unwrap();
                 if [
                     "INSERT INTO balance_resets",

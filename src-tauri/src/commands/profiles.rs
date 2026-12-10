@@ -403,6 +403,8 @@ pub fn delete_profile(
     // Revoke before removing the registry entry: an I/O failure must never leave old grants
     // able to match a later profile with a reused internal ID.
     mobile.devices.remove_profile(&id)?;
+    // A later profile under the same id starts with nothing admitted.
+    mobile.admission.forget(&id)?;
     let currently_open = runtime.status() == crate::runtime::RuntimeStatus::Open;
     let mut result = Ok(());
     device.update(|settings| {

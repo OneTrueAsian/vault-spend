@@ -21,20 +21,27 @@ afterEach(() => {
 });
 
 test("a copy from the computer says it is view only and how old it is", async () => {
-  invoke.mockResolvedValue("2026-12-08 20:15:00");
+  invoke.mockImplementation(async (command: string) => (command === "phone_copy_date" ? "2026-12-08 20:15:00" : false));
   await act(async () => root.render(<ViewOnlyNotice />));
   expect(container.textContent).toContain("View only");
   expect(container.textContent).toContain("Dec 8");
 });
 
 test("the phone's own data shows no notice", async () => {
-  invoke.mockResolvedValue(null);
+  invoke.mockImplementation(async (command: string) => (command === "phone_copy_date" ? null : false));
   await act(async () => root.render(<ViewOnlyNotice />));
   expect(container.textContent).toBe("");
 });
 
+test("a copy that sends changes back says so instead of view only", async () => {
+  invoke.mockImplementation(async (command: string) => (command === "phone_copy_date" ? null : true));
+  await act(async () => root.render(<ViewOnlyNotice />));
+  expect(container.textContent).toContain("Changes made here go to your computer when you sync");
+  expect(container.textContent).not.toContain("View only");
+});
+
 test("a refused change is explained in plain words", () => {
   expect(errorMessage("attempt to write a readonly database")).toBe(
-    "This is a view-only copy from your computer. Make changes on your computer, then get your data again.",
+    "This can't be changed on this phone yet. Make the change on your computer, then sync.",
   );
 });

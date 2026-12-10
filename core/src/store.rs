@@ -83,6 +83,7 @@ pub use self::ask_vault::{
 pub use self::reports::{AccountContributionDelta, CategoryMonthAmount, DailySpendAmount, NetWorthBreakdown};
 mod mobile_snapshot;
 mod phone_copy;
+pub use self::phone_copy::PHONE_EDITING_ENABLED;
 pub mod sync;
 pub use self::mobile_snapshot::{
     MOBILE_REFRESH_INTERVAL, MobileRefreshDenied, MobileSnapshotContext, MobileSnapshotError, MobileSnapshotRefreshGate, MobileSnapshotRefreshPermit,
@@ -323,6 +324,8 @@ pub struct Store {
     conn: Connection,
     strict_saved_balance_effects: std::cell::Cell<bool>,
     saved_balance_review: std::cell::RefCell<Option<sync::SavedBalanceReview>>,
+    /// Accounts the person agreed to change without recalculating a saved balance.
+    accepted_balance_reviews: std::cell::RefCell<Vec<i64>>,
     failed_write_cleanup: std::cell::Cell<bool>,
     anomaly_cache: Box<std::cell::RefCell<Option<AnomalyCache>>>,
     /// Where to append a human-readable line for every account-affecting
@@ -395,6 +398,7 @@ impl Store {
             activity_log_path,
             strict_saved_balance_effects: std::cell::Cell::new(false),
             saved_balance_review: std::cell::RefCell::new(None),
+            accepted_balance_reviews: std::cell::RefCell::new(Vec::new()),
             failed_write_cleanup: std::cell::Cell::new(false),
             db_key: None,
             anomaly_cache: Box::new(std::cell::RefCell::new(None)),
@@ -410,6 +414,7 @@ impl Store {
             activity_log_path: None,
             strict_saved_balance_effects: std::cell::Cell::new(false),
             saved_balance_review: std::cell::RefCell::new(None),
+            accepted_balance_reviews: std::cell::RefCell::new(Vec::new()),
             failed_write_cleanup: std::cell::Cell::new(false),
             db_key: None,
             anomaly_cache: Box::new(std::cell::RefCell::new(None)),

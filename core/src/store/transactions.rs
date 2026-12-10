@@ -954,6 +954,32 @@ impl Store {
         Ok(())
     }
 
+    /// How many transactions an account holds, deleted ones included.
+    pub fn transaction_count_for_account(&self, account_id: i64) -> rusqlite::Result<usize> {
+        let count: i64 = self
+            .conn
+            .query_row("SELECT COUNT(*) FROM transactions WHERE account_id=?1", [account_id], |row| row.get(0))?;
+        Ok(count as usize)
+    }
+
+    /// How many transactions are filed under a category.
+    pub fn transaction_count_for_category(&self, category: &str) -> rusqlite::Result<usize> {
+        let count: i64 = self
+            .conn
+            .query_row("SELECT COUNT(*) FROM transactions WHERE category=?1 COLLATE NOCASE", [category], |row| {
+                row.get(0)
+            })?;
+        Ok(count as usize)
+    }
+
+    /// One transaction's tags.
+    pub fn transaction_tags(&self, id: i64) -> rusqlite::Result<Vec<String>> {
+        let mut query = self
+            .conn
+            .prepare("SELECT tag FROM transaction_tags WHERE transaction_id=?1 ORDER BY tag COLLATE NOCASE, tag")?;
+        query.query_map([id], |row| row.get(0))?.collect()
+    }
+
     /// Every distinct tag in use across any transaction, alphabetically —
     /// powers autocomplete when adding a new tag; there's no separate
     /// master tag list to manage. Joins back to `transactions` (rather

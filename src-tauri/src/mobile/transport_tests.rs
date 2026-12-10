@@ -752,7 +752,7 @@ impl crate::mobile::api::Routes for PairingOnly {
                 .unwrap_or_default();
             if let Some(opaque) = path.strip_prefix("/api/copy/") {
                 let (status, bytes) = match self.0.authorize_copy(&token, opaque, now) {
-                    Ok(profile) => (200, crate::mobile::copy::encode(&profile, 1, None, b"database bytes")),
+                    Ok(profile) => (200, crate::mobile::copy::encode(&profile, 1, None, b"database bytes", false)),
                     Err(error) => (403, serde_json::json!({ "error": error }).to_string().into_bytes()),
                 };
                 let (parts, _) = reply_with(status).into_parts();
@@ -865,7 +865,7 @@ fn an_approved_app_downloads_the_open_profile() {
     let now = || chrono::Utc::now().timestamp();
     let code = devices.begin_app(now()).unwrap();
     tokio::runtime::Runtime::new().unwrap().block_on(async {
-        assert!(phone.fetch_copy().await.is_err(), "nothing to fetch before pairing");
+        assert!(phone.fetch_copy(None).await.is_err(), "nothing to fetch before pairing");
         phone
             .begin(
                 PairingText {
@@ -880,9 +880,117 @@ fn an_approved_app_downloads_the_open_profile() {
         devices.decide(&request.id, Some(vec!["main".into()]), now()).unwrap();
         phone.check().await.unwrap();
 
-        let copy = phone.fetch_copy().await.unwrap();
+        let copy = phone.fetch_copy(None).await.unwrap();
         assert_eq!(copy.profile_name, "main");
         assert_eq!(copy.database, b"database bytes");
+    });
+    running.stop();
+}
+
+/// Status and the upload route over a real connection, with the real apply behind them. The desktop's
+/// own header, session and profile checks are in `api.rs` and need the running app.
+struct ChangesOnly {
+    devices: Arc<Devices>,
+    pair: Arc<Mutex<crate::mobile::sync::tests::Pair>>,
+    /// Applies the changes but answers with a failure, like a reply that never arrives.
+    lose_reply: Arc<std::sync::atomic::AtomicBool>,
+}
+impl crate::mobile::api::Routes for ChangesOnly {
+    fn respond(
+        &self,
+        request: hyper::Request<hyper::body::Incoming>,
+        _host: String,
+        _origin: String,
+        installation: String,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = hyper::Response<crate::mobile::api::Delivery>> + Send + '_>> {
+        use crate::mobile::api::Delivery;
+        Box::pin(async move {
+            use http_body_util::BodyExt;
+            let path = request.uri().path().to_owned();
+            let now = chrono::Utc::now().timestamp();
+            let token = request
+                .headers()
+                .get("cookie")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.split_once('='))
+                .map(|(_, v)| v.to_owned())
+                .unwrap_or_default();
+            let json = |status: u16, value: serde_json::Value| reply_with(status).map(|_| Delivery::plain(value.to_string().into()));
+            if path.starts_with("/api/pair/") {
+                return PairingOnly(self.devices.clone()).respond(request, _host, _origin, installation).await;
+            }
+            if path == "/api/status" {
+                let opaque = self.devices.grant_for(&token, "main", now).unwrap().opaque;
+                return json(
+                    200,
+                    serde_json::json!({"profiles":[{"id":opaque,"refreshable":true}],"csrf":"d".repeat(64)}),
+                );
+            }
+            let opaque = path.strip_prefix("/api/sync/").unwrap().to_owned();
+            assert_eq!(request.headers()["x-vault-csrf"], "d".repeat(64));
+            let bytes = request.into_body().collect().await.unwrap().to_bytes();
+            let upload: crate::mobile::sync::Upload = serde_json::from_slice(&bytes).unwrap();
+            let Ok((internal, _)) = self.devices.authorize_write(&token, &opaque, now) else {
+                return json(403, serde_json::json!({"error":"sync_not_allowed"}));
+            };
+            let pair = self.pair.lock().unwrap();
+            // The pair was admitted for the device id "phone".
+            let sender = crate::mobile::sync::Sender {
+                profile_id: &internal,
+                db_path: &pair.db,
+                device_id: "phone",
+            };
+            let reply = crate::mobile::sync::apply(&pair.mac, &pair.admission, &sender, &upload.entries, &upload.choices, || Ok(())).unwrap();
+            if self.lose_reply.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                return json(503, serde_json::json!({"error":"mobile_refresh_unavailable"}));
+            }
+            json(200, serde_json::to_value(reply).unwrap())
+        })
+    }
+    fn cancel(&self) {}
+}
+
+#[test]
+fn a_phone_change_reaches_the_computer_once_even_when_the_reply_is_lost() {
+    use crate::mobile::client::PairingText;
+    use crate::mobile::pairing::Phone;
+    let devices = test_devices();
+    let pair = crate::mobile::sync::tests::Pair::new("transport");
+    pair.add("add-one");
+    let pair = Arc::new(Mutex::new(pair));
+    let lose_reply = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let routes = ChangesOnly {
+        devices: devices.clone(),
+        pair: pair.clone(),
+        lose_reply: lose_reply.clone(),
+    };
+    let (running, computer) = app_server_with(chrono::Utc::now().timestamp(), false, Arc::new(routes));
+    let phone = Phone::new(Arc::new(MemorySecrets::default()));
+    let now = || chrono::Utc::now().timestamp();
+    let code = devices.begin_app(now()).unwrap();
+    let pending = || crate::mobile::sync::pending(&pair.lock().unwrap().phone).unwrap();
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        phone.begin(PairingText { computer, code }, "My phone").await.unwrap();
+        let request = devices.pending(now()).remove(0);
+        devices.decide(&request.id, Some(vec!["main".into()]), now()).unwrap();
+        phone.check().await.unwrap();
+
+        let refused = phone.send_changes(pending(), vec![]).await.unwrap_err();
+        assert!(refused.to_string().contains("isn't accepting changes"), "{refused}");
+        assert_eq!(pair.lock().unwrap().count(), 0);
+
+        let id = devices.list().unwrap()[0]["id"].as_str().unwrap().to_owned();
+        devices.set_may_write(&id, true).unwrap();
+        lose_reply.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert!(phone.send_changes(pending(), vec![]).await.is_err());
+        assert_eq!(pair.lock().unwrap().count(), 1, "applied, though the phone never heard");
+        assert_eq!(pending().len(), 1, "still waiting on the phone");
+
+        let reply = phone.send_changes(pending(), vec![]).await.unwrap();
+        let guard = pair.lock().unwrap();
+        assert!(crate::mobile::sync::acknowledge(&guard.phone, &reply).unwrap().is_empty());
+        assert_eq!(guard.count(), 1);
+        assert!(crate::mobile::sync::pending(&guard.phone).unwrap().is_empty());
     });
     running.stop();
 }

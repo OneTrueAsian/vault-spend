@@ -3,6 +3,7 @@
 //! `devices` (pairing and grants), `copy` (a whole profile for the phone app), `discovery` and `secrets`. The Tauri command adapters over these
 //! stay in `mobile_commands.rs`.
 
+pub(crate) mod admission;
 pub(crate) mod api;
 pub(crate) mod bootstrap;
 pub(crate) mod certificates;
@@ -20,3 +21,4 @@ pub(crate) mod pairing;
 pub(crate) mod race;
 pub(crate) mod secrets;
 pub(crate) mod server;
+pub(crate) mod sync;
