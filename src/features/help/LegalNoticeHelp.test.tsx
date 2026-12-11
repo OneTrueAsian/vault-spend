@@ -39,9 +39,9 @@ describe("LegalNoticeHelp", () => {
 
     await mount();
 
-    expect(bundledLegalNotice.version).toBe("2026-10-05");
-    expect(container.textContent).toContain("Version Oct 5, 2026.");
-    expect(container.textContent).not.toContain("2026-10-05");
+    expect(bundledLegalNotice.version).toBe("2026-12-10");
+    expect(container.textContent).toContain("Version Dec 10, 2026.");
+    expect(container.textContent).not.toContain("2026-12-10");
     expect(container.textContent).toContain("Limitation of Liability");
     expect(container.textContent).toContain("fonts.googleapis.com");
   });

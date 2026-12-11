@@ -1,5 +1,5 @@
 //! One profile on its way to the phone: a short description followed by the database file.
-use budget_core::store::{sync::SyncCopyIdentity, Store, PHONE_EDITING_ENABLED};
+use budget_core::store::{sync::SyncCopyIdentity, Store};
 use sha2::{Digest, Sha256};
 use std::path::Path;
 
@@ -72,7 +72,8 @@ pub fn build(store: &Store, profile_name: &str, db_path: &Path, sync: Option<Syn
     }
     let file = Remove(db_path.with_extension("phone-copy"));
     let _ = std::fs::remove_file(&file.0); // left behind only if the app was stopped mid-copy
-    let editable = sync.is_some() && PHONE_EDITING_ENABLED;
+                                           // A scope is only issued to a phone that may make changes.
+    let editable = sync.is_some();
     match sync {
         Some(identity) => {
             store.export_sync_copy(&file.0, identity, editable)?;
@@ -127,5 +128,13 @@ mod tests {
         assert!(copy.database.starts_with(b"SQLite format 3"));
         assert_eq!(copy.schema_version, store.schema_user_version().unwrap());
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), before);
+    }
+
+    /// Phone editing ships in every build: a copy issued for a phone that may make changes accepts them.
+    #[test]
+    fn a_copy_issued_for_a_phone_that_may_make_changes_can_be_edited() {
+        let pair = crate::mobile::sync::tests::Pair::new("copy-editable");
+        let identity = pair.phone.issued_sync_scope().unwrap().unwrap().identity;
+        assert!(decode(&build(&pair.mac, "Home", &pair.db, Some(identity)).unwrap()).unwrap().editable);
     }
 }

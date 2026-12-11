@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import raw from "../../../docs/LEGAL-NOTICE.md?raw";
+import helpSource from "../../HelpView.tsx?raw";
+import settingsSource from "../../mobile/MobileSettings.tsx?raw";
 import { parseLegalNotice, parseInline } from "./legalNotice";
 
 const sample = [
@@ -110,5 +112,17 @@ describe("parseInline", () => {
 
   it("returns plain text as one piece", () => {
     expect(parseInline("just words")).toEqual([{ kind: "text", text: "just words" }]);
+  });
+});
+
+describe("what is said about phones", () => {
+  // A browser's snapshot is read-only; the phone app can send changes once the computer allows it.
+  it.each([
+    ["the legal notice", raw],
+    ["Help", helpSource],
+    ["the phone settings card", settingsSource],
+  ])("%s says the phone app can make changes if you allow it", (_, source) => {
+    expect(source).toContain("only if you allow");
+    expect(source).not.toMatch(/phones (can save|receive) read-only|Take a saved, read-only/);
   });
 });

@@ -81,7 +81,7 @@ pub fn mobile_cancel_pairing(app: tauri::AppHandle) {
 pub fn mobile_list_devices(app: tauri::AppHandle) -> Result<Vec<serde_json::Value>, String> {
     let mut devices = app.state::<crate::mobile::api::MobileAccess>().devices.list()?;
     for device in &mut devices {
-        device["canAllowChanges"] = (budget_core::store::PHONE_EDITING_ENABLED && device["fullCopy"] == true).into();
+        device["canAllowChanges"] = (device["fullCopy"] == true).into();
     }
     Ok(devices)
 }
@@ -89,12 +89,9 @@ pub fn mobile_list_devices(app: tauri::AppHandle) -> Result<Vec<serde_json::Valu
 pub fn mobile_revoke_device(app: tauri::AppHandle, id: String) -> Result<(), String> {
     app.state::<crate::mobile::api::MobileAccess>().devices.revoke(&id)
 }
-/// A separate approval from taking a copy. Can only be switched on once phone editing is available.
+/// A separate approval from taking a copy.
 #[tauri::command]
 pub fn mobile_set_write_access(app: tauri::AppHandle, id: String, allowed: bool) -> Result<(), String> {
-    if allowed && !budget_core::store::PHONE_EDITING_ENABLED {
-        return Err("Making changes on a phone isn't available yet.".into());
-    }
     app.state::<crate::mobile::api::MobileAccess>().devices.set_may_write(&id, allowed)
 }
 #[tauri::command]

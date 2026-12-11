@@ -19,8 +19,6 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [features]
-# Developer switch for phone editing on practice data. Refused in release builds.
-phone-editing = ["budget_core/phone-editing"]
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon"] }

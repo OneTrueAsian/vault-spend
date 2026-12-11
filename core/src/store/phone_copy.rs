@@ -6,12 +6,6 @@ use std::path::Path;
 const VIEW_ONLY: &str = "view_only_copy";
 const RECORDS_CHANGES: &str = "phone_records_changes";
 
-/// Turned on only once every editing action can be recorded and replayed. Until then no phone can be
-/// allowed to make changes and every copy is view only.
-pub const PHONE_EDITING_ENABLED: bool = cfg!(feature = "phone-editing");
-#[cfg(all(feature = "phone-editing", not(debug_assertions)))]
-compile_error!("phone editing is a developer switch for practice data until it is finished");
-
 impl Store {
     /// A new file holding this database as the phone should get it: protected the same way, with the
     /// live-price key left behind. Never overwrites, and leaves nothing behind if it fails.

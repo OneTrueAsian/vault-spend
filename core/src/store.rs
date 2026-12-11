@@ -83,7 +83,6 @@ pub use self::ask_vault::{
 pub use self::reports::{AccountContributionDelta, CategoryMonthAmount, DailySpendAmount, NetWorthBreakdown};
 mod mobile_snapshot;
 mod phone_copy;
-pub use self::phone_copy::PHONE_EDITING_ENABLED;
 pub mod sync;
 pub use self::mobile_snapshot::{
     MOBILE_REFRESH_INTERVAL, MobileRefreshDenied, MobileSnapshotContext, MobileSnapshotError, MobileSnapshotRefreshGate, MobileSnapshotRefreshPermit,

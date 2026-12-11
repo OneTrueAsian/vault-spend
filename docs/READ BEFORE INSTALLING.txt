@@ -18,7 +18,9 @@ That's it — install and open the app as normal from there.
 One more thing worth knowing: Vault Spend runs entirely on your own
 computer. There's no online account and no cloud sync. Main financial data
 stays in independent profile files on your computer. If you enable mobile
-snapshots, approved phones can save read-only copies over your private network.
+snapshots, approved phones can save copies over your private network. A
+browser's copy is read-only. The phone app can change your computer's data
+only if you allow changes from that phone.
 Text uses local fonts. The app does make a few small internet requests
 (a check on GitHub for a newer version, and live prices only if you turn
 them on); none of them sends your financial data. The legal notice, LEGAL-NOTICE.md
