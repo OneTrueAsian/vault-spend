@@ -13,6 +13,7 @@ import { HelpLink } from "../../shared/ui/HelpLink";
 import type { Tab } from "../../shared/native/appTypes";
 import { hiddenAccountCount } from "../../shared/lib/hiddenAccounts";
 import { STALE_ACCOUNT_DAYS } from "../dashboard/needsAttention";
+import { isPhone } from "../../shared/lib/isPhone";
 
 /** Lets a user override the type-guessed icon (`icons/accountIcons.tsx`)
  * with an explicit choice — floats below the type badge that opens it
@@ -51,9 +52,10 @@ function AccountIconPicker({
  * "balance". */
 type EditingBalance = { id: number; value: string; mode: "balance" | "limit" };
 
-/** The account types Account details can reconcile against a statement (AccountDetailView). */
+/** The account types Account details can reconcile against a statement (AccountDetailView). That is done
+ * on the computer, so a phone offers none. */
 function canReconcile(accountType: string): boolean {
-  return accountType === "checking" || accountType === "savings";
+  return !isPhone() && (accountType === "checking" || accountType === "savings");
 }
 
 /** Every stat on this page that can be clicked open to show what makes it

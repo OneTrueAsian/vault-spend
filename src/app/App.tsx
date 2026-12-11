@@ -1,6 +1,7 @@
 import { useProfileActions } from "../features/profiles/useProfileActions";
 import { isPhone } from "../shared/lib/isPhone";
 import { usePhoneCopy } from "../shared/lib/usePhoneCopy";
+import { notifyDataWrite } from "../askVault/common/dataWriteEvents";
 import { listen } from "@tauri-apps/api/event";
 import { ViewOnlyNotice } from "../mobile/ViewOnlyNotice";
 import { AutoSync } from "../mobile/AutoSync";
@@ -1605,6 +1606,8 @@ function App({
   // A phone's changes land on this computer while the page is open, so read everything again.
   useEffect(() => {
     const reload = () => {
+      // No command ran on this computer, so an open illustration has to be told.
+      notifyDataWrite("phone-changes-applied");
       for (const read of [refresh, refreshBuckets, refreshRecurring, refreshRecurringTotals, refreshHoldings, refreshAssets])
         read().catch((e) => setStatus(errorMessage(e)));
     };

@@ -10,7 +10,6 @@ mod resolve;
 mod rest;
 mod schema;
 mod setup;
-mod statement;
 mod validation;
 use super::Store;
 pub use model::*;

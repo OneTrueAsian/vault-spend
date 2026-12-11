@@ -86,7 +86,7 @@ pub struct SetupImportResult {
 }
 
 const KNOWN_ACCOUNT_TYPES: [&str; 6] = ["checking", "savings", "credit", "loan", "investment", "other"];
-const KNOWN_BUDGET_GROUPS: [&str; 4] = ["income", "fixed", "flexible", "nonmonthly"];
+pub(crate) const KNOWN_BUDGET_GROUPS: [&str; 4] = ["income", "fixed", "flexible", "nonmonthly"];
 
 pub fn load_setup_csv(path: impl AsRef<Path>) -> std::io::Result<SetupImportResult> {
     let text = std::fs::read_to_string(path)?;

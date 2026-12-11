@@ -48,6 +48,17 @@ describe("account rows", () => {
     const labels = [...document.querySelectorAll(".row-menu-panel [role=menuitem]")].map(i => i.textContent);
     expect(labels).toEqual(["Details", "Edit", "Hide", "Delete"]);
   });
+  it("offers no statement reconciliation on a phone", () => {
+    const labels = () => [...document.querySelectorAll(".row-menu-panel [role=menuitem]")].map(i => i.textContent);
+    act(() => card().querySelector<HTMLButtonElement>("[data-row-menu]")!.click());
+    expect(labels()).toContain("Reconcile with a statement");
+    act(() => root.unmount()); root = createRoot(host);
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X)");
+    act(() => root.render(<AccountsView {...props} />));
+    act(() => card().querySelector<HTMLButtonElement>("[data-row-menu]")!.click());
+    expect(labels()).toEqual(["Details", "Edit", "Hide", "Delete"]);
+    vi.restoreAllMocks();
+  });
   it("Delete asks first, in the account dialog, before deleting", () => {
     const onDeleteAccount = vi.fn();
     act(() => root.render(<AccountsView {...props} onDeleteAccount={onDeleteAccount} />));

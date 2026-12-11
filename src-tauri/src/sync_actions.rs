@@ -231,15 +231,15 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("daily_spending", Class::Read),
     ("list_account_transactions", Class::Read),
     ("reconcile_candidates", Class::Read),
-    ("set_transactions_cleared", Class::Synced),
+    ("set_transactions_cleared", Class::ComputerOnly),
     ("reconcile_status", Class::Read),
-    ("finish_reconciliation", Class::Synced),
+    ("finish_reconciliation", Class::ComputerOnly),
     ("last_reconciliation", Class::Read),
     ("read_statement", Class::Read),
     ("review_statement", Class::Read),
     ("statement_lines", Class::Read),
-    ("teach_statement_layout", Class::DeviceOnly),
-    ("finish_statement_reconciliation", Class::Synced),
+    ("teach_statement_layout", Class::ComputerOnly),
+    ("finish_statement_reconciliation", Class::ComputerOnly),
     ("cancel_statement_review", Class::DeviceOnly),
     ("list_statement_layouts", Class::Read),
     ("rename_statement_layout", Class::ComputerOnly),
@@ -410,15 +410,8 @@ mod tests {
     #[test]
     fn synced_commands_record_their_change_and_no_others_do() {
         let bodies = bodies();
-        // These two record in a helper the command calls, which other code shares.
-        let helpers = [
-            ("commit_import_for(", include_str!("commands/import.rs"), "phone::import("),
-            (
-                "finish_statement_reconciliation_for(",
-                include_str!("commands/statements.rs"),
-                "phone::finish_statement(",
-            ),
-        ];
+        // This one records in a helper the command calls, which other code shares.
+        let helpers = [("commit_import_for(", include_str!("commands/import.rs"), "phone::import(")];
         let records = |name: &str| {
             bodies.get(name).is_some_and(|body| {
                 body.contains("phone::") || helpers.iter().any(|(call, file, record)| body.contains(call) && file.contains(record))
@@ -440,7 +433,14 @@ mod tests {
     #[test]
     fn what_is_unlisted_or_belongs_to_the_computer_is_refused_on_the_phone() {
         assert!(refusal_on_phone("some_command_added_later").is_some());
-        for name in ["restore_backup", "change_password", "refresh_live_prices", "rename_statement_layout"] {
+        for name in [
+            "restore_backup",
+            "change_password",
+            "refresh_live_prices",
+            "rename_statement_layout",
+            "finish_reconciliation",
+            "finish_statement_reconciliation",
+        ] {
             assert!(refusal_on_phone(name).is_some(), "{name}");
         }
         for name in [
@@ -448,7 +448,6 @@ mod tests {
             "commit_import",
             "commit_holding_import",
             "commit_setup_import",
-            "finish_statement_reconciliation",
             "create_asset",
             "save_rule",
             "phone_sync",

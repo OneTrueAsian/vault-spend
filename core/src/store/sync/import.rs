@@ -80,16 +80,16 @@ fn holdings<R>(plan: &PlanAction<R>) -> Result<Vec<HoldingInput>, SyncError> {
 }
 
 pub(super) fn title<R>(plan: &PlanAction<R>) -> String {
-    match plan.op {
-        PlanOp::SetupImport => return "Import: setup file".into(),
-        PlanOp::StatementFinish => return "Statement reconciliation".into(),
-        _ => {}
+    if plan.op == PlanOp::SetupImport {
+        return "Import: setup file".into();
     }
     let what = match plan.op {
-        PlanOp::HoldingImport => "holdings",
-        _ => "transactions",
+        PlanOp::HoldingImport => "holding",
+        _ => "transaction",
     };
-    format!("Import: {} {what}", row_count(plan))
+    let count = row_count(plan);
+    let s = if count == 1 { "" } else { "s" };
+    format!("Import: {count} {what}{s}")
 }
 
 fn outputs(entity: SyncEntity, ids: impl Iterator<Item = Result<i64, SyncError>>) -> Result<Vec<SyncOutput>, SyncError> {
@@ -226,10 +226,8 @@ impl Store {
     }
 
     pub(super) fn import_already_there(&self, plan: &PlanAction<i64>) -> Result<u32, SyncError> {
-        match plan.op {
-            PlanOp::SetupImport => return self.setup_already_there(plan),
-            PlanOp::StatementFinish => return self.statement_already_there(plan),
-            _ => {}
+        if plan.op == PlanOp::SetupImport {
+            return self.setup_already_there(plan);
         }
         let there = match plan.op {
             PlanOp::HoldingImport => self.holdings_there(plan.reference(PlanRole::Account)?, &holdings(plan)?)?,
@@ -244,7 +242,6 @@ impl Store {
         match plan.op {
             PlanOp::HoldingImport => return self.execute_holding_import(plan, skip, now),
             PlanOp::SetupImport => return self.execute_setup(plan, skip),
-            PlanOp::StatementFinish => return self.execute_statement(plan, now),
             _ => {}
         }
         let wire = wire(plan)?;
@@ -334,14 +331,6 @@ impl Store {
 
     /// The choose screen's one line for a held import.
     pub(super) fn import_rows(&self, plan: &PlanAction<i64>) -> Vec<SyncConflictRow> {
-        if plan.op == PlanOp::StatementFinish {
-            return vec![SyncConflictRow {
-                label: "Reconciliation".into(),
-                phone: "Reconcile".into(),
-                computer: "Not reconciled".into(),
-                money: false,
-            }];
-        }
         if plan.op == PlanOp::SetupImport {
             return vec![SyncConflictRow {
                 label: "Setup file".into(),

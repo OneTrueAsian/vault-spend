@@ -8,7 +8,7 @@ use budget_core::store::sync::{
     FieldChange, LocalTransactionAction, PlanAction, PlanOp, PlanRole, SyncError, SyncHold, SyncOutput, SyncSplit, TransactionAction,
     TransactionDraft, TransactionPatch,
 };
-use budget_core::store::{ImportBatch, ImportBatchOutcome, RowCategory, SetupImportOutcome, StatementFinish, StatementFinished};
+use budget_core::store::{ImportBatch, ImportBatchOutcome, RowCategory, SetupImportOutcome};
 use rust_decimal::Decimal;
 
 type Recorded<T> = Result<Option<T>, String>;
@@ -112,25 +112,6 @@ pub(crate) fn import_setup(state: &AppState, data: &SetupImportResult, period: &
     let (import, outcome) = state.store.setup_import_plan(data, period).map_err(message)?;
     plan(state, import)?;
     Ok(Some(outcome))
-}
-
-/// A finished statement review. What the computer would refuse is refused here, in the same words.
-pub(crate) fn finish_statement(state: &AppState, finish: &StatementFinish) -> Recorded<StatementFinished> {
-    if !records(state)? {
-        return Ok(None);
-    }
-    let change = state.store.statement_plan(finish).map_err(message)?;
-    plan(state, change)?;
-    let reconciliation_id = state
-        .store
-        .latest_reconciliation(finish.account_id)
-        .map_err(|e| e.to_string())?
-        .ok_or("The reconciliation wasn't saved.")?;
-    Ok(Some(StatementFinished {
-        reconciliation_id,
-        added: finish.add.len(),
-        layout_id: None,
-    }))
 }
 
 /// Any planning change. Returns the new row's number for one that makes something, else zero.
@@ -324,27 +305,6 @@ pub(crate) fn account_move(
     }
     plan(state, change)?;
     Ok(Some(()))
-}
-
-/// Records a finished reconciliation, or says it doesn't balance without recording anything.
-pub(crate) fn reconcile(state: &AppState, req: &budget_core::store::FinishReconciliation) -> Recorded<bool> {
-    if !records(state)? {
-        return Ok(None);
-    }
-    let status = state
-        .store
-        .reconcile_status(req.account_id, req.statement_date, req.statement_start, req.statement_end)
-        .map_err(|e| e.to_string())?;
-    if status.difference != Some(Decimal::ZERO) {
-        return Ok(Some(false));
-    }
-    let change = on(PlanOp::ReconcileFinish, PlanRole::Account, req.account_id)
-        .set("date", req.statement_date)
-        .set("end", req.statement_end)
-        .maybe("start", req.statement_start)
-        .maybe("period_start", req.period_start);
-    plan(state, change)?;
-    Ok(Some(true))
 }
 
 /// Records a comparison setup. Rows it names that were made on this phone are renumbered at sync.
@@ -543,33 +503,6 @@ mod tests {
     }
 
     #[test]
-    fn a_reconciliation_is_recorded_only_when_it_balances() {
-        let pair = pair("reconcile");
-        let state = &pair.phone;
-        let account = state.store.find_account_by_name("Practice Checking").unwrap().unwrap();
-        let id = create_transaction(state, account, date(), "Coffee", money("-4.50"), None, None, None)
-            .unwrap()
-            .unwrap();
-        edit(state, &[id], || TransactionPatch {
-            cleared: Some(true),
-            ..Default::default()
-        })
-        .unwrap();
-        let request = |end: &str| budget_core::store::FinishReconciliation {
-            account_id: account,
-            period_start: None,
-            statement_date: date(),
-            statement_start: Some(money("100")),
-            statement_end: money(end),
-            source: budget_core::store::ReconcileSource::Manual,
-        };
-        assert_eq!(reconcile(state, &request("90")).unwrap(), Some(false));
-        assert_eq!(reconcile(state, &request("95.50")).unwrap(), Some(true));
-        pair.send();
-        assert!(pair.mac.last_balance_reconciliation(account).unwrap().is_some());
-    }
-
-    #[test]
     fn flipped_amounts_and_a_comparison_naming_a_new_account_arrive() {
         let pair = pair("flip");
         let state = &pair.phone;
@@ -670,55 +603,6 @@ mod tests {
         pair.send();
 
         assert!(pair.mac.find_account_by_name("Travel Pot").unwrap().is_some());
-    }
-
-    #[test]
-    fn a_statement_reconciled_on_the_phone_reconciles_the_computer() {
-        use crate::commands::statements::{finish_statement_reconciliation_for, read_statement_for, FinishDecisionsDto, ReadStatementArgs};
-        let pair = pair("statement");
-        let mut phone = AppState::open(pair.dir.join("phone.db")).unwrap();
-        let account = phone.store.find_account_by_name("Practice Checking").unwrap().unwrap();
-        let file = pair.dir.join("statement.csv");
-        std::fs::write(&file, "Date,Description,Amount\n2026-12-05,Corner Cafe,-4.50\n").unwrap();
-        let sessions = crate::statement_review::Sessions::default();
-        let review = read_statement_for(
-            &mut phone,
-            &sessions,
-            1,
-            ReadStatementArgs {
-                path: file.to_string_lossy().into_owned(),
-                account_id: account,
-                period_start: "2026-12-01".into(),
-                period_end: "2026-12-09".into(),
-            },
-        )
-        .unwrap()
-        .review
-        .unwrap();
-        let row = &review.rows[0];
-
-        let done = finish_statement_reconciliation_for(
-            &mut phone,
-            &sessions,
-            1,
-            &review.token,
-            FinishDecisionsDto {
-                add: vec![crate::commands::statements::AddDecision {
-                    row: row.index,
-                    date: row.date.clone(),
-                    description: row.description.clone(),
-                    amount: row.amount.clone(),
-                }],
-                starting_balance: Some("0".into()),
-                ending_balance: Some("-4.50".into()),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-
-        assert_eq!(done.added, 1);
-        assert_eq!(pair.send(), 1);
-        assert_eq!(pair.mac.last_balance_reconciliation(account).unwrap().map(|r| r.0), Some(date()));
     }
 
     #[test]

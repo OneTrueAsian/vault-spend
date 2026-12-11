@@ -227,7 +227,7 @@ export function SettingsView({
                 onSetShowBillNamesInReminders={onSetShowBillNamesInReminders}
               />
               <RulesManager categories={categories} onRulesApplied={onRulesApplied} onMessage={onMessage} />
-              {!phoneCopy && <StatementLayoutsSection onMessage={onMessage} />}
+              {!isPhone() && <StatementLayoutsSection onMessage={onMessage} />}
               {!phoneCopy && (
                 <LivePricesSection
                   settings={livePriceSettings}

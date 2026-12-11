@@ -31,6 +31,7 @@ mod retirement_stage_trace;
 mod runtime;
 mod startup;
 mod statement_review;
+#[cfg(any(mobile, test))]
 mod sync_actions;
 mod system_session;
 pub mod updater;
@@ -135,7 +136,11 @@ pub fn run() {
             app.manage(startup::LaunchStatus::new(default_dir.clone()));
             // Before anything opens the copy from the computer.
             #[cfg(mobile)]
-            for repair in [mobile::install::follow_data_folder, mobile::install::recover] {
+            for repair in [
+                mobile::install::follow_data_folder,
+                mobile::install::recover,
+                mobile::install::keep_copy_private,
+            ] {
                 if let Err(error) = repair(&config_path) {
                     eprintln!("{error}");
                 }

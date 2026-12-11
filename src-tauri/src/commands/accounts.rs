@@ -2,7 +2,7 @@
 
 use super::phone_record::{self as phone, on};
 use super::*;
-use budget_core::store::sync::{PlanAction, PlanOp, PlanRole, TransactionPatch};
+use budget_core::store::sync::{PlanAction, PlanOp, PlanRole};
 
 #[cfg(test)]
 mod tests;
@@ -366,14 +366,6 @@ pub fn reconcile_candidates(
 #[tauri::command]
 pub fn set_transactions_cleared(ids: Vec<i64>, cleared: bool, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
-    if phone::edit(&state, &ids, || TransactionPatch {
-        cleared: Some(cleared),
-        ..Default::default()
-    })?
-    .is_some()
-    {
-        return Ok(());
-    }
     state.store.set_transactions_cleared(&ids, cleared).map_err(|e| e.to_string())
 }
 
@@ -452,9 +444,6 @@ pub fn finish_reconciliation(
         statement_end: parse_amount(&statement_end)?,
         source: budget_core::store::ReconcileSource::Manual,
     };
-    if let Some(finished) = phone::reconcile(&state, &req)? {
-        return Ok(finished);
-    }
     state
         .store
         .finish_reconciliation(&req, chrono::Local::now().naive_local())

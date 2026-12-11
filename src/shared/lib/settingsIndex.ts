@@ -61,11 +61,12 @@ export const SETTING_ENTRIES: SettingEntry[] = [
   { id: "about", group: "about", card: "About Vault Spend", label: "About Vault Spend", description: "What Vault Spend is and who makes it.", keywords: "version legal independent open source" },
 ];
 
-/** The phone app has no tray, sign-in start, watched folder or second backup folder (null), and words
- * a few other settings its own way. */
+/** The phone app has no tray, sign-in start, watched folder, second backup folder or statement
+ * layouts (null), and words a few other settings its own way. */
 const ON_PHONE: Record<string, Partial<SettingEntry> | null> = {
   "folder-imports": null,
   "backup-copy": null,
+  "statement-layouts": null,
   "start-when-i-sign-in": null,
   "data-file": { description: "Save a copy of your data.", keywords: "export save copy" },
   "mobile-snapshots": { card: "Your computer", label: "Your computer", description: "Pair this phone with your computer.", keywords: "pair pairing code computer wifi mobile" },
@@ -75,7 +76,7 @@ const ON_PHONE: Record<string, Partial<SettingEntry> | null> = {
 };
 
 /** Cards a phone leaves out while it shows the computer's copy: each would only be refused there. */
-const NOT_ON_A_COPY = new Set(["data-file", "backups", "backup-history", "live-prices", "statement-layouts", "protection-leftovers"]);
+const NOT_ON_A_COPY = new Set(["data-file", "backups", "backup-history", "live-prices", "protection-leftovers"]);
 
 export function visibleSettings(phone = isPhone(), copy = false): SettingEntry[] {
   if (!phone) return SETTING_ENTRIES;

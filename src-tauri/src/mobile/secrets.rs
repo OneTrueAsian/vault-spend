@@ -12,8 +12,10 @@ pub trait SecretStore: Send + Sync {
 /// Holds what the system store last gave. macOS can ask for the login password on every Keychain
 /// read, and these keys are read on every phone request and status check, so one answer per run is kept.
 #[cfg(any(target_os = "macos", test))]
+type Answer = Result<Option<Zeroizing<Vec<u8>>>, String>;
+#[cfg(any(target_os = "macos", test))]
 #[derive(Default)]
-struct Remembered(std::sync::Mutex<Option<Result<Option<Zeroizing<Vec<u8>>>, String>>>);
+struct Remembered(std::sync::Mutex<Option<Answer>>);
 #[cfg(any(target_os = "macos", test))]
 impl Remembered {
     /// A refusal is kept too, so that saying no is not followed by the same question again.

@@ -136,6 +136,14 @@ fn cookie(response: &mut Response<Delivery>, token: &str, age: i64) {
         response.headers_mut().insert("Set-Cookie", value);
     }
 }
+/// What a phone is told when its credential isn't accepted. A phone list the computer couldn't read
+/// just now isn't the phone being unknown: told that, a person pairs again and loses unsent changes.
+fn turned_away(code: &str) -> Response<Delivery> {
+    if code == "mobile_registry_unavailable" {
+        return error(StatusCode::SERVICE_UNAVAILABLE, code);
+    }
+    error(StatusCode::UNAUTHORIZED, "mobile_access_denied")
+}
 fn token(request: &Request<Incoming>) -> Option<String> {
     if request.headers().get_all("cookie").iter().count() != 1 {
         return None;
@@ -313,7 +321,7 @@ pub async fn respond(
         .map(str::to_owned);
     let device = match access.devices.renew(&credential, &installation, now) {
         Ok(device) => device,
-        Err(_) => return error(StatusCode::UNAUTHORIZED, "mobile_access_denied"),
+        Err(code) => return turned_away(&code),
     };
     if route == "/api/status" {
         let profiles = match available_profiles(&app) {
@@ -430,8 +438,8 @@ async fn receive(
     bytes: &[u8],
     now: i64,
 ) -> Response<Delivery> {
-    if access.devices.renew(&credential, &installation, now).is_err() {
-        return error(StatusCode::UNAUTHORIZED, "mobile_access_denied");
+    if let Err(code) = access.devices.renew(&credential, &installation, now) {
+        return turned_away(&code);
     }
     if !PHONE_EDITING_ENABLED || access.devices.authorize_write(&credential, &opaque, now).is_err() {
         return error(StatusCode::FORBIDDEN, "sync_not_allowed");
@@ -514,6 +522,7 @@ fn valid_session(app: &tauri::AppHandle, access: &MobileAccess, token: &str, opa
     }
     Ok(())
 }
+#[allow(clippy::too_many_arguments)]
 fn project(
     app: &tauri::AppHandle,
     token: &str,
@@ -603,6 +612,11 @@ mod tests {
         };
         allowed.store(false, Ordering::SeqCst);
         assert!(delivery.collect().await.is_err());
+    }
+    #[test]
+    fn a_phone_list_that_cannot_be_read_does_not_tell_the_phone_it_is_unknown() {
+        assert_eq!(turned_away("mobile_registry_unavailable").status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(turned_away("mobile_access_denied").status(), StatusCode::UNAUTHORIZED);
     }
     #[tokio::test]
     async fn a_frame_already_handed_to_http_cannot_be_recalled() {

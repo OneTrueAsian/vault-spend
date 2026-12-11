@@ -277,6 +277,15 @@ pub fn password_nudge(expected_generation: u64, sessions: tauri::State<Sessions>
 /// Drops the open profile, requiring `expected_generation` to still match (a stale caller — e.g. a
 /// second lock button click that lost a race — must not lock a *different* profile that opened in
 /// the meantime).
+/// A password action writes the same data to a new file. Phone copies stay admitted, so changes a phone
+/// has not sent yet still apply. A failure only ends them.
+fn keep_phone_copies(app: &tauri::AppHandle, profile_id: &str, old: &std::path::Path, new: &std::path::Path) {
+    use tauri::Manager;
+    if let Err(error) = app.state::<crate::mobile::api::MobileAccess>().admission.moved(profile_id, old, new) {
+        eprintln!("{error}");
+    }
+}
+
 #[tauri::command]
 pub fn lock_current_profile(expected_generation: u64, app: tauri::AppHandle, paths: tauri::State<AppPaths>) -> Result<StartupState, String> {
     let profile_id = profiles::profile_id_for(&paths.config_path, &current_db_path(&paths));
@@ -334,6 +343,7 @@ pub(crate) fn enable_profile_protection_unchecked(
             chrono::Local::now().naive_local(),
         )?
     };
+    keep_phone_copies(&app, &profile_id, &db_path, &target_path);
     let session_generation = paths.current_generation();
     let reopened = key_file
         .unlock_with_password(&password)
@@ -408,6 +418,7 @@ pub fn change_password(
             chrono::Local::now().naive_local(),
         )?
     };
+    keep_phone_copies(&app, &profile_id, &db_path, &target_path);
     let reopened = key_file
         .unlock_with_password(&new_password)
         .map_err(|e| e.to_string())
@@ -473,6 +484,7 @@ pub fn commit_regenerate_recovery(
             chrono::Local::now().naive_local(),
         )?
     };
+    keep_phone_copies(&app, &profile_id, &db_path, &target_path);
     let reopened = key_file
         .unlock_with_password(&current_password)
         .map_err(|e| e.to_string())
@@ -532,6 +544,7 @@ pub fn remove_protection(
             chrono::Local::now().naive_local(),
         )?
     };
+    keep_phone_copies(&app, &profile_id, &db_path, &target_path);
     match reopen_failpoint(AppState::open(&target_path).map_err(|e| e.to_string())) {
         Ok(state) => startup::activate(&app, startup::OpenedProfile { state, db_path: target_path }),
         Err(reason) => after_failed_reopen(
@@ -647,6 +660,7 @@ pub fn commit_recovery(
     // old file (and the recovery key that was just invalidated) would then survive on disk until
     // the next launch. Drop it now, the same way `change_password`'s own test already knows to.
     drop(opened);
+    keep_phone_copies(&app, &id, &target.db_path, &target_path);
     let reopened = new_key_file
         .unlock_with_password(&new_password)
         .map_err(|e| e.to_string())
@@ -783,6 +797,31 @@ fn ensure_cleanup_origin(paths: &AppPaths, expected_profile_id: &str, expected_g
         return Err("The active profile changed before plaintext cleanup could run. Check cleanup status again.".into());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod phone_copy_tests {
+    /// Each of these writes the same data to a new file, which the phone-access list has to be told
+    /// about, or the computer refuses the changes a phone has not sent yet.
+    #[test]
+    fn every_action_that_rewrites_the_data_keeps_phone_copies_accepted() {
+        let source = include_str!("protection_commands.rs").replace("\r\n", "\n");
+        let source = source.split("#[cfg(test)]").next().unwrap();
+        let rewrites = [
+            "transition::enable_protection_with_recovery(",
+            "lifecycle::rotate_password_with_recovery(",
+            "lifecycle::regenerate_recovery_with_rotation(",
+            "lifecycle::remove_protection(",
+            "lifecycle::recover_password_with_recovery(",
+        ];
+        for rewrite in rewrites {
+            let at = source.find(rewrite).unwrap_or_else(|| panic!("{rewrite} is no longer used here"));
+            // The rest of the function it is called from.
+            let rest = &source[at..];
+            let body = &rest[..rest.find("\n}\n").unwrap()];
+            assert!(body.contains("keep_phone_copies("), "{rewrite} drops the phone's unsent changes");
+        }
+    }
 }
 
 #[cfg(test)]

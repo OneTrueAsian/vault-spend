@@ -60,6 +60,10 @@ tauri-plugin-biometric = "~2.3.2"
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = "=4.2.0"
 
+# Keeping the computer's copy out of a phone's backups; macOS builds it so the tests can run.
+[target.'cfg(any(target_os = "ios", target_os = "macos"))'.dependencies]
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSString", "NSURL", "NSValue"] }
+
 [dev-dependencies]
 rusqlite = { version = "0.42", features = ["backup", "bundled-sqlcipher-vendored-openssl", "fallible_uint"] }
 

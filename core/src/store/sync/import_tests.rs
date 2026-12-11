@@ -421,93 +421,70 @@ fn what_a_setup_file_would_repeat_or_overwrite_is_asked_and_only_the_rest_is_add
     assert_eq!(setup_data(&mac)[3].matches("Holiday").count(), 1);
 }
 
-fn statement(s: &Store, checking: i64, matched: i64) -> crate::store::StatementFinish {
-    let mut layout = crate::statement::layout::built_in_layouts().remove(0);
-    layout.recognize = vec!["Practice Bank".into()];
-    let _ = s;
-    crate::store::StatementFinish {
-        account_id: checking,
-        period: crate::statement::Period {
-            start: "2026-12-01".parse().unwrap(),
-            end: "2026-12-09".parse().unwrap(),
-        },
-        statement_start: Some("0".parse().unwrap()),
-        statement_end: Some("-24.50".parse().unwrap()),
-        ending_value: None,
-        source: crate::store::ReconcileSource::StatementPdf,
-        matched: vec![matched],
-        add: vec![row(checking, "Grocer", "-20", RowCategory::LeaveUncategorized).transaction],
-        add_principal: vec![],
-        matched_principal: vec![],
-        holdings: vec![],
-        statement_shares: None,
-        layout: Some((None, "Practice layout".into(), layout)),
+#[test]
+fn a_budget_group_or_month_the_app_does_not_know_is_refused() {
+    let (_, phone, scope, _) = pair_with(|_| {});
+    let budget = |period: &str, group: &str| TransactionAction::Plan {
+        plan: PlanAction::new(PlanOp::BudgetSet)
+            .set("category", "Groceries")
+            .set("period", period)
+            .set("amount", "10")
+            .set("group", group),
+    };
+    for (name, action) in [("group", budget("2026-12", "bogus")), ("month", budget("December", "flexible"))] {
+        let refused = phone.record_sync_transaction(&scope, name, action, now());
+        assert!(matches!(refused, Err(SyncError::InvalidInput(_))), "{name}: {refused:?}");
     }
+    let mut file = setup_file();
+    file.budgets[0].budget_group = "bogus".into();
+    let (plan, _) = phone.setup_import_plan(&file, "2026-12").unwrap();
+    let refused = phone.record_sync_transaction(&scope, "setup", TransactionAction::Plan { plan }, now());
+    assert!(matches!(refused, Err(SyncError::InvalidInput(_))), "{refused:?}");
 }
-fn statement_pair() -> (Store, Store, SyncScope, SyncAuthority, i64, i64) {
-    let mut coffee = 0;
-    let (mac, phone, scope, a) = pair_with(|s| {
-        let tx = row(0, "Corner Cafe", "-4.50", RowCategory::LeaveUncategorized).transaction;
-        coffee = s.create_transaction(account(s), &tx, None).unwrap();
-    });
+
+#[test]
+fn a_month_changing_while_the_phone_is_away_counts_nothing_twice() {
+    let (mac, phone, scope, a) = pair_with(|_| {});
     let checking = account(&phone);
-    (mac, phone, scope, a, checking, coffee)
-}
-fn record_statement(phone: &Store, scope: &SyncScope, finish: &crate::store::StatementFinish) -> RecordedSyncChange {
-    let plan = phone.statement_plan(finish).unwrap();
-    phone
-        .record_sync_transaction(scope, "statement", TransactionAction::Plan { plan }, now())
-        .unwrap_or_else(|e| panic!("{e:?}"))
-}
-fn reconciled(s: &Store) -> Vec<String> {
-    [
-        "SELECT account_id,statement_date,statement_balance,period_start,starting_balance,source FROM reconciliations",
-        "SELECT id,account_id,description,amount,cleared,reconciliation_id FROM transactions ORDER BY id",
-        "SELECT name,layout FROM statement_layouts ORDER BY id",
-    ]
-    .iter()
-    .map(|sql| {
-        let mut q = s.conn.prepare(sql).unwrap();
-        let n = q.column_count();
-        let mut rows = q.query([]).unwrap();
-        let mut text = format!("{sql}\n");
-        while let Some(r) = rows.next().unwrap() {
-            for i in 0..n {
-                text.push_str(&format!("{:?}|", r.get::<_, rusqlite::types::Value>(i).unwrap()));
-            }
-            text.push('\n');
-        }
-        text
-    })
-    .collect()
-}
+    let next_month: chrono::NaiveDate = "2027-01-02".parse().unwrap();
+    // Each device rolls the month over for its own screens; only the person's change is sent.
+    phone.local_upkeep(|| phone.roll_forward_monthly_balances(next_month).unwrap());
+    let mut draft = TransactionDraft::new("2026-12-30", "Late coffee", "-4.50");
+    draft.category = Some("Groceries".into());
+    let entry = phone
+        .record_sync_transaction(&scope, "late", TransactionAction::Create { account: checking, draft }, now())
+        .unwrap()
+        .entry;
+    mac.roll_forward_monthly_balances(next_month).unwrap();
 
-#[test]
-fn a_statement_finished_on_the_phone_reconciles_the_computer() {
-    let (mac, phone, scope, a, checking, coffee) = statement_pair();
-    let recorded = record_statement(&phone, &scope, &statement(&phone, checking, coffee));
-    assert_eq!(recorded.outputs.len(), 1, "the added row");
+    applied(&send(&mac, &a, &[entry], &[])[0]);
 
-    applied(&send(&mac, &a, &[recorded.entry], &[])[0]);
-
-    assert_eq!(reconciled(&mac), reconciled(&phone));
-    assert_eq!(mac.list_statement_layouts().unwrap()[0].name, "Practice layout");
+    let balance = |s: &Store| {
+        s.list_accounts(next_month)
+            .unwrap()
+            .into_iter()
+            .find(|x| x.id == checking)
+            .unwrap()
+            .current_balance
+    };
+    assert_eq!(balance(&mac), "-4.50".parse().unwrap());
+    assert_eq!(balance(&mac), balance(&phone));
+    let resets: i64 = mac
+        .conn
+        .query_row("SELECT COUNT(*) FROM balance_resets WHERE account_id=?1", [checking], |r| r.get(0))
+        .unwrap();
+    assert_eq!(resets, 1, "one roll-over, the computer's own");
 }
 
 #[test]
-fn a_statement_row_the_computer_already_has_is_asked_and_nothing_is_reconciled() {
-    let (mac, phone, scope, a, checking, coffee) = statement_pair();
-    let finish = statement(&phone, checking, coffee);
-    let entry = record_statement(&phone, &scope, &finish).entry;
-    mac.create_transaction(checking, &finish.add[0], None).unwrap();
-
-    let items = send(&mac, &a, std::slice::from_ref(&entry), &[]);
-    let conflict = held(&items[0]);
-    assert_eq!(conflict.hold, SyncHold::AlreadyThere { count: 1 });
-    assert!(!conflict.can_keep_phone);
-
-    let choice = choose(&items[0], SyncKeep::Computer);
-    let answer = send(&mac, &a, &[entry], &[choice]);
-    assert!(applied(&answer[0]).discarded);
-    assert_eq!(count(&mac, "Grocer"), 1);
+fn a_held_import_of_one_is_worded_as_one() {
+    let (_, phone, _, _, broker) = broker_pair();
+    let plan = phone.holding_import_plan(broker, &[holding("ABC", "1")]).unwrap();
+    assert_eq!(super::import::title(&plan), "Import: 1 holding");
+    let (_, phone, _, _, checking) = seeded();
+    let one = ImportBatch {
+        rows: vec![row(checking, "Grocer", "-1", RowCategory::LeaveUncategorized)],
+        ..ImportBatch::default()
+    };
+    assert_eq!(super::import::title(&phone.import_plan(&one).unwrap()), "Import: 1 transaction");
 }

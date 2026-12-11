@@ -8,6 +8,14 @@ pub(super) fn money(raw: &str) -> Result<Decimal, SyncError> {
     }
     raw.parse().map_err(|_| SyncError::InvalidInput("invalid amount"))
 }
+/// A budget line from a phone names a group and month the app's own screens could have produced.
+pub(super) fn budget_line(group: &str, period: &str) -> Result<(), SyncError> {
+    let month = NaiveDate::parse_from_str(&format!("{period}-01"), "%Y-%m-%d").is_ok_and(|d| d.format("%Y-%m").to_string() == period);
+    if !crate::setup_import::KNOWN_BUDGET_GROUPS.contains(&group) || !month {
+        return Err(SyncError::InvalidInput("unknown budget group or month"));
+    }
+    Ok(())
+}
 pub(super) fn date(raw: &str) -> Result<NaiveDate, SyncError> {
     let d = NaiveDate::parse_from_str(raw, "%Y-%m-%d").map_err(|_| SyncError::InvalidInput("invalid date"))?;
     if !(1900..=2100).contains(&d.year()) || d.to_string() != raw {
@@ -129,9 +137,7 @@ pub(super) fn output_shape<R>(action: &TransactionAction<R>) -> Vec<(SyncEntity,
         TransactionAction::Edit { patch, .. } => patch.splits.as_ref(),
         TransactionAction::Plan { plan } => {
             shape.extend(plan.creates().map(|entity| (entity, 0)));
-            if plan.op == super::PlanOp::StatementFinish {
-                shape.extend(statement::shape(plan));
-            } else if plan.op == super::PlanOp::SetupImport {
+            if plan.op == super::PlanOp::SetupImport {
                 shape.extend(setup::shape(plan));
             } else if plan.op.is_import() {
                 shape.extend((0..import::row_count(plan)).map(|slot| (import::entity(plan.op), slot as u32)));

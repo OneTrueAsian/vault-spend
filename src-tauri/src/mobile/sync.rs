@@ -350,6 +350,29 @@ pub(crate) mod tests {
         assert_eq!(pair.count(), 0);
     }
 
+    /// Changing a password writes the data to a new file under a new key.
+    #[test]
+    fn changes_made_before_a_password_change_still_apply_once_the_copy_is_carried_over() {
+        let pair = Pair::new("password");
+        pair.add("add-one");
+        let entries = pending(&pair.phone).unwrap();
+        let renewed = pair.dir.join("renewed.db");
+        pair.mac.export_encrypted_copy(&renewed, &[7; 32]).unwrap();
+        let computer = Store::open_with_key(&renewed, budget_core::store::DatabaseKey::Raw(&[7; 32])).unwrap();
+        let sender = Sender {
+            profile_id: "main",
+            db_path: &renewed,
+            device_id: "phone",
+        };
+        let send = || apply(&computer, &pair.admission, &sender, &entries, &[], || Ok(()));
+        assert_eq!(send().unwrap_err(), Refusal::NotAdmitted, "a file the computer wasn't told about");
+
+        pair.admission.moved("main", &pair.db, &renewed).unwrap();
+
+        send().unwrap();
+        assert_eq!(computer.all_transactions().unwrap().len(), 1);
+    }
+
     #[test]
     fn a_database_rolled_back_in_place_is_not_applied_to_again() {
         let pair = Pair::new("rolled-back");

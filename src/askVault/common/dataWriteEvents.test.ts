@@ -49,6 +49,10 @@ const NOT_RELEVANT: string[] = [
   "get_folder_imports", "set_folder_imports_enabled", "set_folder_import_folder", "save_folder_import_mapping", "delete_folder_import_mapping",
   "test_folder_import_names", "scan_folder_imports_now", "list_folder_import_activity", "inspect_folder_import_columns", "preview_folder_import",
   "dismiss_folder_import", "review_folder_import_again", "clear_folder_import_watermark", "mark_folder_activity_seen",
+  // The phone app. A sync or discard replaces the phone's copy and reloads the page, so nothing open survives it. Changes
+  // arriving on the computer are announced by an event, covered below.
+  "phone_sync", "phone_discard_changes", "phone_copy_date", "phone_records_changes", "phone_allow_notifications",
+  "phone_refresh_reminders", "mobile_set_write_access",
 ];
 
 const registered = (): string[] => {
@@ -72,6 +76,15 @@ describe("M5 write notification: classification", () => {
   it.each(["set_investment_plan", "update_holding_price", "refresh_live_prices", "create_holding", "delete_holding", "commit_holding_import", "update_account_type", "set_account_details", "delete_account", "create_manual_transaction", "commit_import"])(
     "%s retires an open illustration", name => expect(RELEVANT_WRITE_COMMANDS.has(name)).toBe(true));
   it.each(["get_inflation_pct", "list_holdings", "get_ask_vault_retirement_context", "investment_accumulation", "set_profile_ui_state"])("%s does not", name => expect(RELEVANT_WRITE_COMMANDS.has(name)).toBe(false));
+});
+
+describe("M5 write notification: a phone's changes", () => {
+  it("retire an open illustration when they arrive on the computer", () => {
+    const app = readFileSync("src/app/App.tsx", "utf8");
+    const at = app.indexOf('listen("phone-changes-applied"');
+    const handler = app.slice(app.lastIndexOf("useEffect(", at), at);
+    expect(handler).toContain('notifyDataWrite("phone-changes-applied")');
+  });
 });
 
 describe("M5 write notification: the bus", () => {

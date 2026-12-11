@@ -1,5 +1,5 @@
 //! Stage 5: household, assets, investments, settings, reconciliation, rules, moves and signs.
-use super::tests::{account, dump, now, pair_with};
+use super::tests::{account, now, pair_with};
 use super::*;
 use crate::models::{AccountType, Transaction};
 use crate::store::CategorySource;
@@ -438,52 +438,6 @@ fn the_categorize_button_leaves_the_guessing_to_the_computer() {
         .query_row("SELECT category FROM transactions WHERE description='Grocer'", [], |r| r.get(0))
         .unwrap();
     assert_eq!(category.as_deref(), Some("Groceries"));
-}
-
-fn reconciliation(i: Ids) -> PlanAction<i64> {
-    plan(Op::ReconcileFinish)
-        .with(Role::Account, i.checking)
-        .set("date", "2026-12-10")
-        .set("start", "1000")
-        .set("end", "995.50")
-}
-
-#[test]
-fn a_reconciliation_replays_and_is_asked_when_other_rows_were_ticked() {
-    let tick = |phone: &Store, scope: &SyncScope, id: i64| {
-        let patch = TransactionPatch {
-            cleared: Some(true),
-            ..Default::default()
-        };
-        phone
-            .record_sync_transaction(scope, "tick", TransactionAction::Edit { transaction: id, patch }, now())
-            .unwrap()
-            .entry
-    };
-    let (mac, phone, scope, a, i) = seeded();
-    let entries = [tick(&phone, &scope, i.coffee), record(&phone, &scope, "finish", reconciliation(i)).entry];
-    all_applied(&send(&mac, &a, &entries, &[]));
-    same(&mac, &phone);
-
-    let (mac, phone, scope, a, i) = seeded();
-    let entries = [tick(&phone, &scope, i.coffee), record(&phone, &scope, "finish", reconciliation(i)).entry];
-    mac.set_transactions_cleared(&[i.shop], true).unwrap();
-    let asked = send(&mac, &a, &entries, &[]);
-    assert!(matches!(asked[1].outcome, SyncItemOutcome::Held(_)), "{asked:?}");
-    let count: i64 = mac.conn.query_row("SELECT COUNT(*) FROM reconciliations", [], |r| r.get(0)).unwrap();
-    assert_eq!(count, 0);
-}
-
-#[test]
-fn a_reconciliation_that_does_not_balance_is_not_recorded() {
-    let (_, phone, scope, _, i) = seeded();
-    let before = dump(&phone);
-    assert!(
-        phone
-            .record_sync_transaction(&scope, "finish", TransactionAction::Plan { plan: reconciliation(i) }, now())
-            .is_err()
-    );
-    assert_eq!(dump(&phone), before);
 }
 
 /// A move that needs a balance confirmed: the account has a saved balance older than the moved row.

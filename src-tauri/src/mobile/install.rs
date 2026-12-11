@@ -78,6 +78,32 @@ fn rewrite_paths(value: &mut serde_json::Value, moved: &impl Fn(&str) -> Option<
     changed
 }
 
+/// The computer's data stays out of this phone's iCloud and device backups: the computer holds the
+/// original, and a new copy is a sync away. The phone's own profiles are backed up as before.
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+fn exclude_from_backups(folder: &Path) -> Result<(), String> {
+    use objc2_foundation::{NSNumber, NSString, NSURLIsExcludedFromBackupKey, NSURL};
+    const FAILED: &str = "Vault Spend couldn't keep your computer's data out of this phone's backups.";
+    let path = NSString::from_str(folder.to_str().ok_or(FAILED)?);
+    let url = NSURL::fileURLWithPath_isDirectory(&path, true);
+    let yes = NSNumber::new_bool(true);
+    // SAFETY: this key takes a boolean number, and the key is a constant the system provides.
+    unsafe { url.setResourceValue_forKey_error(Some(&yes), NSURLIsExcludedFromBackupKey) }.map_err(|_| FAILED.into())
+}
+#[cfg(not(any(target_os = "ios", target_os = "macos")))]
+fn exclude_from_backups(_folder: &Path) -> Result<(), String> {
+    Ok(())
+}
+
+/// For a copy installed by an earlier version of the app.
+pub fn keep_copy_private(config_path: &Path) -> Result<(), String> {
+    let folder = folder_of(config_path);
+    if folder.exists() {
+        exclude_from_backups(&folder)?;
+    }
+    Ok(())
+}
+
 /// Puts back the copy a replacement was stopped in the middle of.
 pub fn recover(config_path: &Path) -> Result<(), String> {
     let folder = folder_of(config_path);
@@ -102,6 +128,8 @@ pub fn nothing_waiting(db_path: &Path, open: Option<&Store>) -> Result<(), Strin
     if !db_path.exists() {
         return Ok(());
     }
+    // For a copy that isn't the open profile, which is the only one Sync now can send from.
+    const ELSEWHERE: &str = "The copy from your computer has changes waiting. Open the profile marked \"(from computer)\", then tap Sync now.";
     let check = |store: &Store| store.ensure_no_pending_sync_changes().map_err(|e| e.to_string());
     if let Some(store) = open {
         return check(store);
@@ -110,7 +138,10 @@ pub fn nothing_waiting(db_path: &Path, open: Option<&Store>) -> Result<(), Strin
     if !key_file_path_for(db_path).exists() {
         if let Ok(store) = Store::open_with_key(db_path, DatabaseKey::Plaintext) {
             if let Ok(pending) = store.view_only_since() {
-                return if pending.is_some() { Ok(()) } else { check(&store) };
+                return match pending {
+                    Some(_) => Ok(()),
+                    None => check(&store).map_err(|_| ELSEWHERE.into()),
+                };
             }
         }
     }
@@ -123,6 +154,8 @@ pub fn nothing_waiting(db_path: &Path, open: Option<&Store>) -> Result<(), Strin
 
 pub struct Installed {
     pub db_path: PathBuf,
+    // Read by the phone build only.
+    #[cfg_attr(not(mobile), allow(dead_code))]
     pub id: &'static str,
     /// The profile asks for its password before it opens.
     pub protected: bool,
@@ -133,7 +166,7 @@ pub struct Installed {
 /// profile the app has open.
 pub fn install(config_path: &Path, live_db_path: &Path, copy: &Copy, open: Option<&Store>) -> Result<Installed, String> {
     let current = Store::open_in_memory()
-        .and_then(|store| store.schema_user_version().map_err(Into::into))
+        .and_then(|store| store.schema_user_version())
         .map_err(|_| NOT_SAVED)?;
     if copy.schema_version > current {
         return Err("Your computer has a newer Vault Spend. Update the app on this phone, then try again.".into());
@@ -141,6 +174,8 @@ pub fn install(config_path: &Path, live_db_path: &Path, copy: &Copy, open: Optio
     recover(config_path)?;
     let folder = folder_of(config_path);
     std::fs::create_dir_all(&folder).map_err(|_| NOT_SAVED)?;
+    // Before anything is written into it.
+    exclude_from_backups(&folder)?;
     let db_path = folder.join("vaultspend.db");
     let incoming = folder.join("incoming.new");
     let key_path = key_file_path_for(&db_path);
@@ -276,6 +311,33 @@ mod tests {
         assert_eq!(bills(&own), 0, "the phone's own profile is untouched");
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_computers_copy_is_kept_out_of_the_phones_backups_and_its_own_data_is_not() {
+        let dir = folder("backups");
+        let source_path = dir.join("computer/vaultspend.db");
+        let source = Store::open(&source_path).unwrap();
+        let (config, own) = (dir.join("phone/config.json"), dir.join("phone/vaultspend.db"));
+        Store::open(&own).unwrap();
+        let excluded = |path: &std::path::Path| {
+            let listed = std::process::Command::new("xattr").arg(path).output().unwrap();
+            String::from_utf8_lossy(&listed.stdout).contains("com.apple.metadata:com_apple_backup_excludeItem")
+        };
+
+        let copy = decode(&build(&source, "Home", &source_path, None).unwrap()).unwrap();
+        let installed = install(&config, &own, &copy, None).unwrap();
+
+        let theirs = installed.db_path.parent().unwrap();
+        assert!(excluded(theirs));
+        assert!(!excluded(own.parent().unwrap()), "the phone's own profile is still backed up");
+
+        // A copy installed before this was done is dealt with when the app starts.
+        std::process::Command::new("xattr").arg("-c").arg(theirs).output().unwrap();
+        assert!(!excluded(theirs));
+        keep_copy_private(&config).unwrap();
+        assert!(excluded(theirs));
+    }
+
     #[test]
     fn saved_paths_follow_the_app_when_an_update_moves_its_folder() {
         let dir = folder("moved");
@@ -338,7 +400,11 @@ mod tests {
             .unwrap();
         drop(phone);
         let before = std::fs::read(&installed.db_path).unwrap();
-        assert!(install(&config, &own, &copy, None).err().unwrap().contains("waiting"));
+        // The copy isn't the open profile here, so the person has to be told which one to open.
+        let said = install(&config, &own, &copy, None).err().unwrap();
+        for part in ["waiting", "(from computer)", "Sync now"] {
+            assert!(said.contains(part), "{said}");
+        }
         assert_eq!(std::fs::read(&installed.db_path).unwrap(), before);
         // A locked protected copy can't be checked, so it is left alone.
         std::fs::write(&installed.db_path, b"unreadable without the password").unwrap();

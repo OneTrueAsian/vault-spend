@@ -1,10 +1,10 @@
-//! Household, assets, investments, settings, reconciliation, rules, moves, signs and comparisons.
+//! Household, assets, investments, settings, rules, moves, signs and comparisons.
 //! These are the operations of `plan.rs` that need more than one line each.
 use super::plan::PlanState;
 use super::*;
 use crate::categorizer;
 use crate::classifier::Classifier;
-use crate::store::{BalanceInput, ComparisonSetupError, FinishReconciliation, FlipSignsError, MoveError, MoveOutcome, MoveRequest, ReconcileSource};
+use crate::store::{BalanceInput, ComparisonSetupError, FlipSignsError, MoveError, MoveOutcome, MoveRequest};
 use rusqlite::{OptionalExtension, params};
 use rust_decimal::Decimal;
 
@@ -182,21 +182,6 @@ impl Store {
                 let label = setting_label(name)?;
                 named(label.into(), label, on_off(value))
             }
-            Op::ReconcileFinish => {
-                let account = plan.reference(PlanRole::Account)?;
-                let date = plan.parsed("date")?;
-                let status = self.reconcile_status(account, date, None, Decimal::ZERO)?;
-                let mut state = PlanState::from([("_name".into(), self.plan_name("accounts", account)?)]);
-                state.insert(
-                    "Ticked transactions".into(),
-                    format!("{} totalling {}", status.ticked_count, status.ticked_change.normalize()),
-                );
-                state.insert(
-                    "Last statement balance".into(),
-                    status.starting_point.map_or_else(none, |v| v.normalize().to_string()),
-                );
-                Some(state)
-            }
             Op::RuleSave | Op::RuleDelete | Op::RuleTeach => {
                 let pattern = plan.text("pattern")?;
                 let mut state = PlanState::from([("_name".into(), pattern.into()), ("Rule".into(), self.rule_for(pattern)?)]);
@@ -305,7 +290,6 @@ impl Store {
                 let label = setting_label(plan.optional("name")?).ok()?;
                 rows(&[(label, on_off(plan.optional("enabled") == Some("true")))])
             }
-            Op::ReconcileFinish => rows(&[("Statement date", value("date")), ("Statement balance", value("end"))]),
             Op::RuleSave | Op::RuleTeach => rows(&[("Rule", value("category"))]),
             Op::Categorize => rows(&[("Categorizing", "Guess the missing categories".into())]),
             Op::SignsFlip => rows(&[("Amounts", format!("Flip the sign of {}", plan.all(PlanRole::Transaction).len()))]),
@@ -419,19 +403,6 @@ impl Store {
                         }
                     }
                     _ => return Err(SyncError::InvalidInput("unknown setting")),
-                }
-            }
-            Op::ReconcileFinish => {
-                let request = FinishReconciliation {
-                    account_id: account()?,
-                    period_start: plan.parsed_optional("period_start")?,
-                    statement_date: plan.parsed("date")?,
-                    statement_start: plan.parsed_optional("start")?,
-                    statement_end: plan.parsed("end")?,
-                    source: ReconcileSource::Manual,
-                };
-                if self.finish_reconciliation(&request, now)?.is_none() {
-                    return Err(refused("The numbers don't balance, so nothing was recorded."));
                 }
             }
             Op::RuleSave => {

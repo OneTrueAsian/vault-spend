@@ -86,13 +86,10 @@ describe("a phone showing the computer's copy", () => {
     expect(container.textContent).not.toContain("Turn on password protection");
   });
 
-  test("transactions, holdings and statements can be brought in", async () => {
+  test("transactions and holdings can be brought in", async () => {
     await render(transactions);
     expect(container.textContent).toContain("Import transactions");
     expect(container.textContent).toContain("Categorize uncategorized");
-    await render(account);
-    expect(container.textContent).toMatch(/Upload a statement|CSV or OFX download/);
-    expect(container.querySelector("[data-statement-balance]")).not.toBeNull();
     await render(investments);
     expect(container.textContent).toContain("Import holdings");
   });
@@ -114,6 +111,34 @@ describe("a phone showing the computer's copy", () => {
     }
     for (const id of ["password-protection", "automatic-locking", "mobile-snapshots", "categorization-rules", "setup-data"]) expect(ids).toContain(id);
     expect(searchSettings("backup", true)).toEqual([]);
+  });
+});
+
+describe("statement reconciliation belongs to the computer", () => {
+  const nothingToReconcile = async () => {
+    await render(account);
+    expect(container.querySelector("[data-reconcile-card]")).toBeNull();
+    expect(container.querySelector("[data-last-reconciled]")).toBeNull();
+    expect(container.textContent).not.toMatch(/[Rr]econcil|Upload a statement|CSV or OFX download/);
+  };
+
+  test("an account page on a phone has none of it, on the computer's copy or the phone's own", async () => {
+    await nothingToReconcile();
+    copy.sends = false;
+    await render(<span />);
+    await nothingToReconcile();
+  });
+
+  test("a phone's settings leave out the saved statement layouts", () => {
+    expect(visibleSettings(true, false).map((entry) => entry.id)).not.toContain("statement-layouts");
+    expect(visibleSettings(false).map((entry) => entry.id)).toContain("statement-layouts");
+  });
+
+  test("the computer keeps it", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)");
+    await render(account);
+    expect(container.querySelector("[data-reconcile-card]")).not.toBeNull();
+    expect(container.textContent).toContain("Last reconciled");
   });
 });
 

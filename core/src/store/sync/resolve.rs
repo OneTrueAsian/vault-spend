@@ -133,7 +133,7 @@ impl Store {
         let choice = choices.iter().find(|c| c.operation_id == entry.operation_id);
         let computers = choice.is_some_and(|c| c.keep == SyncKeep::Computer);
         // For an import, "the computer's" means its rows stay and only the missing ones are added.
-        let import = matches!(&entry.action, TransactionAction::Plan { plan } if plan.op.adds_the_rest());
+        let import = matches!(&entry.action, TransactionAction::Plan { plan } if plan.op.is_import());
         if computers && !import {
             return Ok(SyncItemOutcome::Applied(self.discard_sync_entry(authority, entry)?));
         }

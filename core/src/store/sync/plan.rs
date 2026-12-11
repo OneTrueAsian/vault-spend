@@ -1,5 +1,6 @@
 //! Planning changes (accounts, goals, budgets, categories, bills, transfers, debt payments).
 //! One closed list of operations; each names its references and values.
+use super::validation;
 use super::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -61,7 +62,6 @@ pub enum PlanOp {
     InvestmentPlan,
     AllocationTarget,
     Setting,
-    ReconcileFinish,
     RuleSave,
     RuleDelete,
     /// The rule a category chosen for one transaction teaches.
@@ -76,8 +76,6 @@ pub enum PlanOp {
     TransactionImport,
     HoldingImport,
     SetupImport,
-    /// A statement reconciliation: the reviewed matches, rows and share changes.
-    StatementFinish,
 }
 
 /// What a reference in a planning change points at.
@@ -124,10 +122,6 @@ pub struct PlanAction<R> {
 impl PlanOp {
     /// A file import: one change that adds many rows.
     pub(super) fn is_import(self) -> bool {
-        matches!(self, Self::StatementFinish) || self.adds_the_rest()
-    }
-    /// An import that can be applied leaving out what is here already.
-    pub(super) fn adds_the_rest(self) -> bool {
         matches!(self, Self::TransactionImport | Self::HoldingImport | Self::SetupImport)
     }
 }
@@ -471,7 +465,10 @@ impl Store {
             Op::GoalTracksAccount => self.set_bucket_tracks_account(goal()?, plan.parsed("tracks")?)?,
             Op::GoalContribution => self.add_bucket_contribution(goal()?, plan.parsed("date")?, plan.parsed("amount")?, plan.optional("note"))?,
             Op::GoalDelete => self.delete_bucket(goal()?)?,
-            Op::BudgetSet => self.set_budget(name("category")?, name("period")?, plan.parsed("amount")?, name("group")?)?,
+            Op::BudgetSet => {
+                validation::budget_line(name("group")?, name("period")?)?;
+                self.set_budget(name("category")?, name("period")?, plan.parsed("amount")?, name("group")?)?
+            }
             Op::BudgetCap => self.set_budget_cap(name("category")?, name("period")?, plan.parsed("enabled")?)?,
             Op::BudgetRollover => self.set_budget_rollover(name("category")?, name("period")?, plan.parsed("enabled")?)?,
             Op::BudgetDelete => self.delete_budget(name("category")?, name("period")?)?,
@@ -542,7 +539,7 @@ impl Store {
                 return output(SyncEntity::Transaction, generated);
             }
             Op::DebtUnapply => self.unapply_debt_payment(transaction()?)?,
-            Op::TransactionImport | Op::HoldingImport | Op::SetupImport | Op::StatementFinish => return self.execute_import(plan, false, now),
+            Op::TransactionImport | Op::HoldingImport | Op::SetupImport => return self.execute_import(plan, false, now),
             _ => return self.execute_rest(plan, now),
         }
         Ok(Vec::new())
@@ -555,16 +552,7 @@ impl Store {
         let money = |label: &str| {
             matches!(
                 label,
-                "Starting balance"
-                    | "Balance"
-                    | "Amount"
-                    | "Target"
-                    | "Monthly amount"
-                    | "Total"
-                    | "Payment"
-                    | "Value"
-                    | "Price"
-                    | "Statement balance"
+                "Starting balance" | "Balance" | "Amount" | "Target" | "Monthly amount" | "Total" | "Payment" | "Value" | "Price"
             )
         };
         let row = |label: &str, phone: String, computer: String| SyncConflictRow {
@@ -671,7 +659,6 @@ fn kind_of(op: PlanOp) -> &'static str {
         Op::InvestmentPlan => "Investment plan",
         Op::AllocationTarget => "Target mix",
         Op::Setting => "Setting",
-        Op::ReconcileFinish => "Reconciliation",
         Op::RuleSave | Op::RuleDelete | Op::RuleTeach => "Rule",
         Op::Categorize => "Categorizing",
         Op::SignsFlip => "Flipped amounts",
@@ -679,7 +666,6 @@ fn kind_of(op: PlanOp) -> &'static str {
         Op::AnomalyDismiss => "Alert",
         Op::ComparisonSave => "Comparison setup",
         Op::TransactionImport | Op::HoldingImport | Op::SetupImport => "Import",
-        Op::StatementFinish => "Reconciliation",
     }
 }
 

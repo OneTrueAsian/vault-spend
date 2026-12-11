@@ -232,6 +232,9 @@ impl Store {
     /// Writes the file's rows. With `skip`, what is here already is left as it is.
     pub(super) fn execute_setup(&self, plan: &PlanAction<i64>, skip: bool) -> Result<Vec<SyncOutput>, SyncError> {
         let wire = wire(plan)?;
+        for budget in &wire.budgets {
+            validation::budget_line(&budget.group, &budget.period)?;
+        }
         let there = skip.then(|| self.setup_there(&wire)).transpose()?;
         let data = SetupImportResult {
             accounts: wire

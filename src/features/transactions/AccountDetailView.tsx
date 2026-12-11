@@ -18,6 +18,7 @@ import { errorMessage } from "../../shared/lib/errorMessage";
 import { holdingCount } from "../investments/holdingImport";
 import { MenuSelect } from "../../shared/ui/MenuSelect";
 import { LEDGER_STEPS, transactionsShownLabel, showMoreLabel } from "./transactionPaging";
+import { isPhone } from "../../shared/lib/isPhone";
 // Loaded on demand like the app's other views, so the chart and projection code stay out of the main chunk.
 const AccountAccumulationSection = lazy(() => import("../investments/AccumulationSection").then((m) => ({ default: m.AccountAccumulationSection })));
 
@@ -87,6 +88,8 @@ export function AccountDetailView({
   const endDateId = useId();
 
   const reconcileCardRef = useRef<HTMLDivElement>(null);
+  // Reconciling with a statement is done on the computer, so a phone shows none of it.
+  const phone = isPhone();
   const statement = useStatementReconcile(account.id, (done) => {
     // The page was left while the statement saved: reload the rest of the app and say it finished.
     Promise.resolve(onDataChanged?.()).catch(() => {});
@@ -115,14 +118,14 @@ export function AccountDetailView({
     const [nextHistory, nextTransactions, nextLastRec, nextPreview] = await Promise.all([
       invoke<BalancePoint[]>("account_balance_history", { accountId: account.id, months: 12 }),
       invoke<AccountTransaction[]>("list_account_transactions", { accountId: account.id, limit: 200 }),
-      invoke<LastReconciliation | null>("last_reconciliation", { accountId: account.id }),
-      fetchPreview(statementDateRef.current),
+      phone ? null : invoke<LastReconciliation | null>("last_reconciliation", { accountId: account.id }),
+      phone ? null : fetchPreview(statementDateRef.current),
     ]);
     setHistory(nextHistory);
     setTransactions(nextTransactions);
     setLastRec(nextLastRec);
     setPreview(nextPreview);
-  }, [account.id, fetchPreview]);
+  }, [account.id, fetchPreview, phone]);
 
   useEffect(() => {
     loadOverview().catch((e) => onMessage(errorMessage(e), "error"));
@@ -285,10 +288,12 @@ export function AccountDetailView({
             <span className="stat-label">Available credit</span>
           </div>
         )}
-        <div className="stat tint-blue" data-last-reconciled={lastRec ? lastRec.statement_date : ""}>
-          <span className={lastRec ? "stat-value" : "stat-value stat-value-muted"}>{lastRec ? formatDisplayDate(lastRec.statement_date) : "Never"}</span>
-          <span className="stat-label">Last reconciled</span>
-        </div>
+        {!phone && (
+          <div className="stat tint-blue" data-last-reconciled={lastRec ? lastRec.statement_date : ""}>
+            <span className={lastRec ? "stat-value" : "stat-value stat-value-muted"}>{lastRec ? formatDisplayDate(lastRec.statement_date) : "Never"}</span>
+            <span className="stat-label">Last reconciled</span>
+          </div>
+        )}
       </div>
 
       {account.account_type === "investment" && (
@@ -313,173 +318,175 @@ export function AccountDetailView({
         )}
       </div>
 
-      <div className="card" data-reconcile-card ref={reconcileCardRef}>
-        <div className="card-head">
-          <span className="reports-section-title">Reconcile with a statement</span>
-        </div>
-        {!reconciling ? (
-          <>
-            <p className="modal-message-secondary">
-              Enter the dates and balances from your statement, then tick each transaction that appears on it. When the
-              difference reaches $0.00 the two agree.
-            </p>
-            {account.account_type === "investment" && (
+      {!phone && (
+        <div className="card" data-reconcile-card ref={reconcileCardRef}>
+          <div className="card-head">
+            <span className="reports-section-title">Reconcile with a statement</span>
+          </div>
+          {!reconciling ? (
+            <>
               <p className="modal-message-secondary">
-                For an investment account this checks its cash activity. Uploading the statement also checks your share counts.
+                Enter the dates and balances from your statement, then tick each transaction that appears on it. When the
+                difference reaches $0.00 the two agree.
               </p>
-            )}
-            <form
-              className="reconcile-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void startReconciling();
-              }}
-            >
-              <div className="labeled-field">
-                <label className="labeled-field-label" htmlFor={startDateId}>Statement start date</label>
-                <DateField id={startDateId} value={periodStart} onChange={setPeriodStart} ariaLabel="Statement start date" onValidityChange={dates.track("start")} data-statement-period-start />
-              </div>
-              <div className="labeled-field">
-                <label className="labeled-field-label" htmlFor={endDateId}>Statement end date</label>
-                <DateField id={endDateId} value={statementDate} onChange={setStatementDate} ariaLabel="Statement end date" required onValidityChange={dates.track("end")} data-statement-date />
-              </div>
-              {!needsStart ? (
-                preview?.starting_point != null && (
-                  <p className="modal-message-secondary" data-reconcile-picks-up>
-                    Picks up from your last reconciliation before this statement: {formatAmount(preview.starting_point)}.
-                  </p>
-                )
-              ) : (
-                <label className="labeled-field">
-                  <span className="labeled-field-label">{words.start}</span>
-                  <input
-                    value={statementStart}
-                    onChange={(e) => setStatementStart(e.target.value)}
-                    placeholder="0.00"
-                    aria-invalid={startProblem ? true : undefined}
-                    data-statement-start-balance
-                  />
-                </label>
-              )}
-              <label className="labeled-field">
-                <span className="labeled-field-label">{words.end}</span>
-                <input
-                  ref={statementBalanceRef}
-                  value={statementBalance}
-                  onChange={(e) => setStatementBalance(e.target.value)}
-                  placeholder="0.00"
-                  aria-invalid={endProblem ? true : undefined}
-                  data-statement-balance
-                />
-              </label>
-              <button type="submit" disabled={!balanceValid} data-reconcile-start>
-                Start reconciling
-              </button>
-              {/* Notes sit on their own line under the row, so they never move the fields above (the row lines up by its bottom edge). */}
-              {reconcileMissing && <p className="reconcile-note" role="status" data-reconcile-missing>{reconcileMissing}</p>}
-              {startProblem && <p className="reconcile-note field-problem" data-statement-start-balance-problem>{startProblem}</p>}
-              {endProblem && <p className="reconcile-note field-problem" data-statement-balance-problem>{endProblem}</p>}
-            </form>
-            <div className="reconcile-upload">
-              <p className="modal-message-secondary">
-                Or let the app check your statement for you. Enter the statement's start and end dates above, then upload it.
-              </p>
-              <button
-                type="button"
-                disabled={!periodStart || !dates.valid || statement.busy}
-                onClick={() => void statement.start(periodStart, statementDate)}
-                data-upload-statement
-              >
-                Upload a statement
-              </button>
-              <button
-                type="button"
-                className="modal-secondary"
-                disabled={!periodStart || !dates.valid || statement.busy}
-                onClick={() => void statement.start(periodStart, statementDate, "download")}
-                data-upload-download
-              >
-                Use a CSV or OFX download
-              </button>
-              {statement.error && statement.phase.kind === "idle" && (
-                <p className="statement-error" role="alert" data-statement-error>
-                  {statement.error}
+              {account.account_type === "investment" && (
+                <p className="modal-message-secondary">
+                  For an investment account this checks its cash activity. Uploading the statement also checks your share counts.
                 </p>
               )}
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="reconcile-summary" data-reconcile-summary>
-              <div>
-                <span className="reconcile-label">Statement ending</span>
-                <span className="reconcile-figure">{formatAmount(statementBalance)}</span>
-              </div>
-              <div>
-                <span className="reconcile-label">Ticked so far</span>
-                <span className="reconcile-figure" data-cleared-balance>
-                  {status && status.starting_point !== null ? formatAmount(addAmounts([status.starting_point, status.ticked_change])) : "—"}
-                </span>
-              </div>
-              <div>
-                <span className="reconcile-label">Difference</span>
-                <span
-                  className={difference === 0 ? "reconcile-figure reconcile-balanced" : "reconcile-figure reconcile-off"}
-                  data-difference
-                  data-balanced={difference === 0 ? "true" : "false"}
-                >
-                  {status && status.difference !== null ? formatAmount(status.difference) : "—"}
-                </span>
-              </div>
-            </div>
-            <table className="ledger">
-              <thead>
-                <tr>
-                  <th className="dup-review-check">On statement</th>
-                  <th>Date</th>
-                  <th>Description</th>
-                  <th className="amount-col">Amount</th>
-                </tr>
-              </thead>
-              <tbody>
-                {candidates.map((t) => (
-                  <tr key={t.id} data-reconcile-row={t.description}>
-                    <td className="dup-review-check">
-                      <input type="checkbox" checked={t.cleared} onChange={() => void toggleCleared(t)} aria-label={`On statement: ${t.description}`} />
-                    </td>
-                    <td className="date-cell">{formatDisplayDate(t.date)}</td>
-                    <td>{t.description}</td>
-                    <td className="amount-col">{formatAmount(t.amount)}</td>
-                  </tr>
-                ))}
-                {candidates.length === 0 && (
-                  <tr>
-                    <td colSpan={4} className="empty-state">
-                      Nothing left to reconcile up to {formatDisplayDate(statementDate)}.
-                    </td>
-                  </tr>
+              <form
+                className="reconcile-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void startReconciling();
+                }}
+              >
+                <div className="labeled-field">
+                  <label className="labeled-field-label" htmlFor={startDateId}>Statement start date</label>
+                  <DateField id={startDateId} value={periodStart} onChange={setPeriodStart} ariaLabel="Statement start date" onValidityChange={dates.track("start")} data-statement-period-start />
+                </div>
+                <div className="labeled-field">
+                  <label className="labeled-field-label" htmlFor={endDateId}>Statement end date</label>
+                  <DateField id={endDateId} value={statementDate} onChange={setStatementDate} ariaLabel="Statement end date" required onValidityChange={dates.track("end")} data-statement-date />
+                </div>
+                {!needsStart ? (
+                  preview?.starting_point != null && (
+                    <p className="modal-message-secondary" data-reconcile-picks-up>
+                      Picks up from your last reconciliation before this statement: {formatAmount(preview.starting_point)}.
+                    </p>
+                  )
+                ) : (
+                  <label className="labeled-field">
+                    <span className="labeled-field-label">{words.start}</span>
+                    <input
+                      value={statementStart}
+                      onChange={(e) => setStatementStart(e.target.value)}
+                      placeholder="0.00"
+                      aria-invalid={startProblem ? true : undefined}
+                      data-statement-start-balance
+                    />
+                  </label>
                 )}
-              </tbody>
-            </table>
-            <div className="modal-actions">
-              <button type="button" className="modal-secondary" onClick={() => setReconciling(false)}>
-                Not now
-              </button>
-              <button type="button" disabled={difference !== 0} onClick={() => void finish()} data-reconcile-finish>
-                Finish reconciliation
-              </button>
-              {/* VS-68: what the greyed-out Finish is waiting for. */}
-              {difference !== 0 && (
-                <small className="field-problem" role="status" data-reconcile-finish-missing>
-                  {difference === null
-                    ? "Enter the statement's starting balance first."
-                    : "Tick the transactions on your statement until the difference is $0.00."}
-                </small>
-              )}
-            </div>
-          </>
-        )}
-      </div>
+                <label className="labeled-field">
+                  <span className="labeled-field-label">{words.end}</span>
+                  <input
+                    ref={statementBalanceRef}
+                    value={statementBalance}
+                    onChange={(e) => setStatementBalance(e.target.value)}
+                    placeholder="0.00"
+                    aria-invalid={endProblem ? true : undefined}
+                    data-statement-balance
+                  />
+                </label>
+                <button type="submit" disabled={!balanceValid} data-reconcile-start>
+                  Start reconciling
+                </button>
+                {/* Notes sit on their own line under the row, so they never move the fields above (the row lines up by its bottom edge). */}
+                {reconcileMissing && <p className="reconcile-note" role="status" data-reconcile-missing>{reconcileMissing}</p>}
+                {startProblem && <p className="reconcile-note field-problem" data-statement-start-balance-problem>{startProblem}</p>}
+                {endProblem && <p className="reconcile-note field-problem" data-statement-balance-problem>{endProblem}</p>}
+              </form>
+              <div className="reconcile-upload">
+                <p className="modal-message-secondary">
+                  Or let the app check your statement for you. Enter the statement's start and end dates above, then upload it.
+                </p>
+                <button
+                  type="button"
+                  disabled={!periodStart || !dates.valid || statement.busy}
+                  onClick={() => void statement.start(periodStart, statementDate)}
+                  data-upload-statement
+                >
+                  Upload a statement
+                </button>
+                <button
+                  type="button"
+                  className="modal-secondary"
+                  disabled={!periodStart || !dates.valid || statement.busy}
+                  onClick={() => void statement.start(periodStart, statementDate, "download")}
+                  data-upload-download
+                >
+                  Use a CSV or OFX download
+                </button>
+                {statement.error && statement.phase.kind === "idle" && (
+                  <p className="statement-error" role="alert" data-statement-error>
+                    {statement.error}
+                  </p>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="reconcile-summary" data-reconcile-summary>
+                <div>
+                  <span className="reconcile-label">Statement ending</span>
+                  <span className="reconcile-figure">{formatAmount(statementBalance)}</span>
+                </div>
+                <div>
+                  <span className="reconcile-label">Ticked so far</span>
+                  <span className="reconcile-figure" data-cleared-balance>
+                    {status && status.starting_point !== null ? formatAmount(addAmounts([status.starting_point, status.ticked_change])) : "—"}
+                  </span>
+                </div>
+                <div>
+                  <span className="reconcile-label">Difference</span>
+                  <span
+                    className={difference === 0 ? "reconcile-figure reconcile-balanced" : "reconcile-figure reconcile-off"}
+                    data-difference
+                    data-balanced={difference === 0 ? "true" : "false"}
+                  >
+                    {status && status.difference !== null ? formatAmount(status.difference) : "—"}
+                  </span>
+                </div>
+              </div>
+              <table className="ledger">
+                <thead>
+                  <tr>
+                    <th className="dup-review-check">On statement</th>
+                    <th>Date</th>
+                    <th>Description</th>
+                    <th className="amount-col">Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {candidates.map((t) => (
+                    <tr key={t.id} data-reconcile-row={t.description}>
+                      <td className="dup-review-check">
+                        <input type="checkbox" checked={t.cleared} onChange={() => void toggleCleared(t)} aria-label={`On statement: ${t.description}`} />
+                      </td>
+                      <td className="date-cell">{formatDisplayDate(t.date)}</td>
+                      <td>{t.description}</td>
+                      <td className="amount-col">{formatAmount(t.amount)}</td>
+                    </tr>
+                  ))}
+                  {candidates.length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="empty-state">
+                        Nothing left to reconcile up to {formatDisplayDate(statementDate)}.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+              <div className="modal-actions">
+                <button type="button" className="modal-secondary" onClick={() => setReconciling(false)}>
+                  Not now
+                </button>
+                <button type="button" disabled={difference !== 0} onClick={() => void finish()} data-reconcile-finish>
+                  Finish reconciliation
+                </button>
+                {/* VS-68: what the greyed-out Finish is waiting for. */}
+                {difference !== 0 && (
+                  <small className="field-problem" role="status" data-reconcile-finish-missing>
+                    {difference === null
+                      ? "Enter the statement's starting balance first."
+                      : "Tick the transactions on your statement until the difference is $0.00."}
+                  </small>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       {statement.phase.kind === "choose_section" && (
         <ModalShell title="Which account is this?" onCancel={statement.cancel}>
@@ -552,7 +559,7 @@ export function AccountDetailView({
               <th>Description</th>
               <th>Category</th>
               <th className="amount-col">Amount</th>
-              <th className="dup-review-check">✓</th>
+              {!phone && <th className="dup-review-check">✓</th>}
             </tr>
           </thead>
           <tbody>
@@ -571,14 +578,16 @@ export function AccountDetailView({
                 </td>
                 <td>{t.category ?? <span className="account-col">—</span>}</td>
                 <td className="amount-col">{formatAmount(t.amount)}</td>
-                <td className="dup-review-check" title={t.cleared ? "Cleared on a statement" : ""}>
-                  {t.cleared ? "✓" : ""}
-                </td>
+                {!phone && (
+                  <td className="dup-review-check" title={t.cleared ? "Cleared on a statement" : ""}>
+                    {t.cleared ? "✓" : ""}
+                  </td>
+                )}
               </tr>
             ))}
             {transactions.length === 0 && (
               <tr>
-                <td colSpan={5} className="empty-state">
+                <td colSpan={phone ? 4 : 5} className="empty-state">
                   No transactions in this account yet.
                 </td>
               </tr>
