@@ -63,6 +63,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("unlock_profile", Class::DeviceOnly),
     ("password_nudge", Class::Read),
     ("lock_current_profile", Class::DeviceOnly),
+    ("log_out", Class::DeviceOnly),
     ("get_auto_lock_settings", Class::Read),
     ("set_auto_lock_settings", Class::DeviceOnly),
     ("record_trusted_activity", Class::DeviceOnly),

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import { beforeEach, expect, test, vi } from "vitest";
 import { applyPhoneLayout, followKeyboard, sidebarToggleName } from "./phoneLayout";
 
@@ -67,4 +68,14 @@ test("a computer is left exactly as it was", () => {
   applyPhoneLayout(false);
   expect(document.documentElement.dataset.phone).toBeUndefined();
   expect(viewport()).toBe("width=device-width, initial-scale=1.0");
+});
+
+// The full screens scroll the whole page, which iOS draws the keyboard over. They have to end where
+// the keyboard starts and scroll inside that, like dialogs do. The profile and lock screens use their
+// own class, so both are checked.
+test.each(["launch-error", "profile-gate"])("the .%s screens shrink to the space above the keyboard and scroll", (name) => {
+  const css = readFileSync("src/app/Phone.css", "utf8");
+  const rule = css.match(new RegExp(`:root\\[data-phone\\] :is\\([^)]*\\.${name}[^)]*\\) \\{[^}]*\\}`))?.[0] ?? "";
+  expect(rule).toContain("height: var(--visible-height, 100%)");
+  expect(rule).toContain("overflow-y: auto");
 });

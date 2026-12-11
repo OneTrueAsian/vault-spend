@@ -292,6 +292,12 @@ pub fn lock_current_profile(expected_generation: u64, app: tauri::AppHandle, pat
     crate::auto_lock::lock_profile(&app, &profile_id, expected_generation, crate::auto_lock::LockReason::Manual)
 }
 
+#[tauri::command]
+pub fn log_out(expected_generation: u64, app: tauri::AppHandle, paths: tauri::State<AppPaths>) -> Result<StartupState, String> {
+    let profile_id = profiles::profile_id_for(&paths.config_path, &current_db_path(&paths));
+    crate::auto_lock::log_out(&app, &profile_id, expected_generation)
+}
+
 /// Turns password protection on for the currently open (and so far unprotected) profile — the
 /// journaled conversion itself lives in `protection::transition::enable_protection`; this function
 /// just supplies the profile identity from the live session, then hot-swaps the connection to the

@@ -186,6 +186,26 @@
   overflow-y: auto;
 }
 
+/* The full screens (choose a profile, unlock, first run) scroll inside the space above the keyboard,
+ * or the box being typed in is hidden behind it. `margin: auto` centres the card without cutting off
+ * its top when it is taller than that space. */
+:root[data-phone] :is(.launch-error, .profile-gate) {
+  position: fixed;
+  inset: 0 0 auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: var(--visible-height, 100%);
+  min-height: 0;
+  overflow-y: auto;
+}
+:root[data-phone] :is(.launch-error, .profile-gate) > * {
+  box-sizing: border-box;
+  flex: none;
+  margin: auto 0;
+}
+
 /* Transactions: all five columns fit the screen, so each row's Details and ⋯ are in reach. The widths
  * replace the table's own percentages, which assume a wider window. */
 :root[data-phone] .page-ledger .ledger-table-scroll > .ledger {

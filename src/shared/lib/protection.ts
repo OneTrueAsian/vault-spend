@@ -7,6 +7,7 @@ export const passwordNudge = (expectedGeneration: number) =>
   invokeProfile("password_nudge", { expectedGeneration });
 export const lockCurrentProfile = (expectedGeneration: number) =>
   invokeProfile("lock_current_profile", { expectedGeneration });
+export const logOut = (expectedGeneration: number) => invokeProfile("log_out", { expectedGeneration });
 export const verifyCurrentPassword = (password: string, expectedGeneration: number) =>
   invokeProfile("verify_current_password", { password, expectedGeneration });
 export const changePassword = (currentPassword: string, token: string, answers: [string, string]) =>

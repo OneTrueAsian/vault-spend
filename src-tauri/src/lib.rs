@@ -278,6 +278,7 @@ pub fn run() {
             protection_commands::unlock_profile,
             protection_commands::password_nudge,
             protection_commands::lock_current_profile,
+            protection_commands::log_out,
             protection_commands::get_auto_lock_settings,
             protection_commands::set_auto_lock_settings,
             auto_lock::record_trusted_activity,

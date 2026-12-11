@@ -213,7 +213,12 @@ export function MenuSelect({
                   // Keep focus inside the menu until click selects the option. Safari
                   // can blur mouse-clicked buttons before click, closing the popover.
                   onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => choose(option.value)}
+                  // A menu inside a field's <label> would otherwise be reopened: WebKit passes the tap on
+                  // to the label's first button, the trigger.
+                  onClick={(event) => {
+                    event.preventDefault();
+                    choose(option.value);
+                  }}
                 >
                   <span>{option.label}</span>
                   <span aria-hidden="true">{option.value === value ? "✓" : ""}</span>

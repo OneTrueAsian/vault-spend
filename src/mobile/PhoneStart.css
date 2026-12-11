@@ -1,0 +1,35 @@
+/* The two ways to start, one above the other. */
+.phone-start section {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 24px;
+  text-align: left;
+}
+.phone-start section :is(h2, p) {
+  margin: 0;
+}
+.phone-start label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+.phone-start input {
+  box-sizing: border-box;
+  width: 100%;
+  font-weight: 400;
+}
+.phone-start-connect {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  width: 100%;
+}
+.phone-start-connect .card {
+  box-sizing: border-box;
+  width: 100%;
+}
+.phone-start .settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}

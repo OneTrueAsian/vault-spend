@@ -1,5 +1,8 @@
 import { ModalShell } from "../shared/ui/Modal";
 
+/** Set once the Welcome dialog has been closed, so also marks an install that has been used. */
+export const WELCOME_SEEN_STORAGE_KEY = "vaultspend-welcome-seen";
+
 export function WelcomeDialog({
   onExploreHelp,
   onGetStarted,

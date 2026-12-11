@@ -65,3 +65,18 @@ it("opens the profile list on one click of its button, with no retry needed (the
   act(() => container.querySelector<HTMLButtonElement>(".profile-switcher-toggle")!.click());
   expect(container.querySelector(".profile-switcher-option")).not.toBeNull();
 });
+
+it("offers Log out for any profile, with or without a password", () => {
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  const onLogOut = vi.fn();
+  act(() => root.render(<ProfileSwitcher profiles={[
+    { id: "a", name: "Alex", is_active: true, icon_key: null, is_password_protected: false },
+  ]} onSwitchProfile={vi.fn()} onManageProfiles={vi.fn()} onLogOut={onLogOut} />));
+  act(() => container.querySelector<HTMLButtonElement>(".profile-switcher-toggle")!.click());
+  const out = [...container.querySelectorAll("button")].find((b) => b.textContent === "Log out")!;
+  act(() => out.click());
+  expect(onLogOut).toHaveBeenCalledTimes(1);
+  expect(container.querySelector(".profile-switcher-panel")).toBeNull();
+});

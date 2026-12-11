@@ -9,6 +9,7 @@ import "./themes/default.css";
 import "./features/dashboard/DashboardLayout.css";
 import { applyPhoneLayout } from "./app/phoneLayout";
 import { AppLock } from "./mobile/AppLock";
+import { PhoneStart } from "./mobile/PhoneStart";
 
 applyPhoneLayout();
 // Leaving the app is the last chance to hand the phone the reminders for what was just changed.
@@ -21,9 +22,11 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <Lock>
       <LegalNoticeGate>
-        <StartupGate>
-          <App />
-        </StartupGate>
+        <PhoneStart>
+          <StartupGate>
+            <App />
+          </StartupGate>
+        </PhoneStart>
       </LegalNoticeGate>
     </Lock>
   </React.StrictMode>,

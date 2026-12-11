@@ -13,7 +13,7 @@ import { cardAttr } from "../shared/ui/SettingStar";
 export { isPhone };
 
 /** The phone app's side of pairing. The computer's side is MobileSettings. */
-export function PhoneConnection() {
+export function PhoneConnection({ onCopied }: { /** First run: the data comes over as soon as the computer approves, and this hears when it has. */ onCopied?: () => void } = {}) {
   const [paired, setPaired] = useState(false),
     [waiting, setWaiting] = useState(false),
     [code, setCode] = useState(""),
@@ -43,6 +43,7 @@ export function PhoneConnection() {
         setPaired(true);
         setWaiting(false);
         setCode("");
+        if (onCopied) await run(sync);
       } else {
         timer.current = setTimeout(() => void check(), 2000);
       }
@@ -62,6 +63,15 @@ export function PhoneConnection() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const sync = async () => {
+    const result = await invoke<SyncResult>("phone_sync", { automatic: false });
+    if (needsReview(result)) setAsking(result);
+    if (!result.replaced) return;
+    onCopied?.();
+    justSynced();
+    window.location.reload();
   };
 
   const pair = async (text: string) => {
@@ -106,15 +116,7 @@ export function PhoneConnection() {
           <div className="settings-actions">
             <button
               disabled={busy}
-              onClick={() =>
-                void run(async () => {
-                  const result = await invoke<SyncResult>("phone_sync", { automatic: false });
-                  if (needsReview(result)) setAsking(result);
-                  if (!result.replaced) return;
-                  justSynced();
-                  window.location.reload();
-                })
-              }
+              onClick={() => void run(sync)}
             >
               Sync now
             </button>
