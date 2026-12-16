@@ -78,7 +78,7 @@ import type { ReportSnapshot } from "../../shared/native/financialContracts";
 import type { ComparisonsReport } from "../comparisons/types";
 import { CARD_REGISTRY } from "./cards/cardRegistry";
 import { OpenFullReport } from "./cards/OpenFullReport";
-import type { CardContext, ReportTarget } from "./cards/types";
+import type { CardContext, CashFlowCardsData, ReportTarget } from "./cards/types";
 
 const WIDTH_LABELS: Record<CardWidth, string> = {
   3: "Quarter width",
@@ -197,6 +197,7 @@ export function DashboardView({
   comparisonsFailed = false,
   comparisonsConfigured = null,
   onOpenReport = () => {},
+  cashFlowCards,
 }: {
   accounts: Account[];
   netWorthHistory: NetWorthPoint[];
@@ -313,6 +314,8 @@ export function DashboardView({
   comparisonsFailed?: boolean;
   comparisonsConfigured?: boolean | null;
   onOpenReport?: (target: ReportTarget) => void;
+  /** What the Cash Flow cards are drawn from (VS-119). */
+  cashFlowCards?: CashFlowCardsData;
 }) {
   const [expandedStat, setExpandedStat] = useState<StatKey | null>(null);
   const [selectedSpendCategory, setSelectedSpendCategory] = useState<string | null>(null);
@@ -1194,6 +1197,7 @@ export function DashboardView({
       reportSnapshotFailed,
       comparisonsFailed,
       comparisonsConfigured,
+      cashFlowCards,
       formatAmount,
       onOpenReport,
     };

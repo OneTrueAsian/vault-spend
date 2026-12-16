@@ -16,7 +16,9 @@ import type { DashboardSnapshot, ReportSummarySnapshot } from "../shared/native/
 import { FinancialReadState } from "../shared/native/FinancialReadState";
 import type { BudgetSnapshot, ReportSnapshot } from "../shared/native/financialContracts";
 import { comparisonsFromResponse } from "./comparisonsState";
-import { comparisonsNeeded, reportsInitialPreset, snapshotNeeded, startTabsFor, tabForPage, type DashboardReturn, type PageStartTab } from "./dashboardReturn";
+import type { CashFlowCardsData } from "../features/dashboard/cards/types";
+import { debtPlanArgs, debtPlanKey, useKeyedRead, valueFor } from "./cashFlowCardsData";
+import { cashFlowNeeds, comparisonsNeeded, reportsInitialPreset, snapshotNeeded, startTabsFor, tabForPage, type DashboardReturn, type PageStartTab } from "./dashboardReturn";
 import { BackToDashboardBar } from "../features/reports/BackToDashboardBar";
 import { getComparisons, getComparisonSetup, useGeneration } from "../features/comparisons/api";
 import type { ComparisonsReport } from "../features/comparisons/types";
@@ -221,6 +223,7 @@ import type {
   CategoryAmount,
   CategoryIconEntry,
   CategoryTransaction,
+  DebtPayoffPlan,
   FamilyMember,
   BillAwareForecast,
   Holding,
@@ -273,6 +276,7 @@ const EMPTY_FLAGS: AnomalyFlag[] = [];
 const EMPTY_ACCOUNTS: Account[] = [];
 const EMPTY_MEMBERS: FamilyMember[] = [];
 const EMPTY_STRINGS: string[] = [];
+const NO_CATEGORY_SPENDING: CategoryAmount[] = [];
 const EMPTY_ICONS: CategoryIconEntry[] = [];
 
 function App({
@@ -1342,20 +1346,27 @@ function App({
     if (pruned.length !== layoutWidgets.length) setLayout(pruned, cardWidths, cardDetails);
   }, [accounts, buckets, holdings, layoutWidgets, cardWidths, cardDetails]);
 
-  const [cashFlow, setCashFlow] = useState<CashFlow | null>(null);
+  // VS-119: each Cash Flow figure is kept with what it was read for. The page shows the latest one held; a
+  // Dashboard card only gets one that matches the current selection.
+  const cashFlowRead = useKeyedRead<CashFlow>();
+  const loadCashFlow = cashFlowRead.load;
+  const cashFlow = cashFlowRead.held?.value ?? null;
   // Defaults to the shorter preset so a newer account (with only a month or
   // two of real history) doesn't open Cash Flow to a chart that's mostly
   // empty months — a user with a longer history can still switch to 6.
   const { cashFlowRange, compareLastYear } = reportSelections;
-  const [yoyCashFlow, setYoyCashFlow] = useState<YoyCashFlow | null>(null);
+  const yoyRead = useKeyedRead<YoyCashFlow>();
+  const loadYoy = yoyRead.load;
+  const yoyCashFlow = yoyRead.held?.value ?? null;
 
-  const refreshCashFlow = useCallback(async (months: number) => {
-    setCashFlow(await invoke<CashFlow>("get_cash_flow", { months }));
-  }, [invoke]);
+  const refreshCashFlow = useCallback(
+    (months: number) => loadCashFlow(String(months), () => invoke<CashFlow>("get_cash_flow", { months })),
+    [invoke, loadCashFlow],
+  );
 
   // Same trailing window get_cash_flow already shows, paired against the
   // identical span exactly one year earlier.
-  const refreshYoy = useCallback(async (months: number) => {
+  const refreshYoy = useCallback((months: number) => {
     const today = new Date();
     const toYear = today.getFullYear();
     const toMonth = today.getMonth() + 1;
@@ -1365,8 +1376,8 @@ function App({
       fromMonth += 12;
       fromYear -= 1;
     }
-    setYoyCashFlow(await invoke<YoyCashFlow>("year_over_year_cash_flow", { fromYear, fromMonth, toYear, toMonth }));
-  }, [invoke]);
+    return loadYoy(String(months), () => invoke<YoyCashFlow>("year_over_year_cash_flow", { fromYear, fromMonth, toYear, toMonth }));
+  }, [invoke, loadYoy]);
 
   const [monthDetail, setMonthDetail] = useState<MonthExpenseDetail | null>(null);
 
@@ -1385,34 +1396,40 @@ function App({
   // arbitrary month range; passing the same month as both ends of the
   // range gets exactly one month's breakdown with no new backend code.
   const topCategoriesMonth = topMerchantsMonthFor(reportSelections.topMerchantsMonth, new Date());
-  const [topCategoriesData, setTopCategoriesData] = useState<CashFlow | null>(null);
   // Uncapped per-category spend for the month right before the one being
   // viewed — a category can be in the *current* month's top 6 without
   // having been in the *prior* month's, so this can't come from that
   // month's own (also-capped) top_categories list.
-  const [previousMonthCategorySpending, setPreviousMonthCategorySpending] = useState<CategoryAmount[]>([]);
+  const monthRead = useKeyedRead<{ current: CashFlow; previous: CategoryAmount[] }>();
+  const loadMonth = monthRead.load;
+  const topCategoriesData = monthRead.held?.value.current ?? null;
+  const previousMonthCategorySpending = monthRead.held?.value.previous ?? NO_CATEGORY_SPENDING;
 
-  const refreshTopCategories = useCallback(async (year: number, month: number) => {
+  const refreshTopCategories = useCallback((year: number, month: number) => {
     let prevYear = year;
     let prevMonth = month - 1;
     if (prevMonth < 1) {
       prevMonth = 12;
       prevYear -= 1;
     }
-    const [current, previous] = await Promise.all([
-      invoke<CashFlow>("cash_flow_for_range", { fromYear: year, fromMonth: month, toYear: year, toMonth: month }),
-      invoke<CategoryAmount[]>("category_spending_for_month", { year: prevYear, month: prevMonth }),
-    ]);
-    setTopCategoriesData(current);
-    setPreviousMonthCategorySpending(previous);
-  }, [invoke]);
+    return loadMonth(`${year}-${month}`, async () => {
+      const [current, previous] = await Promise.all([
+        invoke<CashFlow>("cash_flow_for_range", { fromYear: year, fromMonth: month, toYear: year, toMonth: month }),
+        invoke<CategoryAmount[]>("category_spending_for_month", { year: prevYear, month: prevMonth }),
+      ]);
+      return { current, previous };
+    });
+  }, [invoke, loadMonth]);
 
   const forecastDays = forecastDaysFor(reportSelections.forecastDays, new Date());
-  const [forecastData, setForecastData] = useState<BillAwareForecast | null>(null);
+  const forecastRead = useKeyedRead<BillAwareForecast>();
+  const loadForecast = forecastRead.load;
+  const forecastData = forecastRead.held?.value ?? null;
 
-  const refreshForecast = useCallback(async (days: number) => {
-    setForecastData(await invoke<BillAwareForecast>("bill_aware_forecast", { days }));
-  }, [invoke]);
+  const refreshForecast = useCallback(
+    (days: number) => loadForecast(String(days), () => invoke<BillAwareForecast>("bill_aware_forecast", { days })),
+    [invoke, loadForecast],
+  );
 
   // The Dashboard's "Safe to spend" needs a horizon long enough to reach the
   // next paycheck (monthly pay is up to ~35 days out) — its own fetch, since
@@ -1434,17 +1451,19 @@ function App({
   }, [invoke, activeTab, appSettingsLoaded, appSettings.safe_to_spend_enabled, layoutWidgets, transactions, recurring, accounts]);
 
   useEffect(() => {
-    if (activeTab === "cashflow") {
-      refreshCashFlow(cashFlowRange).catch((e) => setStatus(errorMessage(e)));
-      if (compareLastYear) refreshYoy(cashFlowRange).catch((e) => setStatus(errorMessage(e)));
-      refreshForecast(forecastDays).catch((e) => setStatus(errorMessage(e)));
-    }
-    // "Top merchants" also needs this data when pinned to the Dashboard —
-    // same fetch, just triggered from a second tab, and it always shows
-    // `topCategoriesMonth`'s (default: current month) figures either way.
-    if (activeTab === "cashflow" || (activeTab === "dashboard" && layoutWidgets.includes("top_merchants"))) {
-      refreshTopCategories(topCategoriesMonth.year, topCategoriesMonth.month).catch((e) => setStatus(errorMessage(e)));
-    }
+    const onPage = activeTab === "cashflow";
+    // The Dashboard's cards (VS-119) use the same reads, each only while a card drawn from it is on the layout.
+    const cards = activeTab === "dashboard" ? cashFlowNeeds(layoutWidgets) : null;
+    // A failed read is a status message on the page; on the Dashboard only its card says so.
+    const failed = (e: unknown) => {
+      if (onPage) setStatus(errorMessage(e));
+    };
+    if (onPage || cards?.cashFlow) refreshCashFlow(cashFlowRange).catch(failed);
+    // The card does not depend on the page's compare switch, and never changes it.
+    if ((onPage && compareLastYear) || cards?.yoy) refreshYoy(cashFlowRange).catch(failed);
+    if (onPage || cards?.forecast) refreshForecast(forecastDays).catch(failed);
+    // Always `topCategoriesMonth`'s (default: current month) figures.
+    if (onPage || cards?.month) refreshTopCategories(topCategoriesMonth.year, topCategoriesMonth.month).catch(failed);
   }, [
     activeTab,
     cashFlowRange,
@@ -1481,6 +1500,53 @@ function App({
   const dashboardReportSnapshot = dashboardReportRead.data?.key === dashboardRangeKey ? dashboardReportRead.data.value : null;
   const dashboardReportLoading = wantsReportSnapshot && !dashboardReportSnapshot && dashboardReportRead.state?.error == null;
   const dashboardReportFailed = wantsReportSnapshot && dashboardReportRead.state?.key === dashboardRangeKey && dashboardReportRead.state.error != null;
+  // VS-119: "Six months at a glance" reads the same report as the page's section, for the six months ending this one.
+  const sixMonthsRead = useFinancialRead<ReportSnapshot>();
+  const loadSixMonths = sixMonthsRead.refresh;
+  const sixMonthsRange = presetRange("last_6", new Date());
+  const sixMonthsKey = `${sixMonthsRange.from.year}-${sixMonthsRange.from.month}..${sixMonthsRange.to.year}-${sixMonthsRange.to.month}`;
+  const wantsSixMonths = activeTab === "dashboard" && cashFlowNeeds(layoutWidgets).sixMonths;
+  useEffect(() => {
+    if (!wantsSixMonths) return;
+    const { from, to } = presetRange("last_6", new Date());
+    loadSixMonths(sixMonthsKey, (client) => client.report(from.year, from.month, to.year, to.month)).catch(() => {});
+  }, [wantsSixMonths, sixMonthsKey, dependentRevision, loadSixMonths]);
+  // VS-119: the debt card's plan, asked for only when every included debt has a saved minimum payment.
+  const debtPlanRead = useKeyedRead<DebtPayoffPlan>();
+  const loadDebtPlan = debtPlanRead.load;
+  const debtArgs = debtPlanArgs(accounts, reportSelections.debt);
+  const debtKey = debtPlanKey(accounts, debtArgs);
+  const wantsDebtPlan = activeTab === "dashboard" && cashFlowNeeds(layoutWidgets).debtPlan;
+  useEffect(() => {
+    if (!wantsDebtPlan || !debtKey || !debtArgs) return;
+    loadDebtPlan(debtKey, () => invoke<DebtPayoffPlan>("debt_payoff_projection", debtArgs)).catch(() => {});
+    // debtKey covers debtArgs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [invoke, wantsDebtPlan, debtKey, dependentRevision, loadDebtPlan]);
+  const monthKey = `${topCategoriesMonth.year}-${topCategoriesMonth.month}`;
+  const cardMonth = valueFor(monthRead.held, monthKey);
+  const cashFlowCards: CashFlowCardsData = {
+    range: cashFlowRange,
+    cashFlow: valueFor(cashFlowRead.held, String(cashFlowRange)),
+    yoy: valueFor(yoyRead.held, String(cashFlowRange)),
+    forecastDays,
+    forecastSaved: reportSelections.forecastDays,
+    forecast: valueFor(forecastRead.held, String(forecastDays)),
+    month: topCategoriesMonth,
+    monthData: cardMonth?.current ?? null,
+    previousMonthSpending: cardMonth?.previous ?? NO_CATEGORY_SPENDING,
+    sixMonths: valueFor(sixMonthsRead.data, sixMonthsKey),
+    debt: reportSelections.debt,
+    debtPlan: valueFor(debtPlanRead.held, debtKey),
+    failed: {
+      cashFlow: cashFlowRead.failedKey === String(cashFlowRange),
+      yoy: yoyRead.failedKey === String(cashFlowRange),
+      forecast: forecastRead.failedKey === String(forecastDays),
+      month: monthRead.failedKey === monthKey,
+      sixMonths: sixMonthsRead.state?.key === sixMonthsKey && sixMonthsRead.state.error != null,
+      debtPlan: debtKey !== null && debtPlanRead.failedKey === debtKey,
+    },
+  };
   const comparisonsGeneration = useGeneration();
   const [comparisonsFailed, setComparisonsFailed] = useState(false);
   const [dashboardComparisons, setDashboardComparisons] = useState<ComparisonsReport | null>(null);
@@ -2407,6 +2473,7 @@ function App({
                 categories={usedCategories}
                 categoryIconMap={categoryIconMap}
                 topCategoriesData={topCategoriesData}
+                cashFlowCards={cashFlowCards}
                 reportsPreset={reportSelections.reportsPreset}
                 reportSnapshot={dashboardReportSnapshot}
                 reportSnapshotLoading={dashboardReportLoading}
@@ -3015,7 +3082,7 @@ function App({
                 topCategoriesMonth={topCategoriesMonth}
                 onSetTopCategoriesMonth={(year, month) => {
                   // Picking the month already shown reads nothing new, so its figures stay.
-                  if (year !== topCategoriesMonth.year || month !== topCategoriesMonth.month) setTopCategoriesData(null);
+                  if (year !== topCategoriesMonth.year || month !== topCategoriesMonth.month) monthRead.clear();
                   setReportSelection({ topMerchantsMonth: savedTopMerchantsMonth(year, month, new Date()) });
                 }}
                 previousMonthCategorySpending={previousMonthCategorySpending}

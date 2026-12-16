@@ -2,6 +2,8 @@ import type { Account, Asset, FamilyMember, Transaction } from "../../../shared/
 import type { CardDetail, FixedWidgetId } from "../../../shared/lib/dashboardLayout";
 import type { RangePreset } from "../../../shared/lib/reportRange";
 import type { ReportSnapshot } from "../../../shared/native/financialContracts";
+import type { ReportSelections } from "../../../shared/lib/reportSelections";
+import type { BillAwareForecast, CashFlow, CategoryAmount, DebtPayoffPlan, YoyCashFlow } from "../../../shared/lib/types";
 import type { ComparisonsReport } from "../../comparisons/types";
 
 /** Where a card's "Open full report" link goes: a page, and when it has them, a tab and a date range. */
@@ -9,6 +11,30 @@ export type ReportTarget = {
   page: "reports" | "cashflow" | "investments" | "budget" | "recurring" | "accounts" | "transactions" | "household" | "goals";
   tab?: string;
   preset?: RangePreset;
+};
+
+export type CashFlowRead = "cashFlow" | "yoy" | "forecast" | "month" | "sixMonths" | "debtPlan";
+
+/** What the Cash Flow cards are drawn from (VS-119). Each figure is null until it has been read for the current selection. */
+export type CashFlowCardsData = {
+  /** The saved Cash Flow range in months (3 or 6), for `cashFlow` and `yoy`. */
+  range: number;
+  cashFlow: CashFlow | null;
+  yoy: YoyCashFlow | null;
+  /** The horizon in days that `forecast` is for. */
+  forecastDays: number;
+  /** The horizon as saved, for its label. */
+  forecastSaved: number;
+  forecast: BillAwareForecast | null;
+  /** The month Top merchants shows, for `monthData` and `previousMonthSpending`. */
+  month: { year: number; month: number };
+  monthData: CashFlow | null;
+  previousMonthSpending: CategoryAmount[];
+  sixMonths: ReportSnapshot | null;
+  debt: ReportSelections["debt"];
+  debtPlan: DebtPayoffPlan | null;
+  /** True for a read that failed for the current selection. */
+  failed: Partial<Record<CashFlowRead, boolean>>;
 };
 
 /** What a Reports card is drawn from: the Dashboard's own data plus the report data its page fetches. */
@@ -26,6 +52,8 @@ export type CardContext = {
   comparisonsFailed: boolean;
   /** Whether comparisons are set up: null until the first read arrives. Left out, it means not read yet. */
   comparisonsConfigured?: boolean | null;
+  /** Left out, no Cash Flow figures have been read. */
+  cashFlowCards?: CashFlowCardsData;
   formatAmount: (amount: string) => string;
   onOpenReport: (target: ReportTarget) => void;
 };
