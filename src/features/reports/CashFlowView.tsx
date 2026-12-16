@@ -2,7 +2,7 @@ import "./CashFlowCharts.css";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Account, BillAwareForecast, CashFlow, CategoryAmount, DebtPayoffPlan, YoyCashFlow } from "../../shared/lib/types";
 import { lowestPoint } from "./lowestPoint";
-import { incomeVsExpenses, topCategorySlices, yearOverYearGroups } from "./cashFlowFigures";
+import { incomeVsExpenses, lastSixMonths, monthName, sixMonthRows, topCategorySlices, yearOverYearGroups } from "./cashFlowFigures";
 import { BarChart, DonutChart, LineChart, fmtMoneyShort } from "../../shared/ui/charts";
 import { formatAmount, formatDisplayDate } from "../../shared/lib/format";
 import { forecastHint } from "./forecastNotes";
@@ -15,7 +15,7 @@ import { CategorySpendDialog } from "../../shared/ui/CategorySpendDialog";
 import { HelpLink } from "../../shared/ui/HelpLink";
 import type { Tab } from "../../shared/native/appTypes";
 import { PageTabs } from "../../shared/ui/PageTabs";
-import { StackedRows, type StackedRow } from "../../shared/ui/StackedRows";
+import { StackedRows } from "../../shared/ui/StackedRows";
 import { useFinancialRead } from "../../shared/hooks/useFinancialRead";
 import { FinancialReadState } from "../../shared/native/FinancialReadState";
 import type { ReportSnapshot } from "../../shared/native/financialContracts";
@@ -32,38 +32,6 @@ export const CASH_FLOW_TABS: { id: CashFlowTab; label: string }[] = [
   { id: "last-year", label: "Compared with last year" },
   { id: "debt", label: "Debt payoff" },
 ];
-
-const monthName = (year: number, month: number, style: "short" | "long") =>
-  new Date(year, month - 1, 1).toLocaleDateString("en-US", { month: style });
-const monthKey = (m: { year: number; month: number }) => `${m.year}-${String(m.month).padStart(2, "0")}`;
-
-/** The six calendar months ending with this one. */
-function lastSixMonths(today: Date) {
-  const to = { year: today.getFullYear(), month: today.getMonth() + 1 };
-  const first = new Date(to.year, to.month - 6, 1);
-  const from = { year: first.getFullYear(), month: first.getMonth() + 1 };
-  return { from, to, key: `${monthKey(from)}..${monthKey(to)}` };
-}
-
-/** A row for every month in the report, even one with no spending: its segments are that month's
- * category cells, and its tick is what came in (the same income figure Month by month draws). Every
- * row stacks its categories in one order, largest over the six months first, as the legend lists them. */
-function sixMonthRows(snapshot: ReportSnapshot): StackedRow[] {
-  const totals = new Map<string, number>();
-  for (const c of snapshot.cells) totals.set(c.category, (totals.get(c.category) ?? 0) + parseFloat(c.amount));
-  const rank = (category: string) => totals.get(category) ?? 0;
-  return snapshot.flow.months.map((m) => {
-    const income = parseFloat(m.income);
-    return {
-      label: monthName(m.year, m.month, "short"),
-      segments: snapshot.cells
-        .filter((c) => c.month === monthKey(m))
-        .map((c) => ({ category: c.category, amount: parseFloat(c.amount) }))
-        .sort((a, b) => rank(b.category) - rank(a.category)),
-      tick: income > 0 ? income : undefined,
-    };
-  });
-}
 
 /** "Six months at a glance": the same report read Reports uses, for the last six months. It reads
  * again whenever `refreshKey` changes; the page passes its own month figures, which App refetches

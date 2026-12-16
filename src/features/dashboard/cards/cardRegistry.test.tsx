@@ -168,12 +168,12 @@ describe("Dashboard card registry (VS-118)", () => {
     expect(container.textContent).toContain("Stub income_flow at summary");
   });
 
-  it("hides every amount on all 18 Reports and Cash Flow cards with Hide amounts on, in text and in every attribute", async () => {
+  it("hides every amount on all 20 Reports and Cash Flow cards with Hide amounts on, in text and in every attribute", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 10, 16, 12));
     const ids = ["income_summary", "income_flow", "categories_by_month", "daily_spending", "spending_by_member", "spending_by_tag", "net_worth_by_member",
       "savings_rate_trend", "year_by_year", "comparison_income", "comparison_spending", "comparison_savings", "comparison_investments", "comparison_debt",
-      "income_vs_expenses", "cashflow_last_year",
+      "income_vs_expenses", "cashflow_last_year", "six_months", "cash_forecast",
       "top_categories", "top_merchants"] as FixedWidgetId[];
     const months = ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"];
     const snapshot = {
@@ -210,6 +210,11 @@ describe("Dashboard card registry (VS-118)", () => {
         top_merchants: [{ description: "Corner Shop", amount: "1234.56" }], total_income: "0.00", total_expense: "1280.06",
       },
       previousMonthSpending: [{ category: "Rent", amount: "1000.00" }],
+      sixMonths: snapshot, forecastDays: 30, forecastSaved: 30,
+      forecast: {
+        uses_recurring: true, start_balance: "1234.56", daily_baseline: "-45.50", enough_history: true, events: [],
+        points: [{ date: "2026-11-16", balance: "1234.56" }, { date: "2026-11-17", balance: "87.65" }],
+      },
     } as unknown as CashFlowCardsData;
     await render(props({
       cashFlowCards,
@@ -220,8 +225,8 @@ describe("Dashboard card registry (VS-118)", () => {
     const amount = /[-−–]?\$\s?\d/;
     const card = (id: string) => container.querySelector<HTMLElement>(`[data-widget-id="${id}"]`)!;
     for (const id of ids) expect([id, card(id).textContent ?? ""]).not.toEqual([id, ""]);
-    // The bar charts' tooltips exist only while a month is hovered.
-    for (const id of ["income_vs_expenses", "cashflow_last_year"]) {
+    // The charts' tooltips exist only while a point is hovered.
+    for (const id of ["income_vs_expenses", "cashflow_last_year", "cash_forecast"]) {
       act(() => { card(id).querySelector('rect[fill="transparent"]')!.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); });
       expect(card(id).querySelector(".chart-tooltip-text")).not.toBeNull();
     }
@@ -235,7 +240,7 @@ describe("Dashboard card registry (VS-118)", () => {
         }
       }
       // The mask is really on: the cards that draw money show it.
-      for (const id of ["income_summary", "income_flow", "categories_by_month", "daily_spending", "year_by_year", "comparison_income", "income_vs_expenses", "cashflow_last_year", "top_categories", "top_merchants"]) expect([id, card(id).textContent]).toEqual([id, expect.stringContaining("••••")]);
+      for (const id of ["income_summary", "income_flow", "categories_by_month", "daily_spending", "year_by_year", "comparison_income", "income_vs_expenses", "cashflow_last_year", "six_months", "cash_forecast", "top_categories", "top_merchants"]) expect([id, card(id).textContent]).toEqual([id, expect.stringContaining("••••")]);
     } finally {
       document.documentElement.removeAttribute("data-privacy");
       stop();

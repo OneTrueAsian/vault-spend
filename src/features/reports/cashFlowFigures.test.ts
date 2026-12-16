@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { incomeVsExpenses, yearOverYearGroups, topCategorySlices } from "./cashFlowFigures";
+import { incomeVsExpenses, yearOverYearGroups, topCategorySlices, lastSixMonths, sixMonthRows } from "./cashFlowFigures";
+import type { ReportSnapshot } from "../../shared/native/financialContracts";
 import { CATEGORY_COLORS } from "../../shared/ui/categoryPalette";
 import type { CashFlow, MonthTotal } from "../../shared/lib/types";
 
@@ -59,5 +60,22 @@ describe("Cash Flow page figures (VS-119)", () => {
   it("has no groups before the read, and no activity when every net is zero", () => {
     expect(yearOverYearGroups(null)).toEqual({ barData: [], hasActivity: false });
     expect(yearOverYearGroups({ current: [month("Sep", "5", "5")], prior_year: [] }).hasActivity).toBe(false);
+  });
+});
+
+describe("six months (VS-119)", () => {
+  it("covers the six calendar months ending with today's, across a year end", () => {
+    expect(lastSixMonths(new Date(2027, 1, 3))).toEqual({ from: { year: 2026, month: 9 }, to: { year: 2027, month: 2 }, key: "2026-09..2027-02" });
+  });
+
+  it("makes a row per month, stacked largest category first over all months, with a tick only for money in", () => {
+    const snapshot = {
+      cells: [{ month: "2026-01", category: "Fuel", amount: "40" }, { month: "2026-01", category: "Rent", amount: "900" }],
+      flow: flow([month("Jan", "1000", "940"), month("Feb", "0", "0")], "1000", "940"),
+    } as unknown as ReportSnapshot;
+    expect(sixMonthRows(snapshot)).toEqual([
+      { label: "Jan", segments: [{ category: "Rent", amount: 900 }, { category: "Fuel", amount: 40 }], tick: 1000 },
+      { label: "Jan", segments: [{ category: "Rent", amount: 900 }, { category: "Fuel", amount: 40 }], tick: undefined },
+    ]);
   });
 });

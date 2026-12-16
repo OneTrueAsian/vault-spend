@@ -1,4 +1,5 @@
 import type { FixedWidgetId } from "../../../shared/lib/dashboardLayout";
+import { cashForecast } from "./cash_forecast";
 import { cashflowLastYear } from "./cashflow_last_year";
 import { categoriesByMonth } from "./categories_by_month";
 import { comparisonCards } from "./comparison";
@@ -8,6 +9,7 @@ import { incomeSummary } from "./income_summary";
 import { incomeVsExpensesCard } from "./income_vs_expenses";
 import { netWorthByMemberCard } from "./net_worth_by_member";
 import { savingsRateTrend } from "./savings_rate_trend";
+import { sixMonths } from "./six_months";
 import { spendingByMemberCard } from "./spending_by_member";
 import { spendingByTagCard } from "./spending_by_tag";
 import { topCategoriesCard } from "./top_categories";
@@ -26,6 +28,8 @@ export const CARD_REGISTRY: Partial<Record<FixedWidgetId, CardModule>> = {
   net_worth_by_member: netWorthByMemberCard,
   savings_rate_trend: savingsRateTrend,
   year_by_year: yearByYear,
+  six_months: sixMonths,
+  cash_forecast: cashForecast,
   income_vs_expenses: incomeVsExpensesCard,
   cashflow_last_year: cashflowLastYear,
   top_categories: topCategoriesCard,
