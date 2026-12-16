@@ -71,11 +71,11 @@ describe("six months (VS-119)", () => {
   it("makes a row per month, stacked largest category first over all months, with a tick only for money in", () => {
     const snapshot = {
       cells: [{ month: "2026-01", category: "Fuel", amount: "40" }, { month: "2026-01", category: "Rent", amount: "900" }],
-      flow: flow([month("Jan", "1000", "940"), month("Feb", "0", "0")], "1000", "940"),
+      flow: flow([month("Jan", "1000", "940"), { ...month("Feb", "0", "0"), month: 2 }], "1000", "940"),
     } as unknown as ReportSnapshot;
     expect(sixMonthRows(snapshot)).toEqual([
       { label: "Jan", segments: [{ category: "Rent", amount: 900 }, { category: "Fuel", amount: 40 }], tick: 1000 },
-      { label: "Jan", segments: [{ category: "Rent", amount: 900 }, { category: "Fuel", amount: 40 }], tick: undefined },
+      { label: "Feb", segments: [], tick: undefined },
     ]);
   });
 });

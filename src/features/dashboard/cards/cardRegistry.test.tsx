@@ -239,6 +239,14 @@ describe("Dashboard card registry (VS-118)", () => {
           for (const attr of el.getAttributeNames()) expect([id, attr, amount.test(el.getAttribute(attr) ?? "")]).toEqual([id, attr, false]);
         }
       }
+      // Six months' details popover is drawn on the page body, outside the card.
+      act(() => card("six_months").querySelector<HTMLButtonElement>(".stacked-rows-track")!.click());
+      const popover = document.querySelector<HTMLElement>(".chart-details")!;
+      expect(popover.textContent).toContain("••••");
+      expect(amount.test(popover.textContent ?? "")).toBe(false);
+      for (const el of [popover, ...popover.querySelectorAll("*")]) {
+        for (const attr of el.getAttributeNames()) expect([attr, amount.test(el.getAttribute(attr) ?? "")]).toEqual([attr, false]);
+      }
       // The mask is really on: the cards that draw money show it.
       for (const id of ["income_summary", "income_flow", "categories_by_month", "daily_spending", "year_by_year", "comparison_income", "income_vs_expenses", "cashflow_last_year", "six_months", "cash_forecast", "top_categories", "top_merchants"]) expect([id, card(id).textContent]).toEqual([id, expect.stringContaining("••••")]);
     } finally {
