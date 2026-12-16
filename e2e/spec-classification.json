@@ -375,6 +375,7 @@
     "feature436_dashboard_geometry.mjs": "drives menus that close when the window loses focus",
     "feature437_dashboard_upgrade_widths_restart.mjs": "drives menus that close when the window loses focus",
     "feature438_dashboard_reports_cards.mjs": "drives menus that close when the window loses focus",
-    "feature439_dashboard_reports_cards_shots.mjs": "drives menus that close when the window loses focus"
+    "feature439_dashboard_reports_cards_shots.mjs": "drives menus that close when the window loses focus",
+    "feature440_dashboard_cash_flow_cards.mjs": "depends on which window has OS focus; drives menus that close when the window loses focus; uses the shared keyboard"
   }
 }
