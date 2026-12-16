@@ -454,6 +454,17 @@ try {
     for (const line of await layoutProblems()) failures.push(`default-${theme}-min: ${line}`);
     for (const id of IDS) await shootCard(id, `default-${theme}-min-${id}`);
   }
+  // Last year's figures are in view without scrolling, in every style.
+  for (const [style, palette] of [["Default", "transparent"], ["Futuristic", "futuristic"], ["Retro", "retro"]]) {
+    await chooseStyle(b(), style, palette);
+    await showDashboard();
+    await b().pause(300);
+    const [wide, room] = await b().execute((s) => {
+      const region = document.querySelector(s);
+      return [region.scrollWidth, region.clientWidth];
+    }, `${card("cashflow_last_year")} .report-card-scroll`);
+    assert.ok(wide <= room, `${style}: the last-year table is ${wide}px wide in ${room}px at one third width`);
+  }
 } finally {
   await app.close();
 }

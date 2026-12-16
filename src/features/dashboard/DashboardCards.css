@@ -671,6 +671,8 @@
 .report-card-scroll > table.ledger :is(th, td) { padding: 6px 8px; font-size: 12px; }
 .report-card-scroll > table.ledger :is(th, td):first-child { position: sticky; left: 0; z-index: 1; box-sizing: border-box; width: 112px; min-width: 96px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; box-shadow: 1px 0 0 var(--border); }
 .report-card-scroll > table.ledger :is(th, td):last-child { position: sticky; right: 0; z-index: 1; box-shadow: -1px 0 0 var(--border); }
+/* This card's first column holds only a short month name, and at the wide width its two amounts did not fit at one third (VS-119). */
+[data-widget-id="cashflow_last_year"] .report-card-scroll > table.ledger :is(th, td):first-child { width: auto; min-width: 0; }
 .report-card-scroll > table.ledger :is(tbody, tfoot) td:is(:first-child, :last-child) { background-color: var(--sticky-bg); }
 @media print {
   .report-card-scroll { overflow: visible; }

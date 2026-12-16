@@ -35,6 +35,12 @@ describe("Reports card styles (VS-118)", () => {
     for (const l of lines) expect(l).toContain('[data-widget-id="six_months"] > .card > .card-head');
   });
 
+  it("lets This year vs. last year size its month column to the month names, so its table fits at one third width (VS-119)", () => {
+    const rule = cards.match(/\[data-widget-id="cashflow_last_year"\] \.report-card-scroll > table\.ledger :is\(th, td\):first-child \{([^}]*)\}/);
+    expect(rule?.[1]).toMatch(/width: auto/);
+    expect(rule?.[1]).toMatch(/min-width: 0/);
+  });
+
   it("backs the pinned columns with a solid colour in every style, never the Futuristic gradient", () => {
     expect(cards).not.toContain("--sticky-bg: var(--card-bg");
     const futuristic = readFileSync(new URL("../../../themes/futuristic.css", import.meta.url), "utf8");
