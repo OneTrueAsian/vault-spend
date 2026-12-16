@@ -214,7 +214,7 @@ describe("Dashboard card registry (VS-118)", () => {
         per_account: [{ account_id: 2, account_name: "Visa", starting_balance: "1234.56", payoff_date: "2027-03-01", total_interest_paid: "87.65" }],
         total_months: 4, total_interest_paid: "87.65",
       },
-      sixMonths: snapshot, forecastDays: 30, forecastSaved: 30,
+      sixMonths: snapshot, forecastDays: 30,
       forecast: {
         uses_recurring: true, start_balance: "1234.56", daily_baseline: "-45.50", enough_history: true, events: [],
         points: [{ date: "2026-11-16", balance: "1234.56" }, { date: "2026-11-17", balance: "87.65" }],

@@ -537,7 +537,7 @@ describe("HelpView sections per tab (s12)", () => {
       "How do I put Cash Flow on the Dashboard?",
       "Six months at a glance", "Cash forecast", "Income vs. expenses", "This year vs. last year", "Top categories", "Top merchants", "Debt payoff planner",
       "+ Add widget and look under Cash Flow", "Pin to Dashboard", "Open full report",
-      "minimum payment", "Debt-free in", "Full detail",
+      "minimum payment", "Debt-free in", "Full detail", "Never at this payment level",
     ]) expect(text, words).toContain(words);
     // The two older cards' own links are gone.
     expect(text).not.toContain("View Cash Flow");

@@ -23,8 +23,6 @@ export type CashFlowCardsData = {
   yoy: YoyCashFlow | null;
   /** The horizon in days that `forecast` is for. */
   forecastDays: number;
-  /** The horizon as saved, for its label. */
-  forecastSaved: number;
   forecast: BillAwareForecast | null;
   /** The month Top merchants shows, for `monthData` and `previousMonthSpending`. */
   month: { year: number; month: number };

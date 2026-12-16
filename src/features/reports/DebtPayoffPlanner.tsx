@@ -10,9 +10,6 @@ import { DEBT_STRATEGY_OPTIONS } from "./debtPlan";
 
 /** The debt payoff planner. Shown on Cash Flow; kept in its own file so Cash Flow and Reports
  * changes do not collide (VS-31). */
-/** How much is actually owed on a debt account — the positive counterpart
- * to `netWorthContribution`'s (negative) debt contribution. Matches
- * `AccountRow`'s own `owed` calculation. */
 export function DebtPayoffPlannerSection({
   accounts,
   onSetAccountInterestRate,

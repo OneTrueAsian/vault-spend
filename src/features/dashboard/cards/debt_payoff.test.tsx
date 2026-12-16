@@ -10,6 +10,7 @@ import type { CardContext, CashFlowCardsData } from "./types";
 import type { CardDetail } from "../../../shared/lib/dashboardLayout";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+import { DEFAULT_REPORT_SELECTIONS } from "../../../shared/lib/reportSelections";
 
 const account = (id: number, name: string, account_type: string, starting: string, current: string, extra: Partial<Account> = {}) =>
   ({ id, name, account_type, starting_balance: starting, current_balance: current, interest_rate: null, excluded_from_debt_payoff: false, ...extra }) as Account;
@@ -31,7 +32,7 @@ const PLAN: DebtPayoffPlan = {
 };
 
 const data = (over: Partial<CashFlowCardsData> = {}): CashFlowCardsData => ({
-  range: 3, cashFlow: null, yoy: null, forecastDays: 30, forecastSaved: 30, forecast: null, month: { year: 2026, month: 11 },
+  range: 3, cashFlow: null, yoy: null, forecastDays: 30, forecast: null, month: { year: 2026, month: 11 },
   monthData: null, previousMonthSpending: [], sixMonths: null, debt: saved, debtPlan: PLAN, failed: {},
   ...over,
 });
@@ -113,6 +114,14 @@ describe("debt_payoff card (VS-119)", () => {
   it("asks for minimum payments when any included debt has none, whatever plan is held", () => {
     card(ctx(data({ debt: { ...saved, minimums: { 2: "25" } } })), "full");
     expect(text()).toContain("Add minimum payments to see your debt-free date.");
+    expect(tables()).toEqual([balances]);
+    expectNoPlan();
+  });
+
+  it("shows the failed message, not the ask for minimums, when the saved choices could not be read", () => {
+    card(ctx(data({ debt: DEFAULT_REPORT_SELECTIONS.debt, debtPlan: null, failed: { debtPlan: true } })), "full");
+    expect(text()).toContain("Could not work out a payoff plan. Check your figures in the planner.");
+    expect(text()).not.toContain("Add minimum payments");
     expect(tables()).toEqual([balances]);
     expectNoPlan();
   });

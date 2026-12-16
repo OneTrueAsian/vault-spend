@@ -12,8 +12,8 @@ function payoffPlan(ctx: CardContext, detail: CardDetail) {
   const data = ctx.cashFlowCards;
   const message = (text: string) => <p className="empty-state">{text}</p>;
   if (!data) return message("Loading…");
-  if (debtPlanStatus(ctx.accounts, data.debt) === "needs_minimums") return message("Add minimum payments to see your debt-free date.");
   if (data.failed.debtPlan) return message("Could not work out a payoff plan. Check your figures in the planner.");
+  if (debtPlanStatus(ctx.accounts, data.debt) === "needs_minimums") return message("Add minimum payments to see your debt-free date.");
   const plan = data.debtPlan;
   if (!plan) return message("Loading…");
 

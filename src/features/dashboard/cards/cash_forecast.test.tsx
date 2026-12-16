@@ -23,7 +23,7 @@ const forecast = (over: Partial<BillAwareForecast> = {}): BillAwareForecast => (
   ...over,
 });
 const data = (over: Partial<CashFlowCardsData> = {}): CashFlowCardsData => ({
-  range: 3, cashFlow: null, yoy: null, forecastDays: 30, forecastSaved: 30, forecast: null, month: { year: 2026, month: 11 },
+  range: 3, cashFlow: null, yoy: null, forecastDays: 30, forecast: null, month: { year: 2026, month: 11 },
   monthData: null, previousMonthSpending: [], sixMonths: null, debt: { strategy: "snowball", extraPayment: "0", minimums: {} }, debtPlan: null, failed: {},
   ...over,
 });
@@ -66,9 +66,9 @@ describe("cash_forecast card (VS-119)", () => {
 
   it("uses the Forecast tab's names for the longer horizons, and plain days for any other length", () => {
     const year = forecastHorizons(new Date())[4].days;
-    card(ctx(data({ forecast: forecast(), forecastDays: year, forecastSaved: year })));
+    card(ctx(data({ forecast: forecast(), forecastDays: year })));
     expect(container.textContent).toContain("Next 12 months");
-    card(ctx(data({ forecast: forecast(), forecastDays: 45, forecastSaved: 45 })));
+    card(ctx(data({ forecast: forecast(), forecastDays: 45 })));
     expect(container.textContent).toContain("Next 45 days");
   });
 

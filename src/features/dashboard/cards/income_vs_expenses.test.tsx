@@ -22,7 +22,7 @@ const flow = (months: [string, string, string][], total_income: string, total_ex
 const FLOW = flow([["Sep", "1000.00", "1250.00"], ["Oct", "3000.00", "400.00"], ["Nov", "0.00", "0.00"]], "4000.00", "1650.00");
 
 const data = (over: Partial<CashFlowCardsData> = {}): CashFlowCardsData => ({
-  range: 3, cashFlow: FLOW, yoy: null, forecastDays: 30, forecastSaved: 30, forecast: null, month: { year: 2026, month: 11 },
+  range: 3, cashFlow: FLOW, yoy: null, forecastDays: 30, forecast: null, month: { year: 2026, month: 11 },
   monthData: null, previousMonthSpending: [], sixMonths: null, debt: { strategy: "snowball", extraPayment: "0", minimums: {} }, debtPlan: null, failed: {},
   ...over,
 });

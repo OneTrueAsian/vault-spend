@@ -99,10 +99,14 @@ export async function saveReportSelections(s: ReportSelections, owner: Promise<n
 
 type Change = (current: ReportSelections) => ReportSelections;
 
+/** Whether the saved choices are in yet. After "failed" the defaults stand in for them. */
+export type ReportSelectionsStatus = "loading" | "loaded" | "failed";
+
 /** App's copy of the saved choices. A change made before they have been read is applied again on top of them,
  * so it wins without replacing the others, and is only saved then. */
-export function useReportSelections(accounts: Account[], accountsLoaded: boolean): [ReportSelections, (change: Change) => void] {
+export function useReportSelections(accounts: Account[], accountsLoaded: boolean): [ReportSelections, (change: Change) => void, ReportSelectionsStatus] {
   const [selections, setSelections] = useState(DEFAULT_REPORT_SELECTIONS);
+  const [status, setStatus] = useState<ReportSelectionsStatus>("loading");
   const latest = useRef(DEFAULT_REPORT_SELECTIONS);
   /** Changes waiting for the saved choices; null once they have been read. */
   const early = useRef<Change[] | null>([]);
@@ -120,13 +124,14 @@ export function useReportSelections(accounts: Account[], accountsLoaded: boolean
         () => ({ saved: DEFAULT_REPORT_SELECTIONS, readFailed: true }),
       );
     owner.current = saveOwner(generation, loaded);
-    void loaded.then(({ saved }) => {
+    void loaded.then(({ saved, readFailed }) => {
       // App is gone (lock or profile switch): nothing may be written now.
       if (cancelled) return;
       const waiting = early.current ?? [];
       early.current = null;
       latest.current = waiting.reduce((s, change) => change(s), saved);
       setSelections(latest.current);
+      setStatus(readFailed ? "failed" : "loaded");
       if (waiting.length > 0) void saveReportSelections(latest.current, owner.current!);
     });
     return () => {
@@ -151,5 +156,5 @@ export function useReportSelections(accounts: Account[], accountsLoaded: boolean
     change((s) => ({ ...s, debt: { ...s.debt, minimums: Object.fromEntries(kept) } }));
   }, [accounts, accountsLoaded, minimums, change]);
 
-  return [selections, change];
+  return [selections, change, status];
 }

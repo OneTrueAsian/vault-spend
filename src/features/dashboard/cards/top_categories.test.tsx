@@ -22,7 +22,7 @@ const FLOW: CashFlow = {
 const PREVIOUS: CategoryAmount[] = [{ category: "Rent", amount: "1500.00" }, { category: "Food", amount: "100.00" }, { category: "Fun", amount: "200.00" }];
 
 const data = (over: Partial<CashFlowCardsData> = {}): CashFlowCardsData => ({
-  range: 3, cashFlow: null, yoy: null, forecastDays: 30, forecastSaved: 30, forecast: null, month: { year: 2026, month: 11 },
+  range: 3, cashFlow: null, yoy: null, forecastDays: 30, forecast: null, month: { year: 2026, month: 11 },
   monthData: FLOW, previousMonthSpending: PREVIOUS, sixMonths: null, debt: { strategy: "snowball", extraPayment: "0", minimums: {} }, debtPlan: null, failed: {},
   ...over,
 });

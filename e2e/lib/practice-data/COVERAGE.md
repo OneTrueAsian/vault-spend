@@ -27,7 +27,7 @@ profile) and a line here, with its test.
 | Dashboard | Cash Flow card: This year vs. last year | H | 15 months of history, so the same months a year earlier have income and spending |
 | Dashboard | Cash Flow card: Top categories | H | Categorized spending this month and the month before |
 | Dashboard | Cash Flow card: Top merchants | H | Spending rows this month |
-| Dashboard | Cash Flow card: Debt payoff planner | H | Two card and three loan balances (and the Rewards Card), each with a saved minimum payment (`report_selections`), avalanche with $200 extra. To see "Add minimum payments to see your debt-free date.", clear one debt's Minimum payment box on Cash Flow, Debt payoff, then return to the Dashboard |
+| Dashboard | Cash Flow card: Debt payoff planner | H | Three card and three loan balances, each with a saved minimum payment (`report_selections`), avalanche with $200 extra. To see "Add minimum payments to see your debt-free date.", clear one debt's Minimum payment box on Cash Flow, Debt payoff, then return to the Dashboard |
 | Accounts | Every account type with explained balances | H | Checking, savings, two cards, three loans, investments; balances = start + rows |
 | Accounts | Reconcile against a statement balance | H | "Statement Checking": $2,896.60 covers its first four rows |
 | Accounts | Check against a statement file | H | Practice Checking, Riverbend Checking, Harborview Brokerage + PDFs in `files/` |

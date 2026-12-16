@@ -29,6 +29,12 @@ describe("Reports card styles (VS-118)", () => {
     expect(buttons).toHaveLength(1);
   });
 
+  it("sizes the Six months head like the other cards' heads in the Default theme (VS-119)", () => {
+    const lines = theme.split(/\r?\n/).filter((l) => l.includes('[data-widget-id="net_worth_by_member"] > .card > .card-head') && !l.includes("background"));
+    expect(lines).toHaveLength(2);
+    for (const l of lines) expect(l).toContain('[data-widget-id="six_months"] > .card > .card-head');
+  });
+
   it("backs the pinned columns with a solid colour in every style, never the Futuristic gradient", () => {
     expect(cards).not.toContain("--sticky-bg: var(--card-bg");
     const futuristic = readFileSync(new URL("../../../themes/futuristic.css", import.meta.url), "utf8");

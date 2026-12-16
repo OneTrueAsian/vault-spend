@@ -401,7 +401,7 @@ function App({
   const categoryIcons = transactionData.snapshot?.categoryIcons ?? EMPTY_ICONS;
   const stats = transactionData.snapshot?.stats ?? null;
   const dataLoaded = transactionData.snapshot !== null;
-  const [reportSelections, changeReportSelections] = useReportSelections(accounts, dataLoaded);
+  const [reportSelections, changeReportSelections, savedChoices] = useReportSelections(accounts, dataLoaded);
   const setReportSelection = (change: Partial<ReportSelections>) => changeReportSelections((s) => ({ ...s, ...change }));
   const {
     editingAmount,
@@ -1450,10 +1450,12 @@ function App({
     };
   }, [invoke, activeTab, appSettingsLoaded, appSettings.safe_to_spend_enabled, layoutWidgets, transactions, recurring, accounts]);
 
+  // The Dashboard's Cash Flow cards wait for the saved choices, so none is read for a default that is then replaced.
+  const cardsReady = activeTab === "dashboard" && savedChoices !== "loading";
   useEffect(() => {
     const onPage = activeTab === "cashflow";
     // The Dashboard's cards (VS-119) use the same reads, each only while a card drawn from it is on the layout.
-    const cards = activeTab === "dashboard" ? cashFlowNeeds(layoutWidgets) : null;
+    const cards = cardsReady ? cashFlowNeeds(layoutWidgets) : null;
     // A failed read is a status message on the page; on the Dashboard only its card says so.
     const failed = (e: unknown) => {
       if (onPage) setStatus(errorMessage(e));
@@ -1466,6 +1468,7 @@ function App({
     if (onPage || cards?.month) refreshTopCategories(topCategoriesMonth.year, topCategoriesMonth.month).catch(failed);
   }, [
     activeTab,
+    cardsReady,
     cashFlowRange,
     dependentRevision,
     compareLastYear,
@@ -1505,7 +1508,7 @@ function App({
   const loadSixMonths = sixMonthsRead.refresh;
   const sixMonthsRange = presetRange("last_6", new Date());
   const sixMonthsKey = `${sixMonthsRange.from.year}-${sixMonthsRange.from.month}..${sixMonthsRange.to.year}-${sixMonthsRange.to.month}`;
-  const wantsSixMonths = activeTab === "dashboard" && cashFlowNeeds(layoutWidgets).sixMonths;
+  const wantsSixMonths = cardsReady && cashFlowNeeds(layoutWidgets).sixMonths;
   useEffect(() => {
     if (!wantsSixMonths) return;
     const { from, to } = presetRange("last_6", new Date());
@@ -1516,7 +1519,7 @@ function App({
   const loadDebtPlan = debtPlanRead.load;
   const debtArgs = debtPlanArgs(accounts, reportSelections.debt);
   const debtKey = debtPlanKey(accounts, debtArgs);
-  const wantsDebtPlan = activeTab === "dashboard" && cashFlowNeeds(layoutWidgets).debtPlan;
+  const wantsDebtPlan = cardsReady && cashFlowNeeds(layoutWidgets).debtPlan;
   useEffect(() => {
     if (!wantsDebtPlan || !debtKey || !debtArgs) return;
     loadDebtPlan(debtKey, () => invoke<DebtPayoffPlan>("debt_payoff_projection", debtArgs)).catch(() => {});
@@ -1530,7 +1533,6 @@ function App({
     cashFlow: valueFor(cashFlowRead.held, String(cashFlowRange)),
     yoy: valueFor(yoyRead.held, String(cashFlowRange)),
     forecastDays,
-    forecastSaved: reportSelections.forecastDays,
     forecast: valueFor(forecastRead.held, String(forecastDays)),
     month: topCategoriesMonth,
     monthData: cardMonth?.current ?? null,
@@ -1544,7 +1546,8 @@ function App({
       forecast: forecastRead.failedKey === String(forecastDays),
       month: monthRead.failedKey === monthKey,
       sixMonths: sixMonthsRead.state?.key === sixMonthsKey && sixMonthsRead.state.error != null,
-      debtPlan: debtKey !== null && debtPlanRead.failedKey === debtKey,
+      // With the saved minimum payments unread, the debt card cannot say whether any is missing.
+      debtPlan: savedChoices === "failed" || (debtKey !== null && debtPlanRead.failedKey === debtKey),
     },
   };
   const comparisonsGeneration = useGeneration();
@@ -2472,7 +2475,7 @@ function App({
                 buckets={buckets}
                 categories={usedCategories}
                 categoryIconMap={categoryIconMap}
-                cashFlowCards={cashFlowCards}
+                cashFlowCards={savedChoices === "loading" ? undefined : cashFlowCards}
                 reportsPreset={reportSelections.reportsPreset}
                 reportSnapshot={dashboardReportSnapshot}
                 reportSnapshotLoading={dashboardReportLoading}

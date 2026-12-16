@@ -140,10 +140,11 @@ describe("useReportSelections", () => {
   let host: HTMLDivElement, root: Root, mounted: boolean;
   let selections: ReportSelections;
   let change: ReturnType<typeof useReportSelections>[1];
+  let status: ReturnType<typeof useReportSelections>[2];
   const account = (id: number) => ({ id }) as Account;
 
   function Probe({ accounts, loaded }: { accounts: Account[]; loaded: boolean }) {
-    [selections, change] = useReportSelections(accounts, loaded);
+    [selections, change, status] = useReportSelections(accounts, loaded);
     return null;
   }
   const show = (accounts: Account[] = [account(7), account(8)], loaded = true) =>
@@ -168,6 +169,22 @@ describe("useReportSelections", () => {
   afterEach(() => {
     unmount();
     host.remove();
+  });
+
+  it("says whether the saved choices are still loading, loaded, or could not be read", async () => {
+    store.raw = JSON.stringify(SAVED);
+    const release = holdRead();
+    await show();
+    expect(status).toBe("loading");
+    await release();
+    expect(status).toBe("loaded");
+    unmount();
+    store.hold = null;
+    store.broken = true;
+    root = createRoot(host);
+    mounted = true;
+    await show();
+    expect(status).toBe("failed");
   });
 
   it("gives the saved choices once read, and saves a change", async () => {
