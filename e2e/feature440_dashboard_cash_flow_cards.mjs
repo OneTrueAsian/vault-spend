@@ -424,7 +424,7 @@ try {
 
   // 10. Each card at its smallest Size, still with the 12-month forecast and Full detail. Both wider passes
   // above draw a card at its default width or across the whole grid, never this narrow.
-  const smallest = (id) => (id === "six_months" || id === "cash_forecast" ? 6 : 4);
+  const smallest = (id) => (["six_months", "cash_forecast", "debt_payoff"].includes(id) ? 6 : 4);
   await b().setWindowSize(1280, 800);
   await chooseStyle(b(), "Default", "transparent");
   await showDashboard();
