@@ -1,9 +1,11 @@
 import type { FixedWidgetId } from "../../../shared/lib/dashboardLayout";
+import { cashflowLastYear } from "./cashflow_last_year";
 import { categoriesByMonth } from "./categories_by_month";
 import { comparisonCards } from "./comparison";
 import { dailySpending } from "./daily_spending";
 import { incomeFlow } from "./income_flow";
 import { incomeSummary } from "./income_summary";
+import { incomeVsExpensesCard } from "./income_vs_expenses";
 import { netWorthByMemberCard } from "./net_worth_by_member";
 import { savingsRateTrend } from "./savings_rate_trend";
 import { spendingByMemberCard } from "./spending_by_member";
@@ -11,7 +13,7 @@ import { spendingByTagCard } from "./spending_by_tag";
 import { yearByYear } from "./year_by_year";
 import type { CardModule } from "./types";
 
-/** Reports cards drawn by DashboardView through `renderWidget`'s lookup; each card's task adds its entry. */
+/** Reports and Cash Flow cards drawn by DashboardView through `renderWidget`'s lookup; each card's task adds its entry. */
 export const CARD_REGISTRY: Partial<Record<FixedWidgetId, CardModule>> = {
   income_summary: incomeSummary,
   income_flow: incomeFlow,
@@ -22,5 +24,7 @@ export const CARD_REGISTRY: Partial<Record<FixedWidgetId, CardModule>> = {
   net_worth_by_member: netWorthByMemberCard,
   savings_rate_trend: savingsRateTrend,
   year_by_year: yearByYear,
+  income_vs_expenses: incomeVsExpensesCard,
+  cashflow_last_year: cashflowLastYear,
   ...Object.fromEntries(comparisonCards.map((card) => [card.id, card])),
 };

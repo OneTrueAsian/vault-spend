@@ -2,6 +2,7 @@ import "./CashFlowCharts.css";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Account, BillAwareForecast, CashFlow, CategoryAmount, DebtPayoffPlan, YoyCashFlow } from "../../shared/lib/types";
 import { lowestPoint } from "./lowestPoint";
+import { incomeVsExpenses, yearOverYearGroups } from "./cashFlowFigures";
 import { BarChart, DonutChart, LineChart, fmtMoneyShort } from "../../shared/ui/charts";
 import { formatAmount, formatDisplayDate } from "../../shared/lib/format";
 import { forecastHint } from "./forecastNotes";
@@ -212,40 +213,13 @@ export function CashFlowView({
     return <p className="empty-state">Loading…</p>;
   }
 
-  const totalIncome = parseFloat(cashFlow.total_income);
-  const totalExpense = parseFloat(cashFlow.total_expense);
-  const net = totalIncome - totalExpense;
-  const savingsRate = totalIncome ? (net / totalIncome) * 100 : 0;
+  const { net, savingsRate, barData, hasActivity: hasBarActivity } = incomeVsExpenses(cashFlow);
 
   // Each chart's bars stay index-aligned with its months, so a click on bar
   // `i` can resolve back to the real calendar month behind it (a "Jan"-style
   // label alone can't disambiguate which year, and in the comparison the
   // click always drills into "this year"'s side of the pair).
-  const barData = cashFlow.months.map((m) => ({
-    label: m.month_label,
-    values: [
-      { value: parseFloat(m.income), color: "var(--positive)", name: "Income" },
-      { value: parseFloat(m.expense), color: "var(--negative)", name: "Expenses" },
-    ],
-  }));
-  const yoyBarData = (yoyCashFlow?.current ?? []).map((m, i) => {
-    const prior = yoyCashFlow?.prior_year[i];
-    return {
-      label: m.month_label,
-      values: [
-        { value: parseFloat(m.income) - parseFloat(m.expense), color: "var(--positive)", name: "This year" },
-        {
-          value: prior ? parseFloat(prior.income) - parseFloat(prior.expense) : 0,
-          color: "var(--accent)",
-          name: "Last year",
-        },
-      ],
-    };
-  });
-
-  const hasActivity = (data: typeof barData) => data.some((month) => month.values.some((value) => value.value !== 0));
-  const hasBarActivity = hasActivity(barData);
-  const hasYoyActivity = hasActivity(yoyBarData);
+  const { barData: yoyBarData, hasActivity: hasYoyActivity } = yearOverYearGroups(yoyCashFlow);
 
   // Month-over-month trend per displayed category — "New" when it had no
   // spend at all the prior month (a percent change would be either

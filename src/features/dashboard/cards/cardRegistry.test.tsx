@@ -12,7 +12,7 @@ import { adjusted, comparableIncome, metric, response, result } from "../../comp
 import type { CardView, MetricId } from "../../comparisons/types";
 import type { ReportSnapshot } from "../../../shared/native/financialContracts";
 import type { Transaction } from "../../../shared/lib/types";
-import type { CardModule } from "./types";
+import type { CardModule, CashFlowCardsData } from "./types";
 import type { FixedWidgetId, WidgetId } from "../../../shared/lib/dashboardLayout";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -169,11 +169,12 @@ describe("Dashboard card registry (VS-118)", () => {
     expect(container.textContent).toContain("Stub income_flow at summary");
   });
 
-  it("hides every amount on all 14 Reports cards with Hide amounts on, in text and in every attribute", async () => {
+  it("hides every amount on all 16 Reports and Cash Flow cards with Hide amounts on, in text and in every attribute", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 10, 16, 12));
     const ids = ["income_summary", "income_flow", "categories_by_month", "daily_spending", "spending_by_member", "spending_by_tag", "net_worth_by_member",
-      "savings_rate_trend", "year_by_year", "comparison_income", "comparison_spending", "comparison_savings", "comparison_investments", "comparison_debt"] as FixedWidgetId[];
+      "savings_rate_trend", "year_by_year", "comparison_income", "comparison_spending", "comparison_savings", "comparison_investments", "comparison_debt",
+      "income_vs_expenses", "cashflow_last_year"] as FixedWidgetId[];
     const months = ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"];
     const snapshot = {
       fromYear: 2026, fromMonth: 6, toYear: 2026, toMonth: 11,
@@ -199,7 +200,13 @@ describe("Dashboard card registry (VS-118)", () => {
     }));
     const layoutWidgets = ids as WidgetId[];
     const cardDetails = Object.fromEntries(ids.map((id) => [id, "full"])) as Record<string, "full">;
+    const flowMonths = months.map((m) => ({ year: 2026, month: Number(m.slice(5)), month_label: m, income: "1000.50", expense: "1234.56" }));
+    const cashFlowCards = {
+      range: 6, cashFlow: { months: flowMonths, top_categories: [], top_merchants: [], total_income: "6003.00", total_expense: "7407.36" },
+      yoy: { current: flowMonths, prior_year: flowMonths }, failed: {},
+    } as unknown as CashFlowCardsData;
     await render(props({
+      cashFlowCards,
       layoutWidgets, cardDetails, reportSnapshot: snapshot, transactions, comparisons: response({}, views).report, comparisonsConfigured: true,
       familyMembers: [{ id: 1, name: "Jordan" }, { id: 2, name: "Alex" }] as never,
       accounts: [{ id: 1, name: "Everyday", account_type: "checking", starting_balance: "4000.00", current_balance: "4321.09", member_id: 1, member_name: "Jordan", hidden: false } as never],
@@ -207,6 +214,11 @@ describe("Dashboard card registry (VS-118)", () => {
     const amount = /[-−–]?\$\s?\d/;
     const card = (id: string) => container.querySelector<HTMLElement>(`[data-widget-id="${id}"]`)!;
     for (const id of ids) expect([id, card(id).textContent ?? ""]).not.toEqual([id, ""]);
+    // The bar charts' tooltips exist only while a month is hovered.
+    for (const id of ["income_vs_expenses", "cashflow_last_year"]) {
+      act(() => { card(id).querySelector('rect[fill="transparent"]')!.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); });
+      expect(card(id).querySelector(".chart-tooltip-text")).not.toBeNull();
+    }
     document.documentElement.setAttribute("data-privacy", "on");
     const stop = startPrivacyMask(container);
     try {
@@ -217,7 +229,7 @@ describe("Dashboard card registry (VS-118)", () => {
         }
       }
       // The mask is really on: the cards that draw money show it.
-      for (const id of ["income_summary", "income_flow", "categories_by_month", "daily_spending", "year_by_year", "comparison_income"]) expect([id, card(id).textContent]).toEqual([id, expect.stringContaining("••••")]);
+      for (const id of ["income_summary", "income_flow", "categories_by_month", "daily_spending", "year_by_year", "comparison_income", "income_vs_expenses", "cashflow_last_year"]) expect([id, card(id).textContent]).toEqual([id, expect.stringContaining("••••")]);
     } finally {
       document.documentElement.removeAttribute("data-privacy");
       stop();

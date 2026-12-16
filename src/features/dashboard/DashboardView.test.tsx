@@ -1640,7 +1640,7 @@ describe("split cards", () => {
 
   it("every card says something on a profile with nothing in it", async () => {
     // The Cash Flow cards (VS-119) have no renderer yet; this test covers each as it is registered, so remove its id here then.
-    const notRegisteredYet: WidgetId[] = ["six_months", "cash_forecast", "income_vs_expenses", "cashflow_last_year", "top_categories"];
+    const notRegisteredYet: WidgetId[] = ["six_months", "cash_forecast", "top_categories"];
     const ids = WIDGET_CATALOG.map((w) => w.id).filter((id) => id !== "safe_to_spend" && !notRegisteredYet.includes(id));
     for (const enoughHistory of [false, true]) {
       await render(props({ accounts: [], monthReviewOffer: null, avgMonthlySpend: "0", enoughHistory, layoutWidgets: ids }));
