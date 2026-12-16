@@ -116,6 +116,16 @@ export const TAB_HELP: TabHelp[] = [
         ],
       },
       {
+        question: "How do I put Cash Flow on the Dashboard?",
+        steps: [
+          <>Open the <strong>Layout</strong> menu, choose <strong>Customize</strong>, then click <strong>+ Add widget</strong> and look under <strong>Cash Flow</strong>. <strong>Top merchants</strong> and <strong>Debt payoff planner</strong> also have a <strong>Pin to Dashboard</strong> button on the Cash Flow page. <strong>Open full report</strong> on a card opens the matching Cash Flow tab, and a <strong>Back to Dashboard</strong> bar there takes you back.</>,
+          <><strong>Six months at a glance</strong> shows each of the last six months' spending by category, with a tick for what came in. <strong>Cash forecast</strong> draws where your checking and savings balance is heading, for the length you picked on Cash Flow's <strong>Forecast</strong> tab, with a note on how it is worked out and, when you have Recurring items, the lowest balance and its date.</>,
+          <><strong>Income vs. expenses</strong> shows money in and out by month, the totals, what is left over and your savings rate. <strong>This year vs. last year</strong> sets each month's money in minus money out beside the same month a year earlier, as bars and as figures. Both cover the 3 or 6 months you picked on Cash Flow.</>,
+          <><strong>Top categories</strong> shows where a month's spending went and how each category changed from the month before. <strong>Top merchants</strong> lists up to 8 places you spent the most. Both follow the month picked on Cash Flow's <strong>Look at one month</strong> tab.</>,
+          <><strong>Debt payoff planner</strong> lists what you owe on each debt in your payoff plan. Once every one of them has a minimum payment typed on Cash Flow's <strong>Debt payoff</strong> tab, it also shows <strong>Debt-free in</strong> so many months, with the month and year, and the total interest, using the strategy and extra payment chosen there. In Customize, <strong>Full detail</strong> adds each debt's payoff date and interest.</>,
+        ],
+      },
+      {
         question: "How do I keep an eye on spending like coffee or takeout?",
         steps: [
           <>Open <strong>+ Add widget</strong> and, under <strong>Pin a specific item</strong>, pick a <strong>Category</strong>, <strong>Tag</strong> or <strong>Saved filter</strong>, or type a <strong>Store</strong> name as it appears in your transactions.</>,
@@ -160,7 +170,7 @@ export const TAB_HELP: TabHelp[] = [
       <>The ring shows how many months of expenses your cash and savings cover, at your average spending over the last 90 days, against a goal of 6 months.</>,
       <>The spending-so-far card, named after this month (for example <strong>Spending in March 2026 so far</strong>), shows this month's spending by category, with how it compares to the same days last month. Click <strong>Everything else</strong> to open the smaller categories, and <strong>Show fewer</strong> to close them again. Under the bars, <strong>Biggest one-off cost</strong> names the largest single purchase.</>,
       <>The <strong>Savings goals</strong> card shows every goal's progress toward its target. An <strong>Insights</strong> feed surfaces things worth a look on its own: a category on pace to go over budget, a month-over-month jump, an unusually large charge, and good news too, like a category you meaningfully cut back on.</>,
-      <>The "View" links on cards open the matching tab: <strong>Top merchants</strong> opens Cash Flow's <strong>Look at one month</strong>, <strong>Open payoff planner</strong> opens Cash Flow's <strong>Debt payoff</strong>, <strong>Allocation</strong> opens Investments' <strong>Mix and targets</strong> and <strong>Net worth by person</strong> opens Reports' <strong>Tags and people</strong>; on the Reports cards the link reads <strong>Open full report</strong>.</>,
+      <>The links on cards open the matching tab. <strong>Allocation</strong>'s <strong>View Investments</strong> opens Investments' <strong>Mix and targets</strong>. On the Reports and Cash Flow cards the link reads <strong>Open full report</strong>: for example, <strong>Top merchants</strong> opens Cash Flow's <strong>Look at one month</strong>, <strong>Debt payoff planner</strong> opens Cash Flow's <strong>Debt payoff</strong> and <strong>Net worth by person</strong> opens Reports' <strong>Tags and people</strong>.</>,
       <>The <strong>Ask the Vault</strong> question box sits at the top of the page, under the title (beside <strong>Safe to spend</strong> when that is turned on and first; see FAQ), and people who are new here also see a <strong>Get started</strong> checklist.</>,
     ],
     tags: [

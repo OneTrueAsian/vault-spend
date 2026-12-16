@@ -530,6 +530,20 @@ describe("HelpView sections per tab (s12)", () => {
     expect(text).not.toContain("Beside your Recent transactions");
   });
 
+  it("explains the Cash Flow Dashboard cards and how to add them (VS-119)", () => {
+    show();
+    const text = container.textContent ?? "";
+    for (const words of [
+      "How do I put Cash Flow on the Dashboard?",
+      "Six months at a glance", "Cash forecast", "Income vs. expenses", "This year vs. last year", "Top categories", "Top merchants", "Debt payoff planner",
+      "+ Add widget and look under Cash Flow", "Pin to Dashboard", "Open full report",
+      "minimum payment", "Debt-free in", "Full detail",
+    ]) expect(text, words).toContain(words);
+    // The two older cards' own links are gone.
+    expect(text).not.toContain("View Cash Flow");
+    expect(text).not.toContain("Open payoff planner");
+  });
+
   it("no longer mentions the top bar, the header or typing a minus sign", () => {
     show();
     const text = container.textContent ?? "";

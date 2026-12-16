@@ -244,6 +244,8 @@ cur.execute("""INSERT INTO app_settings (id, budget_exclusion_enabled, auto_link
                ON CONFLICT(id) DO UPDATE SET budget_exclusion_enabled = 1, auto_link_transfers = 1, safe_to_spend_enabled = 1,
                                              envelope_caps_enabled = 1, rollover_enabled = 1""")
 
+# VS-119: the Dashboard also shows the seven Cash Flow cards, and every card and loan account has a minimum payment
+# saved, as if typed on Cash Flow's Debt payoff tab, so the Debt payoff card shows a plan.
 # VS-118: the Dashboard shows the Reports cards (two at Full detail), and the comparison setup is saved so the five
 # Compare cards show figures (the balance ones need the confirmations below). Spending, people and tags come from the rows above. Owner age 42, income typed by hand.
 import json
@@ -252,7 +254,12 @@ cur.execute("INSERT OR REPLACE INTO profile_ui_state (key, value) VALUES ('dashb
     "net_worth_trend", "spending_this_month", "month_budget", "upcoming_bills", "recent_transactions", "goals_overview",
     "income_summary", "income_flow", "categories_by_month", "daily_spending", "spending_by_member", "spending_by_tag",
     "savings_rate_trend", "year_by_year", "net_worth_by_member",
-    "comparison_income", "comparison_spending", "comparison_savings", "comparison_investments", "comparison_debt"]),))
+    "comparison_income", "comparison_spending", "comparison_savings", "comparison_investments", "comparison_debt",
+    "six_months", "cash_forecast", "income_vs_expenses", "cashflow_last_year", "top_categories", "top_merchants", "debt_payoff"]),))
+minimum_for = {"Home Mortgage": "1800", "Car Loan": "385", "Jordan's Student Loan": "310", "Visa Rewards": "150", "Target RedCard": "50", "Rewards Card": "25"}
+cur.execute("INSERT OR REPLACE INTO profile_ui_state (key, value) VALUES ('report_selections', ?)", (json.dumps({"debt": {
+    "strategy": "avalanche", "extraPayment": "200",
+    "minimums": {str(i): minimum_for[n] for i, n in cur.execute("SELECT id, name FROM accounts WHERE account_type IN ('credit', 'loan')").fetchall()}}}),))
 cur.execute("INSERT OR REPLACE INTO profile_ui_state (key, value) VALUES ('dashboard_card_settings', ?)",
             (json.dumps({"version": 2, "cards": {"daily_spending": {"detail": "full"}, "categories_by_month": {"detail": "full"}}}),))
 def inv_class(name):

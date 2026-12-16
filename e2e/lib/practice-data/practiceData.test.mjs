@@ -284,6 +284,26 @@ describe.skipIf(!canBuild)("practice data covers every feature (COVERAGE.md)", (
     expect(classified(setup.debtClasses)).toEqual(idsOf("SELECT id FROM accounts WHERE account_type = 'loan'"));
   });
 
+  it("Dashboard Cash Flow cards: all seven on the saved layout (VS-119)", () => {
+    const layout = JSON.parse(one("SELECT value FROM profile_ui_state WHERE key = 'dashboard_layout'"));
+    for (const id of ["six_months", "cash_forecast", "income_vs_expenses", "cashflow_last_year", "top_categories", "top_merchants", "debt_payoff"]) expect(layout, id).toContain(id);
+  });
+
+  it("Dashboard Cash Flow cards: a saved minimum for every debt, so the Debt payoff card shows a plan (VS-119)", () => {
+    const { debt } = JSON.parse(one("SELECT value FROM profile_ui_state WHERE key = 'report_selections'"));
+    const ids = query(db, "SELECT id FROM accounts WHERE account_type IN ('credit', 'loan')").map(([id]) => String(id)).sort();
+    expect(Object.keys(debt.minimums).sort()).toEqual(ids);
+    for (const value of Object.values(debt.minimums)) expect(Number(value)).toBeGreaterThan(0);
+  });
+
+  it("Dashboard Cash Flow cards: income and spending in the last six months and the same months a year ago (VS-119)", () => {
+    for (const back of [0, 1, 2, 3, 4, 5, 12, 13, 14]) {
+      const month = monthsBack(TODAY, back).slice(0, 7);
+      expect(count(`SELECT 1 FROM transactions WHERE category = 'Income' AND date LIKE '${month}%'`), `income in ${month}`).toBeGreaterThan(0);
+      expect(count(`SELECT 1 FROM transactions WHERE category = 'Groceries' AND date LIKE '${month}%'`), `spending in ${month}`).toBeGreaterThan(0);
+    }
+  });
+
   it("Settings: a rule", () => {
     expect(count("SELECT 1 FROM rules WHERE pattern = 'Shell Oil'")).toBe(1);
     expect(count("SELECT 1 FROM rules WHERE pattern LIKE '%Ferrywood%'")).toBe(0); // left for the rules walk-through

@@ -21,6 +21,13 @@ profile) and a line here, with its test.
 | Dashboard | Reports cards: Compare your income, spending, savings, investments, debt | H | Saved comparison setup (owner age 42, typed income, spending completeness confirmed, every investment and loan account classified, savings, investments and debt balances confirmed) with 12+ completed months; the setup itself can still be edited in Reports |
 | Dashboard | Reports cards: Compare cards before Comparisons is set up | UI | The main household has a saved setup, so this case needs one by hand: open Fresh start, add a Compare card from Add widget (it says to open the full report to set this up), or clear the saved setup in Reports, Comparisons |
 | Dashboard | A layout saved by an older build, carried over | S | A rearranged layout with both old combined cards and no card sizes, plus the named layout "Sam's bills" |
+| Dashboard | Cash Flow card: Six months at a glance | H | Saved layout holds the card; categorized spending and income in each of the last six months |
+| Dashboard | Cash Flow card: Cash forecast | H | Checking and savings balances; recurring bills and a paycheck, so the lowest balance shows |
+| Dashboard | Cash Flow card: Income vs. expenses | H | Income and spending rows in the last 3 and 6 months |
+| Dashboard | Cash Flow card: This year vs. last year | H | 15 months of history, so the same months a year earlier have income and spending |
+| Dashboard | Cash Flow card: Top categories | H | Categorized spending this month and the month before |
+| Dashboard | Cash Flow card: Top merchants | H | Spending rows this month |
+| Dashboard | Cash Flow card: Debt payoff planner | H | Two card and three loan balances (and the Rewards Card), each with a saved minimum payment (`report_selections`), avalanche with $200 extra. To see "Add minimum payments to see your debt-free date.", clear one debt's Minimum payment box on Cash Flow, Debt payoff, then return to the Dashboard |
 | Accounts | Every account type with explained balances | H | Checking, savings, two cards, three loans, investments; balances = start + rows |
 | Accounts | Reconcile against a statement balance | H | "Statement Checking": $2,896.60 covers its first four rows |
 | Accounts | Check against a statement file | H | Practice Checking, Riverbend Checking, Harborview Brokerage + PDFs in `files/` |

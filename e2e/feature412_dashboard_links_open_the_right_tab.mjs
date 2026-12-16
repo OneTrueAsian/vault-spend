@@ -1,7 +1,7 @@
 // VS-31 step 3: four Dashboard links open the page on the tab that holds what the card was about, and the
 // sidebar still opens each page on its first tab afterwards.
-//   View Cash Flow → (Top merchants)        -> Cash Flow, "Look at one month"
-//   Open payoff planner → (Debt payoff)      -> Cash Flow, "Debt payoff"
+//   Open full report → (Top merchants)       -> Cash Flow, "Look at one month"
+//   Open full report → (Debt payoff)         -> Cash Flow, "Debt payoff"
 //   View Investments → (Allocation)          -> Investments, "Mix and targets"
 //   Open full report → (Net worth by person) -> Reports, "Tags and people"
 import assert from "node:assert/strict";
@@ -28,7 +28,8 @@ const invoke = (command, args = {}) => b.executeAsync((command, args, done) => {
 }, command, args);
 const nav = async label => { await (await b.$(`.nav-item[aria-label="${label}"]`)).click(); };
 const selected = id => b.execute(i => document.getElementById(i)?.getAttribute("aria-selected") === "true", id);
-const link = text => b.$(`//*[contains(@class,'clickable-row')][.//*[contains(normalize-space(.),'${text}')]]`);
+// Several cards' links read the same, so each is looked for inside its own card.
+const link = (card, text) => b.$(`//*[@data-widget-id='${card}']//*[contains(@class,'clickable-row')][.//*[contains(normalize-space(.),'${text}')]]`);
 try {
   await b.setWindowSize(1440, 1200);
   // Pin the four cards the links live on. The layout is saved per profile, so write it and reload.
@@ -39,15 +40,15 @@ try {
   await (await b.$('[data-widget-id="top_merchants"]')).waitForExist({ timeout: 20000 });
 
   const cases = [
-    ["View Cash Flow", "cashflow-tab-one-month", "Cash Flow", "cashflow-tab-forecast"],
-    ["Open payoff planner", "cashflow-tab-debt", "Cash Flow", "cashflow-tab-forecast"],
-    ["View Investments", "investments-tab-mix", "Investments", "investments-tab-holdings"],
-    ["Open full report", "reports-tab-people", "Reports", "reports-tab-income"],
+    ["top_merchants", "Open full report", "cashflow-tab-one-month", "Cash Flow", "cashflow-tab-forecast"],
+    ["debt_payoff", "Open full report", "cashflow-tab-debt", "Cash Flow", "cashflow-tab-forecast"],
+    ["allocation", "View Investments", "investments-tab-mix", "Investments", "investments-tab-holdings"],
+    ["net_worth_by_member", "Open full report", "reports-tab-people", "Reports", "reports-tab-income"],
   ];
-  for (const [label, tabId, page, firstTabId] of cases) {
+  for (const [card, label, tabId, page, firstTabId] of cases) {
     await nav("Dashboard");
-    const row = await link(label);
-    await row.waitForExist({ timeout: 20000, timeoutMsg: `Dashboard shows "${label}"` });
+    const row = await link(card, label);
+    await row.waitForExist({ timeout: 20000, timeoutMsg: `the ${card} card shows "${label}"` });
     await row.scrollIntoView({ block: "center" });
     await row.click();
     await waitUntilOrDiagnose(b, () => selected(tabId), { timeout: 20000, timeoutMsg: `"${label}" opens ${page} on tab ${tabId}` });
