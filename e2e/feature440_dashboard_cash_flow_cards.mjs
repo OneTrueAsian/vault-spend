@@ -6,9 +6,10 @@
 //   - "Open full report" opens Cash Flow on the card's tab with a way back, by mouse and by keyboard
 //   - one screenshot of each card (Default, Futuristic, Retro; light and dark; 1280x800 and 800x600), with a check that no
 //     amount is split over two lines and no card scrolls sideways
+//   - the same check and a screenshot of each card at its smallest Size (Default, light and dark, 1280x800)
 //
 // Run with: node e2e/run-all.mjs --spec=440 --concurrency=1 --keep-screens
-// It launches the app twice and saves about 85 screenshots; set VAULTSPEND_E2E_SPEC_TIMEOUT_MS=360000.
+// It launches the app twice and saves about 100 screenshots; set VAULTSPEND_E2E_SPEC_TIMEOUT_MS=360000.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -420,6 +421,39 @@ try {
       }
     }
   }
+
+  // 10. Each card at its smallest Size, still with the 12-month forecast and Full detail. Both wider passes
+  // above draw a card at its default width or across the whole grid, never this narrow.
+  const smallest = (id) => (id === "six_months" || id === "cash_forecast" ? 6 : 4);
+  await b().setWindowSize(1280, 800);
+  await chooseStyle(b(), "Default", "transparent");
+  await showDashboard();
+  await customize();
+  for (const id of IDS) {
+    const size = await b().$(`${card(id)} button[aria-label^="Size of "]`);
+    await size.scrollIntoView({ block: "center" });
+    await chooseMenuOption(size, { value: String(smallest(id)) });
+    await until(() => exists(`${card(id)}[data-card-width="${smallest(id)}"]`), `${id} should take ${smallest(id)} of 12`);
+  }
+  await done();
+  await showDashboard();
+  assert.equal(await text(`${card("cash_forecast")} .card-head .field-hint`), "Next 12 months", "the narrow forecast is the 12-month one");
+  assert.notEqual((await readDebtCard()).full, null, "the narrow debt card is in Full detail");
+  // A window under 1180px would draw every card full width whatever its Size.
+  for (const id of IDS) {
+    const share = await b().execute((s) => {
+      const el = document.querySelector(s);
+      return el.getBoundingClientRect().width / el.parentElement.getBoundingClientRect().width;
+    }, card(id));
+    assert.ok(share < smallest(id) / 12 + 0.05, `${id}: should be ${smallest(id)} of 12 wide, got ${share.toFixed(2)} of the grid`);
+  }
+  for (const [mode, theme] of [["Light", "light"], ["Dark", "dark"]]) {
+    await chooseModeUntil(b(), chooseMode, mode, theme);
+    await showDashboard();
+    await b().pause(300);
+    for (const line of await layoutProblems()) failures.push(`default-${theme}-min: ${line}`);
+    for (const id of IDS) await shootCard(id, `default-${theme}-min-${id}`);
+  }
 } finally {
   await app.close();
 }
@@ -428,4 +462,4 @@ if (failures.length) {
   console.error(`\n${failures.length} layout problem(s) in the Cash Flow cards:\n${failures.join("\n")}`);
   process.exit(1);
 }
-console.log(`FEATURE 440 PASSED: the seven Cash Flow cards add from Add widget, equal the Cash Flow page before and after changing its choices and after a restart, ask for a missing minimum payment, open their tabs and lay out cleanly in three styles, light and dark, wide and narrow. Screenshots: ${shots}`);
+console.log(`FEATURE 440 PASSED: the seven Cash Flow cards add from Add widget, equal the Cash Flow page before and after changing its choices and after a restart, ask for a missing minimum payment, open their tabs and lay out cleanly in three styles, light and dark, wide, narrow and at each card's smallest Size. Screenshots: ${shots}`);
