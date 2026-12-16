@@ -55,7 +55,7 @@ profile) and a line here, with its test.
 | Goals | Goals on track, behind, following an account | H | Emergency Fund, Japan Trip, New Laptop, Holiday Gifts, Down Payment (follows Emergency Savings) |
 | Goals | Save monthly for a yearly cost | H | "Car Registration" sinking goal |
 | Cash Flow | Month view, forecast, compared with last year | H | 15 months; recurring bills |
-| Cash Flow | Debt payoff | H | Visa Rewards, Target RedCard, Home Mortgage, Car Loan, Jordan's Student Loan |
+| Cash Flow | Debt payoff | H | Visa Rewards, Target RedCard, Rewards Card, Home Mortgage, Car Loan, Jordan's Student Loan; minimum payments already saved, avalanche with $200 extra (see the Dashboard Debt payoff row to clear one) |
 | Investments | Holdings, mix and targets | H | Holdings in five accounts; allocation targets |
 | Investments | Gains, value history | H | Portfolio and account value history |
 | Investments | Accumulation and projection | H | Sample Roth IRA (missed month, withdrawal), Sam's 529 and Alex's 529 with plans; Fidelity Brokerage (no deposits) |
