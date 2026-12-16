@@ -1,12 +1,12 @@
-// npm run e2e:review: a local vision model (Ollama, qwen3.6:35b, thinking off) reviews kept screenshots and writes a short summary, so an
-// agent opens only the flagged ones instead of loading every image. The prompt was chosen on 19 November 2026 against 254 hand-labelled
+// npm run e2e:review: a local vision model (Ollama, qwen4, thinking off) reviews kept screenshots and writes a short summary, so an
+// agent opens only the flagged ones instead of loading every image. The prompt was chosen on 19 November 2026, with qwen3.6:35b, against 254 hand-labelled
 // screenshots from that day's full QA audit: it sent 34 of 40 real defects for a look (the earlier prompt: 33) and 65 of 98 known false
 // alarms (earlier: 93). It does not check for missing content (spec 415's DOM checks cover that). A pass is a hint, never acceptance.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-export const DEFAULT_MODEL = "qwen3.6:35b";
+export const DEFAULT_MODEL = "qwen4";
 export const DEFAULT_HOST = "http://127.0.0.1:11434";
 
 export class ModelUnavailableError extends Error {

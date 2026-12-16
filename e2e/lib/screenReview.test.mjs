@@ -95,7 +95,7 @@ describe("reviewing", () => {
     const { fetchImpl, calls } = stub(reply(), reply());
     await reviewScreens({ dir, fetchImpl, log: quiet });
     expect(calls.map((c) => c.url)).toEqual(["http://127.0.0.1:11434/api/chat", "http://127.0.0.1:11434/api/chat"]);
-    expect(calls[0].body).toMatchObject({ model: "qwen3.6:35b", think: false, stream: false, options: { temperature: 0, num_ctx: 8192 } });
+    expect(calls[0].body).toMatchObject({ model: "qwen4", think: false, stream: false, options: { temperature: 0, num_ctx: 8192 } });
     expect(calls[0].body.messages.at(-1).images).toEqual([Buffer.from("s/a.png").toString("base64")]);
     expect("keep_alive" in calls[0].body).toBe(false);
     expect(calls[1].body.keep_alive).toBe(0);

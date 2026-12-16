@@ -95,7 +95,7 @@ lists them). The report names every spec that kept no screenshots; set that spec
 reviewed. A spec that kept none has not been reviewed, which is not the same as passing review.
 
 `npm run e2e:review -- [folder]` then reviews every PNG in the folder (default: the newest kept run) with a local vision model,
-Ollama's `qwen3.6:35b` with thinking off, and writes `summary.md` (counts plus only the flagged and unsure screenshots) and
+Ollama's `qwen4` with thinking off, and writes `summary.md` (counts plus only the flagged and unsure screenshots) and
 `verdicts.json` into it. It takes about 5 seconds per screenshot and unloads the model when done. Run it after an E2E run, never
 during one. If Ollama is not answering on this machine, it starts `ollama serve` in the background (from PATH or the default install folder), waits up to 30 seconds and leaves it running. Exit 0 when reviewed, 3 when Ollama still cannot be reached or the model is missing, 1 otherwise; `--host=` and `--model=` override the
 defaults. It works on any folder of screenshots, such as a UAT capture.
