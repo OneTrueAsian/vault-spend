@@ -397,7 +397,7 @@ try {
     withFocusRetry(b(), async () => {
       if (await selected("cashflow-tab-debt")) return;
       await reclaimWindowFocus(b());
-      await b().execute((s) => document.querySelector(s).focus(), link);
+      await b().execute((s) => document.querySelector(s)?.focus(), link);
       await b().keys("Enter");
       await until(() => selected("cashflow-tab-debt"), "Enter on the link should open the report", 3000);
     }));
