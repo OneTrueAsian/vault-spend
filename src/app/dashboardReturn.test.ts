@@ -1,7 +1,28 @@
 // VS-118: the pure helpers behind "Open full report" from a Dashboard card and the way back.
 import { describe, expect, it } from "vitest";
 import type { WidgetId } from "../shared/lib/dashboardLayout";
-import { comparisonsNeeded, reportsInitialPreset, snapshotNeeded, startTabsFor, tabForPage } from "./dashboardReturn";
+import { cashFlowNeeds, comparisonsNeeded, reportsInitialPreset, snapshotNeeded, startTabsFor, tabForPage } from "./dashboardReturn";
+
+describe("cashFlowNeeds (VS-119)", () => {
+  const none = { cashFlow: false, yoy: false, forecast: false, month: false, sixMonths: false, debtPlan: false };
+
+  it.each([
+    ["income_vs_expenses", "cashFlow"],
+    ["cashflow_last_year", "yoy"],
+    ["cash_forecast", "forecast"],
+    ["top_categories", "month"],
+    ["top_merchants", "month"],
+    ["six_months", "sixMonths"],
+    ["debt_payoff", "debtPlan"],
+  ] as const)("%s needs only %s", (id, key) => {
+    expect(cashFlowNeeds(["stat_net_worth", id])).toEqual({ ...none, [key]: true });
+  });
+
+  it("needs nothing for an empty layout or other cards", () => {
+    expect(cashFlowNeeds([])).toEqual(none);
+    expect(cashFlowNeeds(["stat_net_worth", "account:3", "income_summary", "comparison_debt"])).toEqual(none);
+  });
+});
 
 describe("startTabsFor", () => {
   it("sets the Reports tab and leaves the other keys alone", () => {

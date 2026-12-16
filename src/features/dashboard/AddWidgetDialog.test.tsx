@@ -101,6 +101,16 @@ function search(text: string) {
   });
 }
 
+const CASH_FLOW_NAMES = [
+  "Six months at a glance",
+  "Cash forecast",
+  "Income vs. expenses",
+  "This year vs. last year",
+  "Top categories",
+  "Top merchants",
+  "Debt payoff planner",
+];
+
 describe("Add widget › grouped by where the report lives, with search (VS-117)", () => {
   it("groups the catalog by source, in sidebar order, then Pin a specific item", () => {
     show();
@@ -111,7 +121,7 @@ describe("Add widget › grouped by where the report lives, with search (VS-117)
     expect(namesUnder("Recurring")).toEqual(["Upcoming bills"]);
     expect(namesUnder("Budget")).toEqual(["This month's budget"]);
     expect(namesUnder("Goals")).toEqual(["Savings goals"]);
-    expect(namesUnder("Cash Flow")).toEqual(["Top merchants", "Debt payoff planner"]);
+    expect(namesUnder("Cash Flow")).toEqual(CASH_FLOW_NAMES);
     expect(namesUnder("Investments")).toEqual(["Allocation"]);
     expect(namesUnder("Reports")).toEqual([
       "Net worth by person",
@@ -151,7 +161,7 @@ describe("Add widget › grouped by where the report lives, with search (VS-117)
     show();
     search("cash flow");
     expect(headings()).toEqual(["Cash Flow", "Pin a specific item"]);
-    expect(namesUnder("Cash Flow")).toEqual(["Top merchants", "Debt payoff planner"]);
+    expect(namesUnder("Cash Flow")).toEqual(CASH_FLOW_NAMES);
   });
 
   it("says when nothing matches, and leaves Pin a specific item alone", () => {

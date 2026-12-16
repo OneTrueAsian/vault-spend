@@ -41,6 +41,18 @@ export function snapshotNeeded(widgets: readonly WidgetId[]): boolean {
   return widgets.some((id) => id === "income_summary" || id === "income_flow" || id === "categories_by_month" || id === "daily_spending" || id === "year_by_year");
 }
 
+/** Which Cash Flow figures the layout's cards are drawn from (VS-119). */
+export function cashFlowNeeds(widgets: readonly WidgetId[]): { cashFlow: boolean; yoy: boolean; forecast: boolean; month: boolean; sixMonths: boolean; debtPlan: boolean } {
+  return {
+    cashFlow: widgets.includes("income_vs_expenses"),
+    yoy: widgets.includes("cashflow_last_year"),
+    forecast: widgets.includes("cash_forecast"),
+    month: widgets.includes("top_categories") || widgets.includes("top_merchants"),
+    sixMonths: widgets.includes("six_months"),
+    debtPlan: widgets.includes("debt_payoff"),
+  };
+}
+
 /** True when the layout holds a comparison card. */
 export function comparisonsNeeded(widgets: readonly WidgetId[]): boolean {
   return widgets.some((id) => id.startsWith("comparison_"));

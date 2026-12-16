@@ -24,6 +24,16 @@ describe("report inventory (VS-117)", () => {
     });
   });
 
+  it("names the Cash Flow cards for each tab (VS-119)", () => {
+    expect(Object.fromEntries(CASH_FLOW_TABS.map((t) => [t.id, REPORT_INVENTORY[`cashflow:${t.id}`]]))).toEqual({
+      forecast: { cards: ["cash_forecast"] },
+      "by-month": { cards: ["income_vs_expenses"] },
+      "one-month": { cards: ["top_categories", "top_merchants"] },
+      "last-year": { cards: ["cashflow_last_year"] },
+      debt: { cards: ["debt_payoff"] },
+    });
+  });
+
   it("names only cards that exist", () => {
     const cards = Object.values(REPORT_INVENTORY).flatMap((entry) => ("cards" in entry ? entry.cards : "card" in entry ? [entry.card] : []));
     expect(cards.length).toBeGreaterThan(0);

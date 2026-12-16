@@ -39,9 +39,12 @@ export type ReportCardWidgetId =
   | "comparison_investments"
   | "comparison_debt";
 
+/** Cash Flow sections that can also sit on the Dashboard as cards (VS-119). */
+export type CashFlowCardWidgetId = "six_months" | "cash_forecast" | "income_vs_expenses" | "cashflow_last_year" | "top_categories";
+
 /** The fixed, always-the-same-shape widgets — the ones `WIDGET_CATALOG`
  * and `LAYOUT_PRESETS` enumerate. */
-export type FixedWidgetId = CoreWidgetId | PinnedReportWidgetId | ReportCardWidgetId;
+export type FixedWidgetId = CoreWidgetId | PinnedReportWidgetId | ReportCardWidgetId | CashFlowCardWidgetId;
 
 /** A widget scoped to one specific account/bucket/investment account,
  * chosen by the user from the "+ Add widget" dialog rather than picked
@@ -113,6 +116,11 @@ export const WIDGET_CATALOG: { id: FixedWidgetId; label: string; group: "core" |
   { id: "upcoming_bills", label: "Upcoming bills", group: "core", source: "Recurring" },
   { id: "recent_transactions", label: "Recent transactions", group: "core", source: "Transactions" },
   { id: "goals_overview", label: "Savings goals", group: "core", source: "Goals" },
+  { id: "six_months", label: "Six months at a glance", group: "report", source: "Cash Flow" },
+  { id: "cash_forecast", label: "Cash forecast", group: "report", source: "Cash Flow" },
+  { id: "income_vs_expenses", label: "Income vs. expenses", group: "report", source: "Cash Flow" },
+  { id: "cashflow_last_year", label: "This year vs. last year", group: "report", source: "Cash Flow" },
+  { id: "top_categories", label: "Top categories", group: "report", source: "Cash Flow" },
   { id: "top_merchants", label: "Top merchants", group: "report", source: "Cash Flow" },
   { id: "debt_payoff", label: "Debt payoff planner", group: "report", source: "Cash Flow" },
   { id: "allocation", label: "Allocation", group: "report", source: "Investments" },
@@ -307,8 +315,8 @@ const SMALL_WIDTHS: readonly CardWidth[] = [3, 4, 6];
 const REPORT_WIDTHS: readonly CardWidth[] = [4, 6, 8, 12];
 const WIDE_REPORT_WIDTHS: readonly CardWidth[] = [6, 8, 12];
 
-/** Reports cards that are wide by default (charts and tables with many columns). */
-const WIDE_REPORT_CARDS: readonly WidgetId[] = ["income_flow", "categories_by_month", "daily_spending", "year_by_year"];
+/** Report cards that are wide by default (charts and tables with many columns). */
+const WIDE_REPORT_CARDS: readonly WidgetId[] = ["income_flow", "categories_by_month", "daily_spending", "year_by_year", "six_months", "cash_forecast"];
 
 export function cardWidthRules(id: WidgetId): { allowed: readonly CardWidth[]; initial: CardWidth } {
   if (STAT_WIDGET_IDS.includes(id)) return { allowed: SMALL_WIDTHS, initial: 3 };
@@ -354,6 +362,7 @@ export const CARDS_WITH_DETAIL: ReadonlySet<FixedWidgetId> = new Set<FixedWidget
   "daily_spending",
   "spending_by_tag",
   "year_by_year",
+  "debt_payoff",
 ]);
 
 /** The detail a card is shown at. A card without a detail setting always reads as its summary. */

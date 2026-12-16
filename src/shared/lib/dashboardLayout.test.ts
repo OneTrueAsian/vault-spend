@@ -897,3 +897,45 @@ describe("Reports cards and the per-card detail setting (VS-118)", () => {
     expect(matchingLayoutPreset(DEFAULT_LAYOUT, {}, [], {})).toBe("default");
   });
 });
+
+describe("Cash Flow cards (VS-119)", () => {
+  const NEW_CARDS: [WidgetId, string][] = [
+    ["six_months", "Six months at a glance"],
+    ["cash_forecast", "Cash forecast"],
+    ["income_vs_expenses", "Income vs. expenses"],
+    ["cashflow_last_year", "This year vs. last year"],
+    ["top_categories", "Top categories"],
+  ];
+
+  it("lists the new cards under Cash Flow with their names, and leaves the two existing ones", () => {
+    for (const [id, label] of [...NEW_CARDS, ["top_merchants", "Top merchants"], ["debt_payoff", "Debt payoff planner"]]) {
+      expect(WIDGET_CATALOG.find((w) => w.id === id)).toEqual({ id, label, group: "report", source: "Cash Flow" });
+    }
+  });
+
+  it("keeps the new cards through a save and load", async () => {
+    const layout: WidgetId[] = ["stat_cash", ...NEW_CARDS.map(([id]) => id)];
+    uiState();
+    await saveDashboardLayout(layout);
+    expect(await loadDashboardLayout()).toEqual(layout);
+  });
+
+  it("gives the Cash Flow cards their widths, the existing two unchanged", () => {
+    const wide = [6, 8, 12], standard = [4, 6, 8, 12];
+    const table: [WidgetId, number, number[]][] = [
+      ["six_months", 8, wide],
+      ["cash_forecast", 8, wide],
+      ["income_vs_expenses", 6, standard],
+      ["cashflow_last_year", 6, standard],
+      ["top_categories", 6, standard],
+      ["top_merchants", 6, standard],
+      ["debt_payoff", 6, wide],
+    ];
+    for (const [id, initial, allowed] of table) expect([id, cardWidthRules(id)]).toEqual([id, { initial, allowed }]);
+  });
+
+  it("gives only Debt payoff a Full detail setting", () => {
+    expect(cardDetail("debt_payoff", { debt_payoff: "full" })).toBe("full");
+    for (const [id] of [...NEW_CARDS, ["top_merchants"]]) expect(CARDS_WITH_DETAIL.has(id as never)).toBe(false);
+  });
+});

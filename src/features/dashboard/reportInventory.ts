@@ -4,7 +4,7 @@ type Entry = { cards: FixedWidgetId[] } | { card: FixedWidgetId } | { pending: "
 
 /** Every tab of Reports, Cash Flow and Investments: the Dashboard card (or cards, `cards`) that opens it, or the
  * story that will add one (VS-117). A new tab fails the test until it is listed here. One entry covers a whole tab, so a
- * tab with a card can still hold reports that have none (People, Look at one month, Mix and targets), and reports above the tabs are not
+ * tab with a card can still hold reports that have none (People, Mix and targets), and reports above the tabs are not
  * listed. */
 export const REPORT_INVENTORY: Record<string, Entry> = {
   "reports:income": { cards: ["income_summary", "income_flow"] },
@@ -16,11 +16,11 @@ export const REPORT_INVENTORY: Record<string, Entry> = {
   "reports:comparisons": {
     cards: ["comparison_income", "comparison_spending", "comparison_savings", "comparison_investments", "comparison_debt"],
   },
-  "cashflow:forecast": { pending: "VS-119" },
-  "cashflow:by-month": { pending: "VS-119" },
-  "cashflow:one-month": { card: "top_merchants" },
-  "cashflow:last-year": { pending: "VS-119" },
-  "cashflow:debt": { card: "debt_payoff" },
+  "cashflow:forecast": { cards: ["cash_forecast"] },
+  "cashflow:by-month": { cards: ["income_vs_expenses"] },
+  "cashflow:one-month": { cards: ["top_categories", "top_merchants"] },
+  "cashflow:last-year": { cards: ["cashflow_last_year"] },
+  "cashflow:debt": { cards: ["debt_payoff"] },
   "investments:holdings": { pending: "VS-120" },
   "investments:mix": { card: "allocation" },
   "investments:growth": { pending: "VS-120" },
