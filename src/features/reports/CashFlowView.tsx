@@ -2,7 +2,7 @@ import "./CashFlowCharts.css";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Account, BillAwareForecast, CashFlow, CategoryAmount, DebtPayoffPlan, YoyCashFlow } from "../../shared/lib/types";
 import { lowestPoint } from "./lowestPoint";
-import { incomeVsExpenses, yearOverYearGroups } from "./cashFlowFigures";
+import { incomeVsExpenses, topCategorySlices, yearOverYearGroups } from "./cashFlowFigures";
 import { BarChart, DonutChart, LineChart, fmtMoneyShort } from "../../shared/ui/charts";
 import { formatAmount, formatDisplayDate } from "../../shared/lib/format";
 import { forecastHint } from "./forecastNotes";
@@ -12,7 +12,6 @@ import { PinToDashboardButton } from "../../shared/ui/PinToDashboardButton";
 import type { WidgetId } from "../../shared/lib/dashboardLayout";
 import { MenuSelect } from "../../shared/ui/MenuSelect";
 import { CategorySpendDialog } from "../../shared/ui/CategorySpendDialog";
-import { CATEGORY_COLORS } from "../../shared/ui/categoryPalette";
 import { HelpLink } from "../../shared/ui/HelpLink";
 import type { Tab } from "../../shared/native/appTypes";
 import { PageTabs } from "../../shared/ui/PageTabs";
@@ -221,27 +220,7 @@ export function CashFlowView({
   // click always drills into "this year"'s side of the pair).
   const { barData: yoyBarData, hasActivity: hasYoyActivity } = yearOverYearGroups(yoyCashFlow);
 
-  // Month-over-month trend per displayed category — "New" when it had no
-  // spend at all the prior month (a percent change would be either
-  // meaningless (0 -> 0) or a nonsensical infinite jump (0 -> something)).
-  const previousMonthByCategory = new Map(previousMonthCategorySpending.map((c) => [c.category, parseFloat(c.amount)]));
-
-  const donutData = (topCategoriesData?.top_categories ?? []).map((c, i) => {
-    const current = parseFloat(c.amount);
-    const previous = previousMonthByCategory.get(c.category) ?? 0;
-    const trend: { pct: number; isNew: boolean } | null =
-      previous > 0 ? { pct: ((current - previous) / previous) * 100, isNew: false } : current > 0 ? { pct: 0, isNew: true } : null;
-    return {
-      label: c.category,
-      value: current,
-      color: CATEGORY_COLORS[i % CATEGORY_COLORS.length],
-      trend,
-    };
-  });
-
-  // Same "total matches what the ring itself sums to" convention as the
-  // Dashboard's own Spending by category donut.
-  const donutTotal = donutData.reduce((s, d) => s + d.value, 0);
+  const { slices: donutData, total: donutTotal } = topCategorySlices(topCategoriesData?.top_categories ?? [], previousMonthCategorySpending);
 
   const topMerchants = topCategoriesData?.top_merchants ?? [];
   const maxMerchant = topMerchants.length ? parseFloat(topMerchants[0].amount) : 1;
@@ -387,19 +366,8 @@ export function CashFlowView({
                             {fmtMoneyShort(d.value)}
                           </span>
                           {d.trend && (
-                            <span
-                              className={
-                                d.trend.isNew
-                                  ? "category-trend category-trend-new"
-                                  : d.trend.pct > 0
-                                    ? "category-trend category-trend-up"
-                                    : d.trend.pct < 0
-                                      ? "category-trend category-trend-down"
-                                      : "category-trend"
-                              }
-                              title="Vs. the prior month"
-                            >
-                              {d.trend.isNew ? "New" : `${d.trend.pct > 0 ? "▲" : d.trend.pct < 0 ? "▼" : "–"} ${Math.abs(d.trend.pct).toFixed(0)}%`}
+                            <span className={d.trend.className} title="Vs. the prior month">
+                              {d.trend.text}
                             </span>
                           )}
                         </button>

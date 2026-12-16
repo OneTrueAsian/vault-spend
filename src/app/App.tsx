@@ -2472,7 +2472,6 @@ function App({
                 buckets={buckets}
                 categories={usedCategories}
                 categoryIconMap={categoryIconMap}
-                topCategoriesData={topCategoriesData}
                 cashFlowCards={cashFlowCards}
                 reportsPreset={reportSelections.reportsPreset}
                 reportSnapshot={dashboardReportSnapshot}
@@ -2487,7 +2486,6 @@ function App({
                   setDashboardReturn({ page: target.page });
                   setActiveTab(tabForPage(target.page));
                 }}
-                topMerchantsMonth={savedTopMerchantsMonth(topCategoriesMonth.year, topCategoriesMonth.month, new Date())}
                 layoutWidgets={layoutWidgets}
                 cardWidths={cardWidths}
                 cardDetails={cardDetails}

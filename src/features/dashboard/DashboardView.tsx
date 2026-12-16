@@ -12,7 +12,6 @@ import type {
   Asset,
   Bucket,
   BudgetAlert,
-  CashFlow,
   CategoryAmount,
   FamilyMember,
   Holding,
@@ -161,8 +160,6 @@ export function DashboardView({
   buckets,
   categories,
   categoryIconMap,
-  topCategoriesData,
-  topMerchantsMonth,
   layoutWidgets,
   cardWidths,
   cardDetails,
@@ -247,13 +244,6 @@ export function DashboardView({
   /** Name → explicit icon override, for every `<CategoryIcon>` rendered on
    * this page — see App.tsx's `categoryIconMap`. */
   categoryIconMap: Record<string, string | null>;
-  /** Only needed for the "Top merchants" pinned-report widget — App.tsx
-   * fetches this (for whatever month Cash Flow's own "Top merchants" last
-   * looked at, defaulting to the current month) whenever this widget is on
-   * the layout, mirroring the existing tab-scoped fetch pattern. */
-  topCategoriesData: CashFlow | null;
-  /** The month `topCategoriesData` is for, when it is not the current one. */
-  topMerchantsMonth?: { year: number; month: number } | null;
   /** The Dashboard's current widget arrangement, persisted client-side
    * (see dashboardLayout.ts) — not app data, so it isn't fetched from the
    * backend or shared between profiles. */
@@ -551,12 +541,6 @@ export function DashboardView({
   // Pinned-report widgets — condensed, read-only summaries of the same
   // sections that live on Cash Flow/Investments/Reports, each linking back
   // to the real tab rather than duplicating its full interactive controls.
-  const topMerchantsList = (topCategoriesData?.top_merchants ?? []).slice(0, 5);
-  const maxTopMerchant = topMerchantsList.length ? Math.max(...topMerchantsList.map((m) => parseFloat(m.amount))) : 0;
-  const otherMerchantsMonth = topMerchantsMonth
-    ? new Date(topMerchantsMonth.year, topMerchantsMonth.month - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" })
-    : null;
-
   const payoffDebtAccounts = useMemo(
     () =>
       accounts.filter((a) => {
@@ -1026,33 +1010,6 @@ export function DashboardView({
             </button>
           </>
         )}
-      </div>
-    ),
-
-    top_merchants: (
-      <div className="card">
-        <div className="card-head">
-          <span className="reports-section-title">Top merchants</span>
-          {otherMerchantsMonth && <span className="account-col">{otherMerchantsMonth}</span>}
-        </div>
-        {topMerchantsList.length > 0 ? (
-          topMerchantsList.map((m) => (
-            <div key={m.description} style={{ marginBottom: 12 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12.5px", marginBottom: 5 }}>
-                <span style={{ fontWeight: 600 }}>{m.description}</span>
-                <span className="amount-col">{formatAmount(m.amount)}</span>
-              </div>
-              <div className="progress-track">
-                <div className="progress-fill" style={{ width: `${(parseFloat(m.amount) / maxTopMerchant) * 100}%` }} />
-              </div>
-            </div>
-          ))
-        ) : (
-          <p className="empty-state">{otherMerchantsMonth ? `No spending in ${otherMerchantsMonth}.` : "No spending yet this month."}</p>
-        )}
-        <div className="clickable-row" onClick={() => onOpenCashFlow("one-month")} title="Go to the Cash Flow tab" style={{ marginTop: 4 }}>
-          <span className="category-link">View Cash Flow →</span>
-        </div>
       </div>
     ),
 

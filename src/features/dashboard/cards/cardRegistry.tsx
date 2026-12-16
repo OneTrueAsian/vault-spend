@@ -10,6 +10,8 @@ import { netWorthByMemberCard } from "./net_worth_by_member";
 import { savingsRateTrend } from "./savings_rate_trend";
 import { spendingByMemberCard } from "./spending_by_member";
 import { spendingByTagCard } from "./spending_by_tag";
+import { topCategoriesCard } from "./top_categories";
+import { topMerchantsCard } from "./top_merchants";
 import { yearByYear } from "./year_by_year";
 import type { CardModule } from "./types";
 
@@ -26,5 +28,7 @@ export const CARD_REGISTRY: Partial<Record<FixedWidgetId, CardModule>> = {
   year_by_year: yearByYear,
   income_vs_expenses: incomeVsExpensesCard,
   cashflow_last_year: cashflowLastYear,
+  top_categories: topCategoriesCard,
+  top_merchants: topMerchantsCard,
   ...Object.fromEntries(comparisonCards.map((card) => [card.id, card])),
 };

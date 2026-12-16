@@ -45,7 +45,6 @@ function props(over: Partial<Props> = {}): Props {
     buckets: [],
     categories: [],
     categoryIconMap: {},
-    topCategoriesData: null,
     cardWidths: {},
     onSetLayout: vi.fn(),
     layoutWidgets: ["spending_this_month"],

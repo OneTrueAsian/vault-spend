@@ -100,7 +100,6 @@ function props(over: Partial<Props> = {}): Props {
     buckets: [],
     categories: [],
     categoryIconMap: {},
-    topCategoriesData: null,
     layoutWidgets: [...DEFAULT_LAYOUT],
     cardWidths: {},
     onSetLayout: vi.fn(),
@@ -1454,11 +1453,12 @@ describe("Links into pages with tabs (VS-31 step 3)", () => {
     [...container.querySelectorAll<HTMLElement>(".clickable-row")].find(el => el.textContent?.includes(label))!;
   const click = async (el: HTMLElement) => { await act(async () => { el.click(); }); };
 
-  it('"View Cash Flow →" on Top merchants opens Cash Flow on Look at one month', async () => {
-    const p = props({ layoutWidgets: ["top_merchants"] });
-    await render(p);
-    await click(link("View Cash Flow"));
-    expect(p.onOpenCashFlow).toHaveBeenCalledWith("one-month");
+  it('"Open full report →" on Top merchants opens Cash Flow on Look at one month', async () => {
+    const onOpenReport = vi.fn();
+    await render(props({ layoutWidgets: ["top_merchants"], onOpenReport }));
+    expect(container.textContent).not.toContain("View Cash Flow");
+    await click(link("Open full report"));
+    expect(onOpenReport).toHaveBeenCalledWith({ page: "cashflow", tab: "one-month" });
   });
 
   it('"Open payoff planner →" opens Cash Flow on Debt payoff', async () => {
@@ -1640,7 +1640,7 @@ describe("split cards", () => {
 
   it("every card says something on a profile with nothing in it", async () => {
     // The Cash Flow cards (VS-119) have no renderer yet; this test covers each as it is registered, so remove its id here then.
-    const notRegisteredYet: WidgetId[] = ["six_months", "cash_forecast", "top_categories"];
+    const notRegisteredYet: WidgetId[] = ["six_months", "cash_forecast"];
     const ids = WIDGET_CATALOG.map((w) => w.id).filter((id) => id !== "safe_to_spend" && !notRegisteredYet.includes(id));
     for (const enoughHistory of [false, true]) {
       await render(props({ accounts: [], monthReviewOffer: null, avgMonthlySpend: "0", enoughHistory, layoutWidgets: ids }));
@@ -1995,29 +1995,5 @@ describe("12-column grid and card sizes (VS-115)", () => {
     }));
     act(() => card("stat_cash").querySelector("button")!.click());
     expect(gridItems()).toEqual(["stat_cash", "account:1", "note", "panel", "insights"]);
-  });
-});
-
-describe("Top merchants card month (VS-113)", () => {
-  const spent = { months: [], top_categories: [], top_merchants: [{ description: "Corner Shop", amount: "42.00" }], total_income: "0", total_expense: "42.00" };
-  const none = { ...spent, top_merchants: [] };
-  const card = () => [...container.querySelectorAll(".card")].find((c) => c.querySelector(".reports-section-title")?.textContent === "Top merchants") as HTMLElement;
-  const headNote = () => card().querySelector(".card-head .account-col")?.textContent ?? null;
-
-  it("is unchanged for the current month", async () => {
-    await render(props({ layoutWidgets: ["top_merchants"], topCategoriesData: spent }));
-    expect(headNote()).toBeNull();
-    await render(props({ layoutWidgets: ["top_merchants"], topCategoriesData: none, topMerchantsMonth: null }));
-    expect(headNote()).toBeNull();
-    expect(card().textContent).toContain("No spending yet this month.");
-  });
-
-  it("names another month beside the heading and in the empty message", async () => {
-    await render(props({ layoutWidgets: ["top_merchants"], topCategoriesData: spent, topMerchantsMonth: { year: 2026, month: 9 } }));
-    expect(headNote()).toBe("September 2026");
-    expect(card().textContent).toContain("Corner Shop");
-    await render(props({ layoutWidgets: ["top_merchants"], topCategoriesData: none, topMerchantsMonth: { year: 2026, month: 9 } }));
-    expect(card().textContent).toContain("No spending in September 2026.");
-    expect(card().textContent).not.toContain("this month");
   });
 });
