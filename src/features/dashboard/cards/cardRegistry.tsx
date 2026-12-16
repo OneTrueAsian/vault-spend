@@ -4,6 +4,7 @@ import { cashflowLastYear } from "./cashflow_last_year";
 import { categoriesByMonth } from "./categories_by_month";
 import { comparisonCards } from "./comparison";
 import { dailySpending } from "./daily_spending";
+import { debtPayoffCard } from "./debt_payoff";
 import { incomeFlow } from "./income_flow";
 import { incomeSummary } from "./income_summary";
 import { incomeVsExpensesCard } from "./income_vs_expenses";
@@ -34,5 +35,6 @@ export const CARD_REGISTRY: Partial<Record<FixedWidgetId, CardModule>> = {
   cashflow_last_year: cashflowLastYear,
   top_categories: topCategoriesCard,
   top_merchants: topMerchantsCard,
+  debt_payoff: debtPayoffCard,
   ...Object.fromEntries(comparisonCards.map((card) => [card.id, card])),
 };

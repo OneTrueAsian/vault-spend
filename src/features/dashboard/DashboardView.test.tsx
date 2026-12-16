@@ -108,7 +108,6 @@ function props(over: Partial<Props> = {}): Props {
     onOpenTransactions: vi.fn(),
     onOpenRecurring: vi.fn(),
     onOpenBudget: vi.fn(),
-    onOpenCashFlow: vi.fn(),
     onOpenInvestments: vi.fn(),
     onOpenAccounts: vi.fn(),
     onOpenBuckets: vi.fn(),
@@ -1461,11 +1460,12 @@ describe("Links into pages with tabs (VS-31 step 3)", () => {
     expect(onOpenReport).toHaveBeenCalledWith({ page: "cashflow", tab: "one-month" });
   });
 
-  it('"Open payoff planner →" opens Cash Flow on Debt payoff', async () => {
-    const p = props({ layoutWidgets: ["debt_payoff"] });
-    await render(p);
-    await click(link("Open payoff planner"));
-    expect(p.onOpenCashFlow).toHaveBeenCalledWith("debt");
+  it('"Open full report →" on Debt payoff opens Cash Flow on Debt payoff', async () => {
+    const onOpenReport = vi.fn();
+    await render(props({ layoutWidgets: ["debt_payoff"], onOpenReport }));
+    expect(container.textContent).not.toContain("Open payoff planner");
+    await click(link("Open full report"));
+    expect(onOpenReport).toHaveBeenCalledWith({ page: "cashflow", tab: "debt" });
   });
 
   it('"Open full report →" on Net worth by person opens Reports on Tags and people', async () => {

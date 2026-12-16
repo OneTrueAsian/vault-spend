@@ -6,17 +6,13 @@ import { PinToDashboardButton } from "../../shared/ui/PinToDashboardButton";
 import type { WidgetId } from "../../shared/lib/dashboardLayout";
 import { MenuSelect } from "../../shared/ui/MenuSelect";
 import type { ReportSelections } from "../../shared/lib/reportSelections";
+import { DEBT_STRATEGY_OPTIONS } from "./debtPlan";
 
 /** The debt payoff planner. Shown on Cash Flow; kept in its own file so Cash Flow and Reports
  * changes do not collide (VS-31). */
 /** How much is actually owed on a debt account — the positive counterpart
  * to `netWorthContribution`'s (negative) debt contribution. Matches
  * `AccountRow`'s own `owed` calculation. */
-const DEBT_STRATEGY_OPTIONS: { value: string; label: string }[] = [
-  { value: "snowball", label: "Snowball (smallest balance first)" },
-  { value: "avalanche", label: "Avalanche (highest rate first)" },
-];
-
 export function DebtPayoffPlannerSection({
   accounts,
   onSetAccountInterestRate,

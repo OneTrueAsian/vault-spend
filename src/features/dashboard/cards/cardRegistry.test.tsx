@@ -49,7 +49,6 @@ function props(over: Partial<Props> = {}): Props {
     onOpenTransactions: vi.fn(),
     onOpenRecurring: vi.fn(),
     onOpenBudget: vi.fn(),
-    onOpenCashFlow: vi.fn(),
     onOpenInvestments: vi.fn(),
     onOpenAccounts: vi.fn(),
     onOpenBuckets: vi.fn(),
@@ -168,13 +167,13 @@ describe("Dashboard card registry (VS-118)", () => {
     expect(container.textContent).toContain("Stub income_flow at summary");
   });
 
-  it("hides every amount on all 20 Reports and Cash Flow cards with Hide amounts on, in text and in every attribute", async () => {
+  it("hides every amount on all 21 Reports and Cash Flow cards with Hide amounts on, in text and in every attribute", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 10, 16, 12));
     const ids = ["income_summary", "income_flow", "categories_by_month", "daily_spending", "spending_by_member", "spending_by_tag", "net_worth_by_member",
       "savings_rate_trend", "year_by_year", "comparison_income", "comparison_spending", "comparison_savings", "comparison_investments", "comparison_debt",
       "income_vs_expenses", "cashflow_last_year", "six_months", "cash_forecast",
-      "top_categories", "top_merchants"] as FixedWidgetId[];
+      "top_categories", "top_merchants", "debt_payoff"] as FixedWidgetId[];
     const months = ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"];
     const snapshot = {
       fromYear: 2026, fromMonth: 6, toYear: 2026, toMonth: 11,
@@ -210,18 +209,25 @@ describe("Dashboard card registry (VS-118)", () => {
         top_merchants: [{ description: "Corner Shop", amount: "1234.56" }], total_income: "0.00", total_expense: "1280.06",
       },
       previousMonthSpending: [{ category: "Rent", amount: "1000.00" }],
+      debt: { strategy: "snowball", extraPayment: "1250.00", minimums: { 2: "25" } },
+      debtPlan: {
+        per_account: [{ account_id: 2, account_name: "Visa", starting_balance: "1234.56", payoff_date: "2027-03-01", total_interest_paid: "87.65" }],
+        total_months: 4, total_interest_paid: "87.65",
+      },
       sixMonths: snapshot, forecastDays: 30, forecastSaved: 30,
       forecast: {
         uses_recurring: true, start_balance: "1234.56", daily_baseline: "-45.50", enough_history: true, events: [],
         points: [{ date: "2026-11-16", balance: "1234.56" }, { date: "2026-11-17", balance: "87.65" }],
       },
     } as unknown as CashFlowCardsData;
-    await render(props({
+    const maskedProps = props({
       cashFlowCards,
       layoutWidgets, cardDetails, reportSnapshot: snapshot, transactions, comparisons: response({}, views).report, comparisonsConfigured: true,
       familyMembers: [{ id: 1, name: "Jordan" }, { id: 2, name: "Alex" }] as never,
-      accounts: [{ id: 1, name: "Everyday", account_type: "checking", starting_balance: "4000.00", current_balance: "4321.09", member_id: 1, member_name: "Jordan", hidden: false } as never],
-    }));
+      accounts: [{ id: 1, name: "Everyday", account_type: "checking", starting_balance: "4000.00", current_balance: "4321.09", member_id: 1, member_name: "Jordan", hidden: false } as never,
+        { id: 2, name: "Visa", account_type: "credit", starting_balance: "2000.00", current_balance: "765.44", interest_rate: null, excluded_from_debt_payoff: false, hidden: false } as never],
+    });
+    await render(maskedProps);
     const amount = /[-−–]?\$\s?\d/;
     const card = (id: string) => container.querySelector<HTMLElement>(`[data-widget-id="${id}"]`)!;
     for (const id of ids) expect([id, card(id).textContent ?? ""]).not.toEqual([id, ""]);
@@ -239,6 +245,19 @@ describe("Dashboard card registry (VS-118)", () => {
           for (const attr of el.getAttributeNames()) expect([id, attr, amount.test(el.getAttribute(attr) ?? "")]).toEqual([id, attr, false]);
         }
       }
+      // Debt payoff at both details: the plan with its per-debt table, then without it.
+      const debtCard = () => {
+        expect(card("debt_payoff").textContent).toContain("Debt-free in 4 months");
+        expect(amount.test(card("debt_payoff").textContent ?? "")).toBe(false);
+        for (const el of card("debt_payoff").querySelectorAll("*")) {
+          for (const attr of el.getAttributeNames()) expect([attr, amount.test(el.getAttribute(attr) ?? "")]).toEqual([attr, false]);
+        }
+        return card("debt_payoff").querySelectorAll("table").length;
+      };
+      expect(debtCard()).toBe(2);
+      await render({ ...maskedProps, cardDetails: {} });
+      expect(debtCard()).toBe(1);
+      await render(maskedProps);
       // Six months' details popover is drawn on the page body, outside the card.
       act(() => card("six_months").querySelector<HTMLButtonElement>(".stacked-rows-track")!.click());
       const popover = document.querySelector<HTMLElement>(".chart-details")!;
@@ -248,7 +267,7 @@ describe("Dashboard card registry (VS-118)", () => {
         for (const attr of el.getAttributeNames()) expect([attr, amount.test(el.getAttribute(attr) ?? "")]).toEqual([attr, false]);
       }
       // The mask is really on: the cards that draw money show it.
-      for (const id of ["income_summary", "income_flow", "categories_by_month", "daily_spending", "year_by_year", "comparison_income", "income_vs_expenses", "cashflow_last_year", "six_months", "cash_forecast", "top_categories", "top_merchants"]) expect([id, card(id).textContent]).toEqual([id, expect.stringContaining("••••")]);
+      for (const id of ["income_summary", "income_flow", "categories_by_month", "daily_spending", "year_by_year", "comparison_income", "income_vs_expenses", "cashflow_last_year", "six_months", "cash_forecast", "top_categories", "top_merchants", "debt_payoff"]) expect([id, card(id).textContent]).toEqual([id, expect.stringContaining("••••")]);
     } finally {
       document.documentElement.removeAttribute("data-privacy");
       stop();

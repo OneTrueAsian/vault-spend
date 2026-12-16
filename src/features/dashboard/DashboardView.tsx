@@ -24,11 +24,10 @@ import type {
 } from "../../shared/lib/types";
 import { DonutChart, LineChart, ProgressRing, Sparkline, fmtMoneyShort } from "../../shared/ui/charts";
 import { CategoryBars, type CategoryBarRow } from "../../shared/ui/CategoryBars";
-import type { CashFlowTab } from "../reports/CashFlowView";
 import type { InvestmentsTab } from "../investments/InvestmentsView";
 import { StatDetailPanel } from "../../shared/ui/StatDetailPanel";
 import { formatAmount, formatDisplayDate, toLocalIsoDate } from "../../shared/lib/format";
-import { groupOf, isOverdrawn, netWorthContribution, owedAmount } from "../../shared/lib/accountGroups";
+import { groupOf, isOverdrawn, netWorthContribution } from "../../shared/lib/accountGroups";
 import {
   cardWidth,
   cardWidthRules,
@@ -169,7 +168,6 @@ export function DashboardView({
   onOpenTransactions,
   onOpenRecurring,
   onOpenBudget,
-  onOpenCashFlow,
   onOpenInvestments,
   onOpenAccounts,
   onOpenIdleAccounts,
@@ -264,7 +262,6 @@ export function DashboardView({
   onOpenTransactions: () => void;
   onOpenRecurring: () => void;
   onOpenBudget: () => void;
-  onOpenCashFlow: (tab?: CashFlowTab) => void;
   onOpenInvestments: (tab?: InvestmentsTab) => void;
   onOpenAccounts: () => void;
   /** Opens Accounts listing only the accounts that have gone quiet (the To do "Check accounts" row). Falls back to `onOpenAccounts`. */
@@ -541,16 +538,6 @@ export function DashboardView({
   // Pinned-report widgets — condensed, read-only summaries of the same
   // sections that live on Cash Flow/Investments/Reports, each linking back
   // to the real tab rather than duplicating its full interactive controls.
-  const payoffDebtAccounts = useMemo(
-    () =>
-      accounts.filter((a) => {
-        const g = groupOf(a.account_type);
-        return (g === "credit" || g === "loan") && owedAmount(a) > 0 && !a.excluded_from_debt_payoff;
-      }),
-    [accounts],
-  );
-  const totalOwed = payoffDebtAccounts.reduce((s, a) => s + owedAmount(a), 0);
-
   const allocationData = useMemo(() => {
     const holdingsByClass = new Map<string, number>();
     for (const h of holdings) {
@@ -1010,43 +997,6 @@ export function DashboardView({
             </button>
           </>
         )}
-      </div>
-    ),
-
-    debt_payoff: (
-      <div className="card">
-        <div className="card-head">
-          <span className="reports-section-title">Debt payoff planner</span>
-        </div>
-        {payoffDebtAccounts.length > 0 ? (
-          <>
-            <table className="ledger">
-              <thead>
-                <tr>
-                  <th>Debt</th>
-                  <th className="amount-col">Balance</th>
-                </tr>
-              </thead>
-              <tbody>
-                {payoffDebtAccounts.map((a) => (
-                  <tr key={a.id}>
-                    <td>{a.name}</td>
-                    <td className="amount-col">{formatAmount(owedAmount(a))}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="modal-message-secondary" style={{ marginTop: 8 }}>
-              {formatAmount(totalOwed)} total across {payoffDebtAccounts.length} debt
-              {payoffDebtAccounts.length === 1 ? "" : "s"}.
-            </p>
-          </>
-        ) : (
-          <p className="empty-state">No debt to pay off — nice.</p>
-        )}
-        <div className="clickable-row" onClick={() => onOpenCashFlow("debt")} title="Go to the Cash Flow tab" style={{ marginTop: 4 }}>
-          <span className="category-link">Open payoff planner →</span>
-        </div>
       </div>
     ),
 

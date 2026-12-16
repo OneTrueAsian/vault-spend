@@ -1,7 +1,8 @@
 // VS-119: how App keeps each Cash Flow figure with what it was read for, so a Dashboard card is never given
-// figures for another selection, and when the debt card may ask for a payoff plan.
+// figures for another selection, and what the debt card's payoff plan is asked with.
 import { useCallback, useRef, useState } from "react";
-import { groupOf, owedAmount } from "../shared/lib/accountGroups";
+import { owedAmount } from "../shared/lib/accountGroups";
+import { debtPlanStatus, listedDebts } from "../features/reports/debtPlan";
 import type { ReportSelections } from "../shared/lib/reportSelections";
 import type { Account } from "../shared/lib/types";
 
@@ -33,25 +34,6 @@ export function useKeyedRead<T>() {
 }
 
 type DebtChoices = ReportSelections["debt"];
-
-/** The debts the Cash Flow page's planner lists: credit cards and loans with money owed, left-out ones included. */
-function listedDebts(accounts: Account[]): Account[] {
-  return accounts.filter((a) => {
-    const g = groupOf(a.account_type);
-    return (g === "credit" || g === "loan") && owedAmount(a) > 0;
-  });
-}
-
-export type DebtPlanStatus = "no_debt" | "all_excluded" | "needs_minimums" | "ready";
-
-/** Whether the Dashboard can ask for a payoff plan, and if not, why. */
-export function debtPlanStatus(accounts: Account[], choices: DebtChoices): DebtPlanStatus {
-  const listed = listedDebts(accounts);
-  if (listed.length === 0) return "no_debt";
-  const included = listed.filter((a) => !a.excluded_from_debt_payoff);
-  if (included.length === 0) return "all_excluded";
-  return included.every((a) => choices.minimums[a.id]?.trim()) ? "ready" : "needs_minimums";
-}
 
 /** `debt_payoff_projection`'s arguments as the page's planner sends them, or null when there is no plan to ask for. */
 export function debtPlanArgs(accounts: Account[], choices: DebtChoices) {

@@ -53,7 +53,6 @@ function props(over: Partial<Props> = {}): Props {
     onOpenTransactions: vi.fn(),
     onOpenRecurring: vi.fn(),
     onOpenBudget: vi.fn(),
-    onOpenCashFlow: vi.fn(),
     onOpenInvestments: vi.fn(),
     onOpenAccounts: vi.fn(),
     onOpenBuckets: vi.fn(),

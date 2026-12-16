@@ -2495,10 +2495,6 @@ function App({
                 onOpenTransactions={() => setActiveTab("ledger")}
                 onOpenRecurring={() => setActiveTab("recurring")}
                 onOpenBudget={() => setActiveTab("budget")}
-                onOpenCashFlow={(tab) => {
-                  setPageStartTab({ cashflow: tab });
-                  setActiveTab("cashflow");
-                }}
                 onOpenInvestments={(tab) => {
                   setPageStartTab({ investments: tab });
                   setActiveTab("investments");

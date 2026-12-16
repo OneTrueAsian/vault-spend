@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { DebtPayoffPlannerSection } from "../features/reports/DebtPayoffPlanner";
 import { useAccountActions } from "../features/transactions/useAccountActions";
 import type { Account } from "../shared/lib/types";
-import { debtPlanArgs, debtPlanKey, debtPlanStatus, useKeyedRead, valueFor } from "./cashFlowCardsData";
+import { debtPlanArgs, debtPlanKey, useKeyedRead, valueFor } from "./cashFlowCardsData";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -28,30 +28,11 @@ describe("valueFor", () => {
   });
 });
 
-describe("debtPlanStatus", () => {
-  it("says there is no debt when no credit card or loan has money owed", () => {
-    expect(debtPlanStatus([cash, paidCard], choices())).toBe("no_debt");
-  });
-  it("says so when every debt with money owed is left out", () => {
-    expect(debtPlanStatus([cash, excluded], choices({ 5: "20" }))).toBe("all_excluded");
-  });
-  it("needs minimum payments when any included debt has none saved", () => {
-    expect(debtPlanStatus([card, loan], choices({ 2: "25" }))).toBe("needs_minimums");
-    expect(debtPlanStatus([card, loan], choices({ 2: "25", 3: "  " }))).toBe("needs_minimums");
-    expect(debtPlanArgs([card, loan], choices({ 2: "25" }))).toBeNull();
-  });
-  it("is ready when every included debt has one, whatever left-out or paid-off debts have", () => {
-    expect(debtPlanStatus([cash, card, loan, paidCard, excluded], choices({ 2: "25", 3: "50" }))).toBe("ready");
-  });
-  it("is ready for text that is not a number: the command reports it", () => {
-    expect(debtPlanStatus([card], choices({ 2: "abc" }))).toBe("ready");
-  });
-});
-
 describe("debtPlanArgs", () => {
   it("asks for nothing unless the plan is ready", () => {
     expect(debtPlanArgs([cash], choices())).toBeNull();
     expect(debtPlanArgs([excluded], choices({ 5: "20" }))).toBeNull();
+    expect(debtPlanArgs([card, loan], choices({ 2: "25" }))).toBeNull();
   });
 
   it("sends exactly what the page's planner sends on Calculate", async () => {
