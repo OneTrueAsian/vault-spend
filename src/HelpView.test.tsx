@@ -571,6 +571,20 @@ describe("HelpView sections per tab (s12)", () => {
     ]) expect(text, words).toContain(words);
   });
 
+  it("explains the Accounts and Transactions Dashboard cards and their Pin buttons (VS-121)", () => {
+    show();
+    const text = container.textContent ?? "";
+    for (const words of [
+      "How do I put Accounts and Transactions on the Dashboard?",
+      "look under Accounts or Transactions",
+      "What you own and owe", "Property and valuables", "Recent transactions",
+      "at the foot of each of those sections",
+      "beside the page's buttons", "foot of the More menu",
+      "five most valuable", "20 rows",
+      "Budget, Recurring, Goals, Accounts and Transactions cards",
+    ]) expect(text, words).toContain(words);
+  });
+
   it("no longer mentions the top bar, the header or typing a minus sign", () => {
     show();
     const text = container.textContent ?? "";

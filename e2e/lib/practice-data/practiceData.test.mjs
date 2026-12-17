@@ -330,6 +330,13 @@ describe.skipIf(!canBuild)("practice data covers every feature (COVERAGE.md)", (
     expect(count("SELECT 1 FROM buckets WHERE account_id IS NOT NULL")).toBeGreaterThanOrEqual(1);
   });
 
+  it("Dashboard account cards: both on the saved layout, with more than 8 transactions for Full detail (VS-121)", () => {
+    const layout = JSON.parse(one("SELECT value FROM profile_ui_state WHERE key = 'dashboard_layout'"));
+    for (const id of ["own_and_owe", "property_valuables", "recent_transactions"]) expect(layout, id).toContain(id);
+    expect(count("SELECT 1 FROM assets")).toBeGreaterThanOrEqual(1);
+    expect(count("SELECT 1 FROM transactions")).toBeGreaterThan(8);
+  });
+
   it("Settings: a rule", () => {
     expect(count("SELECT 1 FROM rules WHERE pattern = 'Shell Oil'")).toBe(1);
     expect(count("SELECT 1 FROM rules WHERE pattern LIKE '%Ferrywood%'")).toBe(0); // left for the rules walk-through

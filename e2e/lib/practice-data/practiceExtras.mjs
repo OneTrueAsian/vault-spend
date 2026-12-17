@@ -260,7 +260,8 @@ cur.execute("INSERT OR REPLACE INTO profile_ui_state (key, value) VALUES ('dashb
     "comparison_income", "comparison_spending", "comparison_savings", "comparison_investments", "comparison_debt",
     "six_months", "cash_forecast", "income_vs_expenses", "cashflow_last_year", "top_categories", "top_merchants", "debt_payoff",
     "portfolio_summary", "portfolio_history", "holdings", "allocation", "target_allocation", "goal_projection", "money_put_in",
-    "budget_plan", "recurring_totals", "bill_calendar", "bill_audit"]),))
+    "budget_plan", "recurring_totals", "bill_calendar", "bill_audit",
+    "own_and_owe", "property_valuables"]),))
 minimum_for = {"Home Mortgage": "1800", "Car Loan": "385", "Jordan's Student Loan": "310", "Visa Rewards": "150", "Target RedCard": "50", "Rewards Card": "25"}
 cur.execute("INSERT OR REPLACE INTO profile_ui_state (key, value) VALUES ('report_selections', ?)", (json.dumps({"debt": {
     "strategy": "avalanche", "extraPayment": "200",
