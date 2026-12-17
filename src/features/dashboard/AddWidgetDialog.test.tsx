@@ -193,13 +193,14 @@ describe("Add widget › grouped by where the report lives, with search (VS-117)
     const src = join(process.cwd(), "src");
     const pinned = (readdirSync(src, { recursive: true }) as string[])
       .filter((file) => file.endsWith(".tsx") && !file.endsWith(".test.tsx"))
-      .flatMap((file) => [...readFileSync(join(src, file), "utf8").matchAll(/<PinToDashboardButton\s+widgetId="([^"]+)"/g)].map((m) => m[1]));
+      .flatMap((file) => [...readFileSync(join(src, file), "utf8").matchAll(/(?:<PinToDashboardButton\s+widgetId=|\bpinRow\()"([^"]+)"/g)].map((m) => m[1]));
     expect(pinned.length).toBeGreaterThan(0);
     const catalog = new Map<string, string>(WIDGET_CATALOG.map((w) => [w.id, w.source]));
     expect(pinned.filter((id) => !catalog.has(id))).toEqual([]);
     expect(Object.fromEntries(pinned.map((id) => [id, catalog.get(id)]))).toEqual({
       top_merchants: "Cash Flow", debt_payoff: "Cash Flow", allocation: "Investments", net_worth_by_member: "Reports",
       budget_plan: "Budget", month_budget: "Budget",
+      recurring_totals: "Recurring", upcoming_bills: "Recurring", bill_audit: "Recurring",
     });
   });
 });

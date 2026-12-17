@@ -85,6 +85,11 @@ describe("bill_audit card (VS-121)", () => {
     expect(container.querySelector("[data-bill-more]")!.textContent).toBe("1 more");
   });
 
+  it("breaks a long name with no spaces rather than letting it run into the amount", async () => {
+    await card([item(1, "Supercalifragilisticexpialidocious-subscription", "-12.00")]);
+    expect(container.querySelector<HTMLElement>("[data-bill-cost] .account-name-cell")!.style.overflowWrap).toBe("anywhere");
+  });
+
   it("says when there are no recurring items, or no bills among them", async () => {
     for (const items of [undefined, []]) {
       await card(items);

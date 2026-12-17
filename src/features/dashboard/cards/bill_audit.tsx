@@ -24,7 +24,7 @@ export const billAuditCard: CardModule = {
         {shown.map((bill) => (
           <div className="suggested-row" key={bill.id} data-bill-cost>
             <div className="suggested-info">
-              <div className="account-name-cell">{bill.merchant}</div>
+              <div className="account-name-cell" style={{ overflowWrap: "anywhere" }}>{bill.merchant}</div>
               <span className="account-col">{cadenceLabel(bill.cadence)}</span>
             </div>
             <span className="suggested-amt">{formatAmount(normalizedMonthlyCost(bill).toFixed(2))}</span>

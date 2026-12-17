@@ -57,6 +57,11 @@ describe("Reports card styles (VS-118)", () => {
     expect(sizing).toContain('[data-widget-id="target_allocation"] > .card > .card-head');
   });
 
+  it('lets " a month" drop under its amount in a narrow card, keeping the amount itself on one line (VS-121)', () => {
+    expect(cards).toMatch(/\.card-stats \.stat-value \{ white-space: nowrap; \}/);
+    expect(cards).toMatch(/\.card-stats \.stat-value-unit \{ white-space: normal; \}/);
+  });
+
   it("backs the pinned columns with a solid colour in every style, never the Futuristic gradient", () => {
     expect(cards).not.toContain("--sticky-bg: var(--card-bg");
     const futuristic = readFileSync(new URL("../../../themes/futuristic.css", import.meta.url), "utf8");

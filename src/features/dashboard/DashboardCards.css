@@ -659,6 +659,7 @@
 
 /* Reports cards: an amount stays on one line (the grid drops to fewer columns instead), and a wide table scrolls inside its card. */
 .card-stats .stat-value { white-space: nowrap; }
+.card-stats .stat-value-unit { white-space: normal; }
 .card-stats .stat { min-width: 0; }
 .report-card-scroll { overflow-x: auto; overflow-y: hidden; max-width: 100%; min-width: 0; }
 /* .ledger is overflow:hidden, which makes the table its own scroll box and leaves nothing for the pinned columns to stick to; clip does not (as in the Household tables). */
