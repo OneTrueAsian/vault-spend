@@ -1,9 +1,9 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import type { Account, AllocationTarget, Holding, PortfolioPoint } from "../../shared/lib/types";
 import { allocationRows, driftStatus, targetsTotal } from "./allocation";
-import { donutData as holdingsByKind, driftText, targetsSummary } from "./investmentFigures";
+import { donutData as holdingsByKind, driftText, historyPendingText, portfolioTotals, targetsSummary } from "./investmentFigures";
 import { DonutChart, LineChart, fmtMoneyShort } from "../../shared/ui/charts";
-import { formatAmount, formatDisplayDate, isValidDecimalString, shortMonthDay, toLocalIsoDate } from "../../shared/lib/format";
+import { formatAmount, isValidDecimalString, shortMonthDay, toLocalIsoDate } from "../../shared/lib/format";
 import { projectGoal } from "../../shared/lib/projections";
 import { useAutoCancelDelete } from "../../shared/hooks/useAutoCancelDelete";
 import { PinToDashboardButton } from "../../shared/ui/PinToDashboardButton";
@@ -12,7 +12,6 @@ import { StatDetailPanel } from "../../shared/ui/StatDetailPanel";
 import { AccumulationSummaryCard } from "./AccumulationSection";
 import { MenuSelect } from "../../shared/ui/MenuSelect";
 import { HoldingImportDialog } from "./HoldingImportDialog";
-import { sumMoney } from "../../shared/lib/money";
 import { HelpLink } from "../../shared/ui/HelpLink";
 import type { Tab } from "../../shared/native/appTypes";
 import { PageTabs } from "../../shared/ui/PageTabs";
@@ -535,24 +534,7 @@ export function InvestmentsView({
     [holdings],
   );
 
-  const { totalValue, totalCost, totalGain, holdingsWithDayCount, totalDayGain, totalDayGainPct } = useMemo(() => {
-    const totalValue = sumMoney(holdings.map((h) => h.value));
-    const totalCost = sumMoney(holdings.map((h) => h.cost_basis));
-    const holdingsWithDayData = holdings.filter((h) => h.day_gain_loss !== null);
-    const totalDayGain = sumMoney(holdingsWithDayData.map((h) => h.day_gain_loss as string));
-    const totalDayPrevValue = holdingsWithDayData.reduce(
-      (s, h) => s + parseFloat(h.shares) * parseFloat(h.prev_close as string),
-      0,
-    );
-    return {
-      totalValue,
-      totalCost,
-      totalGain: totalValue - totalCost,
-      holdingsWithDayCount: holdingsWithDayData.length,
-      totalDayGain,
-      totalDayGainPct: totalDayPrevValue !== 0 ? (totalDayGain / totalDayPrevValue) * 100 : null,
-    };
-  }, [holdings]);
+  const { totalValue, totalCost, totalGain, holdingsWithDayCount, totalDayGain, totalDayGainPct } = useMemo(() => portfolioTotals(holdings), [holdings]);
 
   const donutData = holdingsByKind(holdings);
 
@@ -714,10 +696,7 @@ export function InvestmentsView({
         {portfolioHistory.length >= 2 ? (
           <LineChart points={portfolioHistory.map((p) => ({ label: shortMonthDay(p.date), value: parseFloat(p.value) }))} height={160} maxLabels={6} caption="Portfolio value over time" />
         ) : (
-          <p className="modal-message-secondary">
-            Vault Spend records your portfolio's value each day you open it or refresh prices, so this chart fills in as time passes
-            {portfolioHistory.length === 1 ? ` (first point: ${formatAmount(portfolioHistory[0].value)} on ${formatDisplayDate(portfolioHistory[0].date)}).` : "."}
-          </p>
+          <p className="modal-message-secondary">{historyPendingText(portfolioHistory, formatAmount)}</p>
         )}
       </div>
       )}

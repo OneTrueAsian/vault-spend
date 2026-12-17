@@ -676,6 +676,11 @@
 /* Target allocation (VS-120): columns as wide as what they hold, and a long kind name wraps inside its pinned column. */
 [data-widget-id="target_allocation"] .report-card-scroll > table.ledger { table-layout: auto; width: 100%; }
 [data-widget-id="target_allocation"] .report-card-scroll > table.ledger td:first-child { white-space: normal; overflow-wrap: anywhere; }
+/* Holdings card (VS-120): a long account name wraps, and the amounts drop below it rather than over it. */
+.holding-rows { list-style: none; margin: 0; padding: 0; }
+.holding-rows li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.holding-rows .holding-name { flex: 1 1 130px; min-width: 0; overflow-wrap: anywhere; }
+.holding-rows .holding-figures { margin-left: auto; text-align: right; white-space: nowrap; }
 .report-card-scroll > table.ledger :is(tbody, tfoot) td:is(:first-child, :last-child) { background-color: var(--sticky-bg); }
 @media print {
   .report-card-scroll { overflow: visible; }

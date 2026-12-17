@@ -65,4 +65,22 @@ describe("Reports card styles (VS-118)", () => {
     expect(theme).toContain('[data-theme="dark"] .report-card-scroll { --sticky-bg: #18283b');
     expect(cards).toContain('[data-palette="retro"] .report-card-scroll { --sticky-bg: var(--retro-window); }');
   });
+
+  it("tints and sizes the other three Investments cards' heads too (VS-120)", () => {
+    const lines = theme.split(/\r?\n/);
+    const band = lines.filter((l) => l.includes('[data-widget-id="net_worth_by_member"]') && l.includes("background"));
+    const sizing = lines.find((l) => l.includes("box-sizing:border-box; min-height:48px") && l.includes('[data-widget-id="six_months"] > .card > .card-head'))!;
+    for (const id of ["portfolio_summary", "portfolio_history", "holdings"]) {
+      for (const l of band) expect(l).toContain(`[data-widget-id="${id}"]`);
+      expect(sizing).toContain(`[data-widget-id="${id}"] > .card > .card-head`);
+    }
+  });
+
+  it("lets a holding's long account name wrap and keeps its amounts whole, dropping them below when narrow (VS-120)", () => {
+    const rule = (selector: string) => cards.match(new RegExp(String.raw`^\.holding-rows ${selector}\{([^}]*)\}`, "m"))?.[1];
+    expect(rule("li ")).toMatch(/flex-wrap: wrap/);
+    expect(rule(String.raw`\.holding-name `)).toMatch(/overflow-wrap: anywhere/);
+    expect(rule(String.raw`\.holding-name `)).toMatch(/min-width: 0/);
+    expect(rule(String.raw`\.holding-figures `)).toMatch(/white-space: nowrap/);
+  });
 });

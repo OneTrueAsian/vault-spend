@@ -1,4 +1,7 @@
 /** Figures the Investments page and its Dashboard cards both show (VS-120), so the two cannot disagree. */
+import { formatDisplayDate, formatDisplayDateTime } from "../../shared/lib/format";
+import { sumMoney } from "../../shared/lib/money";
+import type { Holding, PortfolioPoint } from "../../shared/lib/types";
 import { categoryColor } from "../../shared/ui/categoryPalette";
 import { driftStatus, targetsTotal, type AllocationRow } from "./allocation";
 
@@ -25,4 +28,47 @@ export function targetsSummary(targets: { percent: string }[]): string {
   const total = targetsTotal(targets);
   if (total === 0) return "No targets set.";
   return `Targets add up to ${Number(total.toFixed(1))}%${Math.abs(total - 100) < 0.05 ? "." : " — they should total 100%."}`;
+}
+
+/** The portfolio's value, cost and gain, and today's change over the holdings that have a price from today. */
+export function portfolioTotals(holdings: Pick<Holding, "value" | "cost_basis" | "day_gain_loss" | "prev_close" | "shares">[]) {
+  const totalValue = sumMoney(holdings.map((h) => h.value));
+  const totalCost = sumMoney(holdings.map((h) => h.cost_basis));
+  const holdingsWithDayData = holdings.filter((h) => h.day_gain_loss !== null);
+  const totalDayGain = sumMoney(holdingsWithDayData.map((h) => h.day_gain_loss as string));
+  const totalDayPrevValue = holdingsWithDayData.reduce(
+    (s, h) => s + parseFloat(h.shares) * parseFloat(h.prev_close as string),
+    0,
+  );
+  return {
+    totalValue,
+    totalCost,
+    totalGain: totalValue - totalCost,
+    holdingsWithDayCount: holdingsWithDayData.length,
+    totalDayGain,
+    totalDayGainPct: totalDayPrevValue !== 0 ? (totalDayGain / totalDayPrevValue) * 100 : null,
+  };
+}
+
+/** The largest holdings by value; equal values keep the order they came in. */
+export function topHoldings<T extends { value: string }>(holdings: T[], count: number): T[] {
+  return [...holdings].sort((a, b) => parseFloat(b.value) - parseFloat(a.value)).slice(0, count);
+}
+
+/** How fresh the prices are. `livePrices` is null until the setting has been read. */
+export function priceFreshness(
+  holdings: Pick<Holding, "day_gain_loss">[],
+  livePrices: { enabled: boolean; lastTried: string | null } | null,
+): string[] {
+  const counted = `${holdings.filter((h) => h.day_gain_loss !== null).length} of ${holdings.length} priced today`;
+  if (!livePrices) return [counted];
+  if (!livePrices.enabled) return [counted, "Prices are entered by hand."];
+  const { lastTried } = livePrices;
+  return [counted, lastTried ? `Live prices last tried ${formatDisplayDateTime(lastTried)}` : "Live prices haven't been tried yet."];
+}
+
+/** What stands in for the value chart until there are two points to join. */
+export function historyPendingText(history: PortfolioPoint[], formatAmount: (amount: string) => string): string {
+  const first = history.length === 1 ? ` (first point: ${formatAmount(history[0].value)} on ${formatDisplayDate(history[0].date)}).` : ".";
+  return `Vault Spend records your portfolio's value each day you open it or refresh prices, so this chart fills in as time passes${first}`;
 }
