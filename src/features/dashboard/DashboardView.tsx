@@ -22,7 +22,7 @@ import type {
   Report,
   Transaction,
 } from "../../shared/lib/types";
-import { DonutChart, LineChart, ProgressRing, Sparkline, fmtMoneyShort } from "../../shared/ui/charts";
+import { LineChart, ProgressRing, Sparkline, fmtMoneyShort } from "../../shared/ui/charts";
 import { CategoryBars, type CategoryBarRow } from "../../shared/ui/CategoryBars";
 import type { InvestmentsTab } from "../investments/InvestmentsView";
 import { StatDetailPanel } from "../../shared/ui/StatDetailPanel";
@@ -64,7 +64,7 @@ import { effectiveBudget, monthElapsed } from "../../shared/lib/budgetPlan";
 import { budgetGroupFillClass } from "../budgets/colourStatus";
 import { SafeToSpendCard } from "./SafeToSpendCard";
 import { CategorySpendDialog } from "../../shared/ui/CategorySpendDialog";
-import { CATEGORY_COLORS, categoryColor } from "../../shared/ui/categoryPalette";
+import { categoryColor } from "../../shared/ui/categoryPalette";
 import { EVERYTHING_ELSE_KEY, biggestOneOff, foldSmallest, spendingSoFar } from "./spendingSoFar";
 import { sumMoney } from "../../shared/lib/money";
 import { describeBudgetAlerts, isUsedInFull } from "../budgets/budgetAlertText";
@@ -228,7 +228,7 @@ export function DashboardView({
   /** Net worth by person card: the manually-tracked assets it splits by owner, same data
    * `netWorthByMember` reduces on the Reports page. */
   assets: Asset[];
-  /** Only needed for the "Allocation" pinned-report widget. Already fetched
+  /** Only needed for the pinned investment account widgets. Already fetched
    * unconditionally at launch (see App.tsx), so pinning it costs no extra
    * request. */
   holdings: Holding[];
@@ -537,23 +537,6 @@ export function DashboardView({
         .slice(0, 8),
     [transactions],
   );
-
-  // Pinned-report widgets — condensed, read-only summaries of the same
-  // sections that live on Cash Flow/Investments/Reports, each linking back
-  // to the real tab rather than duplicating its full interactive controls.
-  const allocationData = useMemo(() => {
-    const holdingsByClass = new Map<string, number>();
-    for (const h of holdings) {
-      const key = h.asset_class ?? "Other";
-      holdingsByClass.set(key, (holdingsByClass.get(key) ?? 0) + parseFloat(h.value));
-    }
-    return Array.from(holdingsByClass.entries()).map(([label, value], i) => ({
-      label,
-      value,
-      color: CATEGORY_COLORS[i % CATEGORY_COLORS.length],
-    }));
-  }, [holdings]);
-  const allocationTotal = allocationData.reduce((s, d) => s + d.value, 0);
 
   // Every widget's content, keyed by id — the layout array below just
   // decides which of these render, and in what order. Wrapping each
@@ -1000,35 +983,6 @@ export function DashboardView({
             </button>
           </>
         )}
-      </div>
-    ),
-
-    allocation: (
-      <div className="card">
-        <div className="card-head">
-          <span className="reports-section-title">Allocation</span>
-        </div>
-        {allocationData.length > 0 ? (
-          <div className="donut-with-legend">
-            <DonutChart data={allocationData} size={132} />
-            <div>
-              {allocationData.map((d) => (
-                <div className="chart-legend-item" key={d.label} style={{ marginBottom: 8 }}>
-                  <span className="chart-legend-swatch" style={{ background: d.color }}></span>
-                  {d.label}
-                  <span className="account-col" style={{ marginLeft: "auto" }}>
-                    {fmtMoneyShort(d.value)} ({allocationTotal ? ((d.value / allocationTotal) * 100).toFixed(0) : 0}%)
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <p className="empty-state">No holdings yet.</p>
-        )}
-        <div className="clickable-row" onClick={() => onOpenInvestments("mix")} title="Go to the Investments tab" style={{ marginTop: 4 }}>
-          <span className="category-link">View Investments →</span>
-        </div>
       </div>
     ),
   };

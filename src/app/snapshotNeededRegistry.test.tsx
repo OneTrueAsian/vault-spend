@@ -10,6 +10,11 @@ it("snapshotNeeded lists exactly the registry cards that wait for the Reports sn
   const ctx: CardContext = {
     accounts: [], assets: [], transactions: [], familyMembers: [], reportsPreset: "last_6", reportSnapshot: null, reportSnapshotLoading: false,
     comparisons: null, reportSnapshotFailed: false, comparisonsFailed: false, comparisonsConfigured: true,
+    // App hands the Investments cards their data without waiting for the snapshot (VS-120).
+    investmentCards: {
+      holdings: [], history: [], targets: [], goal: { startingBalance: null, monthlyContribution: "0", annualReturnPct: "7", years: 20 },
+      livePrices: null, moneyPutIn: null, moneyPutInFailed: false,
+    },
     formatAmount: (a) => a, onOpenReport: () => {},
   };
   const waiting = Object.values(CARD_REGISTRY)

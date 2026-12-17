@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import type { Account, AllocationTarget, Holding, PortfolioPoint } from "../../shared/lib/types";
 import { allocationRows, driftStatus, targetsTotal } from "./allocation";
+import { donutData as holdingsByKind, driftText, targetsSummary } from "./investmentFigures";
 import { DonutChart, LineChart, fmtMoneyShort } from "../../shared/ui/charts";
 import { formatAmount, formatDisplayDate, isValidDecimalString, shortMonthDay, toLocalIsoDate } from "../../shared/lib/format";
 import { projectGoal } from "../../shared/lib/projections";
@@ -11,7 +12,6 @@ import { StatDetailPanel } from "../../shared/ui/StatDetailPanel";
 import { AccumulationSummaryCard } from "./AccumulationSection";
 import { MenuSelect } from "../../shared/ui/MenuSelect";
 import { HoldingImportDialog } from "./HoldingImportDialog";
-import { categoryColor } from "../../shared/ui/categoryPalette";
 import { sumMoney } from "../../shared/lib/money";
 import { HelpLink } from "../../shared/ui/HelpLink";
 import type { Tab } from "../../shared/native/appTypes";
@@ -168,7 +168,8 @@ function TargetAllocationCard({
 
   const shown = (assetClass: string, saved: number | null) => draft[assetClass] ?? (saved === null ? "" : String(saved));
   const draftTargets = rows.map((r) => ({ percent: shown(r.assetClass, r.targetPct) }));
-  const total = targetsTotal(newClass.trim() && newPercent.trim() ? [...draftTargets, { percent: newPercent }] : draftTargets);
+  const allDrafts = newClass.trim() && newPercent.trim() ? [...draftTargets, { percent: newPercent }] : draftTargets;
+  const total = targetsTotal(allDrafts);
 
   function handleSave() {
     const list = rows.map((r) => ({ assetClass: r.assetClass, percent: shown(r.assetClass, r.targetPct).trim() || "0" }));
@@ -219,11 +220,7 @@ function TargetAllocationCard({
                   {r.driftPoints === null ? (
                     <span className="account-col">—</span>
                   ) : (
-                    <span className={`drift-${status}`}>
-                      {r.driftPoints > 0 ? "+" : ""}
-                      {r.driftPoints.toFixed(1)} pts
-                      {status === "over" ? " over" : status === "under" ? " under" : ""}
-                    </span>
+                    <span className={`drift-${status}`}>{driftText(r)}</span>
                   )}
                 </td>
               </tr>
@@ -256,7 +253,7 @@ function TargetAllocationCard({
       </div>
       <div className="target-foot">
         <span className={total === 0 || Math.abs(total - 100) < 0.05 ? "modal-message-secondary" : "drift-over"} data-target-total>
-          {total === 0 ? "No targets set." : `Targets add up to ${Number(total.toFixed(1))}%${Math.abs(total - 100) < 0.05 ? "." : " — they should total 100%."}`}
+          {targetsSummary(allDrafts)}
         </span>
         <button type="button" onClick={handleSave} data-save-targets>
           Save targets
@@ -557,16 +554,7 @@ export function InvestmentsView({
     };
   }, [holdings]);
 
-  const byClass = new Map<string, number>();
-  for (const h of holdings) {
-    const key = h.asset_class ?? "Other";
-    byClass.set(key, (byClass.get(key) ?? 0) + parseFloat(h.value));
-  }
-  const donutData = Array.from(byClass.entries()).map(([label, value], i) => ({
-    label,
-    value,
-    color: categoryColor(i),
-  }));
+  const donutData = holdingsByKind(holdings);
 
   function commitPriceEdit(id: number, value: string) {
     setEditingPrice(null);

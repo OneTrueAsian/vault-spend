@@ -79,6 +79,13 @@ function account(over: Partial<Account>): Account {
 
 type Props = ComponentProps<typeof DashboardView>;
 
+function investmentData(holdings: Props["holdings"]): NonNullable<Props["investmentCards"]> {
+  return {
+    holdings, history: [], targets: [], goal: { startingBalance: null, monthlyContribution: "0", annualReturnPct: "7", years: 20 },
+    livePrices: null, moneyPutIn: null, moneyPutInFailed: false,
+  };
+}
+
 function props(over: Partial<Props> = {}): Props {
   return {
     accounts: [account({})],
@@ -1476,16 +1483,17 @@ describe("Links into pages with tabs (VS-31 step 3)", () => {
     expect(p.onOpenReport).toHaveBeenCalledWith({ page: "reports", tab: "people" });
   });
 
-  it('"View Investments →" on Allocation opens Investments on Mix and targets', async () => {
-    const p = props({ layoutWidgets: ["allocation"] });
+  it('"Open full report →" on Allocation opens Investments on Mix and targets', async () => {
+    const p = props({ layoutWidgets: ["allocation"], onOpenReport: vi.fn() });
     await render(p);
-    await click(link("View Investments"));
-    expect(p.onOpenInvestments).toHaveBeenCalledWith("mix");
+    await click(link("Open full report"));
+    expect(p.onOpenReport).toHaveBeenCalledWith({ page: "investments", tab: "mix" });
+    expect(document.body.textContent).not.toContain("View Investments");
   });
 
   it("keeps the pinned Allocation donut as it was, with no Show values button (VS-160)", async () => {
     const holding = { id: 1, account_id: 9, account_name: "Brokerage", symbol: "VTI", name: "Total market", shares: "1", price: "100.00", cost_basis: "90.00", asset_class: "US Stocks", value: "100.00", gain_loss: "10.00", prev_close: null, day_gain_loss: null };
-    await render(props({ layoutWidgets: ["allocation"], holdings: [holding] }));
+    await render(props({ layoutWidgets: ["allocation"], investmentCards: investmentData([holding]) }));
     expect(document.querySelector(".donut-with-legend circle")).not.toBeNull();
     expect(document.body.textContent).not.toContain("Show values");
     expect(document.querySelector(".donut-values")).toBeNull();
@@ -1641,11 +1649,11 @@ describe("split cards", () => {
 
   it("every card says something on a profile with nothing in it", async () => {
     // VS-120: in the catalog before their card modules exist. Each card's task takes its id off this list.
-    const notDrawnYet: WidgetId[] = ["portfolio_summary", "portfolio_history", "holdings", "target_allocation", "goal_projection", "money_put_in"];
+    const notDrawnYet: WidgetId[] = ["portfolio_summary", "portfolio_history", "holdings", "goal_projection", "money_put_in"];
     expect(notDrawnYet.filter((id) => id in CARD_REGISTRY)).toEqual([]);
     const ids = WIDGET_CATALOG.map((w) => w.id).filter((id) => id !== "safe_to_spend" && !notDrawnYet.includes(id));
     for (const enoughHistory of [false, true]) {
-      await render(props({ accounts: [], monthReviewOffer: null, avgMonthlySpend: "0", enoughHistory, layoutWidgets: ids }));
+      await render(props({ accounts: [], monthReviewOffer: null, avgMonthlySpend: "0", enoughHistory, layoutWidgets: ids, investmentCards: investmentData([]) }));
       for (const id of ids) expect([id, item(id)?.textContent?.trim() ?? ""]).not.toEqual([id, ""]);
       expect(item("needs_a_look").textContent).toContain("Nothing to do right now.");
       expect(item("insights").textContent).toContain("No insights yet.");
