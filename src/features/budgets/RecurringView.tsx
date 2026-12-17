@@ -508,6 +508,7 @@ export function RecurringView({
   onDismissCandidate,
   onIgnorePriceChange,
   onOpenHelp,
+  initialView,
 }: {
   recurring: Recurring[];
   /** Each item lined up against the charges actually posted. */
@@ -545,6 +546,8 @@ export function RecurringView({
   onIgnorePriceChange: (id: number, from: string, to: string) => Promise<void>;
   /** Opens Help at this page's section (the ? beside the title). */
   onOpenHelp?: (tab: Tab) => void;
+  /** The view a Dashboard card's link opens the page on (VS-121). */
+  initialView?: "list" | "calendar" | "audit";
 }) {
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<number | null>(null);
   useAutoCancelDelete(confirmingDeleteId, () => setConfirmingDeleteId(null));
@@ -599,7 +602,7 @@ export function RecurringView({
 
   // Not persisted across sessions (unlike theme/nav-order) — not worth
   // remembering, matching the original design call.
-  const [view, setView] = useState<"list" | "calendar" | "audit">("list");
+  const [view, setView] = useState<"list" | "calendar" | "audit">(initialView ?? "list");
   const now = new Date();
   const [calendarYear, setCalendarYear] = useState(now.getFullYear());
   const [calendarMonth, setCalendarMonth] = useState(now.getMonth() + 1); // 1-12

@@ -19,7 +19,7 @@ import { comparisonsFromResponse } from "./comparisonsState";
 import type { CashFlowCardsData, InvestmentCardsData } from "../features/dashboard/cards/types";
 import { useMoneyPutIn } from "./investmentCardsData";
 import { debtPlanArgs, debtPlanKey, useKeyedRead, valueFor } from "./cashFlowCardsData";
-import { cashFlowNeeds, comparisonsNeeded, investmentFocusAccount, reportsInitialPreset, snapshotNeeded, startTabsFor, tabForPage, type DashboardReturn, type PageStartTab } from "./dashboardReturn";
+import { cashFlowNeeds, comparisonsNeeded, investmentFocusAccount, recurringInitialView, reportsInitialPreset, resetsBudgetMonth, snapshotNeeded, startTabsFor, tabForPage, type DashboardReturn, type PageStartTab } from "./dashboardReturn";
 import { BackToDashboardBar } from "../features/reports/BackToDashboardBar";
 import { getComparisons, getComparisonSetup, useGeneration } from "../features/comparisons/api";
 import type { ComparisonsReport } from "../features/comparisons/types";
@@ -315,6 +315,7 @@ function App({
       if (activeTab === "cashflow" && cur.cashflow) keep.cashflow = cur.cashflow;
       if (activeTab === "reports" && cur.reports) keep.reports = cur.reports;
       if (activeTab === "investments" && cur.investments) keep.investments = cur.investments;
+      if (activeTab === "recurring" && cur.recurring) keep.recurring = cur.recurring;
       return Object.keys(cur).every((k) => k in keep) ? cur : keep;
     });
   }, [activeTab]);
@@ -2499,6 +2500,11 @@ function App({
                 comparisonsConfigured={dashboardComparisonsConfigured}
                 onOpenReport={(target) => {
                   setPageStartTab((cur) => startTabsFor(target, cur));
+                  if (resetsBudgetMonth(target.page)) {
+                    const today = new Date();
+                    setBudgetYear(today.getFullYear());
+                    setBudgetMonthNum(today.getMonth() + 1);
+                  }
                   setDashboardPreset(target.preset);
                   setDashboardReturn({ page: target.page, account: target.account });
                   setActiveTab(tabForPage(target.page));
@@ -3008,6 +3014,7 @@ function App({
           {activeTab === "recurring" && (
             <Suspense fallback={null}>
               <RecurringView
+                initialView={recurringInitialView(dashboardReturn, pageStartTab.recurring)}
                 onOpenHelp={openHelpFor}
                 recurring={recurring}
                 matches={recurringMatches}

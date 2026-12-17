@@ -8,8 +8,11 @@ import type { CashFlowTab } from "../features/reports/CashFlowView";
 import type { ReportsTab } from "../features/reports/ReportsOverview";
 import type { InvestmentsTab } from "../features/investments/InvestmentsView";
 
+/** The three views of the Recurring page. */
+type RecurringPageView = "list" | "calendar" | "audit";
+
 /** The tab a Dashboard link asks a page to open on (VS-31). */
-export type PageStartTab = { cashflow?: CashFlowTab; reports?: ReportsTab; investments?: InvestmentsTab };
+export type PageStartTab = { cashflow?: CashFlowTab; reports?: ReportsTab; investments?: InvestmentsTab; recurring?: RecurringPageView };
 
 /** The page a card's report was opened on, while its "Back to Dashboard" bar is showing. */
 export type DashboardReturn = { page: ReportTarget["page"]; account?: string } | null;
@@ -25,12 +28,23 @@ export function investmentFocusAccount(dashboardReturn: DashboardReturn): string
   return dashboardReturn?.page === "investments" ? dashboardReturn.account : undefined;
 }
 
+/** The view Recurring opens on: the card's own, and only while the Dashboard return is set. */
+export function recurringInitialView(dashboardReturn: DashboardReturn, view: RecurringPageView | undefined): RecurringPageView | undefined {
+  return dashboardReturn?.page === "recurring" ? view : undefined;
+}
+
+/** True for a page that shows Budget's month: a card's report there is about today's month, whatever was last viewed. */
+export function resetsBudgetMonth(page: ReportTarget["page"]): boolean {
+  return page === "budget" || page === "household";
+}
+
 /** The start tabs with the target's tab set for its page; other pages' keys are left as they were. */
 export function startTabsFor(target: ReportTarget, current: PageStartTab): PageStartTab {
   if (!target.tab) return current;
   if (target.page === "reports") return { ...current, reports: target.tab as ReportsTab };
   if (target.page === "cashflow") return { ...current, cashflow: target.tab as CashFlowTab };
   if (target.page === "investments") return { ...current, investments: target.tab as InvestmentsTab };
+  if (target.page === "recurring") return { ...current, recurring: target.tab as RecurringPageView };
   return current;
 }
 

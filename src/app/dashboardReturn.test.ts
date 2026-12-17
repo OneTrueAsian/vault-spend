@@ -1,7 +1,7 @@
 // VS-118: the pure helpers behind "Open full report" from a Dashboard card and the way back.
 import { describe, expect, it } from "vitest";
 import type { WidgetId } from "../shared/lib/dashboardLayout";
-import { cashFlowNeeds, comparisonsNeeded, investmentFocusAccount, investmentNeeds, reportsInitialPreset, snapshotNeeded, startTabsFor, tabForPage } from "./dashboardReturn";
+import { cashFlowNeeds, comparisonsNeeded, investmentFocusAccount, investmentNeeds, recurringInitialView, reportsInitialPreset, resetsBudgetMonth, snapshotNeeded, startTabsFor, tabForPage } from "./dashboardReturn";
 
 describe("investmentNeeds (VS-120)", () => {
   it("asks for the money-put-in figures only for that card", () => {
@@ -46,10 +46,39 @@ describe("startTabsFor", () => {
     expect(startTabsFor({ page: "investments", tab: "mix" }, {})).toEqual({ investments: "mix" });
   });
 
+  it("sets the Recurring view", () => {
+    expect(startTabsFor({ page: "recurring", tab: "audit" }, { reports: "income" })).toEqual({ reports: "income", recurring: "audit" });
+  });
+
   it("returns the current tabs when the page has no tabs or the target names none", () => {
     const current = { reports: "income" as const };
     expect(startTabsFor({ page: "budget" }, current)).toBe(current);
     expect(startTabsFor({ page: "reports" }, current)).toBe(current);
+    expect(startTabsFor({ page: "recurring" }, current)).toBe(current);
+  });
+});
+
+describe("resetsBudgetMonth (VS-121)", () => {
+  it.each([
+    ["budget", true],
+    ["household", true],
+    ["reports", false],
+    ["cashflow", false],
+    ["investments", false],
+    ["recurring", false],
+    ["accounts", false],
+    ["transactions", false],
+    ["goals", false],
+  ] as const)("%s: %s", (page, expected) => {
+    expect(resetsBudgetMonth(page)).toBe(expected);
+  });
+});
+
+describe("recurringInitialView (VS-121)", () => {
+  it("gives the view only while the Dashboard return is to Recurring", () => {
+    expect(recurringInitialView({ page: "recurring" }, "calendar")).toBe("calendar");
+    expect(recurringInitialView(null, "calendar")).toBeUndefined();
+    expect(recurringInitialView({ page: "budget" }, "calendar")).toBeUndefined();
   });
 });
 

@@ -70,6 +70,20 @@ function render(over: Partial<ComponentProps<typeof RecurringView>> = {}) {
 
 const text = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 
+describe("RecurringView starting view (VS-121)", () => {
+  const activeToggle = () => text(container.querySelector('[aria-label="List or calendar view"] .view-toggle-active'));
+
+  it.each([
+    [undefined, "List"],
+    ["list", "List"],
+    ["calendar", "Calendar"],
+    ["audit", "Audit"],
+  ] as const)("opens on %s as %s", (initialView, label) => {
+    render({ initialView, recurring: [item({})] });
+    expect(activeToggle()).toBe(label);
+  });
+});
+
 describe("RecurringView totals", () => {
   it("shows two neutral tiles, a month in large text and the year in small text", () => {
     render();
