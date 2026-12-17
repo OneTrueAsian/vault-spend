@@ -43,7 +43,7 @@ describe("Reports card styles (VS-118)", () => {
 
   it("wraps long kind names on Target allocation and sizes its columns to what they hold (VS-120)", () => {
     const scope = String.raw`\[data-widget-id="target_allocation"\] \.report-card-scroll > table\.ledger`;
-    expect(cards).toMatch(new RegExp(scope + String.raw` \{ table-layout: auto; \}`));
+    expect(cards).toMatch(new RegExp(scope + String.raw` \{ table-layout: auto; width: 100%; \}`));
     const kind = cards.match(new RegExp(scope + String.raw` td:first-child \{([^}]*)\}`))?.[1];
     expect(kind).toMatch(/white-space: normal/);
     expect(kind).toMatch(/overflow-wrap: anywhere/);
