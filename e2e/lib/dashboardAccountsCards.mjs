@@ -202,12 +202,12 @@ async function cardsPart() {
   assert.equal(await text(`${card("own_and_owe")} .hidden-accounts-note`), "Includes 1 hidden account.");
 
   await nav("Accounts");
-  await until(() => exists(".stats .stat-value") && exists("[data-own-owe] [data-own-owe-net]"), "the Accounts page should show what you own and owe");
+  await until(async () => (await exists(".stats .stat-value")) && (await exists("section[data-own-owe] [data-own-owe-net]")), "the Accounts page should show what you own and owe");
   const tiles = await b().execute(() => Object.fromEntries([...document.querySelectorAll(".stats .stat")].map((s) => [s.querySelector(".stat-label")?.textContent, s.querySelector(".stat-value")?.textContent])));
   assert.equal(tiles["Net worth"], NET_WORTH, "the Accounts page's Net worth tile equals the card");
   assert.equal(tiles["What you own"], OWN);
-  assert.equal(await text("[data-own-owe] [data-own-owe-net]"), onCard.net, "the Accounts page's bar card shows the same net worth");
-  assert.deepEqual(await texts("[data-own-owe] [data-own-owe-key] li"), onCard.key, "the card's key equals the page's");
+  assert.equal(await text("section[data-own-owe] [data-own-owe-net]"), onCard.net, "the Accounts page's bar card shows the same net worth");
+  assert.deepEqual(await texts("section[data-own-owe] [data-own-owe-key] li"), onCard.key, "the card's key equals the page's");
   assert.equal(await text("[data-property-assets] .account-group-total"), PROPERTY, "the page's property total equals the card");
 
   await showDashboard();
