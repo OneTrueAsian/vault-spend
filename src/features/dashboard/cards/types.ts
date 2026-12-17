@@ -11,6 +11,8 @@ export type ReportTarget = {
   page: "reports" | "cashflow" | "investments" | "budget" | "recurring" | "accounts" | "transactions" | "household" | "goals";
   tab?: string;
   preset?: RangePreset;
+  /** The investment account to bring into view on the Investments page (VS-120). */
+  account?: string;
 };
 
 export type CashFlowRead = "cashFlow" | "yoy" | "forecast" | "month" | "sixMonths" | "debtPlan";

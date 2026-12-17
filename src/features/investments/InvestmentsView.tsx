@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { Account, AllocationTarget, Holding, PortfolioPoint } from "../../shared/lib/types";
 import { allocationRows, driftStatus, targetsTotal } from "./allocation";
 import { donutData as holdingsByKind, driftText, goalFigures, historyPendingText, portfolioTotals, targetsSummary } from "./investmentFigures";
@@ -465,7 +465,8 @@ export function InvestmentsView({
   onOpenAccountDetail,
   onOpenHelp,
   onOpenAccounts,
-  initialTab = "holdings",
+  initialTab,
+  focusAccount,
 }: {
   portfolioHistory: PortfolioPoint[];
   allocationTargets: AllocationTarget[];
@@ -499,11 +500,19 @@ export function InvestmentsView({
   onOpenAccounts?: () => void;
   /** The tab the page opens on (Holdings unless a link asks for another). */
   initialTab?: InvestmentsTab;
+  /** An account whose holdings are scrolled to and focused (a pinned Dashboard card's link). */
+  focusAccount?: string;
 }) {
-  const [startTab] = useState(() => returnToTab ?? initialTab);
+  const [startTab] = useState(() => initialTab ?? returnToTab ?? "holdings");
   useEffect(() => {
     returnToTab = null;
   }, []);
+  const focusHeading = useRef<HTMLHeadingElement>(null);
+  // A passive effect, so it runs after App's layout effect has put the new page's scroll at the top.
+  useEffect(() => {
+    focusHeading.current?.focus({ preventScroll: true });
+    focusHeading.current?.scrollIntoView?.({ block: "start" });
+  }, [focusAccount]);
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<number | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   useAutoCancelDelete(confirmingDeleteId, () => setConfirmingDeleteId(null));
@@ -714,7 +723,7 @@ export function InvestmentsView({
         <>
       {Array.from(byAccount.entries()).map(([accountName, accountHoldings]) => (
         <div key={accountName}>
-          <h2 className="reports-section-title">{accountName}</h2>
+          <h2 className="reports-section-title" ref={accountName === focusAccount ? focusHeading : undefined} tabIndex={-1}>{accountName}</h2>
           <div className="table-scroll">
           <table className="ledger">
             <thead>

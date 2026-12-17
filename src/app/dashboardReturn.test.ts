@@ -1,7 +1,7 @@
 // VS-118: the pure helpers behind "Open full report" from a Dashboard card and the way back.
 import { describe, expect, it } from "vitest";
 import type { WidgetId } from "../shared/lib/dashboardLayout";
-import { cashFlowNeeds, comparisonsNeeded, investmentNeeds, reportsInitialPreset, snapshotNeeded, startTabsFor, tabForPage } from "./dashboardReturn";
+import { cashFlowNeeds, comparisonsNeeded, investmentFocusAccount, investmentNeeds, reportsInitialPreset, snapshotNeeded, startTabsFor, tabForPage } from "./dashboardReturn";
 
 describe("investmentNeeds (VS-120)", () => {
   it("asks for the money-put-in figures only for that card", () => {
@@ -97,5 +97,14 @@ describe("comparisonsNeeded", () => {
   it("is false for an empty layout and for old or snapshot ids", () => {
     expect(comparisonsNeeded([])).toBe(false);
     expect(comparisonsNeeded(["stat_net_worth", "income_summary", "top_merchants"] as WidgetId[])).toBe(false);
+  });
+});
+
+describe("investmentFocusAccount", () => {
+  it("gives the account only while the Dashboard return is to Investments", () => {
+    expect(investmentFocusAccount({ page: "investments", account: "Roth" })).toBe("Roth");
+    expect(investmentFocusAccount({ page: "investments" })).toBeUndefined();
+    expect(investmentFocusAccount({ page: "reports", account: "Roth" })).toBeUndefined();
+    expect(investmentFocusAccount(null)).toBeUndefined();
   });
 });

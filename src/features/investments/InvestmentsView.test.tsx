@@ -160,6 +160,15 @@ describe("tabs", () => {
     expect(panel("holdings").textContent).not.toContain("Reports tab");
   });
 
+  it("opens the tab a later link asks for, not the remembered Money put in", () => {
+    show(mixed, { initialTab: "money-in" });
+    click(host.querySelector("[data-acc-summary-stub] button"));
+    act(() => root.unmount());
+    root = createRoot(host);
+    show(mixed, { initialTab: "holdings" });
+    expect(host.querySelector("#investments-tab-holdings")?.getAttribute("aria-selected")).toBe("true");
+  });
+
   it("says so in words when there is no investment account, rather than an empty Money put in tab", () => {
     show([], { accounts: [] });
     openTab("money-in");
@@ -299,5 +308,37 @@ describe("saved Growth calculator figures (VS-113)", () => {
     act(() => panel("growth").querySelector<HTMLButtonElement>("[aria-label^='Time horizon']")!.click());
     act(() => [...document.querySelectorAll<HTMLElement>("[role='menuitemradio']")].find((o) => o.textContent === "10 years")!.click());
     expect(p.onSetGoalProjection).toHaveBeenLastCalledWith({ years: 10 });
+  });
+});
+
+describe("opening at one account (VS-120)", () => {
+  const odd = 'Joe\'s "Roth" [IRA]';
+  const two = [holding(1, "BRDM", "100.00", null), holding(2, "INTL", "100.00", null, { account_id: 2, account_name: odd })];
+  let scrolled: Element[];
+  beforeEach(() => {
+    scrolled = [];
+    Element.prototype.scrollIntoView = function () { scrolled.push(this); };
+  });
+  afterEach(() => { delete (Element.prototype as Partial<Element>).scrollIntoView; });
+
+  it("focuses and scrolls to that account's heading, whatever its name", () => {
+    show(two, { focusAccount: odd });
+    expect(document.activeElement?.tagName).toBe("H2");
+    expect(document.activeElement?.textContent).toBe(odd);
+    expect(scrolled).toEqual([document.activeElement]);
+  });
+
+  it("leaves focus and scroll alone on an ordinary visit", () => {
+    show(two);
+    expect(document.activeElement).toBe(document.body);
+    expect(scrolled).toEqual([]);
+  });
+
+  it("does not take focus again when the holdings change", () => {
+    const p = show(two, { focusAccount: odd });
+    act(() => (document.activeElement as HTMLElement).blur());
+    act(() => root.render(<Page {...p} holdings={[...two]} />));
+    expect(document.activeElement).toBe(document.body);
+    expect(scrolled).toHaveLength(1);
   });
 });

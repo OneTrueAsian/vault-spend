@@ -24,7 +24,6 @@ import type {
 } from "../../shared/lib/types";
 import { LineChart, ProgressRing, Sparkline, fmtMoneyShort } from "../../shared/ui/charts";
 import { CategoryBars, type CategoryBarRow } from "../../shared/ui/CategoryBars";
-import type { InvestmentsTab } from "../investments/InvestmentsView";
 import { StatDetailPanel } from "../../shared/ui/StatDetailPanel";
 import { formatAmount, formatDisplayDate, toLocalIsoDate } from "../../shared/lib/format";
 import { groupOf, isOverdrawn, netWorthContribution } from "../../shared/lib/accountGroups";
@@ -168,7 +167,6 @@ export function DashboardView({
   onOpenTransactions,
   onOpenRecurring,
   onOpenBudget,
-  onOpenInvestments,
   onOpenAccounts,
   onOpenIdleAccounts,
   onOpenBuckets,
@@ -263,7 +261,6 @@ export function DashboardView({
   onOpenTransactions: () => void;
   onOpenRecurring: () => void;
   onOpenBudget: () => void;
-  onOpenInvestments: (tab?: InvestmentsTab) => void;
   onOpenAccounts: () => void;
   /** Opens Accounts listing only the accounts that have gone quiet (the To do "Check accounts" row). Falls back to `onOpenAccounts`. */
   onOpenIdleAccounts?: () => void;
@@ -1009,7 +1006,7 @@ export function DashboardView({
   function renderInvestmentWidget(accountName: string): React.ReactNode {
     const accountHoldings = holdings.filter((h) => h.account_name === accountName);
     if (accountHoldings.length === 0) return null;
-    return <InvestmentWidget accountName={accountName} accountHoldings={accountHoldings} onOpenInvestments={() => onOpenInvestments()} />;
+    return <InvestmentWidget accountName={accountName} accountHoldings={accountHoldings} onOpen={() => onOpenReport({ page: "investments", tab: "holdings", account: accountName })} />;
   }
 
   // VS-46. Which earlier months count towards a watch tile's usual month.

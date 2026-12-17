@@ -19,7 +19,7 @@ import { comparisonsFromResponse } from "./comparisonsState";
 import type { CashFlowCardsData, InvestmentCardsData } from "../features/dashboard/cards/types";
 import { useMoneyPutIn } from "./investmentCardsData";
 import { debtPlanArgs, debtPlanKey, useKeyedRead, valueFor } from "./cashFlowCardsData";
-import { cashFlowNeeds, comparisonsNeeded, reportsInitialPreset, snapshotNeeded, startTabsFor, tabForPage, type DashboardReturn, type PageStartTab } from "./dashboardReturn";
+import { cashFlowNeeds, comparisonsNeeded, investmentFocusAccount, reportsInitialPreset, snapshotNeeded, startTabsFor, tabForPage, type DashboardReturn, type PageStartTab } from "./dashboardReturn";
 import { BackToDashboardBar } from "../features/reports/BackToDashboardBar";
 import { getComparisons, getComparisonSetup, useGeneration } from "../features/comparisons/api";
 import type { ComparisonsReport } from "../features/comparisons/types";
@@ -2500,7 +2500,7 @@ function App({
                 onOpenReport={(target) => {
                   setPageStartTab((cur) => startTabsFor(target, cur));
                   setDashboardPreset(target.preset);
-                  setDashboardReturn({ page: target.page });
+                  setDashboardReturn({ page: target.page, account: target.account });
                   setActiveTab(tabForPage(target.page));
                 }}
                 layoutWidgets={layoutWidgets}
@@ -2512,10 +2512,6 @@ function App({
                 onOpenTransactions={() => setActiveTab("ledger")}
                 onOpenRecurring={() => setActiveTab("recurring")}
                 onOpenBudget={() => setActiveTab("budget")}
-                onOpenInvestments={(tab) => {
-                  setPageStartTab({ investments: tab });
-                  setActiveTab("investments");
-                }}
                 onOpenAccounts={() => setActiveTab("accounts")}
                 onOpenIdleAccounts={() => {
                   setAccountsIdleOnly(true);
@@ -3035,6 +3031,7 @@ function App({
             <Suspense fallback={null}>
               <InvestmentsView
                 initialTab={pageStartTab.investments}
+                focusAccount={investmentFocusAccount(dashboardReturn)}
                 onOpenHelp={openHelpFor}
                 onOpenAccounts={() => setActiveTab("accounts")}
                 holdings={holdings}

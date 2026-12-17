@@ -12,12 +12,17 @@ import type { InvestmentsTab } from "../features/investments/InvestmentsView";
 export type PageStartTab = { cashflow?: CashFlowTab; reports?: ReportsTab; investments?: InvestmentsTab };
 
 /** The page a card's report was opened on, while its "Back to Dashboard" bar is showing. */
-export type DashboardReturn = { page: ReportTarget["page"] } | null;
+export type DashboardReturn = { page: ReportTarget["page"]; account?: string } | null;
 
 /** The range to open Reports on: the card's own, and only while the Dashboard return is set. Deriving it from the
  * return means no navigation away can leave a stale range behind. */
 export function reportsInitialPreset(dashboardReturn: DashboardReturn, preset: RangePreset | undefined): RangePreset | undefined {
   return dashboardReturn?.page === "reports" ? preset : undefined;
+}
+
+/** The account Investments opens at: the pinned card's own, and only while the Dashboard return is set. */
+export function investmentFocusAccount(dashboardReturn: DashboardReturn): string | undefined {
+  return dashboardReturn?.page === "investments" ? dashboardReturn.account : undefined;
 }
 
 /** The start tabs with the target's tab set for its page; other pages' keys are left as they were. */

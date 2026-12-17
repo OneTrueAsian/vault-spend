@@ -115,7 +115,6 @@ function props(over: Partial<Props> = {}): Props {
     onOpenTransactions: vi.fn(),
     onOpenRecurring: vi.fn(),
     onOpenBudget: vi.fn(),
-    onOpenInvestments: vi.fn(),
     onOpenAccounts: vi.fn(),
     onOpenBuckets: vi.fn(),
     onOpenUncategorized: vi.fn(),
@@ -1498,12 +1497,18 @@ describe("Links into pages with tabs (VS-31 step 3)", () => {
     expect(document.querySelector(".donut-values")).toBeNull();
   });
 
-  it("the pinned investment account widget still opens Investments on its first tab", async () => {
-    const holding = { id: 1, account_id: 9, account_name: "Brokerage", symbol: "VTI", name: "Total market", shares: "1", price: "100.00", cost_basis: "90.00", asset_class: "US Stocks", value: "100.00", gain_loss: "10.00", prev_close: null, day_gain_loss: null };
-    const p = props({ layoutWidgets: ["investment:Brokerage" as WidgetId], holdings: [holding] });
+  it("the pinned investment account widget opens that account on Holdings, by click or keyboard (VS-120)", async () => {
+    const holding = { id: 1, account_id: 9, account_name: 'Joe\'s "Roth" [IRA]', symbol: "VTI", name: "Total market", shares: "1", price: "100.00", cost_basis: "90.00", asset_class: "US Stocks", value: "100.00", gain_loss: "10.00", prev_close: null, day_gain_loss: null };
+    const p = props({ layoutWidgets: [`investment:${holding.account_name}` as WidgetId], holdings: [holding], onOpenReport: vi.fn() });
     await render(p);
+    const target = { page: "investments", tab: "holdings", account: holding.account_name };
     await click(link("View in Investments"));
-    expect(p.onOpenInvestments).toHaveBeenCalledWith();
+    expect(p.onOpenReport).toHaveBeenLastCalledWith(target);
+    const row = link("View in Investments").closest<HTMLElement>('[role="link"]')!;
+    expect(row.tabIndex).toBe(0);
+    for (const key of ["Enter", " "]) await act(async () => { row.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); });
+    expect(p.onOpenReport).toHaveBeenCalledTimes(3);
+    expect(p.onOpenReport).toHaveBeenLastCalledWith(target);
   });
 });
 
