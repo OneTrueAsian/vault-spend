@@ -48,7 +48,12 @@ export const budgetPlanCard: CardModule = {
             <p className="modal-message-secondary dashboard-spending-big" data-budget-income-line>
               Income so far is {formatAmount(sumMoney(income.map((line) => line.actual)))} of{" "}
               {formatAmount(sumMoney(income.map((line) => effectiveBudget(line))))} planned.
-              {allocation && <> {allocationSentence(allocation)}</>}
+              {allocation && (
+                <>
+                  {" "}
+                  <span className={`budget-allocation-${allocation.status}`} data-allocation={allocation.status}>{allocationSentence(allocation)}</span>
+                </>
+              )}
             </p>
           )}
         </div>

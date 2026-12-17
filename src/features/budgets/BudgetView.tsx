@@ -874,8 +874,9 @@ export function BudgetView({
       </section>
 
       {/* The group totals below are the Dashboard's "This month's budget" card. */}
-      <div data-month-budget-pin style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+      <div className="no-print" data-month-budget-pin style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
         <span className="no-print">
+          <span className="account-col" style={{ marginRight: 10 }}>This month's budget</span>
           <PinToDashboardButton widgetId="month_budget" layoutWidgets={layoutWidgets} onPin={onPinWidget} />
         </span>
       </div>

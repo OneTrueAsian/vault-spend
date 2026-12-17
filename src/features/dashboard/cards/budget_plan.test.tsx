@@ -85,6 +85,16 @@ describe("budget_plan card (VS-121)", () => {
     expect(text("[data-budget-income-line]")).toBe(income);
   });
 
+  it("colours the allocation sentence by its status, as the page does", async () => {
+    const income = line("Paycheck", "1000.00", "900.00", { budget_group: "income" });
+    for (const [planned, status] of [["1500.00", "over"], ["1000.00", "balanced"]]) {
+      await card([income, line("Rent", planned, "0.00")], "full");
+      const sentence = container.querySelector("[data-budget-income-line] [data-allocation]")!;
+      expect(sentence.getAttribute("data-allocation")).toBe(status);
+      expect(sentence.className).toBe(`budget-allocation-${status}`);
+    }
+  });
+
   it("says when there are no budget lines", async () => {
     for (const lines of [undefined, []]) {
       await card(lines, "full");

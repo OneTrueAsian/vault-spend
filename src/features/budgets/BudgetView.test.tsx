@@ -872,6 +872,14 @@ describe("Budget page Pin to Dashboard buttons (VS-121)", () => {
     expect(onPinWidget.mock.calls).toEqual([[id]]);
   });
 
+  it("names the card its group-cards button pins, and leaves the caption out of print", async () => {
+    for (const layoutWidgets of [[], ["month_budget" as const]]) {
+      await render(props({ layoutWidgets }));
+      const caption = [...container.querySelectorAll("[data-month-budget-pin] span")].find((s) => s.textContent === "This month's budget")!;
+      expect(caption.closest(".no-print")).not.toBeNull();
+    }
+  });
+
   it.each(places)("shows %s as pinned once it is on the Dashboard", async (id, selector) => {
     await render(props({ layoutWidgets: [id] }));
     expect(container.querySelector(`${selector} .pin-widget-pinned`)?.textContent).toBe("Pinned ✓");
