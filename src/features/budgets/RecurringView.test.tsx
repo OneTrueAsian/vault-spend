@@ -9,7 +9,8 @@ import { createRoot, type Root } from "react-dom/client";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => null) }));
 
-import { RecurringView, projectOccurrencesInMonth } from "./RecurringView";
+import { RecurringView } from "./RecurringView";
+import { projectOccurrencesInMonth } from "./recurringFigures";
 import type { Recurring } from "../../shared/lib/types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -91,6 +92,7 @@ describe("RecurringView Pin to Dashboard buttons (VS-121)", () => {
     ["recurring_totals", "Bills and income totals", "list"],
     ["upcoming_bills", "Upcoming bills", "list"],
     ["bill_audit", "Bill costs", "audit"],
+    ["bill_calendar", "Bill calendar", "calendar"],
   ] as const;
   const pin = (id: string) => container.querySelector<HTMLElement>(`[data-pin-row="${id}"]`);
 
@@ -110,6 +112,12 @@ describe("RecurringView Pin to Dashboard buttons (VS-121)", () => {
   it("offers the List and Audit pins only on their own view", () => {
     render({ initialView: "calendar" });
     expect([pin("recurring_totals") !== null, pin("upcoming_bills"), pin("bill_audit")]).toEqual([true, null, null]);
+    for (const initialView of ["list", "audit"] as const) {
+      act(() => root.unmount());
+      root = createRoot(container);
+      render({ initialView });
+      expect(pin("bill_calendar")).toBeNull();
+    }
   });
 });
 

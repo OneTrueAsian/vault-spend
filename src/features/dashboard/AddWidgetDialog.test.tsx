@@ -200,7 +200,7 @@ describe("Add widget › grouped by where the report lives, with search (VS-117)
     expect(Object.fromEntries(pinned.map((id) => [id, catalog.get(id)]))).toEqual({
       top_merchants: "Cash Flow", debt_payoff: "Cash Flow", allocation: "Investments", net_worth_by_member: "Reports",
       budget_plan: "Budget", month_budget: "Budget",
-      recurring_totals: "Recurring", upcoming_bills: "Recurring", bill_audit: "Recurring",
+      recurring_totals: "Recurring", upcoming_bills: "Recurring", bill_audit: "Recurring", bill_calendar: "Recurring",
     });
   });
 });

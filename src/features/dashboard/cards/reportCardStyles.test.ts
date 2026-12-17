@@ -62,6 +62,16 @@ describe("Reports card styles (VS-118)", () => {
     expect(cards).toMatch(/\.card-stats \.stat-value-unit \{ white-space: normal; \}/);
   });
 
+  it("keeps the Bill calendar's columns a readable width, scrolling sideways, with long names wrapping (VS-121)", () => {
+    expect(cards).toMatch(/\[data-widget-id="bill_calendar"\] \.cal-grid \{ min-width: 560px; \}/);
+    expect(cards).toMatch(/\[data-widget-id="bill_calendar"\] \.cal-item-merchant \{ white-space: normal; overflow-wrap: anywhere; \}/);
+    const lines = theme.split(/\r?\n/);
+    const band = lines.filter((l) => l.includes('[data-widget-id="budget_plan"]') && l.includes("background"));
+    const sizing = lines.filter((l) => l.includes("box-sizing:border-box; min-height:48px") && l.includes('[data-widget-id="budget_plan"] > .card > .card-head'));
+    expect([band.length, sizing.length]).toEqual([4, 1]);
+    for (const l of [...band, ...sizing]) expect(l).toContain('[data-widget-id="bill_calendar"]');
+  });
+
   it("backs the pinned columns with a solid colour in every style, never the Futuristic gradient", () => {
     expect(cards).not.toContain("--sticky-bg: var(--card-bg");
     const futuristic = readFileSync(new URL("../../../themes/futuristic.css", import.meta.url), "utf8");

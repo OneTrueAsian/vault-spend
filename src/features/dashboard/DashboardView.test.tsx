@@ -1665,7 +1665,7 @@ describe("split cards", () => {
 
   it("every card says something on a profile with nothing in it", async () => {
     // In the catalog before their cards are built (VS-121); each card's task takes its id off this list.
-    const awaitingModule = ["bill_calendar", "own_and_owe", "property_valuables", "household_spending", "household_budget"];
+    const awaitingModule = ["own_and_owe", "property_valuables", "household_spending", "household_budget"];
     expect(awaitingModule.filter((id) => id in CARD_REGISTRY)).toEqual([]);
     const ids = WIDGET_CATALOG.map((w) => w.id).filter((id) => id !== "safe_to_spend" && !awaitingModule.includes(id));
     for (const enoughHistory of [false, true]) {

@@ -1,6 +1,7 @@
 import type { FixedWidgetId } from "../../../shared/lib/dashboardLayout";
 import { allocationCard } from "./allocation";
 import { billAuditCard } from "./bill_audit";
+import { billCalendarCard } from "./bill_calendar";
 import { budgetPlanCard } from "./budget_plan";
 import { cashForecast } from "./cash_forecast";
 import { cashflowLastYear } from "./cashflow_last_year";
@@ -55,6 +56,7 @@ export const CARD_REGISTRY: Partial<Record<FixedWidgetId, CardModule>> = {
   money_put_in: moneyPutInCard,
   budget_plan: budgetPlanCard,
   recurring_totals: recurringTotalsCard,
+  bill_calendar: billCalendarCard,
   bill_audit: billAuditCard,
   ...Object.fromEntries(comparisonCards.map((card) => [card.id, card])),
 };

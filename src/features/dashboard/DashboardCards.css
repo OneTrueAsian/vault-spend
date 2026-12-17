@@ -691,8 +691,12 @@
 .holding-rows .holding-figures { margin-left: auto; text-align: right; white-space: nowrap; }
 .holding-rows .account-col.report-over-budget { color: var(--negative); }
 .report-card-scroll > table.ledger :is(tbody, tfoot) td:is(:first-child, :last-child) { background-color: var(--sticky-bg); }
+/* Bill calendar: a narrow card scrolls the month sideways instead of squashing it, and a long name wraps in its day. */
+[data-widget-id="bill_calendar"] .cal-grid { min-width: 560px; }
+[data-widget-id="bill_calendar"] .cal-item-merchant { white-space: normal; overflow-wrap: anywhere; }
 @media print {
   .report-card-scroll { overflow: visible; }
+  [data-widget-id="bill_calendar"] .cal-grid { min-width: 0; }
   .report-card-scroll > table.ledger { width: 100%; }
   .report-card-scroll > table.ledger :is(th, td):is(:first-child, :last-child) { position: static; box-shadow: none; width: auto; min-width: 0; max-width: none; }
 }
