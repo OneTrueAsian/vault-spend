@@ -1643,6 +1643,15 @@ describe("split cards", () => {
     }
   });
 
+  it("This month's budget has an Open full report link to the Budget page (VS-121)", async () => {
+    const onOpenReport = vi.fn();
+    await render(props({ layoutWidgets: ["month_budget"], onOpenReport }));
+    const link = item("month_budget").querySelector<HTMLElement>(".open-full-report")!;
+    expect(link.textContent).toBe("Open full report →");
+    act(() => link.click());
+    expect(onOpenReport).toHaveBeenCalledWith({ page: "budget" });
+  });
+
   it("removing This month's budget leaves Upcoming bills where it was", async () => {
     const p = props({ layoutWidgets: ["month_budget", "upcoming_bills"] });
     await render(p);
@@ -1655,7 +1664,7 @@ describe("split cards", () => {
 
   it("every card says something on a profile with nothing in it", async () => {
     // In the catalog before their cards are built (VS-121); each card's task takes its id off this list.
-    const awaitingModule = ["budget_plan", "recurring_totals", "bill_calendar", "bill_audit", "own_and_owe", "property_valuables", "household_spending", "household_budget"];
+    const awaitingModule = ["recurring_totals", "bill_calendar", "bill_audit", "own_and_owe", "property_valuables", "household_spending", "household_budget"];
     expect(awaitingModule.filter((id) => id in CARD_REGISTRY)).toEqual([]);
     const ids = WIDGET_CATALOG.map((w) => w.id).filter((id) => id !== "safe_to_spend" && !awaitingModule.includes(id));
     for (const enoughHistory of [false, true]) {

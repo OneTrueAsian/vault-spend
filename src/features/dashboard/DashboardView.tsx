@@ -873,6 +873,7 @@ export function DashboardView({
           );
         })}
         {(report?.budget_actuals ?? []).length === 0 && <p className="empty-state">No budget lines yet.</p>}
+        <OpenFullReport target={{ page: "budget" }} onOpen={onOpenReport} />
       </div>
     ),
 
@@ -1060,6 +1061,7 @@ export function DashboardView({
       comparisonsConfigured,
       cashFlowCards,
       investmentCards,
+      budget: report ? { monthLabel: report.month_label, lines: report.budget_actuals } : undefined,
       formatAmount,
       onOpenReport,
     };

@@ -3,6 +3,7 @@ import type { CardDetail, FixedWidgetId } from "../../../shared/lib/dashboardLay
 import type { RangePreset } from "../../../shared/lib/reportRange";
 import type { ReportSnapshot } from "../../../shared/native/financialContracts";
 import type { ReportSelections } from "../../../shared/lib/reportSelections";
+import type { ReportBudgetLine } from "../../../shared/lib/types";
 import type { AllocationTarget, BillAwareForecast, CashFlow, CategoryAmount, DebtPayoffPlan, Holding, InvestmentAccumulation, PortfolioPoint, YoyCashFlow } from "../../../shared/lib/types";
 import type { ComparisonsReport } from "../../comparisons/types";
 
@@ -69,6 +70,8 @@ export type CardContext = {
   cashFlowCards?: CashFlowCardsData;
   /** Left out while the saved choices are still loading. */
   investmentCards?: InvestmentCardsData;
+  /** This month's budget lines. Left out, there is no report to read them from. */
+  budget?: { monthLabel: string; lines: ReportBudgetLine[] };
   formatAmount: (amount: string) => string;
   onOpenReport: (target: ReportTarget) => void;
 };

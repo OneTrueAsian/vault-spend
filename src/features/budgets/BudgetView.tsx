@@ -6,10 +6,12 @@ import { formatAmount } from "../../shared/lib/format";
 import { amountTextProblem } from "../../shared/lib/amountProblem";
 import { useAutoCancelDelete } from "../../shared/hooks/useAutoCancelDelete";
 import { Sparkline } from "../../shared/ui/charts";
-import { CategoryBars, type CategoryBarRow } from "../../shared/ui/CategoryBars";
 import { budgetAllocation, effectiveBudget, monthElapsed } from "../../shared/lib/budgetPlan";
 import { budgetNetSummary } from "./budgetNet";
-import { planBarRows } from "./budgetSummary";
+import { allocationSentence, planBarRows, planTotals } from "./budgetSummary";
+import { PlanBars } from "./PlanBars";
+import { PinToDashboardButton } from "../../shared/ui/PinToDashboardButton";
+import type { WidgetId } from "../../shared/lib/dashboardLayout";
 import { BudgetSuggestDialog, type AppliedSuggestion } from "./BudgetSuggestDialog";
 import { getCurrentGeneration, getProfileUiState, setProfileUiState } from "../../shared/lib/profileUiState";
 import { MenuSelect } from "../../shared/ui/MenuSelect";
@@ -604,6 +606,8 @@ export function BudgetView({
   onApplySuggestions,
   onOpenMonthReview,
   amountsHidden,
+  layoutWidgets,
+  onPinWidget,
   onOpenHelp,
   readReady = true,
   readLoading = false,
@@ -638,6 +642,8 @@ export function BudgetView({
   onOpenMonthReview: () => void;
   /** "Hide amounts" is on — see `BudgetRow`'s budget field. */
   amountsHidden: boolean;
+  layoutWidgets: WidgetId[];
+  onPinWidget: (id: WidgetId) => void;
   /** Opens Help at this page's section (the ? beside the title). */
   onOpenHelp?: (tab: Tab) => void;
   readReady?: boolean;
@@ -745,14 +751,9 @@ export function BudgetView({
     return { group, groupLines, groupBudgeted, groupActual };
   }).filter((s) => s.groupLines.length > 0);
 
-  // Overview totals across expense groups only (fixed/flexible/nonmonthly)
-  // — "income" is budgeted/tracked the opposite direction (meeting or
-  // beating the target is good), so it doesn't belong in a combined
-  // budgeted-vs-actual-vs-remaining figure.
-  const expenseSummaries = groupSummaries.filter((s) => s.group !== "income");
-  const totalBudgeted = sumMoney(expenseSummaries.map((g) => g.groupBudgeted));
-  const totalActual = sumMoney(expenseSummaries.map((g) => g.groupActual));
-  const totalRemaining = sumMoney([totalBudgeted, -totalActual]);
+  // Spending groups only: "income" is tracked the opposite direction, so it doesn't belong in a
+  // combined budgeted-vs-actual-vs-remaining figure.
+  const { budgeted: totalBudgeted, spent: totalActual, remaining: totalRemaining } = planTotals(budgetActuals);
   const netBreakdown = netSummary
     ? {
         planned: `${formatAmount(netSummary.plannedIncome)} budgeted income − ${formatAmount(netSummary.plannedExpense)} budgeted spending`,
@@ -763,29 +764,7 @@ export function BudgetView({
   // "Spending against the plan": one bar per spending category on one dollar scale (see planBarRows).
   const plan = planBarRows(budgetActuals);
   const incomeSummary = groupSummaries.find((g) => g.group === "income");
-  const planRows: CategoryBarRow[] = plan.rows.map((r) => ({
-    key: r.category,
-    label: r.category,
-    icon: <CategoryIcon category={r.category} className="category-legend-icon" />,
-    amount: r.spent,
-    plan: r.plan,
-    note:
-      r.over > 0 ? (
-        <>
-          <span aria-hidden="true">!</span> {formatAmount(r.over.toFixed(2))} over
-        </>
-      ) : (
-        `${formatAmount(Math.max(0, r.plan - r.spent).toFixed(2))} left`
-      ),
-    noteTone: r.over > 0 ? "bad" : undefined,
-  }));
-  const allocationText = allocation
-    ? allocation.status === "unallocated"
-      ? `${formatAmount(allocation.unallocated.toFixed(2))} of your planned income isn't given a job yet.`
-      : allocation.status === "balanced"
-        ? "Every dollar of your planned income has a job."
-        : `Planned spending is ${formatAmount(Math.abs(allocation.unallocated).toFixed(2))} more than your planned income.`
-    : null;
+  const allocationText = allocation ? allocationSentence(allocation) : null;
 
   return (
     <div className="budget-view">
@@ -827,8 +806,8 @@ export function BudgetView({
       <section className="card budget-plan" data-budget-summary aria-label="Spending against the plan">
         <div className="card-head">
           <span className="reports-section-title">Spending against the plan</span>
-          {planRows.length > 0 && (
-            <span className="account-col" data-plan-total>
+          {plan.rows.length > 0 && (
+            <span className="account-col" style={{ marginLeft: "auto" }} data-plan-total>
               {formatAmount(totalActual.toFixed(2))} of {formatAmount(totalBudgeted.toFixed(2))} planned,{" "}
               {totalRemaining < 0 ? (
                 <b className="report-over-budget">{formatAmount(Math.abs(totalRemaining).toFixed(2))} over</b>
@@ -837,24 +816,17 @@ export function BudgetView({
               )}
             </span>
           )}
+          <span className="no-print">
+            <PinToDashboardButton widgetId="budget_plan" layoutWidgets={layoutWidgets} onPin={onPinWidget} />
+          </span>
         </div>
         <p className="modal-message-secondary budget-plan-sub">
           {monthLabel}
           {elapsed && elapsed.fraction < 1 ? `, ${Math.round(elapsed.fraction * 100)}% of the month gone` : ""}
         </p>
-        {planRows.length > 0 ? (
+        {plan.rows.length > 0 ? (
           <>
-            <CategoryBars
-              rows={planRows}
-              caption="Spending so far by category against each plan, overspending first"
-              onSelect={onCategoryClick}
-            />
-            {plan.more && (
-              <p className="modal-message-secondary budget-plan-more" data-plan-more>
-                {plan.more.count} more {plan.more.count === 1 ? "category" : "categories"}: {formatAmount(plan.more.spent.toFixed(2))} spent of{" "}
-                {formatAmount(plan.more.plan.toFixed(2))} planned.
-              </p>
-            )}
+            <PlanBars plan={plan} onSelect={onCategoryClick} />
             <p className="modal-message-secondary budget-plan-key">
               One dollar scale for every category. The outline is the plan, the fill is what has been spent, and the red striped part is spending past the plan.
             </p>
@@ -900,6 +872,13 @@ export function BudgetView({
           )}
         </div>
       </section>
+
+      {/* The group totals below are the Dashboard's "This month's budget" card. */}
+      <div data-month-budget-pin style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+        <span className="no-print">
+          <PinToDashboardButton widgetId="month_budget" layoutWidgets={layoutWidgets} onPin={onPinWidget} />
+        </span>
+      </div>
 
       <div className="budget-group-cards">
       {([["income", "fixed"], ["flexible", "nonmonthly"]] as const).map((column, index) => (

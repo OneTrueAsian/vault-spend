@@ -65,6 +65,8 @@ function props(over: Partial<Props> = {}): Props {
     onApplySuggestions: vi.fn(async () => {}),
     onOpenMonthReview: vi.fn(),
     amountsHidden: false,
+    layoutWidgets: [],
+    onPinWidget: vi.fn(),
     ...over,
   };
 }
@@ -852,5 +854,27 @@ describe("Add budget line is easy to find and fill (VS-103 F-05)", () => {
     await open();
     expect(scrollIntoView).toHaveBeenCalled();
     expect(document.activeElement).toBe(form().querySelector(".menu-select-toggle"));
+  });
+});
+
+describe("Budget page Pin to Dashboard buttons (VS-121)", () => {
+  const places = [
+    ["budget_plan", "[data-budget-summary]"],
+    ["month_budget", "[data-month-budget-pin]"],
+  ] as const;
+
+  it.each(places)("pins %s from beside its section", async (id, selector) => {
+    const onPinWidget = vi.fn();
+    await render(props({ onPinWidget }));
+    const button = [...container.querySelectorAll<HTMLButtonElement>(`${selector} button`)].find((b) => b.textContent === "Pin to Dashboard")!;
+    expect(button.closest(".no-print")).not.toBeNull();
+    act(() => button.click());
+    expect(onPinWidget.mock.calls).toEqual([[id]]);
+  });
+
+  it.each(places)("shows %s as pinned once it is on the Dashboard", async (id, selector) => {
+    await render(props({ layoutWidgets: [id] }));
+    expect(container.querySelector(`${selector} .pin-widget-pinned`)?.textContent).toBe("Pinned ✓");
+    expect(container.querySelectorAll(".pin-widget-pinned")).toHaveLength(1);
   });
 });

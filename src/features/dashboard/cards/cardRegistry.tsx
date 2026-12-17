@@ -1,5 +1,6 @@
 import type { FixedWidgetId } from "../../../shared/lib/dashboardLayout";
 import { allocationCard } from "./allocation";
+import { budgetPlanCard } from "./budget_plan";
 import { cashForecast } from "./cash_forecast";
 import { cashflowLastYear } from "./cashflow_last_year";
 import { categoriesByMonth } from "./categories_by_month";
@@ -25,7 +26,7 @@ import { topMerchantsCard } from "./top_merchants";
 import { yearByYear } from "./year_by_year";
 import type { CardModule } from "./types";
 
-/** Reports, Cash Flow and Investments cards drawn by DashboardView through `renderWidget`'s lookup; each card's task adds its entry. */
+/** Reports, Cash Flow, Investments and planning cards drawn by DashboardView through `renderWidget`'s lookup; each card's task adds its entry. */
 export const CARD_REGISTRY: Partial<Record<FixedWidgetId, CardModule>> = {
   income_summary: incomeSummary,
   income_flow: incomeFlow,
@@ -50,5 +51,6 @@ export const CARD_REGISTRY: Partial<Record<FixedWidgetId, CardModule>> = {
   holdings: holdingsCard,
   goal_projection: goalProjectionCard,
   money_put_in: moneyPutInCard,
+  budget_plan: budgetPlanCard,
   ...Object.fromEntries(comparisonCards.map((card) => [card.id, card])),
 };

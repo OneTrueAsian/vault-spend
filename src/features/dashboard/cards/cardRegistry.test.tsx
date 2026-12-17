@@ -166,14 +166,15 @@ describe("Dashboard card registry (VS-118)", () => {
     expect(container.textContent).toContain("Stub income_flow at summary");
   });
 
-  it("hides every amount on all 27 Reports, Cash Flow and Investments cards with Hide amounts on, in text and in every attribute", async () => {
+  it("hides every amount on all 28 Reports, Cash Flow, Investments and Budget cards with Hide amounts on, in text and in every attribute", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 10, 16, 12));
     const ids = ["income_summary", "income_flow", "categories_by_month", "daily_spending", "spending_by_member", "spending_by_tag", "net_worth_by_member",
       "savings_rate_trend", "year_by_year", "comparison_income", "comparison_spending", "comparison_savings", "comparison_investments", "comparison_debt",
       "income_vs_expenses", "cashflow_last_year", "six_months", "cash_forecast",
       "top_categories", "top_merchants", "debt_payoff",
-      "allocation", "target_allocation", "portfolio_summary", "portfolio_history", "holdings", "goal_projection", "money_put_in"] as FixedWidgetId[];
+      "allocation", "target_allocation", "portfolio_summary", "portfolio_history", "holdings", "goal_projection", "money_put_in",
+      "budget_plan"] as FixedWidgetId[];
     const months = ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"];
     const snapshot = {
       fromYear: 2026, fromMonth: 6, toYear: 2026, toMonth: 11,
@@ -233,6 +234,14 @@ describe("Dashboard card registry (VS-118)", () => {
     };
     const maskedProps = props({
       cashFlowCards, investmentCards,
+      report: {
+        month_label: "November 2026",
+        budget_actuals: [
+          { category: "Rent", budget_group: "fixed", budgeted: "1234.56", actual: "1500.25", cap_enabled: false, rollover: "12.50", rollover_enabled: true },
+          { category: "Fuel", budget_group: "flexible", budgeted: "100.00", actual: "45.50", cap_enabled: false, rollover: "0", rollover_enabled: false },
+          { category: "Paycheck", budget_group: "income", budgeted: "5000.00", actual: "4000.00", cap_enabled: false, rollover: "0", rollover_enabled: false },
+        ],
+      } as never,
       layoutWidgets, cardDetails, reportSnapshot: snapshot, transactions, comparisons: response({}, views).report, comparisonsConfigured: true,
       familyMembers: [{ id: 1, name: "Jordan" }, { id: 2, name: "Alex" }] as never,
       accounts: [{ id: 1, name: "Everyday", account_type: "checking", starting_balance: "4000.00", current_balance: "4321.09", member_id: 1, member_name: "Jordan", hidden: false } as never,
@@ -284,7 +293,7 @@ describe("Dashboard card registry (VS-118)", () => {
         for (const attr of el.getAttributeNames()) expect([attr, amount.test(el.getAttribute(attr) ?? "")]).toEqual([attr, false]);
       }
       // The mask is really on: the cards that draw money show it.
-      for (const id of ["income_summary", "income_flow", "categories_by_month", "daily_spending", "year_by_year", "comparison_income", "income_vs_expenses", "cashflow_last_year", "six_months", "cash_forecast", "top_categories", "top_merchants", "debt_payoff", "allocation", "portfolio_summary", "portfolio_history", "holdings", "goal_projection", "money_put_in"]) expect([id, card(id).textContent]).toEqual([id, expect.stringContaining("••••")]);
+      for (const id of ["income_summary", "income_flow", "categories_by_month", "daily_spending", "year_by_year", "comparison_income", "income_vs_expenses", "cashflow_last_year", "six_months", "cash_forecast", "top_categories", "top_merchants", "debt_payoff", "allocation", "portfolio_summary", "portfolio_history", "holdings", "goal_projection", "money_put_in", "budget_plan"]) expect([id, card(id).textContent]).toEqual([id, expect.stringContaining("••••")]);
     } finally {
       document.documentElement.removeAttribute("data-privacy");
       stop();

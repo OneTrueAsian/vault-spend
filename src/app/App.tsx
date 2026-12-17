@@ -2970,6 +2970,8 @@ function App({
                 onApplySuggestions={handleApplyBudgetSuggestions}
                 onOpenMonthReview={() => void handleOpenMonthReview(budgetYear, budgetMonthNum)}
                 amountsHidden={amountsHidden}
+                layoutWidgets={layoutWidgets}
+                onPinWidget={(id) => addWidgetToDashboard(id, true)}
               />
             </Suspense>
           )}
