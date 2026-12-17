@@ -174,7 +174,7 @@ describe("Dashboard card registry (VS-118)", () => {
       "savings_rate_trend", "year_by_year", "comparison_income", "comparison_spending", "comparison_savings", "comparison_investments", "comparison_debt",
       "income_vs_expenses", "cashflow_last_year", "six_months", "cash_forecast",
       "top_categories", "top_merchants", "debt_payoff",
-      "allocation", "target_allocation", "portfolio_summary", "portfolio_history", "holdings", "goal_projection"] as FixedWidgetId[];
+      "allocation", "target_allocation", "portfolio_summary", "portfolio_history", "holdings", "goal_projection", "money_put_in"] as FixedWidgetId[];
     const months = ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"];
     const snapshot = {
       fromYear: 2026, fromMonth: 6, toYear: 2026, toMonth: 11,
@@ -225,14 +225,20 @@ describe("Dashboard card registry (VS-118)", () => {
       holdings: [{ id: 1, account_id: 9, account_name: "Brokerage", symbol: "VTI", name: "Total market", shares: "1", price: "1234.56", cost_basis: "1000.00",
         asset_class: "US Stocks", value: "1234.56", gain_loss: "234.56", prev_close: null, day_gain_loss: null }],
       history: [{ date: "2026-11-01", value: "1111.11" }, { date: "2026-11-15", value: "1234.56" }], targets: [{ asset_class: "US Stocks", percent: "60" }], goal: { startingBalance: null, monthlyContribution: "0", annualReturnPct: "7", years: 20 },
-      livePrices: { enabled: true, lastTried: "2026-11-15 09:00" }, moneyPutIn: null, moneyPutInFailed: false,
+      livePrices: { enabled: true, lastTried: "2026-11-15 09:00" }, moneyPutInFailed: false,
+      moneyPutIn: {
+        accumulations: [{ account_id: 9, months: [], total_in: "1000.00", total_out: "0.00", net: "1000.00", first_deposit: null, deposit_count: 0,
+          plan: { monthly_contribution: "100", annual_return_pct: "7", withdraw_month: "2040-01", withdraw_years: null } }],
+        inflationPct: "3",
+      },
     };
     const maskedProps = props({
       cashFlowCards, investmentCards,
       layoutWidgets, cardDetails, reportSnapshot: snapshot, transactions, comparisons: response({}, views).report, comparisonsConfigured: true,
       familyMembers: [{ id: 1, name: "Jordan" }, { id: 2, name: "Alex" }] as never,
       accounts: [{ id: 1, name: "Everyday", account_type: "checking", starting_balance: "4000.00", current_balance: "4321.09", member_id: 1, member_name: "Jordan", hidden: false } as never,
-        { id: 2, name: "Visa", account_type: "credit", starting_balance: "2000.00", current_balance: "765.44", interest_rate: null, excluded_from_debt_payoff: false, hidden: false } as never],
+        { id: 2, name: "Visa", account_type: "credit", starting_balance: "2000.00", current_balance: "765.44", interest_rate: null, excluded_from_debt_payoff: false, hidden: false } as never,
+        { id: 9, name: "Brokerage", account_type: "investment", starting_balance: "0.00", current_balance: "1234.56", hidden: false } as never],
     });
     await render(maskedProps);
     const amount = /[-−–]?\$\s?\d/;
@@ -274,7 +280,7 @@ describe("Dashboard card registry (VS-118)", () => {
         for (const attr of el.getAttributeNames()) expect([attr, amount.test(el.getAttribute(attr) ?? "")]).toEqual([attr, false]);
       }
       // The mask is really on: the cards that draw money show it.
-      for (const id of ["income_summary", "income_flow", "categories_by_month", "daily_spending", "year_by_year", "comparison_income", "income_vs_expenses", "cashflow_last_year", "six_months", "cash_forecast", "top_categories", "top_merchants", "debt_payoff", "allocation", "portfolio_summary", "portfolio_history", "holdings", "goal_projection"]) expect([id, card(id).textContent]).toEqual([id, expect.stringContaining("••••")]);
+      for (const id of ["income_summary", "income_flow", "categories_by_month", "daily_spending", "year_by_year", "comparison_income", "income_vs_expenses", "cashflow_last_year", "six_months", "cash_forecast", "top_categories", "top_merchants", "debt_payoff", "allocation", "portfolio_summary", "portfolio_history", "holdings", "goal_projection", "money_put_in"]) expect([id, card(id).textContent]).toEqual([id, expect.stringContaining("••••")]);
     } finally {
       document.documentElement.removeAttribute("data-privacy");
       stop();

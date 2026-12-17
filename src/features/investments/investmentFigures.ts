@@ -1,9 +1,10 @@
 /** Figures the Investments page and its Dashboard cards both show (VS-120), so the two cannot disagree. */
+import { monthIndex, summarizeAccumulation, type AccountSummary, type MonthFlow } from "../../shared/lib/accumulation";
 import { formatDisplayDate, formatDisplayDateTime } from "../../shared/lib/format";
 import { sumMoney } from "../../shared/lib/money";
 import { projectGoal } from "../../shared/lib/projections";
 import type { ReportSelections } from "../../shared/lib/reportSelections";
-import type { Holding, PortfolioPoint } from "../../shared/lib/types";
+import type { Account, Holding, InvestmentAccumulation, PortfolioPoint } from "../../shared/lib/types";
 import { categoryColor } from "../../shared/ui/categoryPalette";
 import { driftStatus, targetsTotal, type AllocationRow } from "./allocation";
 
@@ -86,4 +87,66 @@ export function priceFreshness(
 export function historyPendingText(history: PortfolioPoint[], formatAmount: (amount: string) => string): string {
   const first = history.length === 1 ? ` (first point: ${formatAmount(history[0].value)} on ${formatDisplayDate(history[0].date)}).` : ".";
   return `Vault Spend records your portfolio's value each day you open it or refresh prices, so this chart fills in as time passes${first}`;
+}
+
+export const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** The calendar month `offset` months after the month `today` falls in, as "Jun 2031". */
+export function labelForOffset(today: string, offset: number): string {
+  const index = monthIndex(today.slice(0, 7)) + offset;
+  return `${MONTH_NAMES[index % 12]} ${Math.floor(index / 12)}`;
+}
+
+export function toMonthFlows(a: InvestmentAccumulation): MonthFlow[] {
+  return a.months.map((m) => ({ month: m.month, moneyIn: parseFloat(m.money_in), moneyOut: parseFloat(m.money_out) }));
+}
+
+export function summaryFor(account: Account, a: InvestmentAccumulation, inflationPct: number, todaysDollars: boolean, today: string): AccountSummary {
+  return summarizeAccumulation({
+    worthNow: parseFloat(account.current_balance),
+    months: toMonthFlows(a),
+    totalIn: parseFloat(a.total_in),
+    totalOut: parseFloat(a.total_out),
+    plan: {
+      monthlyContribution: a.plan.monthly_contribution === null ? null : parseFloat(a.plan.monthly_contribution),
+      annualReturnPct: parseFloat(a.plan.annual_return_pct),
+      withdrawMonth: a.plan.withdraw_month,
+      withdrawYears: a.plan.withdraw_years,
+    },
+    today,
+    inflationPct,
+    todaysDollars,
+  });
+}
+
+/** One row per investment account, the totals, and the words that go with the projected total. */
+export function accumulationRows(accounts: Account[], accumulations: InvestmentAccumulation[], inflationPct: string, todaysDollars: boolean, today: string) {
+  const byId = new Map(accumulations.map((a) => [a.account_id, a]));
+  const inflation = parseFloat(inflationPct) || 0;
+  const rows = accounts.filter((a) => a.account_type === "investment").flatMap((account) => {
+    const acc = byId.get(account.id);
+    if (!acc) return [];
+    const summary = summaryFor(account, acc, inflation, todaysDollars, today);
+    const projectedDate = summary.projectedFinal === null ? null : labelForOffset(today, summary.monthsToWithdraw ?? 0);
+    return [{ account, summary, projectedDate }];
+  });
+  const sum = (pick: (s: AccountSummary) => number) => rows.reduce((total, r) => total + pick(r.summary), 0);
+  const projectedCount = rows.filter((r) => r.summary.status === "ok").length;
+  const withoutDate = rows.length - projectedCount;
+  const leftOut = withoutDate > 0 ? `; ${withoutDate} account${withoutDate === 1 ? " has" : "s have"} no usable withdraw date and ${withoutDate === 1 ? "isn't" : "aren't"} in it` : "";
+  const dollars = todaysDollars ? ` — all in today's dollars at ${inflationPct}%/yr` : "";
+  return {
+    rows,
+    invested: sum((s) => s.netInvested),
+    worth: sum((s) => s.worthNow),
+    growth: sum((s) => s.growth),
+    monthly: sum((s) => s.monthly),
+    projected: projectedCount > 0 ? sum((s) => s.projectedFinal ?? 0) : null,
+    // Each row carries its own date; the total says it is a sum of those, not one date's value.
+    caption: `each at its own date${withoutDate > 0 ? ` · ${withoutDate} left out` : ""}`,
+    note:
+      projectedCount > 0
+        ? `The projected total adds each account's number at its own withdraw date${leftOut}${dollars}.`
+        : "Set a withdraw date on an account's Details page to see a projection.",
+  };
 }

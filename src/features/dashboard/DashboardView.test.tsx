@@ -52,7 +52,6 @@ import { installDragStubs, stubCardRects, stubWindowWidth } from "../../testSupp
 import { startPrivacyMask } from "../../shared/lib/privacy";
 import * as vendor from "../../askVault/common/vendor";
 import { DEFAULT_LAYOUT, LAYOUT_PRESETS, WIDGET_CATALOG, type WidgetId } from "../../shared/lib/dashboardLayout";
-import { CARD_REGISTRY } from "./cards/cardRegistry";
 import type { Account, Transaction } from "../../shared/lib/types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -1648,10 +1647,7 @@ describe("split cards", () => {
   });
 
   it("every card says something on a profile with nothing in it", async () => {
-    // VS-120: in the catalog before their card modules exist. Each card's task takes its id off this list.
-    const notDrawnYet: WidgetId[] = ["money_put_in"];
-    expect(notDrawnYet.filter((id) => id in CARD_REGISTRY)).toEqual([]);
-    const ids = WIDGET_CATALOG.map((w) => w.id).filter((id) => id !== "safe_to_spend" && !notDrawnYet.includes(id));
+    const ids = WIDGET_CATALOG.map((w) => w.id).filter((id) => id !== "safe_to_spend");
     for (const enoughHistory of [false, true]) {
       await render(props({ accounts: [], monthReviewOffer: null, avgMonthlySpend: "0", enoughHistory, layoutWidgets: ids, investmentCards: investmentData([]) }));
       for (const id of ids) expect([id, item(id)?.textContent?.trim() ?? ""]).not.toEqual([id, ""]);

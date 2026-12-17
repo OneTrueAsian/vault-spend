@@ -70,10 +70,20 @@ describe("Reports card styles (VS-118)", () => {
     const lines = theme.split(/\r?\n/);
     const band = lines.filter((l) => l.includes('[data-widget-id="net_worth_by_member"]') && l.includes("background"));
     const sizing = lines.find((l) => l.includes("box-sizing:border-box; min-height:48px") && l.includes('[data-widget-id="six_months"] > .card > .card-head'))!;
-    for (const id of ["portfolio_summary", "portfolio_history", "holdings", "goal_projection"]) {
+    for (const id of ["portfolio_summary", "portfolio_history", "holdings", "goal_projection", "money_put_in"]) {
       for (const l of band) expect(l).toContain(`[data-widget-id="${id}"]`);
       expect(sizing).toContain(`[data-widget-id="${id}"] > .card > .card-head`);
     }
+  });
+
+  it("keeps only the account name pinned on Money put in, so no figure sits under a pinned column (VS-120)", () => {
+    const scope = String.raw`\[data-widget-id="money_put_in"\] \.report-card-scroll > table\.ledger`;
+    const name = cards.match(new RegExp(scope + String.raw` td:first-child \{([^}]*)\}`))?.[1];
+    expect(name).toMatch(/white-space: normal/);
+    expect(name).toMatch(/overflow-wrap: anywhere/);
+    const last = cards.match(new RegExp(scope + String.raw` :is\(th, td\):last-child \{([^}]*)\}`))?.[1];
+    expect(last).toMatch(/position: static/);
+    expect(cards).toMatch(/\.money-in-caption \{[^}]*white-space: normal/);
   });
 
   it("lets a holding's long account name wrap and keeps its amounts whole, dropping them below when narrow (VS-120)", () => {

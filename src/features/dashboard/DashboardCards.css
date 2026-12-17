@@ -676,6 +676,11 @@
 /* Target allocation (VS-120): columns as wide as what they hold, and a long kind name wraps inside its pinned column. */
 [data-widget-id="target_allocation"] .report-card-scroll > table.ledger { table-layout: auto; width: 100%; }
 [data-widget-id="target_allocation"] .report-card-scroll > table.ledger td:first-child { white-space: normal; overflow-wrap: anywhere; }
+/* Money put in (VS-120): six columns do not fit at half width, so only the account name stays put (a pinned Projected
+   would cover the figures), it wraps, and the total's caption wraps rather than widening its column. */
+[data-widget-id="money_put_in"] .report-card-scroll > table.ledger td:first-child { white-space: normal; overflow-wrap: anywhere; }
+[data-widget-id="money_put_in"] .report-card-scroll > table.ledger :is(th, td):last-child { position: static; box-shadow: none; }
+.money-in-caption { display: block; max-width: 12em; margin-left: auto; white-space: normal; }
 /* Holdings card (VS-120): a long account name wraps, and the amounts drop below it rather than over it. */
 .holding-rows { list-style: none; margin: 0; padding: 0; }
 .holding-rows li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }

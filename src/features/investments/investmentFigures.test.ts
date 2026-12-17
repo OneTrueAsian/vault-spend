@@ -1,5 +1,6 @@
+import type { Account } from "../../shared/lib/types";
 import { describe, expect, it } from "vitest";
-import { donutData, driftText, goalFigures, historyPendingText, portfolioTotals, priceFreshness, targetsSummary, topHoldings } from "./investmentFigures";
+import { accumulationRows, donutData, driftText, goalFigures, historyPendingText, portfolioTotals, priceFreshness, targetsSummary, topHoldings } from "./investmentFigures";
 
 const h = (asset_class: string | null, value: string) => ({ asset_class, value });
 
@@ -106,5 +107,35 @@ describe("goalFigures", () => {
     expect(contributed).toBe(7000);
     expect(growth).toBeCloseTo(final - 7000);
     expect(growth).toBeGreaterThan(0);
+  });
+});
+
+describe("accumulationRows", () => {
+  const account = (id: number, current_balance: string, account_type = "investment") => ({ id, name: `A${id}`, account_type, current_balance }) as Account;
+  const acc = (account_id: number, total_in: string, withdraw_month: string | null) => ({
+    account_id, months: [], total_in, total_out: "0.00", net: total_in, first_deposit: null, deposit_count: 0,
+    plan: { monthly_contribution: "0", annual_return_pct: "0", withdraw_month, withdraw_years: null },
+  });
+  const accounts = [account(1, "500.00"), account(2, "300.00"), account(3, "9.00", "checking"), account(4, "1.00")];
+  const list = [acc(1, "400.00", "2036-12"), acc(2, "350.00", null), acc(3, "1.00", null)];
+
+  it("has a row for each investment account with figures, in the accounts' order, and their totals", () => {
+    const f = accumulationRows(accounts, [...list].reverse(), "3", false, "2026-12-17");
+    expect(f.rows.map((r) => [r.account.id, r.projectedDate])).toEqual([[1, "Dec 2036"], [2, null]]);
+    expect(f).toMatchObject({ invested: 750, worth: 800, growth: 50, monthly: 0, projected: 500, caption: "each at its own date · 1 left out" });
+    expect(f.note).toBe("The projected total adds each account's number at its own withdraw date; 1 account has no usable withdraw date and isn't in it.");
+  });
+
+  it("puts only the projected figure in today's dollars, and says so", () => {
+    const f = accumulationRows(accounts, list, "3", true, "2026-12-17");
+    expect(f).toMatchObject({ invested: 750, worth: 800 });
+    expect(f.projected).toBeCloseTo(500 / 1.03 ** 10, 6);
+    expect(f.note).toContain(" — all in today's dollars at 3%/yr.");
+  });
+
+  it("has no projected total when no account has a usable date", () => {
+    const f = accumulationRows(accounts, [list[1]], "3", false, "2026-12-17");
+    expect(f.projected).toBeNull();
+    expect(f.note).toBe("Set a withdraw date on an account's Details page to see a projection.");
   });
 });

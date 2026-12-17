@@ -12,26 +12,16 @@ import {
   dateX,
   deflatePoints,
   monthIndex,
-  summarizeAccumulation,
   validatePlanForm,
-  type AccountSummary,
-  type MonthFlow,
   type PlanFormFields,
 } from "../../shared/lib/accumulation";
+import { accumulationRows, labelForOffset, MONTH_NAMES, summaryFor, toMonthFlows } from "./investmentFigures";
 import { errorMessage } from "../../shared/lib/errorMessage";
-
-const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** "2031-06" as "Jun 2031". */
 function monthYearLabel(ym: string): string {
   const [year, month] = ym.split("-").map(Number);
   return `${MONTH_NAMES[month - 1]} ${year}`;
-}
-
-/** The calendar month `offset` months after the month `today` falls in, as "Jun 2031". */
-function labelForOffset(today: string, offset: number): string {
-  const index = monthIndex(today.slice(0, 7)) + offset;
-  return `${MONTH_NAMES[index % 12]} ${Math.floor(index / 12)}`;
 }
 
 const TODAYS_DOLLARS_KEY = "vaultspend-todays-dollars";
@@ -56,28 +46,6 @@ export function useTodaysDollars(): [boolean, (on: boolean) => void] {
     }
   }, []);
   return [on, set];
-}
-
-function toMonthFlows(a: InvestmentAccumulation): MonthFlow[] {
-  return a.months.map((m) => ({ month: m.month, moneyIn: parseFloat(m.money_in), moneyOut: parseFloat(m.money_out) }));
-}
-
-function summaryFor(account: Account, a: InvestmentAccumulation, inflationPct: number, todaysDollars: boolean, today: string): AccountSummary {
-  return summarizeAccumulation({
-    worthNow: parseFloat(account.current_balance),
-    months: toMonthFlows(a),
-    totalIn: parseFloat(a.total_in),
-    totalOut: parseFloat(a.total_out),
-    plan: {
-      monthlyContribution: a.plan.monthly_contribution === null ? null : parseFloat(a.plan.monthly_contribution),
-      annualReturnPct: parseFloat(a.plan.annual_return_pct),
-      withdrawMonth: a.plan.withdraw_month,
-      withdrawYears: a.plan.withdraw_years,
-    },
-    today,
-    inflationPct,
-    todaysDollars,
-  });
 }
 
 function formFromPlan(a: InvestmentAccumulation, inflation: string, today: string): PlanFormFields {
@@ -479,7 +447,7 @@ export function AccountAccumulationSection({
  * total and a combined chart. A row opens that account's Details page. */
 export function AccumulationSummaryCard({ accounts, onOpenAccount }: { accounts: Account[]; onOpenAccount: (accountId: number) => void }) {
   const today = toLocalIsoDate();
-  const [byId, setById] = useState<Map<number, InvestmentAccumulation> | null>(null);
+  const [list, setList] = useState<InvestmentAccumulation[] | null>(null);
   const [inflation, setInflation] = useState("3");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -489,9 +457,9 @@ export function AccumulationSummaryCard({ accounts, onOpenAccount }: { accounts:
   useEffect(() => {
     let cancelled = false;
     Promise.all([invoke<InvestmentAccumulation[]>("list_investment_accumulation"), invoke<string>("get_inflation_pct")])
-      .then(([list, infl]) => {
+      .then(([loaded, infl]) => {
         if (cancelled) return;
-        setById(new Map(list.map((a) => [a.account_id, a])));
+        setList(loaded);
         setInflation(infl);
         setLoadError(null);
       })
@@ -503,18 +471,14 @@ export function AccumulationSummaryCard({ accounts, onOpenAccount }: { accounts:
     };
   }, [accounts, attempt]);
 
-  const rows = useMemo(() => {
-    if (!byId) return [];
-    const inflationPct = parseFloat(inflation) || 0;
-    return investmentAccounts.flatMap((account) => {
-      const acc = byId.get(account.id);
-      return acc ? [{ account, acc, summary: summaryFor(account, acc, inflationPct, todaysDollars, today) }] : [];
-    });
-  }, [byId, investmentAccounts, inflation, todaysDollars, today]);
+  const figures = useMemo(
+    () => (list ? accumulationRows(accounts, list, inflation, todaysDollars, today) : null),
+    [accounts, list, inflation, todaysDollars, today],
+  );
 
   if (investmentAccounts.length === 0) return null;
   // A failed load must not look like "no investment accounts": say so, and let the person try again.
-  if (byId === null && loadError !== null) {
+  if (list === null && loadError !== null) {
     return (
       <div className="card" data-acc-summary-error>
         <div className="card-head">
@@ -535,15 +499,13 @@ export function AccumulationSummaryCard({ accounts, onOpenAccount }: { accounts:
       </div>
     );
   }
-  if (rows.length === 0) return null;
+  if (!figures || figures.rows.length === 0) return null;
+  const { rows } = figures;
 
-  const sum = (pick: (r: (typeof rows)[number]) => number) => rows.reduce((total, r) => total + pick(r), 0);
   const projectedRows = rows.filter((r) => r.summary.status === "ok");
-  const withoutDate = rows.length - projectedRows.length;
   const nowX = dateX(today);
   const combined = combineProjections(projectedRows.map((r) => r.summary.projection!), 1);
   const combinedPoints = (todaysDollars ? deflatePoints(combined, parseFloat(inflation) || 0) : combined).map((p) => ({ x: nowX + p.month, value: p.balance }));
-  const totalGrowth = sum((r) => r.summary.growth);
 
   return (
     <div className="card" data-acc-summary>
@@ -567,7 +529,7 @@ export function AccumulationSummaryCard({ accounts, onOpenAccount }: { accounts:
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ account, summary }) => (
+            {rows.map(({ account, summary, projectedDate }) => (
               <tr key={account.id} className="acc-summary-row" data-acc-summary-row={account.name} onClick={() => onOpenAccount(account.id)}>
                 <td>
                   <button
@@ -600,7 +562,7 @@ export function AccumulationSummaryCard({ accounts, onOpenAccount }: { accounts:
                     <>
                       {formatAmount(summary.projectedFinal.toFixed(2))}
                       <br />
-                      <span className="account-col">{labelForOffset(today, summary.monthsToWithdraw ?? 0)}</span>
+                      <span className="account-col">{projectedDate}</span>
                     </>
                   ) : (
                     <span className="account-col">{summary.status === "passed" ? "Date passed" : "No date set"}</span>
@@ -613,25 +575,25 @@ export function AccumulationSummaryCard({ accounts, onOpenAccount }: { accounts:
             <tr className="report-table-foot" data-acc-total-row>
               <td>Total</td>
               <td className="amount-col" data-acc-total-invested>
-                {formatAmount(sum((r) => r.summary.netInvested).toFixed(2))}
+                {formatAmount(figures.invested.toFixed(2))}
               </td>
               <td className="amount-col" data-acc-total-worth>
-                {formatAmount(sum((r) => r.summary.worthNow).toFixed(2))}
+                {formatAmount(figures.worth.toFixed(2))}
               </td>
-              <td className={totalGrowth < 0 ? "amount-col report-over-budget" : "amount-col"} data-acc-total-growth>
-                {signed(totalGrowth)}
+              <td className={figures.growth < 0 ? "amount-col report-over-budget" : "amount-col"} data-acc-total-growth>
+                {signed(figures.growth)}
               </td>
               <td className="amount-col acc-col-monthly" data-acc-total-monthly>
-                {formatAmount(sum((r) => r.summary.monthly).toFixed(2))}
+                {formatAmount(figures.monthly.toFixed(2))}
               </td>
               <td className="amount-col">
-                {projectedRows.length > 0 ? (
+                {figures.projected !== null ? (
                   <>
-                    <span data-acc-total-projected>{formatAmount(projectedRows.reduce((t, r) => t + (r.summary.projectedFinal ?? 0), 0).toFixed(2))}</span>
+                    <span data-acc-total-projected>{formatAmount(figures.projected.toFixed(2))}</span>
                     <br />
                     {/* Each row above carries its own date; the total says it is a sum of those, not one date's value. */}
                     <span className="account-col" data-acc-total-caption>
-                      each at its own date{withoutDate > 0 ? ` · ${withoutDate} left out` : ""}
+                      {figures.caption}
                     </span>
                   </>
                 ) : (
@@ -645,9 +607,7 @@ export function AccumulationSummaryCard({ accounts, onOpenAccount }: { accounts:
         </table>
       </div>
       <p className="modal-message-secondary" data-acc-total-note>
-        {projectedRows.length > 0
-          ? `The projected total adds each account's number at its own withdraw date${withoutDate > 0 ? `; ${withoutDate} account${withoutDate === 1 ? " has" : "s have"} no usable withdraw date and ${withoutDate === 1 ? "isn't" : "aren't"} in it` : ""}${todaysDollars ? ` — all in today's dollars at ${inflation}%/yr` : ""}.`
-          : "Set a withdraw date on an account's Details page to see a projection."}
+        {figures.note}
       </p>
       <TodaysDollarsToggle on={todaysDollars} onChange={setTodaysDollars} inflation={inflation} />
       {projectedRows.length > 0 && (
