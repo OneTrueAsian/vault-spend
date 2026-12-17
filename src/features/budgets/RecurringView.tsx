@@ -11,6 +11,10 @@ import { CADENCE_OPTIONS, cadenceLabel } from "../../shared/lib/cadence";
 import { MenuSelect } from "../../shared/ui/MenuSelect";
 import { HelpLink } from "../../shared/ui/HelpLink";
 import type { Tab } from "../../shared/native/appTypes";
+import type { WidgetId } from "../../shared/lib/dashboardLayout";
+import { PinToDashboardButton } from "../../shared/ui/PinToDashboardButton";
+import { auditRows, normalizedMonthlyCost } from "./recurringFigures";
+import { RecurringTotalTiles } from "./RecurringTotalTiles";
 
 /** The date `months` calendar months after `anchor`, keeping the anchor's own
  * day-of-month and clamping it into range only for a short month (Jan 31 + 1
@@ -53,22 +57,6 @@ function nthOccurrence(anchor: Date, cadence: string, n: number): Date {
       // monthly rather than looping forever or crashing.
       return addMonthsClamped(anchor, n);
   }
-}
-
-/** A single item's cost normalized onto a common monthly footing, purely
- * for sorting/display in the Audit table below — mirrors
- * `Store::monthly_multiplier` (core/src/store.rs) exactly, but this one
- * row at a time is a trivial enough calculation that it doesn't need a
- * backend round-trip, same reasoning as `nthOccurrence`'s own cadence math
- * just above. The *aggregate* totals (the numbers that actually need to
- * add up correctly) come from the backend's `recurring_totals` instead —
- * see that method's doc comment for why summing this client-side used to
- * be a real, silent bug. */
-function normalizedMonthlyCost(item: { amount: string; cadence: string }): number {
-  const amount = parseFloat(item.amount);
-  const multiplier =
-    item.cadence === "weekly" ? 52 / 12 : item.cadence === "biweekly" ? 26 / 12 : item.cadence === "annual" ? 1 / 12 : 1;
-  return Math.abs(amount) * multiplier;
 }
 
 /** Every date `item` actually lands on within `year`/`month` (1-12),
@@ -509,6 +497,8 @@ export function RecurringView({
   onIgnorePriceChange,
   onOpenHelp,
   initialView,
+  layoutWidgets,
+  onPinWidget,
 }: {
   recurring: Recurring[];
   /** Each item lined up against the charges actually posted. */
@@ -548,6 +538,8 @@ export function RecurringView({
   onOpenHelp?: (tab: Tab) => void;
   /** The view a Dashboard card's link opens the page on (VS-121). */
   initialView?: "list" | "calendar" | "audit";
+  layoutWidgets: WidgetId[];
+  onPinWidget: (id: WidgetId) => void;
 }) {
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<number | null>(null);
   useAutoCancelDelete(confirmingDeleteId, () => setConfirmingDeleteId(null));
@@ -645,6 +637,16 @@ export function RecurringView({
   for (let d = 1; d <= daysInCalendarMonth; d++) calendarCells.push(toLocalIsoDate(new Date(calendarYear, calendarMonth - 1, d)));
   while (calendarCells.length % 7 !== 0) calendarCells.push(null);
 
+  // None of these sections has a heading of its own, so each button says which card it pins.
+  const pinRow = (widgetId: WidgetId, cardName: string) => (
+    <div className="no-print" data-pin-row={widgetId} style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+      <span className="no-print">
+        <span className="account-col" style={{ marginRight: 10 }}>{cardName}</span>
+        <PinToDashboardButton widgetId={widgetId} layoutWidgets={layoutWidgets} onPin={onPinWidget} />
+      </span>
+    </div>
+  );
+
   return (
     <div className="buckets-view">
       <div className="page-top">
@@ -664,23 +666,9 @@ export function RecurringView({
       {/* Two totals, each a month in large text with its year as small text underneath: the
           yearly figures stay on the page, just not as tiles of their own. */}
       <div className="stats" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
-        <div className="stat tint-neutral">
-          <span className="stat-label">Bills</span>
-          <span className="stat-value">
-            {formatAmount(totals.monthly_expense)}
-            <span className="stat-value-unit"> a month</span>
-          </span>
-          <span className="stat-sub">{formatAmount(totals.annual_expense)} a year</span>
-        </div>
-        <div className="stat tint-neutral">
-          <span className="stat-label">Income</span>
-          <span className="stat-value">
-            {formatAmount(totals.monthly_income)}
-            <span className="stat-value-unit"> a month</span>
-          </span>
-          <span className="stat-sub">{formatAmount(totals.annual_income)} a year · estimate</span>
-        </div>
+        <RecurringTotalTiles totals={totals} />
       </div>
+      {pinRow("recurring_totals", "Bills and income totals")}
 
       <SuggestedRecurringSection
         candidates={candidates}
@@ -753,6 +741,8 @@ export function RecurringView({
       )}
 
       {view === "list" && (
+      <>
+      {pinRow("upcoming_bills", "Upcoming bills")}
       <div className="table-scroll">
       <table className="ledger recurring-table" data-recurring-table>
         <thead>
@@ -847,9 +837,12 @@ export function RecurringView({
         </tbody>
       </table>
       </div>
+      </>
       )}
 
       {view === "audit" && (
+        <>
+        {pinRow("bill_audit", "Bill costs")}
         <div className="table-scroll">
         <table className="ledger">
           <thead>
@@ -861,9 +854,7 @@ export function RecurringView({
             </tr>
           </thead>
           <tbody>
-            {[...recurring]
-              .sort((a, b) => normalizedMonthlyCost(b) - normalizedMonthlyCost(a))
-              .map((r) => (
+            {auditRows(recurring).map((r) => (
                 <tr key={r.id} className={r.status === "canceled" ? "recurring-row-canceled" : undefined}>
                   <td>
                     <div className="cell-with-icon">
@@ -892,6 +883,7 @@ export function RecurringView({
           </tbody>
         </table>
         </div>
+        </>
       )}
 
       <NewRecurringForm accounts={accounts} familyMembers={familyMembers} onCreate={onCreate} />

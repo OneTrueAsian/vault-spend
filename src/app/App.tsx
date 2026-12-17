@@ -2475,6 +2475,7 @@ function App({
                 report={report}
                 recurring={recurring}
                 recurringMatches={recurringMatches}
+                recurringTotals={recurringTotals}
                 monthReviewOffer={monthReviewOffer}
                 onOpenMonthReview={handleOpenMonthReview}
                 transactions={transactions}
@@ -3032,6 +3033,8 @@ function App({
                 onAddCandidate={handleAddRecurringCandidate}
                 onDismissCandidate={handleDismissRecurringCandidate}
                 onIgnorePriceChange={handleIgnoreRecurringPriceChange}
+                layoutWidgets={layoutWidgets}
+                onPinWidget={(id) => addWidgetToDashboard(id, true)}
               />
             </Suspense>
           )}

@@ -1,5 +1,6 @@
 import type { FixedWidgetId } from "../../../shared/lib/dashboardLayout";
 import { allocationCard } from "./allocation";
+import { billAuditCard } from "./bill_audit";
 import { budgetPlanCard } from "./budget_plan";
 import { cashForecast } from "./cash_forecast";
 import { cashflowLastYear } from "./cashflow_last_year";
@@ -16,6 +17,7 @@ import { moneyPutInCard } from "./money_put_in";
 import { netWorthByMemberCard } from "./net_worth_by_member";
 import { portfolioHistoryCard } from "./portfolio_history";
 import { portfolioSummaryCard } from "./portfolio_summary";
+import { recurringTotalsCard } from "./recurring_totals";
 import { savingsRateTrend } from "./savings_rate_trend";
 import { sixMonths } from "./six_months";
 import { spendingByMemberCard } from "./spending_by_member";
@@ -52,5 +54,7 @@ export const CARD_REGISTRY: Partial<Record<FixedWidgetId, CardModule>> = {
   goal_projection: goalProjectionCard,
   money_put_in: moneyPutInCard,
   budget_plan: budgetPlanCard,
+  recurring_totals: recurringTotalsCard,
+  bill_audit: billAuditCard,
   ...Object.fromEntries(comparisonCards.map((card) => [card.id, card])),
 };

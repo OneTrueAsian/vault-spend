@@ -32,6 +32,7 @@ function props(over: Partial<Props> = {}): Props {
     report: null,
     recurring: [],
     recurringMatches: [],
+    recurringTotals: { monthly_expense: "0.00", monthly_income: "0.00", annual_expense: "0.00", annual_income: "0.00" },
     monthReviewOffer: null,
     onOpenMonthReview: vi.fn(),
     transactions: [],

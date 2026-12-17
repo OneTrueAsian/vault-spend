@@ -95,6 +95,7 @@ function props(over: Partial<Props> = {}): Props {
     report: null,
     recurring: [],
     recurringMatches: [],
+    recurringTotals: { monthly_expense: "0.00", monthly_income: "0.00", annual_expense: "0.00", annual_income: "0.00" },
     monthReviewOffer: { year: 2026, month: 8, label: "August 2026" },
     onOpenMonthReview: vi.fn(),
     transactions: [],
@@ -1664,7 +1665,7 @@ describe("split cards", () => {
 
   it("every card says something on a profile with nothing in it", async () => {
     // In the catalog before their cards are built (VS-121); each card's task takes its id off this list.
-    const awaitingModule = ["recurring_totals", "bill_calendar", "bill_audit", "own_and_owe", "property_valuables", "household_spending", "household_budget"];
+    const awaitingModule = ["bill_calendar", "own_and_owe", "property_valuables", "household_spending", "household_budget"];
     expect(awaitingModule.filter((id) => id in CARD_REGISTRY)).toEqual([]);
     const ids = WIDGET_CATALOG.map((w) => w.id).filter((id) => id !== "safe_to_spend" && !awaitingModule.includes(id));
     for (const enoughHistory of [false, true]) {

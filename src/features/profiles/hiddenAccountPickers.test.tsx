@@ -143,7 +143,7 @@ describe("recurring", () => {
     act(() =>
       root.render(
         <RecurringView recurring={[]} matches={[]} totals={{ monthly_expense: "0", annual_expense: "0", monthly_income: "0", annual_income: "0" }}
-          candidates={[]} accounts={ACCOUNTS} familyMembers={[]} categoryIconMap={{}} onCreate={vi.fn()} onUpdate={vi.fn()} onDelete={vi.fn()}
+          candidates={[]} accounts={ACCOUNTS} familyMembers={[]} categoryIconMap={{}} layoutWidgets={[]} onPinWidget={vi.fn()} onCreate={vi.fn()} onUpdate={vi.fn()} onDelete={vi.fn()}
           onSetStatus={vi.fn()} onAddCandidate={vi.fn()} onDismissCandidate={vi.fn()} onIgnorePriceChange={vi.fn(async () => {})} />,
       ),
     );

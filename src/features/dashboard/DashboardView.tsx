@@ -18,7 +18,7 @@ import type {
   Insight,
   NetWorthPoint,
   Recurring,
-  RecurringMatch,
+  RecurringMatch, RecurringTotals,
   Report,
   Transaction,
 } from "../../shared/lib/types";
@@ -144,6 +144,7 @@ export function DashboardView({
   report,
   recurring,
   recurringMatches,
+  recurringTotals,
   monthReviewOffer,
   onOpenMonthReview,
   transactions,
@@ -205,6 +206,8 @@ export function DashboardView({
   recurring: Recurring[];
   /** How each recurring item lines up with real charges (paid / missed / price change). */
   recurringMatches: RecurringMatch[];
+  /** The backend's totals over `recurring`, for the "Bills and income totals" card. */
+  recurringTotals: RecurringTotals;
   /** Last month, while its end-of-month review is still on offer (see `monthReviewDue`). */
   monthReviewOffer: { year: number; month: number; label: string } | null;
   onOpenMonthReview: (year: number, month: number) => void;
@@ -1062,6 +1065,7 @@ export function DashboardView({
       cashFlowCards,
       investmentCards,
       budget: report ? { monthLabel: report.month_label, lines: report.budget_actuals } : undefined,
+      recurring: { items: recurring, totals: recurringTotals },
       formatAmount,
       onOpenReport,
     };
