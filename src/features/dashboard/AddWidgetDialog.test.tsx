@@ -203,6 +203,7 @@ describe("Add widget › grouped by where the report lives, with search (VS-117)
       recurring_totals: "Recurring", upcoming_bills: "Recurring", bill_audit: "Recurring", bill_calendar: "Recurring",
       goals_overview: "Goals",
       own_and_owe: "Accounts", property_valuables: "Accounts",
+      recent_transactions: "Transactions",
     });
   });
 });

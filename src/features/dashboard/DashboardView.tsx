@@ -537,7 +537,7 @@ export function DashboardView({
     [recurring],
   );
 
-  // Sorts the *entire* transaction list just to take the top 8 — the most
+  // Sorts the *entire* transaction list just to take the top 20 — the most
   // expensive of this file's derived values for a multi-year history, and
   // one with no dependency on which widgets are even on the layout, so
   // memoizing it is a pure win with no tradeoff.
@@ -546,7 +546,7 @@ export function DashboardView({
       transactions
         .slice()
         .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id - a.id))
-        .slice(0, 8),
+        .slice(0, 20),
     [transactions],
   );
 
@@ -946,7 +946,7 @@ export function DashboardView({
           <button type="button" className="recent-see-all" onClick={onOpenTransactions}>See all</button>
         </div>
         <ul className="recent-transactions">
-          {recent.map((t) => (
+          {(cardDetail("recent_transactions", cardDetails ?? {}) === "full" ? recent : recent.slice(0, 8)).map((t) => (
             <li key={t.id}>
               <button type="button" className="recent-transaction" onClick={onOpenTransactions} title="Go to the Transactions tab">
                 <span className="row-icon-badge">
@@ -965,6 +965,7 @@ export function DashboardView({
           ))}
         </ul>
         {recent.length === 0 && <p className="empty-state">No transactions yet — import a CSV to get started.</p>}
+        <OpenFullReport target={{ page: "transactions" }} onOpen={onOpenReport} />
       </div>
     ),
 

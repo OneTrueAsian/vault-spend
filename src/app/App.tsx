@@ -2579,6 +2579,8 @@ function App({
                 )}
                 <TransactionsPageActions
                   narrow={transactionsNarrow}
+                  layoutWidgets={layoutWidgets}
+                  onPinWidget={(id) => addWidgetToDashboard(id, true)}
                   reviewMenu={
                     <TransactionsReviewMenu
                       items={[

@@ -1456,6 +1456,43 @@ describe("v9 recent transactions", () => {
   });
 });
 
+describe("Recent transactions detail (VS-121)", () => {
+  // Ids run upwards and dates repeat in pairs, so the newest-date then highest-id order is exercised.
+  const ledger = (count: number) => Array.from({ length: count }, (_, i) => ({
+    id: i + 1, date: `2026-11-${String(Math.floor(i / 2) + 1).padStart(2, "0")}`, description: `Payee ${i + 1}`, amount: "-1.00", category: null,
+    account_id: 1, account_name: "Everyday checking", tags: [], split_count: 0, transfer_counterpart_id: null, category_source: "user" as const, confidence: null, applied_to_debt: null, principal_amount: null, member_id: null, member_name: null, notes: null, excluded_from_budget: false,
+  }));
+  const card = () => container.querySelector('[data-widget-id="recent_transactions"]')!;
+  const names = () => [...card().querySelectorAll(".recent-transaction-info > span:first-child")].map((n) => n.textContent);
+  const show = (count: number, full: boolean, onOpenReport = vi.fn()) => render(props({
+    layoutWidgets: ["recent_transactions"], transactions: ledger(count), onOpenReport,
+    cardDetails: full ? { recent_transactions: "full" } : {},
+  }));
+
+  it("shows 8 rows in Summary and 20 in Full detail, newest first in the same order", async () => {
+    await show(25, false);
+    const summary = names();
+    expect(summary).toEqual([25, 24, 23, 22, 21, 20, 19, 18].map((n) => `Payee ${n}`));
+    await show(25, true);
+    expect(names()).toHaveLength(20);
+    expect(names().slice(0, 8)).toEqual(summary);
+    expect(names()[19]).toBe("Payee 6");
+  });
+
+  it("shows every transaction in Full detail when there are fewer than 20", async () => {
+    await show(12, true);
+    expect(names()).toHaveLength(12);
+  });
+
+  it.each([["Summary", false], ["Full detail", true]])("opens the Transactions report from %s and keeps See all", async (_, full) => {
+    const onOpenReport = vi.fn();
+    await show(3, full as boolean, onOpenReport);
+    act(() => card().querySelector<HTMLElement>(".open-full-report")!.click());
+    expect(onOpenReport).toHaveBeenCalledWith({ page: "transactions" });
+    expect([...card().querySelectorAll("button")].some((b) => b.textContent === "See all")).toBe(true);
+  });
+});
+
 describe("Links into pages with tabs (VS-31 step 3)", () => {
   const link = (label: string) =>
     [...container.querySelectorAll<HTMLElement>(".clickable-row")].find(el => el.textContent?.includes(label))!;
