@@ -56,9 +56,9 @@ export function TransactionsPageActions({
   onPinWidget,
 }: TransactionsPageActionsProps) {
   const unavailable = busy || importReview.pendingImport !== null || !dataLoaded;
-  // Beside the page buttons; in a narrow window it moves into the More menu with the other secondary commands.
+  // At the foot of the More menu at every width, so it never crowds the page's own buttons. It is padded like the menu items above it.
   const pin = (
-    <span className="no-print" data-pin-row="recent_transactions">
+    <span className="no-print" data-pin-row="recent_transactions" style={{ display: "block", padding: "8px 10px" }}>
       <span className="account-col" style={{ marginRight: 10 }}>Recent transactions card</span>
       <PinToDashboardButton widgetId="recent_transactions" layoutWidgets={layoutWidgets} onPin={onPinWidget} />
     </span>
@@ -94,7 +94,6 @@ export function TransactionsPageActions({
           Manage categories
         </button>
       )}
-      {!narrow && pin}
       <div className="more-menu" ref={moreMenuRef}>
         <button
           type="button"
@@ -193,12 +192,8 @@ export function TransactionsPageActions({
             >
               Account move history
             </button>
-            {narrow && (
-              <>
-                <div className="more-menu-divider"></div>
-                {pin}
-              </>
-            )}
+            <div className="more-menu-divider"></div>
+            {pin}
           </div>
         )}
       </div>

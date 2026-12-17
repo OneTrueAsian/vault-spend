@@ -5,8 +5,8 @@
 // Nine specs import this file, each setting VS443_SHARD, so that each fits the runner's 60-second ceiling:
 //   "cards" (feature443_dashboard_account_cards.mjs): added through Add widget, net worth equal to the Net Worth tile
 //     and the Accounts page, Full detail and sizes, kept over a restart
-//   "pins" (…_pins.mjs): each Pin to Dashboard button puts its card on the Dashboard, the Transactions one in a wide
-//     window and from the More menu of a narrow one
+//   "pins" (…_pins.mjs): each Pin to Dashboard button puts its card on the Dashboard, the Transactions one from the More
+//     menu, in a wide window and in a narrow one
 //   "links" (…_links.mjs): Open full report opens the page, and Back to Dashboard returns
 //   "privacy" (…_privacy.mjs): with Hide amounts on no card shows a figure
 //   "wide", "narrow", "min" (…_screens*.mjs): each card at 1280x800, at 800x600 and at its narrowest Size, three styles,
@@ -240,12 +240,12 @@ const PINS = [
 const pinRow = (id) => `[data-pin-row="${id}"]`;
 const moreButton = ".page-actions .more-menu > button";
 
-/** Opens the page and waits for its pin; in a narrow window the Transactions one is inside the More menu. */
+/** Opens the page and waits for its pin; the Transactions one is inside the More menu at every width. */
 async function openPinPage(page, id, narrow) {
   await nav(page);
   if (page === "Transactions") {
     await until(async () => (await text(moreButton)) === (narrow ? "More" : "⋯"), `Transactions should take its ${narrow ? "narrow" : "wide"} layout`);
-    if (narrow && !(await exists(pinRow(id)))) await click(moreButton);
+    if (!(await exists(pinRow(id)))) await click(moreButton);
   }
   await until(() => exists(pinRow(id)), `${page} should show the ${id} pin`);
 }
@@ -253,7 +253,7 @@ async function openPinPage(page, id, narrow) {
 async function pin(page, id, narrow) {
   await openPinPage(page, id, narrow);
   await dismissStatusMessages(b()); // the previous pin's message may sit over the button
-  if (page === "Transactions" && narrow && !(await exists(pinRow(id)))) await click(moreButton);
+  if (page === "Transactions" && !(await exists(pinRow(id)))) await click(moreButton);
   await b().execute((s) => document.querySelector(s).scrollIntoView({ block: "center" }), pinRow(id));
   const button = await (await b().$(pinRow(id))).$("button=Pin to Dashboard");
   await button.waitForExist({ timeout: 5000, timeoutMsg: `${page}: ${id} should offer "Pin to Dashboard"` });
@@ -274,7 +274,7 @@ async function pinsPart() {
   await showDashboard();
   assert.deepEqual(await savedLayout(), ["stat_net_worth", ...PINS.map((p) => p[1])], "each card was added once, in the order pinned");
 
-  // The narrow window's Transactions pin, inside the More menu.
+  // The narrow window's Transactions pin, inside the More menu as it is in the wide one.
   await useLayout(["stat_net_worth"]);
   await b().setWindowSize(800, 600);
   await pin("Transactions", "recent_transactions", true);
@@ -469,8 +469,8 @@ async function narrowestSizes() {
 }
 
 /** Each pin button, not yet pinned, in three styles, light and dark. The whole window is kept, so that how the button
- * sits among its neighbours shows: at the foot of each Accounts section, in the Transactions title row, and at the
- * foot of the More menu in a narrow window. */
+ * sits among its neighbours shows: at the foot of each Accounts section, in the More menu of Transactions (the title row must stay on one line without it), and at the
+ * foot of the More menu at both widths. */
 async function pinScreens(size, [w, h]) {
   const narrow = size === "narrow";
   await b().setWindowSize(1280, 800);
@@ -501,12 +501,12 @@ async function pinScreens(size, [w, h]) {
             .map((el) => el.getBoundingClientRect())
             .filter((x) => x.width > 0)
             .map((x) => x.top + x.height / 2);
-          return Math.max(...middles) - Math.min(...middles) > 12 ? "the title row's buttons and the pin are on more than one line" : null;
+          return Math.max(...middles) - Math.min(...middles) > 12 ? "the title row's buttons are on more than one line" : null;
         }, pinRow(id), page === "Transactions" && !narrow);
         if (problem) failures.push(`${combo}: ${id} pin: ${problem}`);
         await b().pause(150);
         await b().saveScreenshot(path.join(shots, `443-pin-${combo}-${id}.png`));
-        if (page === "Transactions" && narrow) await click(moreButton); // close the menu again
+        if (page === "Transactions") await click(moreButton); // close the menu again
       }
     }
   }

@@ -137,7 +137,7 @@ describe("TransactionsPageActions", () => {
     ]);
   });
 
-  const show = (layoutWidgets: WidgetId[], onPinWidget = vi.fn(), narrow = false) => act(() => {
+  const show = (layoutWidgets: WidgetId[], onPinWidget = vi.fn(), narrow = false, menuOpen = true) => act(() => {
     root.render(
       <TransactionsPageActions
         narrow={narrow}
@@ -148,8 +148,8 @@ describe("TransactionsPageActions", () => {
         setNewTransactionOpen={setNewTransactionOpen}
         moreMenuRef={createRef<HTMLDivElement>()}
         setMoreMenuOpen={vi.fn()}
-        moreMenuOpen={narrow}
-        moreMenuShouldRender={narrow}
+        moreMenuOpen={menuOpen}
+        moreMenuShouldRender={menuOpen}
         moreMenuClosing={false}
         openManageCategories={openManageCategories}
         openManageFamilyMembers={vi.fn()}
@@ -162,13 +162,14 @@ describe("TransactionsPageActions", () => {
     );
   });
 
-  it.each([["wide", false], ["narrow, inside the More menu", true]])("pins the Recent transactions card (%s)", (_, narrow) => {
+  it.each([["wide", false], ["narrow", true]])("pins the Recent transactions card from the foot of the More menu (%s)", (_, narrow) => {
     const onPinWidget = vi.fn();
-    show([], onPinWidget, narrow as boolean);
+    show([], onPinWidget, narrow as boolean, true);
     const row = container.querySelector('[data-pin-row="recent_transactions"]')!;
     expect(row.classList.contains("no-print")).toBe(true);
     expect(row.textContent).toContain("Recent transactions card");
-    expect(row.closest(".more-menu-panel") !== null).toBe(narrow);
+    expect(row.closest(".more-menu-panel")).not.toBeNull();
+    expect(container.querySelectorAll(".import-controls > [data-pin-row]")).toHaveLength(0);
     act(() => button("Pin to Dashboard")!.click());
     expect(onPinWidget).toHaveBeenCalledWith("recent_transactions");
   });

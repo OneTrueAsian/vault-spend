@@ -579,7 +579,7 @@ describe("HelpView sections per tab (s12)", () => {
       "look under Accounts or Transactions",
       "What you own and owe", "Property and valuables", "Recent transactions",
       "at the foot of each of those sections",
-      "beside the page's buttons", "foot of the More menu",
+      "foot of the More menu",
       "five most valuable", "20 rows",
       "Budget, Recurring, Goals, Accounts and Transactions cards",
     ]) expect(text, words).toContain(words);
