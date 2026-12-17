@@ -703,5 +703,8 @@
 
 .open-full-report:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 
-/* "What you own and owe" inside a card: without the Accounts page's space below it. */
-.card > .own-owe { margin-bottom: 0; }
+/* The Accounts cards take these from that page's stylesheet, which the Dashboard does not load. */
+[data-widget-id="own_and_owe"] .own-owe-key { list-style: none; padding: 0; margin: 12px 0 0; }
+[data-widget-id="own_and_owe"] .chart-legend-item { min-width: 0; }
+[data-widget-id="own_and_owe"] .own-owe-net { margin: 10px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+[data-widget-id="property_valuables"] .account-group-total { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }

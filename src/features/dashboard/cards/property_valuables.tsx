@@ -1,4 +1,3 @@
-import "../../transactions/AccountsCards.css";
 import { formatAmount } from "../../../shared/lib/format";
 import { assetTypeLabel } from "../../investments/PropertyAssets";
 import { propertyFigures } from "../../transactions/ownOwe";

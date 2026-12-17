@@ -1,4 +1,3 @@
-import "../../transactions/AccountsCards.css";
 import { formatAmount } from "../../../shared/lib/format";
 import { hiddenAccountCount } from "../../../shared/lib/hiddenAccounts";
 import { SegmentBar } from "../../../shared/ui/SegmentBar";
@@ -22,7 +21,7 @@ export const ownAndOweCard: CardModule = {
     return (
       <>
         {head}
-        <div className="own-owe" data-own-owe>
+        <div data-own-owe>
           <SegmentBar
             rows={[
               { label: "Own", segments: ownKinds },
