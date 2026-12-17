@@ -1,7 +1,16 @@
 // VS-118: the pure helpers behind "Open full report" from a Dashboard card and the way back.
 import { describe, expect, it } from "vitest";
 import type { WidgetId } from "../shared/lib/dashboardLayout";
-import { cashFlowNeeds, comparisonsNeeded, reportsInitialPreset, snapshotNeeded, startTabsFor, tabForPage } from "./dashboardReturn";
+import { cashFlowNeeds, comparisonsNeeded, investmentNeeds, reportsInitialPreset, snapshotNeeded, startTabsFor, tabForPage } from "./dashboardReturn";
+
+describe("investmentNeeds (VS-120)", () => {
+  it("asks for the money-put-in figures only for that card", () => {
+    expect(investmentNeeds(["stat_net_worth", "money_put_in"])).toEqual({ moneyPutIn: true });
+    const others: WidgetId[] = ["portfolio_summary", "portfolio_history", "holdings", "allocation", "target_allocation", "goal_projection", "investment:money_put_in"];
+    expect(investmentNeeds(others)).toEqual({ moneyPutIn: false });
+    expect(investmentNeeds([])).toEqual({ moneyPutIn: false });
+  });
+});
 
 describe("cashFlowNeeds (VS-119)", () => {
   const none = { cashFlow: false, yoy: false, forecast: false, month: false, sixMonths: false, debtPlan: false };

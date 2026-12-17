@@ -122,7 +122,15 @@ describe("Add widget › grouped by where the report lives, with search (VS-117)
     expect(namesUnder("Budget")).toEqual(["This month's budget"]);
     expect(namesUnder("Goals")).toEqual(["Savings goals"]);
     expect(namesUnder("Cash Flow")).toEqual(CASH_FLOW_NAMES);
-    expect(namesUnder("Investments")).toEqual(["Allocation"]);
+    expect(namesUnder("Investments")).toEqual([
+      "Portfolio summary",
+      "Portfolio value over time",
+      "Holdings",
+      "Allocation",
+      "Target allocation",
+      "Goal projection",
+      "Accumulation & projection",
+    ]);
     expect(namesUnder("Reports")).toEqual([
       "Net worth by person",
       "Income, spending and savings rate",

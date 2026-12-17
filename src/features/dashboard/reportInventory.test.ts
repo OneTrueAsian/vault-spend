@@ -34,6 +34,15 @@ describe("report inventory (VS-117)", () => {
     });
   });
 
+  it("names the Investments cards for each tab (VS-120)", () => {
+    expect(Object.fromEntries(INVESTMENTS_TABS.map((t) => [t.id, REPORT_INVENTORY[`investments:${t.id}`]]))).toEqual({
+      holdings: { cards: ["portfolio_summary", "portfolio_history", "holdings"] },
+      mix: { cards: ["allocation", "target_allocation"] },
+      growth: { cards: ["goal_projection"] },
+      "money-in": { cards: ["money_put_in"] },
+    });
+  });
+
   it("names only cards that exist", () => {
     const cards = Object.values(REPORT_INVENTORY).flatMap((entry) => ("cards" in entry ? entry.cards : "card" in entry ? [entry.card] : []));
     expect(cards.length).toBeGreaterThan(0);

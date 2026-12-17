@@ -53,6 +53,11 @@ export function cashFlowNeeds(widgets: readonly WidgetId[]): { cashFlow: boolean
   };
 }
 
+/** Which Investments figures the layout's cards need read (VS-120). */
+export function investmentNeeds(widgets: readonly WidgetId[]): { moneyPutIn: boolean } {
+  return { moneyPutIn: widgets.includes("money_put_in") };
+}
+
 /** True when the layout holds a comparison card. */
 export function comparisonsNeeded(widgets: readonly WidgetId[]): boolean {
   return widgets.some((id) => id.startsWith("comparison_"));

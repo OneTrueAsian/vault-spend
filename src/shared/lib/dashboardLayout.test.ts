@@ -939,3 +939,46 @@ describe("Cash Flow cards (VS-119)", () => {
     for (const [id] of [...NEW_CARDS, ["top_merchants"]]) expect(CARDS_WITH_DETAIL.has(id as never)).toBe(false);
   });
 });
+
+describe("Investments cards (VS-120)", () => {
+  const NEW_CARDS = [
+    ["portfolio_summary", "Portfolio summary"],
+    ["portfolio_history", "Portfolio value over time"],
+    ["holdings", "Holdings"],
+    ["target_allocation", "Target allocation"],
+    ["goal_projection", "Goal projection"],
+    ["money_put_in", "Accumulation & projection"],
+  ] as [WidgetId, string][];
+
+  it("lists the six new cards under Investments with their names, beside Allocation", () => {
+    for (const [id, label] of [...NEW_CARDS, ["allocation", "Allocation"]]) {
+      expect(WIDGET_CATALOG.find((w) => w.id === id)).toEqual({ id, label, group: "report", source: "Investments" });
+    }
+  });
+
+  it("keeps the new cards through a save and load", async () => {
+    const layout: WidgetId[] = ["stat_cash", ...NEW_CARDS.map(([id]) => id)];
+    uiState();
+    await saveDashboardLayout(layout);
+    expect(await loadDashboardLayout()).toEqual(layout);
+  });
+
+  it("gives the Investments cards their widths, Allocation unchanged", () => {
+    const wide = [6, 8, 12], standard = [4, 6, 8, 12];
+    const table: [WidgetId, number, number[]][] = [
+      ["portfolio_summary", 6, standard],
+      ["portfolio_history", 6, standard],
+      ["holdings", 8, wide],
+      ["allocation", 6, standard],
+      ["target_allocation", 6, standard],
+      ["goal_projection", 6, standard],
+      ["money_put_in", 8, wide],
+    ];
+    for (const [id, initial, allowed] of table) expect([id, cardWidthRules(id)]).toEqual([id, { initial, allowed }]);
+  });
+
+  it("gives only Accumulation & projection a Full detail setting", () => {
+    expect(cardDetail("money_put_in", { money_put_in: "full" })).toBe("full");
+    for (const [id] of [...NEW_CARDS.slice(0, 5), ["allocation"]]) expect([id, CARDS_WITH_DETAIL.has(id as never)]).toEqual([id, false]);
+  });
+});
