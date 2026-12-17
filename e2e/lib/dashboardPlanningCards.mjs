@@ -7,7 +7,7 @@
 //     sizes and Full detail, and a restart keeps them
 //   "pins" (…_pins.mjs): each page's Pin to Dashboard button puts its card on the Dashboard
 //   "links" (…_links.mjs): Open full report opens this month and the right Recurring view; the sidebar still opens List
-//   "privacy" (…_privacy.mjs): with Hide amounts on no card shows a figure; what the Goals page does is logged
+//   "privacy" (…_privacy.mjs): with Hide amounts on neither the cards nor the Goals page shows a figure
 //   "wide", "narrow", "min" (…_screens*.mjs): each card at 1280x800, at 800x600 and at its narrowest Size, three styles,
 //     light and dark, with long unbroken names
 //   "pinswide", "pinsnarrow" (…_screens_pins*.mjs): the pin rows on each page
@@ -321,17 +321,16 @@ async function privacyPart() {
   for (const id of IDS) await until(async () => (await text(card(id))).includes("••••"), `${id}: the mask should be on the card`, 10000);
   await b().saveScreenshot(path.join(shots, "442-hidden-dashboard.png"));
 
-  // Reported, not asserted: this is the Goals page's own line, which these cards do not draw.
+  // The Goals page draws its own "needs $…/mo" line; no figure may show there either.
   await nav("Goals");
   await until(() => exists(".buckets-view [data-goal-needs]"), "the Goals page should show what a goal needs a month");
   await b().pause(500);
-  const lines = await texts(".buckets-view .goal-plan-text");
-  const shown = lines.filter((line) => /needs \$\s?\d/.test(line));
-  console.log(shown.length
-    ? `FINDING (Goals page, not a Dashboard card): with Hide amounts on, ${shown.length} "needs $…/mo" line(s) still show the figure, e.g. "${shown[0]}"`
-    : `Goals page: with Hide amounts on, no "needs $…/mo" figure is shown, e.g. "${lines[0]}"`);
   await b().execute(() => document.querySelector(".buckets-view [data-goal-needs]").scrollIntoView({ block: "center" }));
   await b().saveScreenshot(path.join(shots, "442-hidden-goals-page.png"));
+  const needs = await texts(".buckets-view [data-goal-needs]");
+  assert.ok(needs.every((line) => line.includes("••••")), `with Hide amounts on, each "needs" figure is masked: ${JSON.stringify(needs)}`);
+  const page = await b().execute(() => document.querySelector(".buckets-view").textContent);
+  assert.deepEqual(page.match(/.{0,20}\$\s?\d.{0,10}/g) ?? [], [], "with Hide amounts on, the Goals page shows no dollar figure");
   await click("[data-privacy-toggle]");
 }
 

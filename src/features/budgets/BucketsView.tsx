@@ -415,7 +415,7 @@ function GoalPlanLines({ plan, targetDate }: { plan: GoalPlan; targetDate: strin
         {plan.needsPerMonth !== null && targetDate && (
           <>
             {" · "}
-            <span data-goal-needs>needs ${Math.ceil(plan.needsPerMonth).toLocaleString("en-US")}/mo</span> to reach it by{" "}
+            <span data-goal-needs>{`needs $${Math.ceil(plan.needsPerMonth).toLocaleString("en-US")}/mo`}</span> to reach it by{" "}
             {shortDate(targetDate, true)}
           </>
         )}

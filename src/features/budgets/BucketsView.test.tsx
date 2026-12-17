@@ -7,6 +7,7 @@ import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { BucketsView } from "./BucketsView";
+import { startPrivacyMask } from "../../shared/lib/privacy";
 import type { Bucket } from "../../shared/lib/types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -306,5 +307,28 @@ describe("BucketsView Pin to Dashboard (VS-121)", () => {
   it("shows Pinned once the card is on the Dashboard", () => {
     render({ buckets: [bucket()], layoutWidgets: ["goals_overview"] });
     expect(pin().textContent).toBe("Savings goalsPinned ✓");
+  });
+});
+
+describe("BucketsView with Hide amounts on", () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute("data-privacy");
+    vi.useRealTimers();
+  });
+
+  it("shows no figure for a goal that is behind schedule", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 15, 12));
+    render({ buckets: [bucket({ target_date: "2027-03-15", monthly_pace: "10.00", sinking_amount: "21.00" })] });
+    expect(container.querySelector('[data-goal-status="behind"]')).not.toBeNull();
+    expect(container.querySelector("[data-goal-needs]")!.textContent).toBe("needs $375/mo");
+    document.documentElement.setAttribute("data-privacy", "on");
+    const stop = startPrivacyMask(container);
+    try {
+      expect(container.querySelector("[data-goal-needs]")!.textContent).toBe("needs ••••/mo");
+      expect(container.textContent).not.toMatch(/\$\s?\d/);
+    } finally {
+      stop();
+    }
   });
 });
