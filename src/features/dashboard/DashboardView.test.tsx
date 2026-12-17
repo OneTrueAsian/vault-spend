@@ -2059,6 +2059,12 @@ describe("Upcoming bills card (VS-121)", () => {
     expect(onOpenRecurring).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves cancelled income out of Coming in, and keeps cancelled bills in the list", async () => {
+    await full([{ ...bill, status: "canceled" }, { ...incomes[1], status: "canceled" }, incomes[4]]);
+    expect(rows()).toEqual(["Pay 4"]);
+    expect(card().textContent).toContain("Landlord");
+  });
+
   it("leaves Coming in out when there is no income", async () => {
     await full([bill]);
     expect(card().querySelector("[data-coming-in]")).toBeNull();

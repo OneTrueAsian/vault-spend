@@ -531,7 +531,7 @@ export function DashboardView({
   const comingIn = useMemo(
     () =>
       recurring
-        .filter((r) => parseFloat(r.amount) > 0)
+        .filter((r) => parseFloat(r.amount) > 0 && r.status !== "canceled")
         .sort((a, b) => (a.next_date < b.next_date ? -1 : 1))
         .slice(0, 5),
     [recurring],

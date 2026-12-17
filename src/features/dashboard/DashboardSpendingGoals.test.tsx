@@ -363,6 +363,12 @@ describe("Savings goals at Full detail (VS-121)", () => {
     expect(line("needs")).toBeNull();
   });
 
+  it("needs the whole remainder, with 0 days left, once the date has passed and the goal is not reached", async () => {
+    await full([goal({ id: 1, name: "Holiday", target_date: "2026-10-01" })]);
+    expect(line("needs")).toBe("needs $750 a month");
+    expect(line("days")).toBe("0 days left");
+  });
+
   it("masks the needed amount when amounts are hidden", async () => {
     await full([holiday]);
     const stop = startPrivacyMask(container);
