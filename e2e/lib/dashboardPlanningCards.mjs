@@ -82,6 +82,7 @@ async function showDashboard(ids = IDS) {
 
 /** Saves a layout (and card settings) as the app would have, and reloads onto it. */
 async function useLayout(ids, { full = [] } = {}) {
+  await nav("Dashboard"); // a style or mode change leaves the app on Settings
   await until(() => exists(".dashboard-grid"), "the Dashboard should show", 30000);
   await setUiState("dashboard_layout", ids);
   const settings = await uiState("dashboard_card_settings");

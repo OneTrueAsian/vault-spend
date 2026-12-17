@@ -114,4 +114,13 @@ describe("Reports card styles (VS-118)", () => {
     expect(rule(String.raw`\.holding-name `)).toMatch(/min-width: 0/);
     expect(rule(String.raw`\.holding-figures `)).toMatch(/white-space: nowrap/);
   });
+
+  it("wraps long unbroken names on the planning cards at their narrowest, on the Dashboard only (VS-121)", () => {
+    // Scoped to the card: the Budget page and "Spending so far" share these bars.
+    expect(cards).toMatch(/^\[data-widget-id="budget_plan"\] \.category-bars-name \{ overflow-wrap: anywhere; \}/m);
+    expect(cards).toMatch(/^\[data-widget-id="upcoming_bills"\] \.suggested-info \.account-name-cell \{ overflow-wrap: anywhere; \}/m);
+    // break-word leaves the min-content at the whole word, which widens the body's grid column.
+    expect(cards).toMatch(/^\.dashboard-goal-name \{[^}]*overflow-wrap: anywhere;/m);
+    expect(cards).toMatch(/^\.dashboard-goal-body \{[^}]*grid-template-columns: minmax\(0, 1fr\);/m);
+  });
 });
