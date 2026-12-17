@@ -16,7 +16,8 @@ import type { DashboardSnapshot, ReportSummarySnapshot } from "../shared/native/
 import { FinancialReadState } from "../shared/native/FinancialReadState";
 import type { BudgetSnapshot, ReportSnapshot } from "../shared/native/financialContracts";
 import { comparisonsFromResponse } from "./comparisonsState";
-import type { CashFlowCardsData } from "../features/dashboard/cards/types";
+import type { CashFlowCardsData, InvestmentCardsData } from "../features/dashboard/cards/types";
+import { useMoneyPutIn } from "./investmentCardsData";
 import { debtPlanArgs, debtPlanKey, useKeyedRead, valueFor } from "./cashFlowCardsData";
 import { cashFlowNeeds, comparisonsNeeded, reportsInitialPreset, snapshotNeeded, startTabsFor, tabForPage, type DashboardReturn, type PageStartTab } from "./dashboardReturn";
 import { BackToDashboardBar } from "../features/reports/BackToDashboardBar";
@@ -75,6 +76,7 @@ import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { createPortal } from "react-dom";
 import { accountTypeLabel, pickDefaultAccountId } from "../shared/lib/accountGroups";
 import { useApplicationCalls } from "../shared/hooks/useApplicationCalls";
+import { bannerErrors } from "../shared/native/applicationContracts";
 import { getVersion } from "@tauri-apps/api/app";
 import { open, save } from "../shared/native/nativeDialog";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
@@ -1550,6 +1552,17 @@ function App({
       debtPlan: savedChoices === "failed" || (debtKey !== null && debtPlanRead.failedKey === debtKey),
     },
   };
+  // VS-120: the Investments cards use the holdings data the page already holds; only "Money put in" reads its own.
+  const moneyPutIn = useMoneyPutIn(invoke, cardsReady, layoutWidgets, dependentRevision);
+  const investmentCards: InvestmentCardsData = {
+    holdings,
+    history: portfolioHistory,
+    targets: allocationTargets,
+    goal: reportSelections.goalProjection,
+    livePrices: livePriceSettings && { enabled: livePriceSettings.enabled, lastTried: livePriceSettings.last_refreshed_at },
+    ...moneyPutIn,
+  };
+  const relatedErrors = bannerErrors(applicationCalls.errors);
   const comparisonsGeneration = useGeneration();
   const [comparisonsFailed, setComparisonsFailed] = useState(false);
   const [dashboardComparisons, setDashboardComparisons] = useState<ComparisonsReport | null>(null);
@@ -2424,9 +2437,9 @@ function App({
             document.body,
           )}
 
-          {Object.keys(applicationCalls.errors).length > 0 && (
+          {relatedErrors.length > 0 && (
             <FinancialReadState label="Related profile data" initial={false} loading={false}
-              error={Object.values(applicationCalls.errors).map(error => error.message).join(" ")}
+              error={relatedErrors.map(error => error.message).join(" ")}
               onRetry={retryRelatedReads} />
           )}
           {dataLoaded && <TransactionReadState initial={false} loading={transactionData.loading} error={transactionData.error?.message ?? null} onRetry={() => void refresh().catch(() => {})} />}
@@ -2476,6 +2489,7 @@ function App({
                 categories={usedCategories}
                 categoryIconMap={categoryIconMap}
                 cashFlowCards={savedChoices === "loading" ? undefined : cashFlowCards}
+                investmentCards={savedChoices === "loading" ? undefined : investmentCards}
                 reportsPreset={reportSelections.reportsPreset}
                 reportSnapshot={dashboardReportSnapshot}
                 reportSnapshotLoading={dashboardReportLoading}

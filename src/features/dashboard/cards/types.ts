@@ -3,7 +3,7 @@ import type { CardDetail, FixedWidgetId } from "../../../shared/lib/dashboardLay
 import type { RangePreset } from "../../../shared/lib/reportRange";
 import type { ReportSnapshot } from "../../../shared/native/financialContracts";
 import type { ReportSelections } from "../../../shared/lib/reportSelections";
-import type { BillAwareForecast, CashFlow, CategoryAmount, DebtPayoffPlan, YoyCashFlow } from "../../../shared/lib/types";
+import type { AllocationTarget, BillAwareForecast, CashFlow, CategoryAmount, DebtPayoffPlan, Holding, InvestmentAccumulation, PortfolioPoint, YoyCashFlow } from "../../../shared/lib/types";
 import type { ComparisonsReport } from "../../comparisons/types";
 
 /** Where a card's "Open full report" link goes: a page, and when it has them, a tab and a date range. */
@@ -35,6 +35,19 @@ export type CashFlowCardsData = {
   failed: Partial<Record<CashFlowRead, boolean>>;
 };
 
+/** What the Investments cards are drawn from (VS-120). */
+export type InvestmentCardsData = {
+  holdings: Holding[];
+  history: PortfolioPoint[];
+  targets: AllocationTarget[];
+  goal: ReportSelections["goalProjection"];
+  /** Null until the live price settings have been read. */
+  livePrices: { enabled: boolean; lastTried: string | null } | null;
+  /** Null until read, which happens only while the "Money put in" card is on the Dashboard. */
+  moneyPutIn: { accumulations: InvestmentAccumulation[]; inflationPct: string } | null;
+  moneyPutInFailed: boolean;
+};
+
 /** What a Reports card is drawn from: the Dashboard's own data plus the report data its page fetches. */
 export type CardContext = {
   accounts: Account[];
@@ -52,6 +65,8 @@ export type CardContext = {
   comparisonsConfigured?: boolean | null;
   /** Left out, no Cash Flow figures have been read. */
   cashFlowCards?: CashFlowCardsData;
+  /** Left out while the saved choices are still loading. */
+  investmentCards?: InvestmentCardsData;
   formatAmount: (amount: string) => string;
   onOpenReport: (target: ReportTarget) => void;
 };

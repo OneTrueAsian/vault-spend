@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { financialMutations, validateApplicationResult } from "./applicationContracts";
+import { bannerErrors, financialMutations, validateApplicationResult } from "./applicationContracts";
 describe("legacy application read boundaries", () => {
   it("refuses numeric money, missing nulls and incomplete protection metadata", () => {
     expect(() =>
@@ -49,5 +49,31 @@ describe("legacy application read boundaries", () => {
       expect(financialMutations.has(command)).toBe(true);
     for (const command of ["create_backup_now", "set_profile_icon", "get_app_settings"])
       expect(financialMutations.has(command)).toBe(false);
+  });
+});
+describe("Money put in read boundaries (VS-120)", () => {
+  const row = {
+    account_id: 1,
+    months: [{ month: "2026-11", money_in: "100.00", money_out: "0" }],
+    total_in: "100.00",
+    total_out: "250.00",
+    net: "-150.00",
+    first_deposit: "2026-11-02",
+    deposit_count: 1,
+    plan: { monthly_contribution: null, annual_return_pct: "7", withdraw_month: "2040-06", withdraw_years: null },
+  };
+  it("accepts what the backend sends", () => {
+    for (const rows of [[], [row], [{ ...row, months: [], first_deposit: null, plan: { ...row.plan, monthly_contribution: "50", withdraw_month: null, withdraw_years: 20 } }]])
+      expect(validateApplicationResult("list_investment_accumulation", rows)).toBe(rows);
+    expect(validateApplicationResult("get_inflation_pct", "3")).toBe("3");
+  });
+  it("refuses null, numeric money and a missing plan", () => {
+    for (const rows of [null, [{ ...row, net: 5 }], [{ ...row, plan: undefined }]])
+      expect(() => validateApplicationResult("list_investment_accumulation", rows)).toThrow();
+    for (const value of [null, 3]) expect(() => validateApplicationResult("get_inflation_pct", value)).toThrow();
+  });
+  it("keeps a failed card read out of the page's error banner", () => {
+    const errors = { list_investment_accumulation: 1, get_inflation_pct: 2, list_assets: 3 };
+    expect(bannerErrors(errors)).toEqual([3]);
   });
 });

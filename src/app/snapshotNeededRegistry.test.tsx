@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CARD_REGISTRY } from "../features/dashboard/cards/cardRegistry";
 import type { CardContext } from "../features/dashboard/cards/types";
-import { cashFlowNeeds, snapshotNeeded } from "./dashboardReturn";
+import { cashFlowNeeds, investmentNeeds, snapshotNeeded } from "./dashboardReturn";
 
 // A card that reads the Reports snapshot says "Loading…" until it arrives. If snapshotNeeded does not list it, the
 // snapshot is never fetched and the card stays on "Loading…" for good, so the list must match the registry.
@@ -15,6 +15,7 @@ it("snapshotNeeded lists exactly the registry cards that wait for the Reports sn
   const waiting = Object.values(CARD_REGISTRY)
     .filter((m) => !m!.id.startsWith("comparison_")) // the comparison cards wait for their own read
     .filter((m) => !Object.values(cashFlowNeeds([m!.id])).some(Boolean)) // as do the Cash Flow cards
+    .filter((m) => !investmentNeeds([m!.id]).moneyPutIn) // and Money put in (VS-120)
     .filter((m) => renderToStaticMarkup(<>{m!.render(ctx, "summary")}</>).includes("Loading…"))
     .map((m) => m!.id)
     .sort();
