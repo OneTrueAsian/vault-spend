@@ -257,6 +257,11 @@ describe("Dashboard card registry (VS-118)", () => {
           for (const attr of el.getAttributeNames()) expect([id, attr, amount.test(el.getAttribute(attr) ?? "")]).toEqual([id, attr, false]);
         }
       }
+      // With a single point, Portfolio value over time is a sentence that holds an amount.
+      await render({ ...maskedProps, investmentCards: { ...investmentCards, history: investmentCards.history.slice(0, 1) } });
+      expect(card("portfolio_history").textContent).toContain("(first point: •••• on ");
+      expect(amount.test(card("portfolio_history").textContent ?? "")).toBe(false);
+      await render(maskedProps);
       // Debt payoff at both details: the plan with its per-debt table, then without it.
       const debtCard = () => {
         expect(card("debt_payoff").textContent).toContain("Debt-free in 4 months");

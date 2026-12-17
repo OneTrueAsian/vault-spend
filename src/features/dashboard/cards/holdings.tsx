@@ -31,7 +31,7 @@ export const holdingsCard: CardModule = {
                 </div>
                 <div className="holding-figures">
                   <div data-part="value">{ctx.formatAmount(h.value)}</div>
-                  <div className={gain < 0 ? "report-over-budget" : "account-col"} data-part="gain">
+                  <div className={gain < 0 ? "account-col report-over-budget" : "account-col"} data-part="gain">
                     Gain/loss {gain > 0 ? "+" : ""}
                     {ctx.formatAmount(h.gain_loss)}
                   </div>

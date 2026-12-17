@@ -66,6 +66,13 @@ describe("holdings card (VS-120)", () => {
     expect(container.querySelector("table, button, input")).toBeNull();
   });
 
+  it("sizes a loss line like a gain line", () => {
+    card(data());
+    const lines = [...container.querySelectorAll('[data-part="gain"]')];
+    expect(lines.filter((l) => l.classList.contains("report-over-budget"))).toHaveLength(1);
+    for (const line of lines) expect([line.textContent, line.classList.contains("account-col")]).toEqual([line.textContent, true]);
+  });
+
   it("never shows share quantities, in text or in any attribute", () => {
     card(data());
     expect(container.innerHTML).not.toContain("123.4567");

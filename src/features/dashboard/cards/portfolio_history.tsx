@@ -26,7 +26,8 @@ export const portfolioHistoryCard: CardModule = {
     return (
       <>
         {head}
-        <LineChart points={history.map((p) => ({ label: shortMonthDay(p.date), value: parseFloat(p.value) }))} height={160} maxLabels={6} caption="Portfolio value over time" />
+        {/* Three labels stay apart at the narrowest Size for any number of days; four collide from 14 days. */}
+        <LineChart points={history.map((p) => ({ label: shortMonthDay(p.date), value: parseFloat(p.value) }))} height={160} maxLabels={3} caption="Portfolio value over time" />
         <p className="modal-message-secondary">{formatFullDate(history[0].date)} to {formatFullDate(history[history.length - 1].date)}</p>
       </>
     );

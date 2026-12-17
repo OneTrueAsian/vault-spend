@@ -83,7 +83,6 @@ describe("Reports card styles (VS-118)", () => {
     expect(name).toMatch(/overflow-wrap: anywhere/);
     const last = cards.match(new RegExp(scope + String.raw` :is\(th, td\):last-child \{([^}]*)\}`))?.[1];
     expect(last).toMatch(/position: static/);
-    expect(cards).toMatch(/\.money-in-caption \{[^}]*white-space: normal/);
   });
 
   it("lets a holding's long account name wrap and keeps its amounts whole, dropping them below when narrow (VS-120)", () => {

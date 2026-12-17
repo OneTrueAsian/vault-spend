@@ -70,6 +70,26 @@ describe("portfolio_history card (VS-120)", () => {
     expect(container.textContent).toBe("Portfolio value over timeLoading…");
   });
 
+  it("keeps the date labels clear of each other at the narrowest Size, for any series length", () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ width: 240 } as DOMRect);
+    try {
+      const day = (i: number) => new Date(Date.UTC(2000, 10, 1 + i)).toISOString().slice(0, 10);
+      const crowded: number[] = [];
+      for (const n of [...Array.from({ length: 59 }, (_, i) => i + 2), 90, 180, 365, 730]) {
+        card(data({ history: Array.from({ length: n }, (_, i) => ({ date: day(i), value: String(1000 + i) })) }));
+        const xs = [...container.querySelectorAll('svg text.axis-label[text-anchor="middle"]')].map((t) => Number(t.getAttribute("x")));
+        expect(xs.length).toBeGreaterThanOrEqual(2);
+        // "Nov 23" at 12px is about 6 x 0.62 x 12 = 45 wide; centres closer than that run together.
+        if (xs.some((x, i) => i > 0 && x - xs[i - 1] < 45)) crowded.push(n);
+      }
+      expect(crowded).toEqual([]);
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("opens Investments on Holdings", () => {
     expect(portfolioHistoryCard.target(ctx(data()))).toEqual({ page: "investments", tab: "holdings" });
   });

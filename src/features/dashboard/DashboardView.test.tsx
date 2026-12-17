@@ -1506,6 +1506,7 @@ describe("Links into pages with tabs (VS-31 step 3)", () => {
     expect(p.onOpenReport).toHaveBeenLastCalledWith(target);
     const row = link("View in Investments").closest<HTMLElement>('[role="link"]')!;
     expect(row.tabIndex).toBe(0);
+    expect(row.title).toBe("Open this account on Investments");
     for (const key of ["Enter", " "]) await act(async () => { row.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); });
     expect(p.onOpenReport).toHaveBeenCalledTimes(3);
     expect(p.onOpenReport).toHaveBeenLastCalledWith(target);

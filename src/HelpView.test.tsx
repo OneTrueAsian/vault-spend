@@ -553,7 +553,7 @@ describe("HelpView sections per tab (s12)", () => {
       "Portfolio summary", "Portfolio value over time", "Holdings", "Allocation", "Target allocation", "Goal projection", "Accumulation & projection",
       "priced today", "Live prices last tried", "Prices are entered by hand.", "Accounts without holdings aren't included.",
       "five largest", "No targets set.", "Set your figures in the Growth calculator.", "today's dollars", "Full detail",
-      "View in Investments",
+      "View in Investments", "compares each kind's share now against the target", "Live prices haven't been tried yet.",
     ]) expect(text, words).toContain(words);
     // Allocation's own link is gone: it reads Open full report like the rest.
     expect(text).not.toContain("View Investments");

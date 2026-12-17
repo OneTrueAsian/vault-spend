@@ -146,7 +146,7 @@ export function InvestmentWidget({ accountName, accountHoldings, onOpen }: { acc
           e.preventDefault();
           onOpen();
         }}
-        title="Go to the Investments tab"
+        title="Open this account on Investments"
       >
         <span className="category-link">View in Investments →</span>
       </div>

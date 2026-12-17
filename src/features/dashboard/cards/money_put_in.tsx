@@ -34,7 +34,7 @@ function MoneyPutIn({ ctx, detail }: { ctx: CardContext; detail: CardDetail }) {
   const notes = (
     <>
       <p className="modal-message-secondary">{figures.note}</p>
-      <p className="field-hint">Projected figures use each account's saved plan.</p>
+      {figures.projected !== null && <p className="field-hint">Projected figures use each account's saved plan.</p>}
     </>
   );
 
@@ -84,14 +84,7 @@ function MoneyPutIn({ ctx, detail }: { ctx: CardContext; detail: CardDetail }) {
                 <td className={amountClass(figures.growth)}>{signed(figures.growth)}</td>
                 <td className="amount-col">{money(figures.monthly)}</td>
                 <td className="amount-col">
-                  {figures.projected !== null ? (
-                    <>
-                      {money(figures.projected)}
-                      <span className="account-col money-in-caption">{figures.caption}</span>
-                    </>
-                  ) : (
-                    <span className="account-col">—</span>
-                  )}
+                  {figures.projected !== null ? money(figures.projected) : <span className="account-col">—</span>}
                 </td>
               </tr>
             </tfoot>

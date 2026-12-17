@@ -66,7 +66,8 @@ describe("money_put_in card (VS-120)", () => {
       expect(note!.includes("today's dollars at 3%/yr")).toBe(todays === "1");
 
       await card("full");
-      expect(table()).toEqual(page);
+      // The card's total leaves the caption off: the note below the table says the same, and the column has no room for it.
+      expect(table()).toEqual(page.map((row, i) => (i === page.length - 1 ? [...row.slice(0, 5), row[5]!.replace(caption!, "")] : row)));
       expect(container.textContent).toContain(note);
       expect(container.querySelector("button, a, input")).toBeNull();
 
@@ -107,6 +108,14 @@ describe("money_put_in card (VS-120)", () => {
     await card("summary", data({ moneyPutIn: { accumulations: [accumulation(2, "1000.00", null)], inflationPct: "3" } }));
     expect(tiles()[4]).toEqual(["—", "Projected"]);
     expect(container.textContent).toContain("Set a withdraw date on an account's Details page to see a projection.");
+  });
+
+  it("mentions the saved plans only when something is projected", async () => {
+    const nothing = data({ moneyPutIn: { accumulations: [accumulation(2, "1000.00", null)], inflationPct: "3" } });
+    for (const detail of ["summary", "full"] as const) {
+      await show(moneyPutInCard.render(ctx(nothing), detail));
+      expect(container.textContent).not.toContain("Projected figures use each account's saved plan.");
+    }
   });
 
   it("says each state in words", async () => {

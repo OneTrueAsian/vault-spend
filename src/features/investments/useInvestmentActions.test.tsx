@@ -26,6 +26,7 @@ const snapshot = (writes: number) => ({
 let writes: number;
 let failWrite: boolean;
 let failSnapshot: boolean;
+let holdingsSuperseded: boolean;
 const setStatus = vi.fn();
 let root: Root;
 let data: ReturnType<typeof useTransactionData>;
@@ -35,8 +36,9 @@ function Probe() {
   data = useTransactionData();
   const { call } = useApplicationCalls(data.call);
   actions = useInvestmentActions({
+    refreshHoldings: async () => { if (holdingsSuperseded) throw { code: "superseded", message: "A newer data load replaced this request." }; },
     invoke: call, rereadAccounts: data.refreshAfterPending, setStatus,
-    refreshLivePriceSettings: async () => {}, refreshHoldings: async () => {}, refreshAssets: async () => {},
+    refreshLivePriceSettings: async () => {}, refreshAssets: async () => {},
   });
   return null;
 }
@@ -49,6 +51,7 @@ beforeEach(async () => {
   writes = 0;
   failWrite = false;
   failSnapshot = false;
+  holdingsSuperseded = false;
   vi.mocked(native).mockImplementation(async (command) => {
     if (command === "get_transaction_context") return context;
     if (command === "get_transaction_snapshot_compact") {
@@ -80,6 +83,20 @@ describe.each(changes)("after %s", (command, run) => {
     expect(balance()).toBe("101");
   });
 
+  it("shows no error when only the account re-read fails", async () => {
+    failSnapshot = true;
+    await act(async () => { await run(); });
+    expect(setStatus.mock.calls.map(([text]) => text)).not.toContain("Fixture read failure");
+    // A price refresh still reports what it did.
+    expect(setStatus).toHaveBeenCalledTimes(command === "refresh_live_prices" ? 1 : 0);
+  });
+
+  it.runIf(command !== "refresh_live_prices")("shows no error when a newer load replaced the holdings read", async () => {
+    holdingsSuperseded = true;
+    await act(async () => { await run(); });
+    expect(setStatus).not.toHaveBeenCalled();
+  });
+
   it("does not read them again when the change fails", async () => {
     failWrite = true;
     await act(async () => { await run(); });
@@ -88,10 +105,11 @@ describe.each(changes)("after %s", (command, run) => {
   });
 });
 
-it("reports an account read that fails", async () => {
+it("leaves an account read that fails to the read state's own banner", async () => {
   failSnapshot = true;
   await act(async () => { await actions.handleUpdateHoldingPrice(1, "11"); });
-  expect(setStatus).toHaveBeenCalledWith("Fixture read failure");
+  expect(data.error?.message).toBe("Fixture read failure");
+  expect(setStatus).not.toHaveBeenCalled();
 });
 
 it("lets a read that was already running finish, then reads the accounts again", async () => {

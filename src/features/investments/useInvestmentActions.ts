@@ -14,8 +14,10 @@ export function useInvestmentActions({ invoke, refreshLivePriceSettings, setStat
    * Must not replace a read someone else is awaiting. */
   rereadAccounts: () => Promise<unknown>;
 }) {
-  // A read that a newer one replaced is not a failure; the newer one brings the balances.
-  const refreshAccounts = () => publishRead(rereadAccounts, () => {});
+  // A read that a newer one replaced is not a failure; the newer one brings the balances. Any other failure of this
+  // re-read is left to the read state's own banner: the write before it succeeded.
+  const refreshAccounts = () => publishRead(rereadAccounts, () => {}).catch(() => {});
+  const rereadHoldings = () => publishRead(refreshHoldings, () => {});
 
   async function handleSetLivePriceApiKey(provider: LivePriceProviderId, apiKey: string | null) {
     try {
@@ -56,7 +58,7 @@ export function useInvestmentActions({ invoke, refreshLivePriceSettings, setStat
   ) {
     try {
       await invoke("create_holding", { accountId, symbol, name, shares, price, costBasis, assetClass });
-      await Promise.all([refreshHoldings(), refreshAccounts()]);
+      await Promise.all([rereadHoldings(), refreshAccounts()]);
     } catch (e) {
       setStatus(errorMessage(e));
     }
@@ -65,7 +67,7 @@ export function useInvestmentActions({ invoke, refreshLivePriceSettings, setStat
   async function handleUpdateHoldingPrice(id: number, price: string) {
     try {
       await invoke("update_holding_price", { id, price });
-      await Promise.all([refreshHoldings(), refreshAccounts()]);
+      await Promise.all([rereadHoldings(), refreshAccounts()]);
     } catch (e) {
       setStatus(errorMessage(e));
     }
@@ -86,7 +88,7 @@ export function useInvestmentActions({ invoke, refreshLivePriceSettings, setStat
   async function handleDeleteHolding(id: number) {
     try {
       await invoke("delete_holding", { id });
-      await Promise.all([refreshHoldings(), refreshAccounts()]);
+      await Promise.all([rereadHoldings(), refreshAccounts()]);
     } catch (e) {
       setStatus(errorMessage(e));
     }
