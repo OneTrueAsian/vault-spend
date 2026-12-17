@@ -2931,6 +2931,8 @@ function App({
               <BucketsView
                 onOpenHelp={openHelpFor}
                 avgMonthlySpend={avgMonthlySpend}
+                layoutWidgets={layoutWidgets}
+                onPinWidget={(id) => addWidgetToDashboard(id, true)}
                 buckets={buckets}
                 accounts={accounts}
                 familyMembers={familyMembers}

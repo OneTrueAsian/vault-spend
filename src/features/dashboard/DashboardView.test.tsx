@@ -53,7 +53,8 @@ import { installDragStubs, stubCardRects, stubWindowWidth } from "../../testSupp
 import { startPrivacyMask } from "../../shared/lib/privacy";
 import * as vendor from "../../askVault/common/vendor";
 import { DEFAULT_LAYOUT, LAYOUT_PRESETS, WIDGET_CATALOG, type WidgetId } from "../../shared/lib/dashboardLayout";
-import type { Account, Transaction } from "../../shared/lib/types";
+import type { Account, Recurring, Transaction } from "../../shared/lib/types";
+import { formatAmount, formatDisplayDate } from "../../shared/lib/format";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -2021,5 +2022,62 @@ describe("12-column grid and card sizes (VS-115)", () => {
     }));
     act(() => card("stat_cash").querySelector("button")!.click());
     expect(gridItems()).toEqual(["stat_cash", "account:1", "note", "panel", "insights"]);
+  });
+});
+
+describe("Upcoming bills card (VS-121)", () => {
+  const card = () => container.querySelector<HTMLElement>('[data-widget-id="upcoming_bills"] .card')!;
+  const item = (id: number, merchant: string, amount: string, next_date: string): Recurring => ({
+    id, merchant, category: null, amount, cadence: "monthly", anchor_date: next_date, next_date,
+    account_id: null, account_name: null, member_id: null, member_name: null, status: "keep",
+  });
+  const bill = item(1, "Landlord", "-1500.00", "2026-12-01");
+  // Out of order, and one more than the card lists.
+  const incomes = [6, 1, 5, 2, 4, 3].map((n) => item(10 + n, `Pay ${n}`, `${n}00.00`, `2026-12-0${n}`));
+  const rows = () => [...card().querySelectorAll("[data-coming-in] .suggested-row .account-name-cell")].map((e) => e.textContent);
+  const full = (recurring: Recurring[], over: Partial<Props> = {}) =>
+    render(props({ layoutWidgets: ["upcoming_bills"], cardDetails: { upcoming_bills: "full" }, recurring, ...over }));
+
+  it("keeps the Summary as it was, with the link at the foot", async () => {
+    const onOpenReport = vi.fn();
+    await render(props({ layoutWidgets: ["upcoming_bills"], recurring: [bill, ...incomes], onOpenReport }));
+    expect(card().querySelectorAll(".suggested-row")).toHaveLength(1);
+    expect(card().querySelector("[data-coming-in]")).toBeNull();
+    expect(card().textContent).toBe(`Upcoming billsLandlord${formatDisplayDate(bill.next_date)}${formatAmount(bill.amount)}Open full report →`);
+    act(() => card().querySelector<HTMLElement>(".open-full-report")!.click());
+    expect(onOpenReport).toHaveBeenCalledWith({ page: "recurring" });
+  });
+
+  it("adds the next 5 income items under Coming in at Full detail", async () => {
+    const onOpenRecurring = vi.fn();
+    await full([bill, ...incomes], { onOpenRecurring });
+    expect(card().querySelector("[data-coming-in]")!.textContent).toContain("Coming in");
+    expect(rows()).toEqual(["Pay 1", "Pay 2", "Pay 3", "Pay 4", "Pay 5"]);
+    expect(card().querySelector("[data-coming-in]")!.textContent).toContain(formatAmount("100.00"));
+    expect(card().querySelectorAll(".reports-section-title")).toHaveLength(1);
+    act(() => card().querySelector<HTMLElement>("[data-coming-in] .suggested-row")!.click());
+    expect(onOpenRecurring).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves Coming in out when there is no income", async () => {
+    await full([bill]);
+    expect(card().querySelector("[data-coming-in]")).toBeNull();
+    expect(card().textContent).not.toContain("Coming in");
+  });
+
+  it("still lists income when there are no bills", async () => {
+    await full([incomes[0]]);
+    expect(card().textContent).toContain("Nothing due soon.");
+    expect(rows()).toEqual(["Pay 6"]);
+  });
+
+  it("hides the Coming in amounts with the rest", async () => {
+    await full([bill, ...incomes]);
+    const stop = startPrivacyMask(container);
+    try {
+      expect(card().textContent).not.toMatch(/\$\s?\d/);
+    } finally {
+      stop();
+    }
   });
 });

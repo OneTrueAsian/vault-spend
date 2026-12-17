@@ -15,6 +15,7 @@ const invokeMock = vi.hoisted(() =>
 vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
 
 import { DashboardView } from "./DashboardView";
+import { BucketsView } from "../budgets/BucketsView";
 import { startPrivacyMask } from "../../shared/lib/privacy";
 import type { Bucket, Recurring, Transaction } from "../../shared/lib/types";
 import type { WidgetId } from "../../shared/lib/dashboardLayout";
@@ -321,5 +322,73 @@ describe("Recent transactions placement", () => {
     const goals = container.querySelector('.dashboard-grid > [data-widget-id="goals_overview"]')!;
     await act(async () => goals.querySelector<HTMLButtonElement>('[aria-label="Remove widget"]')!.click());
     expect(onSetLayoutWidgets).toHaveBeenCalledWith(["runway", "recent_transactions"]);
+  });
+});
+
+describe("Savings goals at Full detail (VS-121)", () => {
+  const layout: WidgetId[] = ["goals_overview"];
+  const full = (buckets: Bucket[], over: Partial<Props> = {}) =>
+    render(props({ layoutWidgets: layout, cardDetails: { goals_overview: "full" }, buckets, ...over }));
+  const line = (name: string) => goalsCard().querySelector(`[data-goal-${name}]`)?.textContent ?? null;
+  const holiday = goal({ id: 1, name: "Holiday", target_date: "2027-03-15", account_id: 9, account_name: "Old savings", member_id: 2, member_name: "Sam", tracks_account: true });
+
+  it("keeps the Summary as it was, with the link at the foot", async () => {
+    const onOpenReport = vi.fn();
+    await render(props({ layoutWidgets: layout, buckets: [holiday], onOpenReport }));
+    expect(goalsCard().textContent).toBe("Savings goalsAll goalsHoliday$250 of $1,000Open full report →");
+    await act(async () => goalsCard().querySelector<HTMLElement>(".open-full-report")!.click());
+    expect(onOpenReport).toHaveBeenCalledWith({ page: "goals" });
+  });
+
+  it("adds what is needed a month, rounded up, days left and the linked account and person", async () => {
+    await full([holiday]);
+    expect(line("needs")).toBe("needs $188 a month");
+    expect(line("days")).toBe("120 days left");
+    // The account is not in `accounts` (renamed or hidden): the goal's own copy of the name is what shows.
+    expect(line("linked")).toBe("Follows the Old savings balance · Sam");
+  });
+
+  it("has no extra lines for a goal with no date and no link, as when the linked account was deleted", async () => {
+    await full([goal({ id: 1, name: "Holiday", account_id: null, account_name: null })]);
+    expect(line("needs")).toBeNull();
+    expect(line("days")).toBeNull();
+    expect(line("linked")).toBeNull();
+  });
+
+  it("has no needed amount without a target or once reached, but still counts the days", async () => {
+    await full([goal({ id: 1, name: "Rainy day", target_amount: null, target_date: "2027-03-15" })]);
+    expect(line("needs")).toBeNull();
+    expect(line("days")).toBe("120 days left");
+    await full([goal({ id: 2, name: "Car", saved_amount: "1000.00", target_date: "2027-03-15" })]);
+    expect(line("needs")).toBeNull();
+  });
+
+  it("masks the needed amount when amounts are hidden", async () => {
+    await full([holiday]);
+    const stop = startPrivacyMask(container);
+    try {
+      expect(line("needs")).toContain("••••");
+      expect(goalsCard().textContent).not.toMatch(/\$\s?\d/);
+    } finally {
+      stop();
+    }
+    noAmountInAttributes(goalsCard());
+  });
+
+  it("shows the same figures as the Goals page", async () => {
+    await full([holiday]);
+    const pageHost = document.body.appendChild(document.createElement("div"));
+    const pageRoot = createRoot(pageHost);
+    act(() =>
+      pageRoot.render(
+        <BucketsView buckets={[holiday]} accounts={[]} familyMembers={[]} layoutWidgets={[]} onPinWidget={vi.fn()} onCreateBucket={vi.fn()} onUpdateBucketDetails={vi.fn()} onAddContribution={vi.fn()} onDeleteBucket={vi.fn()} />,
+      ),
+    );
+    const page = pageHost.querySelector(".bucket-card")!;
+    expect(page.querySelector("[data-goal-needs]")!.textContent).toBe("needs $188/mo");
+    expect(page.textContent).toContain(line("days")!);
+    expect(page.textContent).toContain(line("linked")!);
+    act(() => pageRoot.unmount());
+    pageHost.remove();
   });
 });

@@ -6,7 +6,7 @@ import { WATCH_KIND_LABEL, type WatchTarget, type WatchTotals } from "./watchlis
 import { formatAmount } from "../../shared/lib/format";
 import { groupOf, netWorthContribution, owedAmount } from "../../shared/lib/accountGroups";
 import { sumMoney } from "../../shared/lib/money";
-import { daysLeft } from "../budgets/BucketsView";
+import { daysLeft } from "../../shared/lib/goalFigures";
 import type { Account, Bucket, Holding } from "../../shared/lib/types";
 
 export function AccountWidget({ account, onOpenAccounts }: { account: Account; onOpenAccounts: () => void }) {

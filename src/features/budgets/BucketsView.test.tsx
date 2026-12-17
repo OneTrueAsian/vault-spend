@@ -54,6 +54,8 @@ function render(over: Partial<ComponentProps<typeof BucketsView>> = {}) {
     onUpdateBucketDetails: vi.fn(),
     onAddContribution: vi.fn(),
     onDeleteBucket: vi.fn(),
+    layoutWidgets: [],
+    onPinWidget: vi.fn(),
     ...over,
   };
   act(() => root.render(<BucketsView {...props} />));
@@ -287,5 +289,22 @@ describe("BucketsView goal name says what is missing (VS-68)", () => {
     type(nameInput()!, "Holiday");
     expect(note()).toBeNull();
     expect(button("Create")!.disabled).toBe(false);
+  });
+});
+
+describe("BucketsView Pin to Dashboard (VS-121)", () => {
+  const pin = () => container.querySelector("[data-goals-pin]")!;
+
+  it.each([["with goals", [bucket()]], ["with no goals yet", []]])("pins the Savings goals card %s", (_, buckets) => {
+    const props = render({ buckets });
+    expect(pin().textContent).toBe("Savings goalsPin to Dashboard");
+    expect(pin().closest(".no-print")).not.toBeNull();
+    click(pin().querySelector("button")!);
+    expect(props.onPinWidget).toHaveBeenCalledWith("goals_overview");
+  });
+
+  it("shows Pinned once the card is on the Dashboard", () => {
+    render({ buckets: [bucket()], layoutWidgets: ["goals_overview"] });
+    expect(pin().textContent).toBe("Savings goalsPinned ✓");
   });
 });

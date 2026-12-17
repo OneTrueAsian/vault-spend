@@ -26,6 +26,8 @@ import { LineChart, ProgressRing, Sparkline, fmtMoneyShort } from "../../shared/
 import { CategoryBars, type CategoryBarRow } from "../../shared/ui/CategoryBars";
 import { StatDetailPanel } from "../../shared/ui/StatDetailPanel";
 import { formatAmount, formatDisplayDate, toLocalIsoDate } from "../../shared/lib/format";
+import { goalPlan } from "../../shared/lib/goalPlan";
+import { daysLeft, linkedLabel } from "../../shared/lib/goalFigures";
 import { groupOf, isOverdrawn, netWorthContribution } from "../../shared/lib/accountGroups";
 import {
   cardWidth,
@@ -525,6 +527,16 @@ export function DashboardView({
     [recurring],
   );
 
+  // The "Upcoming bills" card's "Coming in" list, shown at Full detail.
+  const comingIn = useMemo(
+    () =>
+      recurring
+        .filter((r) => parseFloat(r.amount) > 0)
+        .sort((a, b) => (a.next_date < b.next_date ? -1 : 1))
+        .slice(0, 5),
+    [recurring],
+  );
+
   // Sorts the *entire* transaction list just to take the top 8 — the most
   // expensive of this file's derived values for a multi-year history, and
   // one with no dependency on which widgets are even on the layout, so
@@ -906,6 +918,24 @@ export function DashboardView({
         ) : (
           <p className="empty-state">Nothing due soon.</p>
         )}
+        {cardDetail("upcoming_bills", cardDetails ?? {}) === "full" && comingIn.length > 0 && (
+          <div data-coming-in>
+            <p className="account-col"><b>Coming in</b></p>
+            {comingIn.map((r) => (
+              <div className="suggested-row clickable-row" key={r.id} onClick={onOpenRecurring} title="Go to the Recurring tab">
+                <span className="row-icon-badge">
+                  <CategoryIcon category={r.category} iconKey={r.category ? categoryIconMap[r.category] : null} />
+                </span>
+                <div className="suggested-info">
+                  <div className="account-name-cell" style={{ overflowWrap: "anywhere" }}>{r.merchant}</div>
+                  <span className="account-col">{formatDisplayDate(r.next_date)}</span>
+                </div>
+                <span className="suggested-amt">{formatAmount(r.amount)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        <OpenFullReport target={{ page: "recurring" }} onOpen={onOpenReport} />
       </div>
     ),
 
@@ -954,6 +984,9 @@ export function DashboardView({
               const saved = parseFloat(b.saved_amount);
               const target = b.target_amount ? parseFloat(b.target_amount) : null;
               const pct = target && target > 0 ? Math.min(100, Math.max(0, (saved / target) * 100)) : null;
+              const full = cardDetail("goals_overview", cardDetails ?? {}) === "full";
+              const needs = full && b.target_date ? goalPlan(b, new Date()).needsPerMonth : null;
+              const linked = full ? linkedLabel(b) : null;
               return (
                 <li key={b.id} className="dashboard-goal">
                   <span className="dashboard-goal-icon" style={b.color ? { color: "white", background: `linear-gradient(135deg, color-mix(in srgb, ${b.color} 65%, black), ${b.color})` } : undefined}>
@@ -971,6 +1004,9 @@ export function DashboardView({
                         <div className="progress-fill" style={{ width: `${pct}%`, background: b.color ?? undefined }} />
                       </div>
                     )}
+                    {needs !== null && <span className="account-col" data-goal-needs>{`needs $${Math.ceil(needs).toLocaleString("en-US")} a month`}</span>}
+                    {full && b.target_date && <span className="account-col" data-goal-days>{`${daysLeft(b.target_date)} days left`}</span>}
+                    {linked && <span className="account-col" data-goal-linked style={{ overflowWrap: "anywhere" }}>{linked}</span>}
                   </div>
                 </li>
               );
@@ -984,6 +1020,7 @@ export function DashboardView({
             </button>
           </>
         )}
+        <OpenFullReport target={{ page: "goals" }} onOpen={onOpenReport} />
       </div>
     ),
   };

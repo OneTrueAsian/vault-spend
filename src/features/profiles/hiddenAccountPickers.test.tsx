@@ -121,7 +121,7 @@ describe("goals", () => {
   });
   const show = (buckets: Bucket[]) =>
     act(() =>
-      root.render(<BucketsView buckets={buckets} accounts={ACCOUNTS} familyMembers={[]} onCreateBucket={vi.fn()} onUpdateBucketDetails={vi.fn()} onAddContribution={vi.fn()} onDeleteBucket={vi.fn()} />),
+      root.render(<BucketsView buckets={buckets} accounts={ACCOUNTS} familyMembers={[]} onCreateBucket={vi.fn()} onUpdateBucketDetails={vi.fn()} onAddContribution={vi.fn()} onDeleteBucket={vi.fn()} layoutWidgets={[]} onPinWidget={vi.fn()} />),
     );
   const press = (text: string) => act(() => [...document.querySelectorAll("button")].find((b) => b.textContent?.trim().startsWith(text))!.click());
 
