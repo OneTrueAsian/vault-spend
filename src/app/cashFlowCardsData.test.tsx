@@ -40,7 +40,7 @@ describe("debtPlanArgs", () => {
     const saved = choices({ 2: " 25 ", 3: "50" }, "  ");
     const invoke = vi.fn().mockResolvedValue(null);
     function Page() {
-      const actions = useAccountActions({ invoke, refresh: vi.fn(), setStatus: vi.fn(), accounts });
+      const actions = useAccountActions({ invoke, refresh: vi.fn(), refreshHoldings: vi.fn(), setStatus: vi.fn(), accounts });
       return (
         <DebtPayoffPlannerSection accounts={accounts} choices={saved} onChangeChoices={() => {}} onCalculateDebtPayoff={actions.handleCalculateDebtPayoff}
           onSetAccountInterestRate={() => {}} onSetAccountExcludedFromDebtPayoff={() => {}} layoutWidgets={[]} onPinWidget={() => {}} />

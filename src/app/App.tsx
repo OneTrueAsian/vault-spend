@@ -1713,7 +1713,7 @@ function App({
     // The housekeeping already ran before this page mounted, so the reads below
     // don't have to wait for it.
     showMaintenanceSummary().catch((e) => setStatus(errorMessage(e)));
-    observeRead(refresh, (e) => setStatus(errorMessage(e)));
+    refresh().catch((e) => setStatus(errorMessage(e)));
     refreshBuckets().catch((e) => setStatus(errorMessage(e)));
     refreshRecurring().catch((e) => setStatus(errorMessage(e)));
     refreshRecurringTotals().catch((e) => setStatus(errorMessage(e)));
@@ -2105,9 +2105,9 @@ function App({
 
   const { handleSetApplyToDebtEnabled, handleSetSplitPurchasesEnabled, handleSetEnvelopeCapsEnabled, handleSetRolloverEnabled, handleSetSafeToSpendEnabled, handleSetAutoLinkTransfers, handleSetBudgetExclusionEnabled } = useFeatureToggleActions({ invoke, refreshAppSettings, setStatus, refreshBudgetMonthActuals, budgetYear, budgetMonthNum, setSafeToSpendForecast, refresh });
 
-  const { handleSetStartingBalance, handleSetBalanceOverride, handleUpdateAccountType, handleSetAccountIcon, handleSetAccountHidden, handleDeleteAccount, handleSetAccountDetails, handleSetAccountInterestRate, handleSetAccountExcludedFromDebtPayoff, handleCalculateDebtPayoff, handleSetAccountMember } = useAccountActions({ invoke, refresh, setStatus, accounts });
+  const { handleSetStartingBalance, handleSetBalanceOverride, handleUpdateAccountType, handleSetAccountIcon, handleSetAccountHidden, handleDeleteAccount, handleSetAccountDetails, handleSetAccountInterestRate, handleSetAccountExcludedFromDebtPayoff, handleCalculateDebtPayoff, handleSetAccountMember } = useAccountActions({ invoke, refresh, refreshHoldings, setStatus, accounts });
 
-  const { handleSetLivePriceApiKey, handleRefreshLivePrices, handleFetchLiveQuote, handleCreateHolding, handleUpdateHoldingPrice, handleSetAllocationTargets, handleDeleteHolding, handleCreateAsset, handleUpdateAssetValue, handleSetAssetMember, handleDeleteAsset } = useInvestmentActions({ invoke, refreshLivePriceSettings, setStatus, refreshHoldings, refreshAssets, refresh });
+  const { handleSetLivePriceApiKey, handleRefreshLivePrices, handleFetchLiveQuote, handleCreateHolding, handleUpdateHoldingPrice, handleSetAllocationTargets, handleDeleteHolding, handleCreateAsset, handleUpdateAssetValue, handleSetAssetMember, handleDeleteAsset } = useInvestmentActions({ invoke, refreshLivePriceSettings, setStatus, refreshHoldings, refreshAssets, rereadAccounts: transactionData.refreshAfterPending });
 
   async function handleNewAccount(): Promise<number | null> {
     const result = await askNewAccount();

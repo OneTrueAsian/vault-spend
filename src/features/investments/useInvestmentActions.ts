@@ -4,17 +4,18 @@ import { errorMessage } from "../../shared/lib/errorMessage";
 import { publishRead } from "../../shared/native/observeRead";
 import { summarizeLivePriceRefresh } from "./livePriceStatus";
 
-export function useInvestmentActions({ invoke, refreshLivePriceSettings, setStatus, refreshHoldings, refreshAssets, refresh }: {
+export function useInvestmentActions({ invoke, refreshLivePriceSettings, setStatus, refreshHoldings, refreshAssets, rereadAccounts }: {
   invoke: <T>(command: string, args?: Record<string, unknown> | undefined) => Promise<T>;
   refreshLivePriceSettings: () => Promise<void>;
   setStatus: (text: string, kind?: StatusKind) => void;
   refreshHoldings: () => Promise<void>;
   refreshAssets: () => Promise<void>;
-  /** Reads the accounts again: an investment account's balance is the value of its holdings. */
-  refresh: () => Promise<unknown>;
+  /** Reads the accounts again: an investment account's balance is the value of its holdings.
+   * Must not replace a read someone else is awaiting. */
+  rereadAccounts: () => Promise<unknown>;
 }) {
   // A read that a newer one replaced is not a failure; the newer one brings the balances.
-  const refreshAccounts = () => publishRead(refresh, () => {});
+  const refreshAccounts = () => publishRead(rereadAccounts, () => {});
 
   async function handleSetLivePriceApiKey(provider: LivePriceProviderId, apiKey: string | null) {
     try {

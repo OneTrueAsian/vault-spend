@@ -35,7 +35,7 @@ function Probe() {
   data = useTransactionData();
   const { call } = useApplicationCalls(data.call);
   actions = useInvestmentActions({
-    invoke: call, refresh: data.refresh, setStatus,
+    invoke: call, rereadAccounts: data.refreshAfterPending, setStatus,
     refreshLivePriceSettings: async () => {}, refreshHoldings: async () => {}, refreshAssets: async () => {},
   });
   return null;
@@ -92,6 +92,28 @@ it("reports an account read that fails", async () => {
   failSnapshot = true;
   await act(async () => { await actions.handleUpdateHoldingPrice(1, "11"); });
   expect(setStatus).toHaveBeenCalledWith("Fixture read failure");
+});
+
+it("lets a read that was already running finish, then reads the accounts again", async () => {
+  const reply = vi.mocked(native).getMockImplementation()!;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  vi.mocked(native).mockImplementationOnce(async () => { await held; return snapshot(0); });
+  let mine!: Promise<unknown>, changing!: Promise<void>;
+  act(() => { mine = data.refresh(); });
+  await act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); });
+  act(() => { changing = actions.handleRefreshLivePrices(); });
+  await act(async () => { for (let i = 0; i < 50; i++) await Promise.resolve(); });
+  expect(native).toHaveBeenCalledWith("refresh_live_prices", expect.anything());
+  expect(snapshotReads()).toBe(2);
+  vi.mocked(native).mockImplementation(reply);
+  await act(async () => {
+    release();
+    await expect(mine).resolves.toMatchObject({ revision: { local: 0 } });
+    await changing;
+  });
+  expect(snapshotReads()).toBe(3);
+  expect(balance()).toBe("101");
 });
 
 it("says nothing when a newer read replaces the one it asked for", async () => {
