@@ -18,6 +18,7 @@ import type { BudgetSnapshot, ReportSnapshot } from "../shared/native/financialC
 import { comparisonsFromResponse } from "./comparisonsState";
 import type { CashFlowCardsData, InvestmentCardsData } from "../features/dashboard/cards/types";
 import { useMoneyPutIn } from "./investmentCardsData";
+import { useHouseholdMonth } from "./householdCardsData";
 import { debtPlanArgs, debtPlanKey, useKeyedRead, valueFor } from "./cashFlowCardsData";
 import { cashFlowNeeds, comparisonsNeeded, investmentFocusAccount, recurringInitialView, reportsInitialPreset, resetsBudgetMonth, snapshotNeeded, startTabsFor, tabForPage, type DashboardReturn, type PageStartTab } from "./dashboardReturn";
 import { BackToDashboardBar } from "../features/reports/BackToDashboardBar";
@@ -1563,6 +1564,8 @@ function App({
     livePrices: livePriceSettings && { enabled: livePriceSettings.enabled, lastTried: livePriceSettings.last_refreshed_at },
     ...moneyPutIn,
   };
+  // VS-121: the Household cards are about today's month, not the one Budget and Household are showing.
+  const householdMonth = useHouseholdMonth(cardsReady, layoutWidgets, dependentRevision, new Date());
   const relatedErrors = bannerErrors(applicationCalls.errors);
   const comparisonsGeneration = useGeneration();
   const [comparisonsFailed, setComparisonsFailed] = useState(false);
@@ -2492,6 +2495,7 @@ function App({
                 categoryIconMap={categoryIconMap}
                 cashFlowCards={savedChoices === "loading" ? undefined : cashFlowCards}
                 investmentCards={savedChoices === "loading" ? undefined : investmentCards}
+                household={householdMonth}
                 reportsPreset={reportSelections.reportsPreset}
                 reportSnapshot={dashboardReportSnapshot}
                 reportSnapshotLoading={dashboardReportLoading}

@@ -77,6 +77,11 @@ export function investmentNeeds(widgets: readonly WidgetId[]): { moneyPutIn: boo
   return { moneyPutIn: widgets.includes("money_put_in") };
 }
 
+/** Which of the current month's household figures the layout's cards need read (VS-121). */
+export function householdNeeds(widgets: readonly WidgetId[]): { memberBudget: boolean } {
+  return { memberBudget: widgets.includes("household_budget") };
+}
+
 /** True when the layout holds a comparison card. */
 export function comparisonsNeeded(widgets: readonly WidgetId[]): boolean {
   return widgets.some((id) => id.startsWith("comparison_"));

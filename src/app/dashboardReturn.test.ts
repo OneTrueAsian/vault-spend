@@ -1,7 +1,7 @@
 // VS-118: the pure helpers behind "Open full report" from a Dashboard card and the way back.
 import { describe, expect, it } from "vitest";
 import type { WidgetId } from "../shared/lib/dashboardLayout";
-import { cashFlowNeeds, comparisonsNeeded, investmentFocusAccount, investmentNeeds, recurringInitialView, reportsInitialPreset, resetsBudgetMonth, snapshotNeeded, startTabsFor, tabForPage } from "./dashboardReturn";
+import { cashFlowNeeds, comparisonsNeeded, householdNeeds, investmentFocusAccount, investmentNeeds, recurringInitialView, reportsInitialPreset, resetsBudgetMonth, snapshotNeeded, startTabsFor, tabForPage } from "./dashboardReturn";
 
 describe("investmentNeeds (VS-120)", () => {
   it("asks for the money-put-in figures only for that card", () => {
@@ -9,6 +9,14 @@ describe("investmentNeeds (VS-120)", () => {
     const others: WidgetId[] = ["portfolio_summary", "portfolio_history", "holdings", "allocation", "target_allocation", "goal_projection", "investment:money_put_in"];
     expect(investmentNeeds(others)).toEqual({ moneyPutIn: false });
     expect(investmentNeeds([])).toEqual({ moneyPutIn: false });
+  });
+});
+
+describe("householdNeeds (VS-121)", () => {
+  it("asks for the member budget only for that card", () => {
+    expect(householdNeeds(["stat_net_worth", "household_budget"])).toEqual({ memberBudget: true });
+    expect(householdNeeds(["household_spending", "month_budget", "budget_plan"])).toEqual({ memberBudget: false });
+    expect(householdNeeds([])).toEqual({ memberBudget: false });
   });
 });
 

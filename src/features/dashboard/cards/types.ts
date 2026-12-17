@@ -3,7 +3,7 @@ import type { CardDetail, FixedWidgetId } from "../../../shared/lib/dashboardLay
 import type { RangePreset } from "../../../shared/lib/reportRange";
 import type { ReportSnapshot } from "../../../shared/native/financialContracts";
 import type { ReportSelections } from "../../../shared/lib/reportSelections";
-import type { Recurring, RecurringTotals, ReportBudgetLine } from "../../../shared/lib/types";
+import type { MemberBudgetActual, Recurring, RecurringTotals, ReportBudgetLine } from "../../../shared/lib/types";
 import type { AllocationTarget, BillAwareForecast, CashFlow, CategoryAmount, DebtPayoffPlan, Holding, InvestmentAccumulation, PortfolioPoint, YoyCashFlow } from "../../../shared/lib/types";
 import type { ComparisonsReport } from "../../comparisons/types";
 
@@ -74,6 +74,9 @@ export type CardContext = {
   budget?: { monthLabel: string; lines: ReportBudgetLine[] };
   /** The recurring items and the backend's totals for them, as the Recurring page has them. */
   recurring?: { items: Recurring[]; totals: RecurringTotals };
+  /** Today's month, whatever the Budget and Household pages are showing (VS-121). `memberActuals` is null until
+   * read, which happens only while the "Budget by person" card is on the Dashboard. */
+  household?: { monthLabel: string; year: number; month: number; memberActuals: MemberBudgetActual[] | null; failed: boolean };
   formatAmount: (amount: string) => string;
   onOpenReport: (target: ReportTarget) => void;
 };

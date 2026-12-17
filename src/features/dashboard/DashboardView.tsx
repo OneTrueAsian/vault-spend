@@ -195,6 +195,7 @@ export function DashboardView({
   onOpenReport = () => {},
   cashFlowCards,
   investmentCards,
+  household,
 }: {
   accounts: Account[];
   netWorthHistory: NetWorthPoint[];
@@ -308,6 +309,8 @@ export function DashboardView({
   cashFlowCards?: CashFlowCardsData;
   /** What the Investments cards are drawn from (VS-120). */
   investmentCards?: InvestmentCardsData;
+  /** Today's month for the Household cards (VS-121). */
+  household?: CardContext["household"];
 }) {
   const [expandedStat, setExpandedStat] = useState<StatKey | null>(null);
   const [selectedSpendCategory, setSelectedSpendCategory] = useState<string | null>(null);
@@ -1102,6 +1105,7 @@ export function DashboardView({
       comparisonsConfigured,
       cashFlowCards,
       investmentCards,
+      household,
       budget: report ? { monthLabel: report.month_label, lines: report.budget_actuals } : undefined,
       recurring: { items: recurring, totals: recurringTotals },
       formatAmount,
