@@ -44,6 +44,7 @@ profile) and a line here, with its test.
 | Dashboard | Goals card: Savings goals (Full detail) | H + UI | Goals with a target date and a linked account; choose Full detail in Customize to see the monthly need, days left and the link |
 | Dashboard | Accounts card: What you own and owe | H | Saved layout holds the card; cash, investments, property, cards and loans |
 | Dashboard | Accounts card: Property and valuables | H + UI | Saved layout holds the card; "Our House" and the car. To see "N more" and Full detail list more, add four more on Accounts |
+| Dashboard | Household cards: Spending by person, this month; Budget by person | H | Saved layout holds both; Alex and Jordan have spending dated on the 1st of this month in budgeted categories, so neither card is empty on any day of the month |
 | Dashboard | Transactions card: Recent transactions (Full detail: 20 rows) | H + UI | On the saved layout; far more than 20 rows. Choose Full detail in Customize to see 20 |
 | Accounts | Every account type with explained balances | H | Checking, savings, two cards, three loans, investments; balances = start + rows |
 | Accounts | Reconcile against a statement balance | H | "Statement Checking": $2,896.60 covers its first four rows |

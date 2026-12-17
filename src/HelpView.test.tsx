@@ -581,7 +581,22 @@ describe("HelpView sections per tab (s12)", () => {
       "at the foot of each of those sections",
       "foot of the More menu",
       "five most valuable", "20 rows",
-      "Budget, Recurring, Goals, Accounts and Transactions cards",
+      "Budget, Recurring, Goals, Accounts, Transactions and Household cards",
+    ]) expect(text, words).toContain(words);
+  });
+
+  it("explains the Household Dashboard cards and their Pin buttons (VS-121)", () => {
+    show();
+    const text = container.textContent ?? "";
+    for (const words of [
+      "How do I put the Household report on the Dashboard?",
+      "look under Household",
+      "Spending by person, this month", "Budget by person",
+      "at the foot of its section",
+      "once the budget has loaded",
+      "scrolls sideways",
+      "always show this month",
+      "Open full report opens the Household page on this month",
     ]) expect(text, words).toContain(words);
   });
 

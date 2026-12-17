@@ -337,6 +337,15 @@ describe.skipIf(!canBuild)("practice data covers every feature (COVERAGE.md)", (
     expect(count("SELECT 1 FROM transactions")).toBeGreaterThan(8);
   });
 
+  it("Dashboard household cards: both on the saved layout, with spending by people dated on the 1st of this month (VS-121)", () => {
+    const layout = JSON.parse(one("SELECT value FROM profile_ui_state WHERE key = 'dashboard_layout'"));
+    for (const id of ["household_spending", "household_budget"]) expect(layout, id).toContain(id);
+    const first = `${TODAY.slice(0, 7)}-01`;
+    expect(count(`SELECT 1 FROM transactions WHERE date = '${first}' AND member_id IS NOT NULL AND CAST(amount AS REAL) < 0`)).toBeGreaterThanOrEqual(2);
+    // Budgeted categories, so Budget by person has rows too.
+    expect(count(`SELECT 1 FROM transactions t JOIN budgets b ON b.category = t.category AND b.period = '${TODAY.slice(0, 7)}' WHERE t.date = '${first}' AND t.member_id IS NOT NULL AND CAST(t.amount AS REAL) < 0`)).toBeGreaterThanOrEqual(2);
+  });
+
   it("Settings: a rule", () => {
     expect(count("SELECT 1 FROM rules WHERE pattern = 'Shell Oil'")).toBe(1);
     expect(count("SELECT 1 FROM rules WHERE pattern LIKE '%Ferrywood%'")).toBe(0); // left for the rules walk-through

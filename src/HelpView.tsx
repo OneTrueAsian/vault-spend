@@ -154,6 +154,14 @@ export const TAB_HELP: TabHelp[] = [
         ],
       },
       {
+        question: "How do I put the Household report on the Dashboard?",
+        steps: [
+          <>Open the <strong>Layout</strong> menu, choose <strong>Customize</strong>, then click <strong>+ Add widget</strong> and look under <strong>Household</strong>. The Household page also has <strong>Pin to Dashboard</strong> buttons: <strong>Spending by person, this month</strong> has one at the foot of its section, and <strong>Budget by person</strong> has one at the foot of its section once the budget has loaded.</>,
+          <><strong>Spending by person, this month</strong> shows each person's spending by category, the biggest one-off cost for each, and a table of what each person earned and spent. <strong>Budget by person</strong> shows each person's share of what has been spent against the shared budget. It scrolls sideways when there are many people or the card is narrow.</>,
+          <>Both cards always show this month, even if the Household page is on another month. <strong>Open full report</strong> opens the Household page on this month, and a <strong>Back to Dashboard</strong> bar there takes you back.</>,
+        ],
+      },
+      {
         question: "How do I keep an eye on spending like coffee or takeout?",
         steps: [
           <>Open <strong>+ Add widget</strong> and, under <strong>Pin a specific item</strong>, pick a <strong>Category</strong>, <strong>Tag</strong> or <strong>Saved filter</strong>, or type a <strong>Store</strong> name as it appears in your transactions.</>,
@@ -198,7 +206,7 @@ export const TAB_HELP: TabHelp[] = [
       <>The ring shows how many months of expenses your cash and savings cover, at your average spending over the last 90 days, against a goal of 6 months.</>,
       <>The spending-so-far card, named after this month (for example <strong>Spending in March 2026 so far</strong>), shows this month's spending by category, with how it compares to the same days last month. Click <strong>Everything else</strong> to open the smaller categories, and <strong>Show fewer</strong> to close them again. Under the bars, <strong>Biggest one-off cost</strong> names the largest single purchase.</>,
       <>The <strong>Savings goals</strong> card shows every goal's progress toward its target. An <strong>Insights</strong> feed surfaces things worth a look on its own: a category on pace to go over budget, a month-over-month jump, an unusually large charge, and good news too, like a category you meaningfully cut back on.</>,
-      <>The links on cards open the matching tab. On the Reports, Cash Flow, Investments, Budget, Recurring, Goals, Accounts and Transactions cards the link reads <strong>Open full report</strong>: for example, <strong>Allocation</strong> opens Investments' <strong>Mix and targets</strong>, <strong>Top merchants</strong> opens Cash Flow's <strong>Look at one month</strong>, <strong>Debt payoff planner</strong> opens Cash Flow's <strong>Debt payoff</strong> and <strong>Net worth by person</strong> opens Reports' <strong>Tags and people</strong>.</>,
+      <>The links on cards open the matching tab. On the Reports, Cash Flow, Investments, Budget, Recurring, Goals, Accounts, Transactions and Household cards the link reads <strong>Open full report</strong>: for example, <strong>Allocation</strong> opens Investments' <strong>Mix and targets</strong>, <strong>Top merchants</strong> opens Cash Flow's <strong>Look at one month</strong>, <strong>Debt payoff planner</strong> opens Cash Flow's <strong>Debt payoff</strong> and <strong>Net worth by person</strong> opens Reports' <strong>Tags and people</strong>.</>,
       <>The <strong>Ask the Vault</strong> question box sits at the top of the page, under the title (beside <strong>Safe to spend</strong> when that is turned on and first; see FAQ), and people who are new here also see a <strong>Get started</strong> checklist.</>,
     ],
     tags: [

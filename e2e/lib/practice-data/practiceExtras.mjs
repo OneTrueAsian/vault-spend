@@ -261,7 +261,7 @@ cur.execute("INSERT OR REPLACE INTO profile_ui_state (key, value) VALUES ('dashb
     "six_months", "cash_forecast", "income_vs_expenses", "cashflow_last_year", "top_categories", "top_merchants", "debt_payoff",
     "portfolio_summary", "portfolio_history", "holdings", "allocation", "target_allocation", "goal_projection", "money_put_in",
     "budget_plan", "recurring_totals", "bill_calendar", "bill_audit",
-    "own_and_owe", "property_valuables"]),))
+    "own_and_owe", "property_valuables", "household_spending", "household_budget"]),))
 minimum_for = {"Home Mortgage": "1800", "Car Loan": "385", "Jordan's Student Loan": "310", "Visa Rewards": "150", "Target RedCard": "50", "Rewards Card": "25"}
 cur.execute("INSERT OR REPLACE INTO profile_ui_state (key, value) VALUES ('report_selections', ?)", (json.dumps({"debt": {
     "strategy": "avalanche", "extraPayment": "200",
@@ -288,4 +288,10 @@ cmp_setup = {
 }
 cur.execute("INSERT INTO comparison_setup (id, format_version, revision, payload, updated_at) VALUES (1, 2, 1, ?, ?)",
             (json.dumps(cmp_setup), today.isoformat() + "T00:00:00Z"))
+
+# VS-121: the two Household cards show this month, and the month has only begun on the 1st, so each person has spending
+# dated on the 1st (on(0, 1) is never in the future) in budgeted categories: the cards are never empty.
+ptx(checking, on(0, 1), "Corner Market", -48.20, "Groceries", member=alex)
+ptx(checking, on(0, 1), "Neighbourhood Bistro", -36.50, "Dining Out", member=jordan)
+ptx(checking, on(0, 1), "Fuel Stop", -41.00, "Gas", member=alex)
 `;
