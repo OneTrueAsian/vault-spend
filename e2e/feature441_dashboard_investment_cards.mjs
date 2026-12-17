@@ -88,7 +88,10 @@ async function readCards({ full }) {
   const c = (id, rest) => `${card(id)} ${rest}`;
   const holdings = await b().execute((s) => [...document.querySelectorAll(`${s} .holding-rows li`)].map((li) =>
     ["symbol", "account", "value", "gain"].map((part) => li.querySelector(`[data-part="${part}"]`).textContent.replace(/\s+/g, " ").trim())), card("holdings"));
+  const lines = (id) => texts(c(id, "p.modal-message-secondary"));
   return {
+    fresh: { summary: (await lines("portfolio_summary")).filter((l) => l !== LEFT_OUT), holdings: await lines("holdings") },
+    assumptions: await lines("goal_projection"),
     portfolio_summary: await texts(c("portfolio_summary", ".stat-value")),
     portfolio_history: await tableRows(c("portfolio_history", ".chart-fit .sr-only tbody tr")),
     holdings,
@@ -116,7 +119,13 @@ async function readCards({ full }) {
 
 async function checkCards(expected, when, { full = true } = {}) {
   await showDashboard();
-  const wanted = { ...expected.cards, money_put_in: full ? expected.moneyFull : expected.moneySummary };
+  const freshness = [`${expected.priced} of ${expected.count} priced today`, "Prices are entered by hand."];
+  const wanted = {
+    fresh: { summary: freshness, holdings: freshness },
+    assumptions: [`Starting balance: ${expected.portfolioValue} (your portfolio's value)`, "Added each month: $500.00", "Yearly return: 6%", "Years: 25"],
+    ...expected.cards,
+    money_put_in: full ? expected.moneyFull : expected.moneySummary,
+  };
   let actual;
   await until(async () => {
     actual = await readCards({ full });
@@ -124,12 +133,6 @@ async function checkCards(expected, when, { full = true } = {}) {
   }, `${when}: the cards should settle on the page's figures`, 20000, () => actual).catch((e) => {
     assert.deepEqual(actual, wanted, `${when}: ${e.message}`);
   });
-  const freshness = [`${expected.priced} of ${expected.count} priced today`, "Prices are entered by hand."];
-  const summaryLines = await texts(`${card("portfolio_summary")} p.modal-message-secondary`);
-  assert.deepEqual(summaryLines.filter((l) => l !== LEFT_OUT), freshness, `${when}: how fresh the summary's prices are`);
-  assert.deepEqual(await texts(`${card("holdings")} p.modal-message-secondary`), freshness, `${when}: how fresh the holdings' prices are`);
-  const assumptions = await texts(`${card("goal_projection")} p.modal-message-secondary`);
-  assert.deepEqual(assumptions, [`Starting balance: ${expected.portfolioValue} (your portfolio's value)`, "Added each month: $500.00", "Yearly return: 6%", "Years: 25"], `${when}: the goal's assumptions`);
 }
 
 /** The Investments tile against Portfolio summary: they may differ only by investment accounts with no holdings. */
@@ -149,8 +152,9 @@ async function checkTile(when) {
     };
     return cents(seen.tile) - cents(seen.summary) === otherCash && cents(seen.summary) === Math.round(seen.holdings * 100);
   }, `${when}: the Investments tile should be Portfolio summary's value plus the accounts with no holdings`, 20000, () => seen);
+  assert.equal(otherCash, 25000, `${when}: only the cash-only account has no holdings`);
   const noted = (await texts(`${card("portfolio_summary")} p.modal-message-secondary`)).includes(LEFT_OUT);
-  assert.equal(noted, without.some((a) => cents(a.current_balance) !== 0), `${when}: the left-out note is there exactly when an account with a balance has no holdings`);
+  assert.ok(noted, `${when}: Portfolio summary says an account without holdings is left out`);
   console.log(`[tile] ${when}: tile ${seen.tile}, Portfolio summary ${seen.summary}, accounts with no holdings: ${seen.without.join(", ") || "none"}`);
   return { tile: cents(seen.tile), summary: cents(seen.summary) };
 }
@@ -418,6 +422,8 @@ try {
   const settings = await uiState("dashboard_card_settings");
   for (const id of IDS) delete settings.cards[id];
   await setUiState("dashboard_card_settings", settings);
+  // The practice household's investment accounts all have holdings; this one has only cash, the case where tile and summary differ.
+  await invoke("create_account", { name: "Cash Only Brokerage", accountType: "investment", startingBalance: "250.00", institution: null, mask: null, iconKey: null });
   await b().refresh();
   await until(async () => (await exists(".dashboard-grid > [data-widget-id]")) && !(await exists(card("money_put_in"))), "the Dashboard should show without the Investments cards", 30000);
   await customize();
@@ -489,8 +495,13 @@ try {
   await checkCards(changed, "after a restart");
   await checkTile("after a restart");
 
-  // 7. Each card's link opens its tab. Money put in goes first, so the others prove a later visit lands on their own tab.
+  // 7. Each card's link opens its tab. Money put in goes first, so the others follow a visit to another tab.
   for (const id of ["money_put_in", ...IDS]) await openAndReturn(id, async (link) => (await b().$(link)).click());
+  // Opening an account from the page's Money put in table remembers that tab for the next visit; a card's link must still win.
+  await openInvestments("money-in");
+  await (await b().$("[data-acc-open]")).click();
+  await until(async () => !(await exists(panel("money-in"))), "the account's Details page should open");
+  await openAndReturn("portfolio_summary", async (link) => (await b().$(link)).click());
   await openAndReturn("target_allocation", (link) => pressEnter(link, () => selected("investments-tab-mix")));
 
   // 8. A pinned investment card opens Holdings at the LAST account.
