@@ -61,6 +61,9 @@ describe("target_allocation card (VS-120)", () => {
     expect(total).toBe("Targets add up to 90% — they should total 100%.");
     expect(rows()[0]).toEqual(["US stocks", "70.0%", "60%", "+10.0 pts over"]);
     expect(container.querySelector("input, button")).toBeNull();
+    // Coloured like the page: a total that is not 100% warns, and a missing drift is muted.
+    expect(container.querySelector("p")!.className).toBe("drift-over");
+    expect(container.querySelector("tbody tr:nth-child(3) td:last-child span")!.className).toBe("account-col");
   });
 
   it("shows each kind's share and says so when no targets are set", () => {

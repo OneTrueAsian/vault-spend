@@ -1,4 +1,4 @@
-import { allocationRows, driftStatus } from "../../investments/allocation";
+import { allocationRows, driftStatus, targetsTotal } from "../../investments/allocation";
 import { driftText, targetsSummary } from "../../investments/investmentFigures";
 import type { CardModule } from "./types";
 
@@ -18,6 +18,7 @@ export const targetAllocationCard: CardModule = {
     // Saved targets alone would draw every kind at 0%.
     if (data.holdings.length === 0) return message("No holdings yet.");
     const hasTargets = data.targets.length > 0;
+    const total = targetsTotal(data.targets);
 
     return (
       <>
@@ -38,13 +39,13 @@ export const targetAllocationCard: CardModule = {
                   <td>{r.assetClass}</td>
                   <td className="amount-col">{r.currentPct.toFixed(1)}%</td>
                   {hasTargets && <td className="amount-col">{r.targetPct === null ? "—" : `${r.targetPct}%`}</td>}
-                  {hasTargets && <td><span className={`drift-${driftStatus(r.driftPoints)}`}>{driftText(r)}</span></td>}
+                  {hasTargets && <td><span className={r.driftPoints === null ? "account-col" : `drift-${driftStatus(r.driftPoints)}`}>{driftText(r)}</span></td>}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <p className="modal-message-secondary">{targetsSummary(data.targets)}</p>
+        <p className={total === 0 || Math.abs(total - 100) < 0.05 ? "modal-message-secondary" : "drift-over"}>{targetsSummary(data.targets)}</p>
       </>
     );
   },
