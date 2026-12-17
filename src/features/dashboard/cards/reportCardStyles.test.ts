@@ -69,7 +69,9 @@ describe("Reports card styles (VS-118)", () => {
     const band = lines.filter((l) => l.includes('[data-widget-id="budget_plan"]') && l.includes("background"));
     const sizing = lines.filter((l) => l.includes("box-sizing:border-box; min-height:48px") && l.includes('[data-widget-id="budget_plan"] > .card > .card-head'));
     expect([band.length, sizing.length]).toEqual([4, 1]);
-    for (const l of [...band, ...sizing]) expect(l).toContain('[data-widget-id="bill_calendar"]');
+    for (const l of [...band, ...sizing]) {
+      for (const id of ["recurring_totals", "bill_calendar", "bill_audit"]) expect(l).toContain(`[data-widget-id="${id}"]`);
+    }
   });
 
   it("backs the pinned columns with a solid colour in every style, never the Futuristic gradient", () => {

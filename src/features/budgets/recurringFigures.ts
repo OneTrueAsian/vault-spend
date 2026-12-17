@@ -104,6 +104,8 @@ export function calendarMonth(recurring: Recurring[], year: number, month: numbe
 }
 
 // Same 3-day "due soon" window the native bill notification already uses (App.tsx).
+// A `next_date` is always today or later (the backend's `next_occurrence` rolls a lapsed anchor
+// forward), so there is no "overdue" case; the calendar, which shows past days, rules those out itself.
 export function isDueSoon(date: string, todayIso: string): boolean {
   const daysUntil = (new Date(date).getTime() - new Date(todayIso).getTime()) / (1000 * 60 * 60 * 24);
   return daysUntil <= 3;
