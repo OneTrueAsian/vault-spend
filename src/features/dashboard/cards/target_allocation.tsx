@@ -1,3 +1,4 @@
+import { ScrollRegion } from "../../../shared/ui/ScrollRegion";
 import { allocationRows, driftStatus, targetsTotal } from "../../investments/allocation";
 import { driftText, targetsSummary } from "../../investments/investmentFigures";
 import type { CardModule } from "./types";
@@ -23,7 +24,7 @@ export const targetAllocationCard: CardModule = {
     return (
       <>
         {head}
-        <div className="table-scroll">
+        <ScrollRegion className="table-scroll report-card-scroll" label="Target allocation by kind">
           <table className="ledger">
             <thead>
               <tr>
@@ -44,7 +45,7 @@ export const targetAllocationCard: CardModule = {
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
         <p className={total === 0 || Math.abs(total - 100) < 0.05 ? "modal-message-secondary" : "drift-over"}>{targetsSummary(data.targets)}</p>
       </>
     );

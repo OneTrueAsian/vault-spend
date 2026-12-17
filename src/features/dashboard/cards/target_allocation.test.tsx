@@ -52,6 +52,7 @@ describe("target_allocation card (VS-120)", () => {
       return [kind.textContent, now.textContent, `${target.querySelector("input")!.value}%`, drift.textContent];
     });
     const total = section.querySelector("[data-target-total]")!.textContent!;
+    const pageDrift = [...section.querySelectorAll("[data-drift] span")].map((el) => el.className);
     expect(page).toHaveLength(4);
     card(data());
     expect(heads()).toEqual(["Kind", "Now", "Target", "Drift"]);
@@ -63,7 +64,19 @@ describe("target_allocation card (VS-120)", () => {
     expect(container.querySelector("input, button")).toBeNull();
     // Coloured like the page: a total that is not 100% warns, and a missing drift is muted.
     expect(container.querySelector("p")!.className).toBe("drift-over");
-    expect(container.querySelector("tbody tr:nth-child(2) td:last-child span")!.className).toBe("account-col");
+    // Over, muted dash, under and on target, each coloured as on the page.
+    expect([...container.querySelectorAll("tbody td:last-child span")].map((el) => el.className)).toEqual(pageDrift);
+    expect(pageDrift).toEqual(["drift-over", "account-col", "drift-under", "drift-under"]);
+  });
+
+  it("puts the table in a labelled frame that scrolls, with long kind names written out in full", () => {
+    const long = "International developed markets small companies and everything else";
+    card(data({ holdings: [holding(1, long, "100.00")] }));
+    const frame = container.querySelector('[role="region"]')!;
+    expect(frame.className).toBe("table-scroll report-card-scroll");
+    expect(frame.getAttribute("aria-label")).toBe("Target allocation by kind");
+    expect(frame.getAttribute("tabindex")).toBe("0");
+    expect(frame.querySelector("tbody td")!.textContent).toBe(long);
   });
 
   it("shows each kind's share and says so when no targets are set", () => {

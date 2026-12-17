@@ -41,6 +41,22 @@ describe("Reports card styles (VS-118)", () => {
     expect(rule?.[1]).toMatch(/min-width: 0/);
   });
 
+  it("wraps long kind names on Target allocation and sizes its columns to what they hold (VS-120)", () => {
+    const scope = String.raw`\[data-widget-id="target_allocation"\] \.report-card-scroll > table\.ledger`;
+    expect(cards).toMatch(new RegExp(scope + String.raw` \{ table-layout: auto; \}`));
+    const kind = cards.match(new RegExp(scope + String.raw` td:first-child \{([^}]*)\}`))?.[1];
+    expect(kind).toMatch(/white-space: normal/);
+    expect(kind).toMatch(/overflow-wrap: anywhere/);
+  });
+
+  it("tints and sizes the Target allocation head like the other cards' heads in the Default theme (VS-120)", () => {
+    const lines = theme.split(/\r?\n/).filter((l) => l.includes('[data-widget-id="net_worth_by_member"]') && l.includes("background"));
+    expect(lines).toHaveLength(4);
+    for (const l of lines) expect(l).toContain('[data-widget-id="target_allocation"]');
+    const sizing = theme.split(/\r?\n/).find((l) => l.includes("box-sizing:border-box; min-height:48px") && l.includes('[data-widget-id="six_months"] > .card > .card-head'))!;
+    expect(sizing).toContain('[data-widget-id="target_allocation"] > .card > .card-head');
+  });
+
   it("backs the pinned columns with a solid colour in every style, never the Futuristic gradient", () => {
     expect(cards).not.toContain("--sticky-bg: var(--card-bg");
     const futuristic = readFileSync(new URL("../../../themes/futuristic.css", import.meta.url), "utf8");
