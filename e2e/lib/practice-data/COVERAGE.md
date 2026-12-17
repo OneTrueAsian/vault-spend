@@ -35,6 +35,13 @@ profile) and a line here, with its test.
 | Dashboard | Investments card: Target allocation | H | Saved targets (55/20/25). For "No targets set.", clear the targets on Investments, Mix and targets |
 | Dashboard | Investments card: Goal projection | H | Saved goal figures (`report_selections`): $500 a month, 6%, 25 years, starting from the portfolio's value. For "Set your figures in the Growth calculator.", open Fresh start and add the card |
 | Dashboard | Investments card: Accumulation & projection | H | At Full detail (`dashboard_card_settings`); contributions and a withdrawal; 529 plans with withdraw dates, and accounts without one |
+| Dashboard | Budget card: This month's budget, with its link | H | On the saved layout; a budget this month and last |
+| Dashboard | Budget card: Spending against the plan | H | Saved layout holds the card; more than eight planned spending categories and an income line, so Summary has a "more" line and Full detail lists all |
+| Dashboard | Recurring card: Upcoming bills (Full detail: Coming in) | H + UI | A recurring paycheck; choose Full detail in Customize to see "Coming in" |
+| Dashboard | Recurring card: Bills and income totals | H | Saved layout holds the card; bills and a paycheck |
+| Dashboard | Recurring card: Bill calendar | H | Saved layout holds the card; every bill lands on a day of this month |
+| Dashboard | Recurring card: Bill costs | H + UI | Saved layout holds the card; more than five bills, so only the top five show until Full detail. To see a cancelled bill left out, mark one Canceled on Recurring |
+| Dashboard | Goals card: Savings goals (Full detail) | H + UI | Goals with a target date and a linked account; choose Full detail in Customize to see the monthly need, days left and the link |
 | Accounts | Every account type with explained balances | H | Checking, savings, two cards, three loans, investments; balances = start + rows |
 | Accounts | Reconcile against a statement balance | H | "Statement Checking": $2,896.60 covers its first four rows |
 | Accounts | Check against a statement file | H | Practice Checking, Riverbend Checking, Harborview Brokerage + PDFs in `files/` |

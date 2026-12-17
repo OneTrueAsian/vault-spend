@@ -319,6 +319,17 @@ describe.skipIf(!canBuild)("practice data covers every feature (COVERAGE.md)", (
     expect(goalProjection).toEqual({ startingBalance: null, monthlyContribution: "500", annualReturnPct: "6", years: 25 });
   });
 
+  it("Dashboard planning cards: the four new ones on the saved layout, with what their extras need (VS-121)", () => {
+    const layout = JSON.parse(one("SELECT value FROM profile_ui_state WHERE key = 'dashboard_layout'"));
+    for (const id of ["month_budget", "budget_plan", "upcoming_bills", "recurring_totals", "bill_calendar", "bill_audit", "goals_overview"]) expect(layout, id).toContain(id);
+    // Full detail has something to add: income items, more than five bills, more than eight planned categories, and goals with a date and a link.
+    expect(count("SELECT 1 FROM recurring WHERE CAST(amount AS REAL) > 0")).toBeGreaterThanOrEqual(1);
+    expect(count("SELECT 1 FROM recurring WHERE CAST(amount AS REAL) < 0")).toBeGreaterThan(5);
+    expect(count(`SELECT 1 FROM budgets WHERE period = '${TODAY.slice(0, 7)}' AND budget_group <> 'income'`)).toBeGreaterThan(8);
+    expect(count("SELECT 1 FROM buckets WHERE target_date IS NOT NULL")).toBeGreaterThanOrEqual(1);
+    expect(count("SELECT 1 FROM buckets WHERE account_id IS NOT NULL")).toBeGreaterThanOrEqual(1);
+  });
+
   it("Settings: a rule", () => {
     expect(count("SELECT 1 FROM rules WHERE pattern = 'Shell Oil'")).toBe(1);
     expect(count("SELECT 1 FROM rules WHERE pattern LIKE '%Ferrywood%'")).toBe(0); // left for the rules walk-through

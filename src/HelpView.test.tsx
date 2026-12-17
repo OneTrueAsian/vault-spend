@@ -559,6 +559,18 @@ describe("HelpView sections per tab (s12)", () => {
     expect(text).not.toContain("View Investments");
   });
 
+  it("explains the Budget, Recurring and Goals Dashboard cards and their Pin buttons (VS-121)", () => {
+    show();
+    const text = container.textContent ?? "";
+    for (const words of [
+      "How do I put Budget, Recurring and Goals on the Dashboard?",
+      "look under Budget, Recurring or Goals",
+      "This month's budget", "Spending against the plan", "Upcoming bills", "Bills and income totals", "Bill calendar", "Bill costs", "Savings goals",
+      "Pin to Dashboard", "List, Calendar and Audit", "Open full report", "Coming in", "needs a month", "days left",
+      "always show this month",
+    ]) expect(text, words).toContain(words);
+  });
+
   it("no longer mentions the top bar, the header or typing a minus sign", () => {
     show();
     const text = container.textContent ?? "";
