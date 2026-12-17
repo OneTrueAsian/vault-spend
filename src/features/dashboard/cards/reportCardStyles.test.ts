@@ -85,6 +85,11 @@ describe("Reports card styles (VS-118)", () => {
     expect(last).toMatch(/position: static/);
   });
 
+  it("keeps a holding's loss red, though its line is sized like a gain line (VS-120)", () => {
+    // .account-col is loaded after .report-over-budget and would grey the loss at equal weight.
+    expect(cards).toMatch(/^\.holding-rows \.account-col\.report-over-budget \{ color: var\(--negative\); \}/m);
+  });
+
   it("lets a holding's long account name wrap and keeps its amounts whole, dropping them below when narrow (VS-120)", () => {
     const rule = (selector: string) => cards.match(new RegExp(String.raw`^\.holding-rows ${selector}\{([^}]*)\}`, "m"))?.[1];
     expect(rule("li ")).toMatch(/flex-wrap: wrap/);

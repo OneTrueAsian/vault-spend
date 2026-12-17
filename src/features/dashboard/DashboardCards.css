@@ -688,6 +688,7 @@
 .holding-rows li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .holding-rows .holding-name { flex: 1 1 130px; min-width: 0; overflow-wrap: anywhere; }
 .holding-rows .holding-figures { margin-left: auto; text-align: right; white-space: nowrap; }
+.holding-rows .account-col.report-over-budget { color: var(--negative); }
 .report-card-scroll > table.ledger :is(tbody, tfoot) td:is(:first-child, :last-child) { background-color: var(--sticky-bg); }
 @media print {
   .report-card-scroll { overflow: visible; }
