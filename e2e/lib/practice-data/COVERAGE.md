@@ -39,7 +39,7 @@ profile) and a line here, with its test.
 | Dashboard | Budget card: Spending against the plan | H | Saved layout holds the card; more than eight planned spending categories and an income line, so Summary has a "more" line and Full detail lists all |
 | Dashboard | Recurring card: Upcoming bills (Full detail: Coming in) | H + UI | A recurring paycheck; choose Full detail in Customize to see "Coming in" |
 | Dashboard | Recurring card: Bills and income totals | H | Saved layout holds the card; bills and a paycheck |
-| Dashboard | Recurring card: Bill calendar | H | Saved layout holds the card; every bill lands on a day of this month |
+| Dashboard | Recurring card: Bill calendar | H | Saved layout holds the card; bills still due this month and the four tracked practice bills show on their days (a bill whose next date is next month is not on this month's grid) |
 | Dashboard | Recurring card: Bill costs | H + UI | Saved layout holds the card; more than five bills, so only the top five show until Full detail. To see a cancelled bill left out, mark one Canceled on Recurring |
 | Dashboard | Goals card: Savings goals (Full detail) | H + UI | Goals with a target date and a linked account; choose Full detail in Customize to see the monthly need, days left and the link |
 | Accounts | Every account type with explained balances | H | Checking, savings, two cards, three loans, investments; balances = start + rows |

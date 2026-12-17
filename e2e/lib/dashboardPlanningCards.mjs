@@ -316,9 +316,8 @@ async function privacyPart() {
     }
     return found;
   }), IDS);
-  await b().pause(500);
-  assert.deepEqual(await leaks(), [], "no card shows a figure while amounts are hidden");
-  for (const id of IDS) assert.ok((await text(card(id))).includes("••••"), `${id}: the mask is on the card`);
+  await until(async () => (await leaks()).length === 0, "no card should show a figure while amounts are hidden", 10000, leaks);
+  for (const id of IDS) await until(async () => (await text(card(id))).includes("••••"), `${id}: the mask should be on the card`, 10000);
   await b().saveScreenshot(path.join(shots, "442-hidden-dashboard.png"));
 
   // Reported, not asserted: this is the Goals page's own line, which these cards do not draw.
