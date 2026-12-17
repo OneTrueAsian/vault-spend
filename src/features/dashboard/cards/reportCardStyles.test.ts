@@ -143,6 +143,7 @@ describe("Reports card styles (VS-118)", () => {
     const rule = (start: string, selector: string) => cards.match(new RegExp(start + selector + String.raw` \{([^}]*)\}`, "m"))?.[1];
     expect(rule(spend, String.raw`\.stacked-rows-label`)).toMatch(/white-space: normal; overflow-wrap: anywhere;/);
     expect(rule(spend, String.raw`\.stacked-rows-row`)).toMatch(/minmax\(0, 1fr\)/);
+    expect(rule(spend, String.raw`\.stacked-rows-legend li`)).toMatch(/min-width: 0; overflow-wrap: anywhere;/);
     expect(rule(spend, String.raw`\.household-spending-notes li`)).toMatch(/overflow-wrap: anywhere/);
     expect(rule(spend, String.raw`\.ledger :is\(th, td\):first-child`)).toMatch(/overflow-wrap: anywhere/);
     expect(rule(table, String.raw`\.household-table-scroll`)).toMatch(/overflow-x: auto/);

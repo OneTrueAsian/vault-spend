@@ -716,6 +716,7 @@
    names wrap; amounts stay whole; a table too wide for its card scrolls in its own region. */
 [data-widget-id="household_spending"] .stacked-rows-row { grid-template-columns: minmax(3em, 10em) minmax(0, 1fr) auto; }
 [data-widget-id="household_spending"] .stacked-rows-label { white-space: normal; overflow-wrap: anywhere; }
+[data-widget-id="household_spending"] .stacked-rows-legend li { min-width: 0; overflow-wrap: anywhere; }
 [data-widget-id="household_spending"] .household-spending-notes { margin: 12px 0; padding: 0; list-style: none; font-size: 13px; color: var(--text-muted); }
 [data-widget-id="household_spending"] .household-spending-notes li { padding: 3px 0; overflow-wrap: anywhere; }
 [data-widget-id="household_spending"] .household-table-scroll { overflow-x: auto; }
