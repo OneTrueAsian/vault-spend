@@ -327,8 +327,8 @@ async function jumpFromPin(account, how) {
   assert.ok(await selected("investments-tab-holdings"), "on the Holdings tab");
   assert.ok(seen.heading.top >= 0 && seen.heading.bottom <= seen.viewport, `${account}'s heading should be in view: ${JSON.stringify(seen)}`);
   assert.ok(seen.bar, "the Back to Dashboard bar should be on the page");
-  const barInView = seen.bar.top >= 0 && seen.bar.bottom <= seen.viewport;
-  console.log(`[pin] ${how}: Back to Dashboard bar ${barInView ? "IS" : "is NOT"} within the viewport (bar ${seen.bar.top} to ${seen.bar.bottom}, heading ${seen.heading.top}, viewport height ${seen.viewport})`);
+  assert.ok(seen.bar.top >= 0 && seen.bar.bottom <= seen.viewport, `the Back to Dashboard bar should stay in view: ${JSON.stringify(seen)}`);
+  assert.ok(seen.heading.top >= seen.bar.bottom, `${account}'s heading should be below the bar, not under it: ${JSON.stringify(seen)}`);
   const file = path.join(shots, `441-pin-jump-${how}.png`);
   await b().saveScreenshot(file);
   await (await b().$("[data-dashboard-return-back]")).click();

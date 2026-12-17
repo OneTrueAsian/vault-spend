@@ -1,3 +1,5 @@
+import "./BackToDashboardBar.css";
+
 /** On a page opened from a Dashboard card's "Open full report" link: says so and offers the way back. */
 export function BackToDashboardBar({ onBack }: { onBack: () => void }) {
   return (
