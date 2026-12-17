@@ -428,7 +428,7 @@ const layoutProblems = () =>
           if (lines.size > 1) bad.push(`${id}: "${m[0]}" is drawn on ${lines.size} lines`);
         }
         // Inside a scrolling table, text beyond the edge is meant to be reached by scrolling.
-        if (node.parentElement.closest(".household-table-scroll") && id === "household_budget") continue;
+        if (node.parentElement.closest(".household-table-scroll")) continue;
         if (rectsOf(node).some((r) => r.left < box.left - 1 || r.right > box.right + 1)) bad.push(`${id}: "${node.textContent.trim().slice(0, 40)}" runs outside its card`);
       }
       for (const el of cardEl.querySelectorAll("*")) {
