@@ -79,11 +79,31 @@ describe("goal_projection card (VS-120)", () => {
     expect(container.textContent).toBe("Goal projectionSet your figures in the Growth calculator.");
   });
 
+  it("asks for figures without holdings whenever both the start and the monthly amount come to zero", () => {
+    for (const startingBalance of ["0", "", "abc"]) {
+      for (const monthlyContribution of ["0", "", "abc"]) {
+        card(data({ holdings: [], goal: { ...goal, startingBalance, monthlyContribution } }));
+        expect(container.textContent).toBe("Goal projectionSet your figures in the Growth calculator.");
+      }
+    }
+  });
+
   it("projects without holdings once there is something to add or a typed balance, never calling $0.00 a portfolio", () => {
     card(data({ holdings: [], goal: { ...goal, monthlyContribution: "100" } }));
     expect(texts(".stat")).toHaveLength(3);
     expect(assumptions()[0]).toBe("Starting balance: none, as you have no holdings yet");
-    card(data({ holdings: [], goal: { ...goal, startingBalance: "0" } }));
+    card(data({ holdings: [], goal: { ...goal, startingBalance: "500" } }));
+    expect(assumptions()[0]).toBe("Starting balance: $500.00 (one you typed)");
+  });
+
+  it("says a starting balance box that is empty or unreadable is not a typed figure", () => {
+    for (const startingBalance of ["", "abc"]) {
+      for (const over of [{}, { holdings: [], goal: { ...goal, startingBalance, monthlyContribution: "100" } }]) {
+        card(data({ goal: { ...goal, startingBalance }, ...over }));
+        expect(assumptions()[0]).toBe("Starting balance: $0.00 (the starting balance box is empty or not a number)");
+      }
+    }
+    card(data({ goal: { ...goal, startingBalance: "0" } }));
     expect(assumptions()[0]).toBe("Starting balance: $0.00 (one you typed)");
   });
 

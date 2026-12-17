@@ -19,12 +19,14 @@ export const goalProjectionCard: CardModule = {
     const typed = data.goal.startingBalance !== null;
     const noHoldings = data.holdings.length === 0;
     const { start, monthly, returnPct, years, points, final, contributed, growth } = goalFigures(data.goal, portfolioTotals(data.holdings).totalValue);
-    if (noHoldings && !typed && monthly === 0) return message("Set your figures in the Growth calculator.");
+    if (noHoldings && start === 0 && monthly === 0) return message("Set your figures in the Growth calculator.");
 
     const money = (n: number) => ctx.formatAmount(n.toFixed(2));
     // With no holdings there is no portfolio value to name, and $0.00 would read as one.
+    // The page reads a blank or unreadable box as zero, which nobody typed.
+    const source = Number.isNaN(parseFloat(data.goal.startingBalance ?? "")) ? "the starting balance box is empty or not a number" : "one you typed";
     const startText = typed
-      ? `${money(start)} (one you typed)`
+      ? `${money(start)} (${source})`
       : noHoldings ? "none, as you have no holdings yet" : `${money(start)} (your portfolio's value)`;
 
     return (
