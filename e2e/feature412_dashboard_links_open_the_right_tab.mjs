@@ -2,7 +2,7 @@
 // sidebar still opens each page on its first tab afterwards.
 //   Open full report → (Top merchants)       -> Cash Flow, "Look at one month"
 //   Open full report → (Debt payoff)         -> Cash Flow, "Debt payoff"
-//   View Investments → (Allocation)          -> Investments, "Mix and targets"
+//   Open full report → (Allocation)          -> Investments, "Mix and targets"
 //   Open full report → (Net worth by person) -> Reports, "Tags and people"
 import assert from "node:assert/strict";
 import { launchApp, waitUntilOrDiagnose } from "./harness.mjs";
@@ -42,7 +42,7 @@ try {
   const cases = [
     ["top_merchants", "Open full report", "cashflow-tab-one-month", "Cash Flow", "cashflow-tab-forecast"],
     ["debt_payoff", "Open full report", "cashflow-tab-debt", "Cash Flow", "cashflow-tab-forecast"],
-    ["allocation", "View Investments", "investments-tab-mix", "Investments", "investments-tab-holdings"],
+    ["allocation", "Open full report", "investments-tab-mix", "Investments", "investments-tab-holdings"],
     ["net_worth_by_member", "Open full report", "reports-tab-people", "Reports", "reports-tab-income"],
   ];
   for (const [card, label, tabId, page, firstTabId] of cases) {

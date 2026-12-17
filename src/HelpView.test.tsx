@@ -544,6 +544,21 @@ describe("HelpView sections per tab (s12)", () => {
     expect(text).not.toContain("Open payoff planner");
   });
 
+  it("explains the Investments Dashboard cards, their link and the pinned account's jump (VS-120)", () => {
+    show();
+    const text = container.textContent ?? "";
+    for (const words of [
+      "How do I put Investments on the Dashboard?",
+      "+ Add widget and look under Investments",
+      "Portfolio summary", "Portfolio value over time", "Holdings", "Allocation", "Target allocation", "Goal projection", "Accumulation & projection",
+      "priced today", "Live prices last tried", "Prices are entered by hand.", "Accounts without holdings aren't included.",
+      "five largest", "No targets set.", "Set your figures in the Growth calculator.", "today's dollars", "Full detail",
+      "View in Investments",
+    ]) expect(text, words).toContain(words);
+    // Allocation's own link is gone: it reads Open full report like the rest.
+    expect(text).not.toContain("View Investments");
+  });
+
   it("no longer mentions the top bar, the header or typing a minus sign", () => {
     show();
     const text = container.textContent ?? "";

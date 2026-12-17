@@ -255,7 +255,7 @@ describe.skipIf(!canBuild)("practice data covers every feature (COVERAGE.md)", (
     for (const id of cards) expect(layout, id).toContain(id);
     expect(new Set(layout).size).toBe(layout.length);
     expect(layout).toContain("stat_net_worth"); // the everyday cards stay
-    expect(JSON.parse(saved.dashboard_card_settings)).toEqual({ version: 2, cards: { daily_spending: { detail: "full" }, categories_by_month: { detail: "full" } } });
+    expect(JSON.parse(saved.dashboard_card_settings)).toEqual({ version: 2, cards: { daily_spending: { detail: "full" }, categories_by_month: { detail: "full" }, money_put_in: { detail: "full" } } });
   });
 
   it("Dashboard Reports cards: people, tags and spending to show (VS-118)", () => {
@@ -302,6 +302,21 @@ describe.skipIf(!canBuild)("practice data covers every feature (COVERAGE.md)", (
       expect(count(`SELECT 1 FROM transactions WHERE category = 'Income' AND date LIKE '${month}%'`), `income in ${month}`).toBeGreaterThan(0);
       expect(count(`SELECT 1 FROM transactions WHERE category = 'Groceries' AND date LIKE '${month}%'`), `spending in ${month}`).toBeGreaterThan(0);
     }
+  });
+
+  it("Dashboard Investments cards: all seven on the saved layout, money put in at Full detail (VS-120)", () => {
+    const layout = JSON.parse(one("SELECT value FROM profile_ui_state WHERE key = 'dashboard_layout'"));
+    for (const id of ["portfolio_summary", "portfolio_history", "holdings", "allocation", "target_allocation", "goal_projection", "money_put_in"]) expect(layout, id).toContain(id);
+    const { cards } = JSON.parse(one("SELECT value FROM profile_ui_state WHERE key = 'dashboard_card_settings'"));
+    expect(cards.money_put_in).toEqual({ detail: "full" });
+  });
+
+  it("Dashboard Investments cards: holdings in two or more accounts, a withdraw date and saved goal figures (VS-120)", () => {
+    expect(count("SELECT DISTINCT account_id FROM holdings")).toBeGreaterThanOrEqual(2);
+    expect(count("SELECT 1 FROM investment_plans WHERE withdraw_date IS NOT NULL")).toBeGreaterThanOrEqual(1);
+    // The shapes parseReportSelections keeps; anything else falls back to the default without a word.
+    const { goalProjection } = JSON.parse(one("SELECT value FROM profile_ui_state WHERE key = 'report_selections'"));
+    expect(goalProjection).toEqual({ startingBalance: null, monthlyContribution: "500", annualReturnPct: "6", years: 25 });
   });
 
   it("Settings: a rule", () => {

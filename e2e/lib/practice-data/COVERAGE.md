@@ -28,6 +28,13 @@ profile) and a line here, with its test.
 | Dashboard | Cash Flow card: Top categories | H | Categorized spending this month and the month before |
 | Dashboard | Cash Flow card: Top merchants | H | Spending rows this month |
 | Dashboard | Cash Flow card: Debt payoff planner | H | Three card and three loan balances, each with a saved minimum payment (`report_selections`), avalanche with $200 extra. To see "Add minimum payments to see your debt-free date.", clear one debt's Minimum payment box on Cash Flow, Debt payoff, then return to the Dashboard |
+| Dashboard | Investments card: Portfolio summary | H | Saved layout holds the card; holdings with cost in five accounts; live prices off, so "Prices are entered by hand." shows. For "Accounts without holdings aren't included.", add an investment account with a balance and no holdings |
+| Dashboard | Investments card: Portfolio value over time | H | 24 days of portfolio value history |
+| Dashboard | Investments card: Holdings | H | More than five holdings across five accounts, so only the five largest show |
+| Dashboard | Investments card: Allocation | H | Holdings of three kinds or more |
+| Dashboard | Investments card: Target allocation | H | Saved targets (55/20/25). For "No targets set.", clear the targets on Investments, Mix and targets |
+| Dashboard | Investments card: Goal projection | H | Saved goal figures (`report_selections`): $500 a month, 6%, 25 years, starting from the portfolio's value. For "Set your figures in the Growth calculator.", open Fresh start and add the card |
+| Dashboard | Investments card: Accumulation & projection | H | At Full detail (`dashboard_card_settings`); contributions and a withdrawal; 529 plans with withdraw dates, and accounts without one |
 | Accounts | Every account type with explained balances | H | Checking, savings, two cards, three loans, investments; balances = start + rows |
 | Accounts | Reconcile against a statement balance | H | "Statement Checking": $2,896.60 covers its first four rows |
 | Accounts | Check against a statement file | H | Practice Checking, Riverbend Checking, Harborview Brokerage + PDFs in `files/` |
