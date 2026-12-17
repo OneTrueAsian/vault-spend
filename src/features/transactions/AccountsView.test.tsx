@@ -417,7 +417,7 @@ describe("Pin to Dashboard (VS-121)", () => {
     const section = () => host.querySelector(`${scope} [data-pin-row="${id}"]`)!;
     expect(section().querySelector(".account-col")!.textContent).toBe(name);
     const button = [...section().querySelectorAll("button")].find((b) => b.textContent === "Pin to Dashboard")!;
-    expect(button.closest("span.no-print")).not.toBeNull();
+    expect(button.closest(".no-print")).not.toBeNull();
     act(() => button.click());
     expect(onPinWidget).toHaveBeenCalledWith(id);
     act(() => root.render(<AccountsView {...props} layoutWidgets={[id as "own_and_owe"]} />));

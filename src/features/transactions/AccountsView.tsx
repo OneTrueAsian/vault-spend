@@ -530,7 +530,7 @@ export function AccountsView({
           </>
         )}
         <div className="no-print" data-pin-row="own_and_owe" style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", marginTop: 8 }}>
-          <span className="no-print">
+          <span>
             <span className="account-col" style={{ marginRight: 10 }}>What you own and owe</span>
             <PinToDashboardButton widgetId="own_and_owe" layoutWidgets={layoutWidgets} onPin={onPinWidget} />
           </span>
@@ -595,7 +595,7 @@ export function AccountsView({
         onDelete={onDeleteAsset}
         pin={
           <div className="no-print" data-pin-row="property_valuables" style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", marginTop: 8 }}>
-            <span className="no-print">
+            <span>
               <span className="account-col" style={{ marginRight: 10 }}>Property and valuables</span>
               <PinToDashboardButton widgetId="property_valuables" layoutWidgets={layoutWidgets} onPin={onPinWidget} />
             </span>

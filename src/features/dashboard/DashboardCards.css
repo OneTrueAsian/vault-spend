@@ -703,8 +703,6 @@
 
 .open-full-report:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 
-/* The Accounts cards take these from that page's stylesheet, which the Dashboard does not load. */
+/* The Accounts page's stylesheet scopes these two to its .own-owe section, which the card does not use. */
 [data-widget-id="own_and_owe"] .own-owe-key { list-style: none; padding: 0; margin: 12px 0 0; }
 [data-widget-id="own_and_owe"] .chart-legend-item { min-width: 0; }
-[data-widget-id="own_and_owe"] .own-owe-net { margin: 10px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
-[data-widget-id="property_valuables"] .account-group-total { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
