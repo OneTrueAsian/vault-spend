@@ -11,6 +11,8 @@ import { dailySpending } from "./daily_spending";
 import { debtPayoffCard } from "./debt_payoff";
 import { goalProjectionCard } from "./goal_projection";
 import { holdingsCard } from "./holdings";
+import { householdBudgetCard } from "./household_budget";
+import { householdSpendingCard } from "./household_spending";
 import { incomeFlow } from "./income_flow";
 import { incomeSummary } from "./income_summary";
 import { incomeVsExpensesCard } from "./income_vs_expenses";
@@ -62,5 +64,7 @@ export const CARD_REGISTRY: Partial<Record<FixedWidgetId, CardModule>> = {
   bill_audit: billAuditCard,
   own_and_owe: ownAndOweCard,
   property_valuables: propertyValuablesCard,
+  household_spending: householdSpendingCard,
+  household_budget: householdBudgetCard,
   ...Object.fromEntries(comparisonCards.map((card) => [card.id, card])),
 };

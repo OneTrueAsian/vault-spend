@@ -33,6 +33,8 @@ beforeEach(() => {
     onRemoveMember: vi.fn(),
     onSetYear: vi.fn(),
     onSetMonth: vi.fn(),
+    layoutWidgets: [],
+    onPinWidget: vi.fn(),
   };
 });
 afterEach(() => {

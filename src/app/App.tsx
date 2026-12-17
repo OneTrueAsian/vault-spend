@@ -3006,6 +3006,8 @@ function App({
                 onRemoveMember={handleDeleteFamilyMember}
                 onSetYear={setBudgetYear}
                 onSetMonth={setBudgetMonthNum}
+                layoutWidgets={layoutWidgets}
+                onPinWidget={(id) => addWidgetToDashboard(id, true)}
               />
             </Suspense>
           )}

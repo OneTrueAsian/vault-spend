@@ -6,6 +6,7 @@ const props = {
   transactions: [], accounts: [], assets: [], familyMembers: [{ id: 1, name: "Fixture member" }],
   memberBudgetActuals: [], monthLabel: "October 2026", year: 2026, month: 10,
   onPrevMonth: () => {}, onNextMonth: () => {}, onManageMembers: () => {}, onRenameMember: () => {}, onRemoveMember: () => {}, onSetYear: () => {}, onSetMonth: () => {},
+  layoutWidgets: [], onPinWidget: () => {},
 };
 describe("Household budget read readiness", () => {
   it("does not imply no budgeted spending before a valid snapshot", () => {

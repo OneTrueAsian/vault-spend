@@ -48,7 +48,6 @@ vi.mock("./DashboardSortable", async (importOriginal) => {
 });
 
 import { DashboardView } from "./DashboardView";
-import { CARD_REGISTRY } from "./cards/cardRegistry";
 import { installDragStubs, stubCardRects, stubWindowWidth } from "../../testSupport/dragJsdomStubs";
 import { startPrivacyMask } from "../../shared/lib/privacy";
 import * as vendor from "../../askVault/common/vendor";
@@ -1702,10 +1701,7 @@ describe("split cards", () => {
   });
 
   it("every card says something on a profile with nothing in it", async () => {
-    // In the catalog before their cards are built (VS-121); each card's task takes its id off this list.
-    const awaitingModule = ["household_spending", "household_budget"];
-    expect(awaitingModule.filter((id) => id in CARD_REGISTRY)).toEqual([]);
-    const ids = WIDGET_CATALOG.map((w) => w.id).filter((id) => id !== "safe_to_spend" && !awaitingModule.includes(id));
+    const ids = WIDGET_CATALOG.map((w) => w.id).filter((id) => id !== "safe_to_spend");
     for (const enoughHistory of [false, true]) {
       await render(props({ accounts: [], monthReviewOffer: null, avgMonthlySpend: "0", enoughHistory, layoutWidgets: ids, investmentCards: investmentData([]) }));
       for (const id of ids) expect([id, item(id)?.textContent?.trim() ?? ""]).not.toEqual([id, ""]);

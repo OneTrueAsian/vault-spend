@@ -204,6 +204,7 @@ describe("Add widget › grouped by where the report lives, with search (VS-117)
       goals_overview: "Goals",
       own_and_owe: "Accounts", property_valuables: "Accounts",
       recent_transactions: "Transactions",
+      household_spending: "Household", household_budget: "Household",
     });
   });
 });

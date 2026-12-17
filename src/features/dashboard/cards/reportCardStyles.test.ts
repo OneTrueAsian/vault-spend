@@ -123,4 +123,33 @@ describe("Reports card styles (VS-118)", () => {
     expect(cards).toMatch(/^\.dashboard-goal-name \{[^}]*overflow-wrap: anywhere;/m);
     expect(cards).toMatch(/^\.dashboard-goal-body \{[^}]*grid-template-columns: minmax\(0, 1fr\);/m);
   });
+
+  it("keeps the Household page's colours and layout on the two household cards, with long names wrapping (VS-121)", () => {
+    const lines = theme.split(/\r?\n/);
+    const band = lines.filter((l) => l.includes('[data-widget-id="budget_plan"]') && l.includes("background"));
+    const sizing = lines.find((l) => l.includes("box-sizing:border-box; min-height:48px") && l.includes('[data-widget-id="budget_plan"] > .card > .card-head'))!;
+    for (const l of [...band, sizing]) for (const id of ["household_spending", "household_budget"]) expect(l).toContain(`[data-widget-id="${id}"]`);
+    // Every page colour rule for these pieces names its card too, in both themes.
+    const rules = (part: RegExp) => lines.filter((l) => part.test(l) && l.includes(".household-view"));
+    const budget = rules(/data-budget-by-person|td:nth-child\(3n\+\d\) \.household-person-bar/);
+    const spending = rules(/data-month-by-person|\.stacked-rows-(row|track|legend)/);
+    const stacked = lines.filter((l) => l.includes(".household-view") && l.trimEnd().endsWith(" .stacked-rows {"));
+    expect([budget.length, spending.length, stacked.length]).toEqual([14, 16, 2]);
+    for (const l of budget) expect(l).toContain(':is(.household-view,[data-widget-id="household_budget"])');
+    for (const l of [...spending, ...stacked]) expect(l).toContain('[data-widget-id="household_spending"]');
+
+    const spend = String.raw`^\[data-widget-id="household_spending"\] `;
+    const table = String.raw`^\[data-widget-id="household_budget"\] `;
+    const rule = (start: string, selector: string) => cards.match(new RegExp(start + selector + String.raw` \{([^}]*)\}`, "m"))?.[1];
+    expect(rule(spend, String.raw`\.stacked-rows-label`)).toMatch(/white-space: normal; overflow-wrap: anywhere;/);
+    expect(rule(spend, String.raw`\.stacked-rows-row`)).toMatch(/minmax\(0, 1fr\)/);
+    expect(rule(spend, String.raw`\.household-spending-notes li`)).toMatch(/overflow-wrap: anywhere/);
+    expect(rule(spend, String.raw`\.ledger :is\(th, td\):first-child`)).toMatch(/overflow-wrap: anywhere/);
+    expect(rule(table, String.raw`\.household-table-scroll`)).toMatch(/overflow-x: auto/);
+    const first = rule(table, String.raw`\.ledger :is\(th, td\):first-child`);
+    expect(first).toMatch(/position: sticky; left: 0/);
+    expect(first).toMatch(/min-width: 130px/);
+    expect(first).toMatch(/overflow-wrap: anywhere/);
+    expect(rule(table, String.raw`\.household-person-bar`)).toMatch(/height: 6px/);
+  });
 });

@@ -711,3 +711,30 @@
 /* The Accounts page's stylesheet scopes these two to its .own-owe section, which the card does not use. */
 [data-widget-id="own_and_owe"] .own-owe-key { list-style: none; padding: 0; margin: 12px 0 0; }
 [data-widget-id="own_and_owe"] .chart-legend-item { min-width: 0; }
+
+/* The household cards: the Household page's layout for these pieces (its stylesheet loads with that page only). Long
+   names wrap; amounts stay whole; a table too wide for its card scrolls in its own region. */
+[data-widget-id="household_spending"] .stacked-rows-row { grid-template-columns: minmax(3em, 10em) minmax(0, 1fr) auto; }
+[data-widget-id="household_spending"] .stacked-rows-label { white-space: normal; overflow-wrap: anywhere; }
+[data-widget-id="household_spending"] .household-spending-notes { margin: 12px 0; padding: 0; list-style: none; font-size: 13px; color: var(--text-muted); }
+[data-widget-id="household_spending"] .household-spending-notes li { padding: 3px 0; overflow-wrap: anywhere; }
+[data-widget-id="household_spending"] .household-table-scroll { overflow-x: auto; }
+[data-widget-id="household_spending"] .ledger { table-layout: auto; width: 100%; }
+[data-widget-id="household_spending"] .ledger :is(th, td):first-child { white-space: normal; overflow-wrap: anywhere; }
+[data-widget-id="household_spending"] .ledger .amount-col { white-space: nowrap; }
+[data-widget-id="household_budget"] .household-table-scroll { overflow-x: auto; max-width: 100%; min-width: 0; }
+[data-widget-id="household_budget"] .ledger { table-layout: auto; min-width: 780px; overflow: clip; }
+[data-widget-id="household_budget"] .ledger :is(th, td) { white-space: normal; }
+[data-widget-id="household_budget"] .ledger :is(th, td):first-child { position: sticky; left: 0; z-index: 1; width: 160px; min-width: 130px; overflow-wrap: anywhere; }
+[data-widget-id="household_budget"] .ledger td:first-child { background: var(--status-base); }
+[data-widget-id="household_budget"] .ledger :is(th, td):nth-child(2) { min-width: 112px; }
+[data-widget-id="household_budget"] .ledger th:nth-child(n+3) { min-width: 160px; overflow-wrap: anywhere; }
+[data-widget-id="household_budget"] .ledger .amount-col:is(td) { white-space: nowrap; }
+[data-widget-id="household_budget"] .household-person-value { display: flex; gap: 12px; align-items: center; justify-content: flex-end; }
+[data-widget-id="household_budget"] .household-person-bar { width: 90px; min-width: 35px; height: 6px; flex-shrink: 0; background: var(--surface-2); }
+[data-widget-id="household_budget"] .household-person-bar > span { display: block; height: 100%; background: var(--text-muted); }
+@media print {
+  [data-widget-id="household_budget"] .household-table-scroll { overflow: visible; }
+  [data-widget-id="household_budget"] .ledger { min-width: 0; }
+  [data-widget-id="household_budget"] .ledger :is(th, td):first-child { position: static; }
+}
