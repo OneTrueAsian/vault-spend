@@ -4,7 +4,7 @@ type Entry = { cards: FixedWidgetId[] } | { card: FixedWidgetId } | { pending: "
 
 /** Every tab of Reports, Cash Flow and Investments: the Dashboard card (or cards, `cards`) that opens it, or the
  * story that will add one (VS-117). A new tab fails the test until it is listed here. One entry covers a whole tab, so a
- * tab with a card can still hold reports that have none (People), and reports above the tabs are not
+ * tab with a card can still hold reports that have none (People, Money put in), and reports above the tabs are not
  * listed. */
 export const REPORT_INVENTORY: Record<string, Entry> = {
   "reports:income": { cards: ["income_summary", "income_flow"] },
