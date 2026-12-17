@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { donutData, driftText, historyPendingText, portfolioTotals, priceFreshness, targetsSummary, topHoldings } from "./investmentFigures";
+import { donutData, driftText, goalFigures, historyPendingText, portfolioTotals, priceFreshness, targetsSummary, topHoldings } from "./investmentFigures";
 
 const h = (asset_class: string | null, value: string) => ({ asset_class, value });
 
@@ -81,5 +81,30 @@ describe("historyPendingText", () => {
   it("names the first point once there is one", () => {
     expect(historyPendingText([], (a) => `$${a}`)).toBe(`${start}.`);
     expect(historyPendingText([{ date: "2000-03-04", value: "12.00" }], (a) => `$${a}`)).toBe(`${start} (first point: $12.00 on Mar 4, 2000).`);
+  });
+});
+
+describe("goalFigures", () => {
+  const saved = { startingBalance: null, monthlyContribution: "100", annualReturnPct: "0", years: 5 };
+
+  it("starts from the portfolio's value until a figure is typed", () => {
+    const untyped = goalFigures(saved, 1000.5);
+    expect(untyped).toMatchObject({ startingBalance: "1000.50", start: 1000.5, monthly: 100, returnPct: 0, years: 5 });
+    expect(untyped).toMatchObject({ final: 7000.5, contributed: 7000.5, growth: 0 });
+    expect(untyped.points.map((p) => p.year)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(goalFigures({ ...saved, startingBalance: "250" }, 1000.5)).toMatchObject({ startingBalance: "250", start: 250, contributed: 6250 });
+  });
+
+  it("reads an empty or unreadable box as zero, as the page does", () => {
+    expect(goalFigures({ ...saved, startingBalance: "", monthlyContribution: "abc", annualReturnPct: "" }, 1000)).toMatchObject({
+      startingBalance: "", start: 0, monthly: 0, returnPct: 0, final: 0, contributed: 0, growth: 0,
+    });
+  });
+
+  it("counts what the return adds on top of what was put in", () => {
+    const { final, contributed, growth } = goalFigures({ ...saved, annualReturnPct: "12" }, 1000);
+    expect(contributed).toBe(7000);
+    expect(growth).toBeCloseTo(final - 7000);
+    expect(growth).toBeGreaterThan(0);
   });
 });

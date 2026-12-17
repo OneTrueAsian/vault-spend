@@ -1649,7 +1649,7 @@ describe("split cards", () => {
 
   it("every card says something on a profile with nothing in it", async () => {
     // VS-120: in the catalog before their card modules exist. Each card's task takes its id off this list.
-    const notDrawnYet: WidgetId[] = ["goal_projection", "money_put_in"];
+    const notDrawnYet: WidgetId[] = ["money_put_in"];
     expect(notDrawnYet.filter((id) => id in CARD_REGISTRY)).toEqual([]);
     const ids = WIDGET_CATALOG.map((w) => w.id).filter((id) => id !== "safe_to_spend" && !notDrawnYet.includes(id));
     for (const enoughHistory of [false, true]) {

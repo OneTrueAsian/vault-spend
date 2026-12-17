@@ -6,6 +6,7 @@ import { categoriesByMonth } from "./categories_by_month";
 import { comparisonCards } from "./comparison";
 import { dailySpending } from "./daily_spending";
 import { debtPayoffCard } from "./debt_payoff";
+import { goalProjectionCard } from "./goal_projection";
 import { holdingsCard } from "./holdings";
 import { incomeFlow } from "./income_flow";
 import { incomeSummary } from "./income_summary";
@@ -46,5 +47,6 @@ export const CARD_REGISTRY: Partial<Record<FixedWidgetId, CardModule>> = {
   portfolio_summary: portfolioSummaryCard,
   portfolio_history: portfolioHistoryCard,
   holdings: holdingsCard,
+  goal_projection: goalProjectionCard,
   ...Object.fromEntries(comparisonCards.map((card) => [card.id, card])),
 };

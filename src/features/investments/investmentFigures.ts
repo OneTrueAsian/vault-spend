@@ -1,6 +1,8 @@
 /** Figures the Investments page and its Dashboard cards both show (VS-120), so the two cannot disagree. */
 import { formatDisplayDate, formatDisplayDateTime } from "../../shared/lib/format";
 import { sumMoney } from "../../shared/lib/money";
+import { projectGoal } from "../../shared/lib/projections";
+import type { ReportSelections } from "../../shared/lib/reportSelections";
 import type { Holding, PortfolioPoint } from "../../shared/lib/types";
 import { categoryColor } from "../../shared/ui/categoryPalette";
 import { driftStatus, targetsTotal, type AllocationRow } from "./allocation";
@@ -48,6 +50,19 @@ export function portfolioTotals(holdings: Pick<Holding, "value" | "cost_basis" |
     totalDayGain,
     totalDayGainPct: totalDayPrevValue !== 0 ? (totalDayGain / totalDayPrevValue) * 100 : null,
   };
+}
+
+/** The goal projection from the saved what-if figures. The starting balance follows the portfolio's value until one is typed. */
+export function goalFigures(figures: ReportSelections["goalProjection"], portfolioTotal: number) {
+  const startingBalance = figures.startingBalance ?? portfolioTotal.toFixed(2);
+  const start = parseFloat(startingBalance) || 0;
+  const monthly = parseFloat(figures.monthlyContribution) || 0;
+  const returnPct = parseFloat(figures.annualReturnPct) || 0;
+  const { years } = figures;
+  const points = projectGoal(start, monthly, returnPct, years);
+  const final = points[points.length - 1].balance;
+  const contributed = start + monthly * 12 * years;
+  return { startingBalance, start, monthly, returnPct, years, points, final, contributed, growth: final - contributed };
 }
 
 /** The largest holdings by value; equal values keep the order they came in. */

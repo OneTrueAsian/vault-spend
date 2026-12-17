@@ -1,10 +1,9 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import type { Account, AllocationTarget, Holding, PortfolioPoint } from "../../shared/lib/types";
 import { allocationRows, driftStatus, targetsTotal } from "./allocation";
-import { donutData as holdingsByKind, driftText, historyPendingText, portfolioTotals, targetsSummary } from "./investmentFigures";
+import { donutData as holdingsByKind, driftText, goalFigures, historyPendingText, portfolioTotals, targetsSummary } from "./investmentFigures";
 import { DonutChart, LineChart, fmtMoneyShort } from "../../shared/ui/charts";
 import { formatAmount, isValidDecimalString, shortMonthDay, toLocalIsoDate } from "../../shared/lib/format";
-import { projectGoal } from "../../shared/lib/projections";
 import { useAutoCancelDelete } from "../../shared/hooks/useAutoCancelDelete";
 import { PinToDashboardButton } from "../../shared/ui/PinToDashboardButton";
 import type { WidgetId } from "../../shared/lib/dashboardLayout";
@@ -47,16 +46,8 @@ function GoalProjectionCalculator({
   const [goalName, setGoalName] = useState("Investment goal");
   // Follows the portfolio total until the person types their own figure, so it
   // isn't stuck at 0.00 when the holdings finish loading after this mounts.
-  const { startingBalance: typedStartingBalance, monthlyContribution, annualReturnPct, years } = figures;
-  const startingBalance = typedStartingBalance ?? currentTotal.toFixed(2);
-
-  const parsedStart = parseFloat(startingBalance) || 0;
-  const parsedContribution = parseFloat(monthlyContribution) || 0;
-  const parsedReturn = parseFloat(annualReturnPct) || 0;
-  const points = projectGoal(parsedStart, parsedContribution, parsedReturn, years);
-  const finalBalance = points[points.length - 1].balance;
-  const totalContributed = parsedStart + parsedContribution * 12 * years;
-  const totalGrowth = finalBalance - totalContributed;
+  const { monthlyContribution, annualReturnPct, years } = figures;
+  const { startingBalance, points, final: finalBalance, contributed: totalContributed, growth: totalGrowth } = goalFigures(figures, currentTotal);
 
   return (
     <div className="card">

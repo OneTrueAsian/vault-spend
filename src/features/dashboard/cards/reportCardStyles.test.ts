@@ -66,11 +66,11 @@ describe("Reports card styles (VS-118)", () => {
     expect(cards).toContain('[data-palette="retro"] .report-card-scroll { --sticky-bg: var(--retro-window); }');
   });
 
-  it("tints and sizes the other three Investments cards' heads too (VS-120)", () => {
+  it("tints and sizes the other Investments cards' heads too (VS-120)", () => {
     const lines = theme.split(/\r?\n/);
     const band = lines.filter((l) => l.includes('[data-widget-id="net_worth_by_member"]') && l.includes("background"));
     const sizing = lines.find((l) => l.includes("box-sizing:border-box; min-height:48px") && l.includes('[data-widget-id="six_months"] > .card > .card-head'))!;
-    for (const id of ["portfolio_summary", "portfolio_history", "holdings"]) {
+    for (const id of ["portfolio_summary", "portfolio_history", "holdings", "goal_projection"]) {
       for (const l of band) expect(l).toContain(`[data-widget-id="${id}"]`);
       expect(sizing).toContain(`[data-widget-id="${id}"] > .card > .card-head`);
     }
