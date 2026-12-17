@@ -114,12 +114,14 @@ const CASH_FLOW_NAMES = [
 describe("Add widget › grouped by where the report lives, with search (VS-117)", () => {
   it("groups the catalog by source, in sidebar order, then Pin a specific item", () => {
     show();
-    expect(headings()).toEqual(["Dashboard", "Transactions", "Recurring", "Budget", "Goals", "Cash Flow", "Investments", "Reports", "Pin a specific item"]);
+    expect(headings()).toEqual(["Dashboard", "Accounts", "Transactions", "Recurring", "Budget", "Goals", "Cash Flow", "Investments", "Household", "Reports", "Pin a specific item"]);
     // Safe to spend is off in this render, so it is left out.
     expect(namesUnder("Dashboard")).toEqual(["Net Worth", "Cash", "Debt", "Investments", "Runway", "To do", "Insights", "Net worth trend", "Spending so far"]);
     expect(namesUnder("Transactions")).toEqual(["Recent transactions"]);
-    expect(namesUnder("Recurring")).toEqual(["Upcoming bills"]);
-    expect(namesUnder("Budget")).toEqual(["This month's budget"]);
+    expect(namesUnder("Accounts")).toEqual(["What you own and owe", "Property and valuables"]);
+    expect(namesUnder("Recurring")).toEqual(["Upcoming bills", "Bills and income totals", "Bill calendar", "Bill costs"]);
+    expect(namesUnder("Budget")).toEqual(["This month's budget", "Spending against the plan"]);
+    expect(namesUnder("Household")).toEqual(["Spending by person, this month", "Budget by person"]);
     expect(namesUnder("Goals")).toEqual(["Savings goals"]);
     expect(namesUnder("Cash Flow")).toEqual(CASH_FLOW_NAMES);
     expect(namesUnder("Investments")).toEqual([

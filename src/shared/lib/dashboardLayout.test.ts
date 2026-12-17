@@ -982,3 +982,44 @@ describe("Investments cards (VS-120)", () => {
     for (const [id] of [...NEW_CARDS.slice(0, 5), ["allocation"]]) expect([id, CARDS_WITH_DETAIL.has(id as never)]).toEqual([id, false]);
   });
 });
+
+describe("Remaining report cards (VS-121)", () => {
+  const NEW_CARDS = [
+    ["budget_plan", "Spending against the plan", "Budget"],
+    ["recurring_totals", "Bills and income totals", "Recurring"],
+    ["bill_calendar", "Bill calendar", "Recurring"],
+    ["bill_audit", "Bill costs", "Recurring"],
+    ["own_and_owe", "What you own and owe", "Accounts"],
+    ["property_valuables", "Property and valuables", "Accounts"],
+    ["household_spending", "Spending by person, this month", "Household"],
+    ["household_budget", "Budget by person", "Household"],
+  ] as [WidgetId, string, string][];
+
+  it("lists the eight new cards under the page their report is on", () => {
+    for (const [id, label, source] of NEW_CARDS) {
+      expect(WIDGET_CATALOG.find((w) => w.id === id)).toEqual({ id, label, group: "report", source });
+    }
+  });
+
+  it("keeps the new cards through a save and load", async () => {
+    const layout: WidgetId[] = ["stat_cash", ...NEW_CARDS.map(([id]) => id)];
+    uiState();
+    await saveDashboardLayout(layout);
+    expect(await loadDashboardLayout()).toEqual(layout);
+  });
+
+  it("makes the calendar and the budget by person wide, the others standard", () => {
+    const wide = { initial: 8, allowed: [6, 8, 12] }, standard = { initial: 6, allowed: [4, 6, 8, 12] };
+    for (const [id] of NEW_CARDS) {
+      expect([id, cardWidthRules(id)]).toEqual([id, id === "bill_calendar" || id === "household_budget" ? wide : standard]);
+    }
+  });
+
+  it("gives a Full detail setting to the cards that have more to show", () => {
+    const detailed: WidgetId[] = ["budget_plan", "bill_audit", "property_valuables", "upcoming_bills", "goals_overview", "recent_transactions"];
+    for (const id of detailed) expect([id, cardDetail(id, { [id]: "full" } as CardDetails)]).toEqual([id, "full"]);
+    for (const id of ["recurring_totals", "bill_calendar", "own_and_owe", "household_spending", "household_budget", "month_budget"] as WidgetId[]) {
+      expect([id, cardDetail(id, { [id]: "full" } as CardDetails)]).toEqual([id, "summary"]);
+    }
+  });
+});

@@ -45,9 +45,20 @@ export type CashFlowCardWidgetId = "six_months" | "cash_forecast" | "income_vs_e
 /** Investments sections that can also sit on the Dashboard as cards (VS-120), besides `allocation`. */
 export type InvestmentCardWidgetId = "portfolio_summary" | "portfolio_history" | "holdings" | "target_allocation" | "goal_projection" | "money_put_in";
 
+/** Budget, Recurring, Accounts and Household reports that can also sit on the Dashboard as cards (VS-121). */
+export type PlanningCardWidgetId =
+  | "budget_plan"
+  | "recurring_totals"
+  | "bill_calendar"
+  | "bill_audit"
+  | "own_and_owe"
+  | "property_valuables"
+  | "household_spending"
+  | "household_budget";
+
 /** The fixed, always-the-same-shape widgets — the ones `WIDGET_CATALOG`
  * and `LAYOUT_PRESETS` enumerate. */
-export type FixedWidgetId = CoreWidgetId | PinnedReportWidgetId | ReportCardWidgetId | CashFlowCardWidgetId | InvestmentCardWidgetId;
+export type FixedWidgetId = CoreWidgetId | PinnedReportWidgetId | ReportCardWidgetId | CashFlowCardWidgetId | InvestmentCardWidgetId | PlanningCardWidgetId;
 
 /** A widget scoped to one specific account/bucket/investment account,
  * chosen by the user from the "+ Add widget" dialog rather than picked
@@ -116,7 +127,11 @@ export const WIDGET_CATALOG: { id: FixedWidgetId; label: string; group: "core" |
   { id: "net_worth_trend", label: "Net worth trend", group: "core", source: "Dashboard" },
   { id: "spending_this_month", label: "Spending so far", group: "core", source: "Dashboard" },
   { id: "month_budget", label: "This month's budget", group: "core", source: "Budget" },
+  { id: "budget_plan", label: "Spending against the plan", group: "report", source: "Budget" },
   { id: "upcoming_bills", label: "Upcoming bills", group: "core", source: "Recurring" },
+  { id: "recurring_totals", label: "Bills and income totals", group: "report", source: "Recurring" },
+  { id: "bill_calendar", label: "Bill calendar", group: "report", source: "Recurring" },
+  { id: "bill_audit", label: "Bill costs", group: "report", source: "Recurring" },
   { id: "recent_transactions", label: "Recent transactions", group: "core", source: "Transactions" },
   { id: "goals_overview", label: "Savings goals", group: "core", source: "Goals" },
   { id: "six_months", label: "Six months at a glance", group: "report", source: "Cash Flow" },
@@ -147,6 +162,10 @@ export const WIDGET_CATALOG: { id: FixedWidgetId; label: string; group: "core" |
   { id: "comparison_savings", label: "Compare your savings", group: "report", source: "Reports" },
   { id: "comparison_investments", label: "Compare your investments", group: "report", source: "Reports" },
   { id: "comparison_debt", label: "Compare your debt", group: "report", source: "Reports" },
+  { id: "own_and_owe", label: "What you own and owe", group: "report", source: "Accounts" },
+  { id: "property_valuables", label: "Property and valuables", group: "report", source: "Accounts" },
+  { id: "household_spending", label: "Spending by person, this month", group: "report", source: "Household" },
+  { id: "household_budget", label: "Budget by person", group: "report", source: "Household" },
 ];
 
 const CATALOG_IDS = new Set(WIDGET_CATALOG.map((w) => w.id));
@@ -325,7 +344,7 @@ const REPORT_WIDTHS: readonly CardWidth[] = [4, 6, 8, 12];
 const WIDE_REPORT_WIDTHS: readonly CardWidth[] = [6, 8, 12];
 
 /** Report cards that are wide by default (charts and tables with many columns). */
-const WIDE_REPORT_CARDS: readonly WidgetId[] = ["income_flow", "categories_by_month", "daily_spending", "year_by_year", "six_months", "cash_forecast", "holdings", "money_put_in"];
+const WIDE_REPORT_CARDS: readonly WidgetId[] = ["income_flow", "categories_by_month", "daily_spending", "year_by_year", "six_months", "cash_forecast", "holdings", "money_put_in", "bill_calendar", "household_budget"];
 
 export function cardWidthRules(id: WidgetId): { allowed: readonly CardWidth[]; initial: CardWidth } {
   if (STAT_WIDGET_IDS.includes(id)) return { allowed: SMALL_WIDTHS, initial: 3 };
@@ -373,6 +392,12 @@ export const CARDS_WITH_DETAIL: ReadonlySet<FixedWidgetId> = new Set<FixedWidget
   "year_by_year",
   "debt_payoff",
   "money_put_in",
+  "budget_plan",
+  "bill_audit",
+  "property_valuables",
+  "upcoming_bills",
+  "goals_overview",
+  "recent_transactions",
 ]);
 
 /** The detail a card is shown at. A card without a detail setting always reads as its summary. */
