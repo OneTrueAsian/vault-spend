@@ -37,7 +37,7 @@ const A = "Alexandria Montgomery-Wellington";
 const B = "Maximilianalexanderwolfgangschmidtbauer";
 const C = "Bartholomew Featherstonehaugh";
 const D = "Guinevere Abernathy-Pennington";
-const E = "Cornelius Vandermeulen-Oosterhuis"; // only spent last month: still on the roster, so still a column
+const E = "Cornelius Vandermeulen-Oosterhuis"; // current member with no spending this month: still a column, shows $0.00
 const PEOPLE = [A, B, C, D, E, "Shared"];
 const LONG_CATEGORY = "Veterinaryandpetcareandgroomingexpenses";
 const BANK_UNBROKEN = "AMZNMKTPLACEAMZNCOMBILLWA1234567890";
@@ -277,7 +277,7 @@ async function pin(id) {
   await until(async () => (await savedLayout()).includes(id), `${id} should be saved in the layout`, 10000, savedLayout);
 }
 
-const pinned = async (id) => (await text(`${pinRow(id)} .pin-widget-pinned`))?.includes("Pinned");
+const pinned = async (id) => (await text(`${pinRow(id)} .pin-widget-pinned`))?.includes("Pinned ✓");
 
 async function pinsPart() {
   for (const [w, h] of [[1280, 800], [800, 600]]) {
