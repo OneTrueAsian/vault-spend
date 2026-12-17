@@ -13,11 +13,12 @@
 //
 //   - at 1280x800 Accumulation & projection, at its default Size in Full detail, shows all six columns without scrolling
 //
-// Three specs import this file, each setting VS441_SHARD, so that each fits the runner's 60-second ceiling:
+// Four specs import this file, each setting VS441_SHARD, so that each fits the runner's 60-second ceiling:
 //   "behaviour" (feature441_…_cards.mjs): everything up to the screenshots
 //   "wide" (…_screens.mjs): the 1280x800 screenshots and layout checks
-//   "narrow" (…_screens_narrow.mjs): the 800x600 ones and each card's narrowest Size
-// Each part uses its own throwaway data. Run all three with: node e2e/run-all.mjs --spec=441 --concurrency=1 --keep-screens
+//   "narrow" (…_screens_narrow.mjs): the 800x600 ones
+//   "min" (…_screens_min.mjs): each card's narrowest Size
+// Each part uses its own throwaway data. Run all four with: node e2e/run-all.mjs --spec=441 --concurrency=1 --keep-screens
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -39,7 +40,7 @@ const CARDS = {
 };
 const IDS = Object.keys(CARDS);
 const SHARD = globalThis.VS441_SHARD;
-assert.ok(["behaviour", "wide", "narrow"].includes(SHARD), `VS441_SHARD should name a part, got ${SHARD}`);
+assert.ok(["behaviour", "wide", "narrow", "min"].includes(SHARD), `VS441_SHARD should name a part, got ${SHARD}`);
 const LEFT_OUT = "Accounts without holdings aren't included.";
 
 const dbDir = makeTempDir("vaultspend-investment-cards-");
@@ -588,6 +589,11 @@ async function behaviour() {
 
 async function screens() {
   await setUpScreens();
+  if (SHARD === "min") await narrowestSizes();
+  else await windowSizes();
+}
+
+async function windowSizes() {
   // 9. Screenshots and layout at each card's default width, Accumulation in Full detail.
   const [size, [w, h]] = SHARD === "wide" ? ["wide", [1280, 800]] : ["narrow", [800, 600]];
   for (const [style, palette] of STYLES) {
@@ -606,8 +612,9 @@ async function screens() {
       }
     }
   }
+}
 
-  if (SHARD !== "narrow") return;
+async function narrowestSizes() {
   // 10. Each card at its narrowest Size.
   await b().setWindowSize(1280, 800);
   await chooseStyle(b(), "Default", "transparent");
@@ -645,4 +652,4 @@ if (failures.length) {
 }
 console.log(SHARD === "behaviour"
   ? "FEATURE 441 PASSED (behaviour): the seven Investments cards add from Add widget, equal the Investments page before and after adding and repricing a holding and after a restart, agree with the Investments tile and open their tabs; a pinned card opens the last account."
-  : `FEATURE 441 PASSED (${SHARD} screens): the seven Investments cards lay out cleanly in three styles, light and dark, ${SHARD === "wide" ? "at 1280x800" : "at 800x600 and at each card's narrowest Size"}. Screenshots: ${shots}`);
+  : `FEATURE 441 PASSED (${SHARD} screens): the seven Investments cards lay out cleanly in three styles, light and dark, ${{ wide: "at 1280x800", narrow: "at 800x600", min: "at each card's narrowest Size" }[SHARD]}. Screenshots: ${shots}`);
