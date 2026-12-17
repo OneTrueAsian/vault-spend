@@ -261,7 +261,7 @@ async function pin(page, id, narrow) {
   await until(async () => (await savedLayout()).includes(id), `${id} should be saved in the layout`, 10000, savedLayout);
 }
 
-const pinned = async (id) => (await text(`${pinRow(id)} .pin-widget-pinned`))?.includes("Pinned");
+const pinned = async (id) => (await text(`${pinRow(id)} .pin-widget-pinned`))?.includes("Pinned ✓");
 
 async function pinsPart() {
   // recent_transactions is a default card, so it is left off the layout first: every button is ready to pin.

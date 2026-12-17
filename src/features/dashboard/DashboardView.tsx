@@ -18,7 +18,8 @@ import type {
   Insight,
   NetWorthPoint,
   Recurring,
-  RecurringMatch, RecurringTotals,
+  RecurringMatch,
+  RecurringTotals,
   Report,
   Transaction,
 } from "../../shared/lib/types";

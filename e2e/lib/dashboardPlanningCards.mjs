@@ -233,7 +233,7 @@ async function pinsPart() {
     const button = await (await b().$(where)).$("button=Pin to Dashboard");
     await button.waitForExist({ timeout: 5000, timeoutMsg: `${page}: ${id} should offer "Pin to Dashboard"` });
     await button.click();
-    await until(async () => (await text(`${where} .pin-widget-pinned`))?.includes("Pinned"), `${page}: the ${id} button should read "Pinned"`);
+    await until(async () => (await text(`${where} .pin-widget-pinned`))?.includes("Pinned ✓"), `${page}: the ${id} button should read "Pinned"`);
     await until(async () => (await uiState("dashboard_layout")).includes(id), `${id} should be saved in the layout`, 10000, () => uiState("dashboard_layout"));
   }
   await showDashboard();
