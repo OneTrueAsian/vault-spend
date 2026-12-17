@@ -1713,7 +1713,7 @@ function App({
     // The housekeeping already ran before this page mounted, so the reads below
     // don't have to wait for it.
     showMaintenanceSummary().catch((e) => setStatus(errorMessage(e)));
-    refresh().catch((e) => setStatus(errorMessage(e)));
+    observeRead(refresh, (e) => setStatus(errorMessage(e)));
     refreshBuckets().catch((e) => setStatus(errorMessage(e)));
     refreshRecurring().catch((e) => setStatus(errorMessage(e)));
     refreshRecurringTotals().catch((e) => setStatus(errorMessage(e)));
@@ -2107,7 +2107,7 @@ function App({
 
   const { handleSetStartingBalance, handleSetBalanceOverride, handleUpdateAccountType, handleSetAccountIcon, handleSetAccountHidden, handleDeleteAccount, handleSetAccountDetails, handleSetAccountInterestRate, handleSetAccountExcludedFromDebtPayoff, handleCalculateDebtPayoff, handleSetAccountMember } = useAccountActions({ invoke, refresh, setStatus, accounts });
 
-  const { handleSetLivePriceApiKey, handleRefreshLivePrices, handleFetchLiveQuote, handleCreateHolding, handleUpdateHoldingPrice, handleSetAllocationTargets, handleDeleteHolding, handleCreateAsset, handleUpdateAssetValue, handleSetAssetMember, handleDeleteAsset } = useInvestmentActions({ invoke, refreshLivePriceSettings, setStatus, refreshHoldings, refreshAssets });
+  const { handleSetLivePriceApiKey, handleRefreshLivePrices, handleFetchLiveQuote, handleCreateHolding, handleUpdateHoldingPrice, handleSetAllocationTargets, handleDeleteHolding, handleCreateAsset, handleUpdateAssetValue, handleSetAssetMember, handleDeleteAsset } = useInvestmentActions({ invoke, refreshLivePriceSettings, setStatus, refreshHoldings, refreshAssets, refresh });
 
   async function handleNewAccount(): Promise<number | null> {
     const result = await askNewAccount();
