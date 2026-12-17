@@ -3155,6 +3155,8 @@ function App({
                 idleDays={idleAccountDaysById}
                 idleOnly={accountsIdleOnly}
                 onShowAllAccounts={() => setAccountsIdleOnly(false)}
+                layoutWidgets={layoutWidgets}
+                onPinWidget={(id) => addWidgetToDashboard(id, true)}
                 manualAssetsTotal={sumMoney(assets.map((a) => a.value))}
                 netWorthHistory={netWorthHistory}
                 accountContributionDeltas={accountContributionDeltas}

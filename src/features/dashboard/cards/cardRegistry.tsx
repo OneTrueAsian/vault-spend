@@ -16,8 +16,10 @@ import { incomeSummary } from "./income_summary";
 import { incomeVsExpensesCard } from "./income_vs_expenses";
 import { moneyPutInCard } from "./money_put_in";
 import { netWorthByMemberCard } from "./net_worth_by_member";
+import { ownAndOweCard } from "./own_and_owe";
 import { portfolioHistoryCard } from "./portfolio_history";
 import { portfolioSummaryCard } from "./portfolio_summary";
+import { propertyValuablesCard } from "./property_valuables";
 import { recurringTotalsCard } from "./recurring_totals";
 import { savingsRateTrend } from "./savings_rate_trend";
 import { sixMonths } from "./six_months";
@@ -58,5 +60,7 @@ export const CARD_REGISTRY: Partial<Record<FixedWidgetId, CardModule>> = {
   recurring_totals: recurringTotalsCard,
   bill_calendar: billCalendarCard,
   bill_audit: billAuditCard,
+  own_and_owe: ownAndOweCard,
+  property_valuables: propertyValuablesCard,
   ...Object.fromEntries(comparisonCards.map((card) => [card.id, card])),
 };

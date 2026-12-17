@@ -1666,7 +1666,7 @@ describe("split cards", () => {
 
   it("every card says something on a profile with nothing in it", async () => {
     // In the catalog before their cards are built (VS-121); each card's task takes its id off this list.
-    const awaitingModule = ["own_and_owe", "property_valuables", "household_spending", "household_budget"];
+    const awaitingModule = ["household_spending", "household_budget"];
     expect(awaitingModule.filter((id) => id in CARD_REGISTRY)).toEqual([]);
     const ids = WIDGET_CATALOG.map((w) => w.id).filter((id) => id !== "safe_to_spend" && !awaitingModule.includes(id));
     for (const enoughHistory of [false, true]) {
@@ -2087,3 +2087,35 @@ describe("Upcoming bills card (VS-121)", () => {
     }
   });
 });
+
+// VS-121 report inventory row 36: these cards were already there; this records how they follow their target.
+describe("Pinned account and goal cards follow their target (VS-121)", () => {
+  const item = (id: string) => container.querySelector<HTMLElement>(`[data-widget-id="${id}"]`);
+  const goal = { id: 4, name: "Holiday", saved_amount: "10.00", target_amount: null, target_date: null, color: null, icon_key: null } as never;
+  const layoutWidgets: WidgetId[] = ["account:1", "bucket:4", "runway"];
+
+  it("shows the new name after a rename", async () => {
+    await render(props({ layoutWidgets, buckets: [goal] }));
+    expect(item("account:1")!.textContent).toContain("Everyday checking");
+    expect(item("bucket:4")!.textContent).toContain("Holiday");
+    await render(props({ layoutWidgets, accounts: [account({ name: "Bills account" })], buckets: [{ ...(goal as object), name: "Japan trip" } as never] }));
+    expect(item("account:1")!.textContent).toContain("Bills account");
+    expect(item("account:1")!.textContent).not.toContain("Everyday checking");
+    expect(item("bucket:4")!.textContent).toContain("Japan trip");
+    expect(item("bucket:4")!.textContent).not.toContain("Holiday");
+  });
+
+  // Goals have no hidden setting.
+  it("still shows a hidden account", async () => {
+    await render(props({ layoutWidgets, accounts: [account({ hidden: true })] }));
+    expect(item("account:1")!.textContent).toContain("Everyday checking");
+    expect(item("account:1")!.textContent).toContain("$4,000");
+  });
+
+  it("draws no card once the account or goal is deleted", async () => {
+    await render(props({ layoutWidgets, accounts: [], buckets: [] }));
+    for (const id of ["account:1", "bucket:4"]) expect([id, item(id)?.querySelector(".stat, .card") ?? null]).toEqual([id, null]);
+    expect(item("runway")).not.toBeNull();
+  });
+});
+

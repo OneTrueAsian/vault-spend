@@ -175,7 +175,7 @@ describe("Dashboard card registry (VS-118)", () => {
       "income_vs_expenses", "cashflow_last_year", "six_months", "cash_forecast",
       "top_categories", "top_merchants", "debt_payoff",
       "allocation", "target_allocation", "portfolio_summary", "portfolio_history", "holdings", "goal_projection", "money_put_in",
-      "budget_plan", "recurring_totals", "bill_audit", "bill_calendar"] as FixedWidgetId[];
+      "budget_plan", "recurring_totals", "bill_audit", "bill_calendar", "own_and_owe", "property_valuables"] as FixedWidgetId[];
     const months = ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"];
     const snapshot = {
       fromYear: 2026, fromMonth: 6, toYear: 2026, toMonth: 11,
@@ -235,6 +235,7 @@ describe("Dashboard card registry (VS-118)", () => {
     };
     const maskedProps = props({
       cashFlowCards, investmentCards,
+      assets: [{ id: 1, name: "Home", asset_type: "real_estate", value: "2345.67", valued_on: "2026-11-01", notes: null, member_id: null, member_name: null } as never],
       recurring: [{ id: 1, merchant: "Rent", category: null, amount: "-1234.56", cadence: "monthly", anchor_date: "2026-11-01", next_date: "2026-12-01", status: "keep" } as never],
       recurringTotals: { monthly_expense: "1234.56", monthly_income: "5000.00", annual_expense: "14814.72", annual_income: "60000.00" },
       report: {
@@ -296,7 +297,7 @@ describe("Dashboard card registry (VS-118)", () => {
         for (const attr of el.getAttributeNames()) expect([attr, amount.test(el.getAttribute(attr) ?? "")]).toEqual([attr, false]);
       }
       // The mask is really on: the cards that draw money show it.
-      for (const id of ["income_summary", "income_flow", "categories_by_month", "daily_spending", "year_by_year", "comparison_income", "income_vs_expenses", "cashflow_last_year", "six_months", "cash_forecast", "top_categories", "top_merchants", "debt_payoff", "allocation", "portfolio_summary", "portfolio_history", "holdings", "goal_projection", "money_put_in", "budget_plan", "recurring_totals", "bill_audit", "bill_calendar"]) expect([id, card(id).textContent]).toEqual([id, expect.stringContaining("••••")]);
+      for (const id of ["income_summary", "income_flow", "categories_by_month", "daily_spending", "year_by_year", "comparison_income", "income_vs_expenses", "cashflow_last_year", "six_months", "cash_forecast", "top_categories", "top_merchants", "debt_payoff", "allocation", "portfolio_summary", "portfolio_history", "holdings", "goal_projection", "money_put_in", "budget_plan", "recurring_totals", "bill_audit", "bill_calendar", "own_and_owe", "property_valuables"]) expect([id, card(id).textContent]).toEqual([id, expect.stringContaining("••••")]);
     } finally {
       document.documentElement.removeAttribute("data-privacy");
       stop();
