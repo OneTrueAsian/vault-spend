@@ -63,7 +63,7 @@ describe("target_allocation card (VS-120)", () => {
     expect(container.querySelector("input, button")).toBeNull();
     // Coloured like the page: a total that is not 100% warns, and a missing drift is muted.
     expect(container.querySelector("p")!.className).toBe("drift-over");
-    expect(container.querySelector("tbody tr:nth-child(3) td:last-child span")!.className).toBe("account-col");
+    expect(container.querySelector("tbody tr:nth-child(2) td:last-child span")!.className).toBe("account-col");
   });
 
   it("shows each kind's share and says so when no targets are set", () => {
