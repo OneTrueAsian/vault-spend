@@ -98,10 +98,17 @@ try {
       }, target, scope);
       assert.ok(expected.record, "an exact source table entry exists for the actual segment");
       await b.$(target).scrollIntoView({ block: "center" });
-      await b.$(target).moveTo();
+      // The income tick can lie over a thin segment's middle (it depends on the month's figures), so aim beside it.
+      const xOffset = await b.execute((selector) => {
+        const e = document.querySelector(selector), r = e.getBoundingClientRect(), x = r.left + r.width / 2;
+        const t = e.closest(".stacked-rows-row")?.querySelector(".stacked-rows-tick")?.getBoundingClientRect();
+        if (!t || x < t.left - 1 || x > t.right + 1) return 0;
+        return Math.round((t.left - r.left >= r.right - t.right ? (r.left + t.left) / 2 : (t.right + r.right) / 2) - x);
+      }, target);
+      await b.$(target).moveTo({ xOffset });
       await waitUntilOrDiagnose(b, async () => (await panel())?.title === expected.title, { timeoutMsg: "hover shows section details" });
       assert.ok((await panel()).text.includes(expected.record[2]), "hover contains the exact dollar amount");
-      await b.$(target).click();
+      await b.$(target).click({ x: xOffset });
       await b.execute(() => document.querySelector('.page h1').dispatchEvent(new PointerEvent('pointerover', { bubbles: true })));
       assert.equal((await panel()).role, "dialog", "click pins details after pointer leaves");
       assert.ok((await panel()).fits, "popover stays inside the viewport");

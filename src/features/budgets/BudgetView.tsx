@@ -873,14 +873,6 @@ export function BudgetView({
         </div>
       </section>
 
-      {/* The group totals below are the Dashboard's "This month's budget" card. */}
-      <div className="no-print" data-month-budget-pin style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
-        <span className="no-print">
-          <span className="account-col" style={{ marginRight: 10 }}>This month's budget</span>
-          <PinToDashboardButton widgetId="month_budget" layoutWidgets={layoutWidgets} onPin={onPinWidget} />
-        </span>
-      </div>
-
       <div className="budget-group-cards">
       {([["income", "fixed"], ["flexible", "nonmonthly"]] as const).map((column, index) => (
       <div className="budget-group-column" key={index}>
@@ -957,6 +949,14 @@ export function BudgetView({
       })}
       </div>
       ))}
+      </div>
+
+      {/* The group totals above are the Dashboard's "This month's budget" card. */}
+      <div className="no-print" data-month-budget-pin style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
+        <span className="no-print">
+          <span className="account-col" style={{ marginRight: 10 }}>This month's budget</span>
+          <PinToDashboardButton widgetId="month_budget" layoutWidgets={layoutWidgets} onPin={onPinWidget} />
+        </span>
       </div>
       {budgetActuals.length > 0 && <NewBudgetLineForm availableCategories={availableCategories} onSet={onSetBudget} />}
       </>}
