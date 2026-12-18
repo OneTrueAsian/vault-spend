@@ -7,6 +7,9 @@ import { DateField } from "../../shared/ui/DateField";
 import { useAutoCancelDelete } from "../../shared/hooks/useAutoCancelDelete";
 import { BUCKET_ICON_OPTIONS, BucketIcon, isBucketIconKey, type BucketIconKey } from "../../shared/ui/icons";
 import { goalPlan, type GoalPlan } from "../../shared/lib/goalPlan";
+import { daysLeft, linkedLabel } from "../../shared/lib/goalFigures";
+import { PinToDashboardButton } from "../../shared/ui/PinToDashboardButton";
+import type { WidgetId } from "../../shared/lib/dashboardLayout";
 import { amountTextProblem } from "../../shared/lib/amountProblem";
 import { usePopover } from "../../shared/hooks/usePopover";
 import { MenuSelect } from "../../shared/ui/MenuSelect";
@@ -66,12 +69,6 @@ function IconPicker({
       ))}
     </div>
   );
-}
-
-export function daysLeft(targetDate: string): number {
-  const target = new Date(targetDate + "T00:00:00");
-  const today = new Date(toLocalIsoDate() + "T00:00:00");
-  return Math.max(0, Math.round((target.getTime() - today.getTime()) / 86400000));
 }
 
 /** Open state lives in `BucketsView`, so the empty page's "Create a goal" and starting points can
@@ -418,7 +415,7 @@ function GoalPlanLines({ plan, targetDate }: { plan: GoalPlan; targetDate: strin
         {plan.needsPerMonth !== null && targetDate && (
           <>
             {" · "}
-            <span data-goal-needs>needs ${Math.ceil(plan.needsPerMonth).toLocaleString("en-US")}/mo</span> to reach it by{" "}
+            <span data-goal-needs>{`needs $${Math.ceil(plan.needsPerMonth).toLocaleString("en-US")}/mo`}</span> to reach it by{" "}
             {shortDate(targetDate, true)}
           </>
         )}
@@ -437,6 +434,8 @@ export function BucketsView({
   onDeleteBucket,
   onOpenHelp,
   avgMonthlySpend = "0",
+  layoutWidgets,
+  onPinWidget,
 }: {
   buckets: Bucket[];
   accounts: Account[];
@@ -469,6 +468,8 @@ export function BucketsView({
   onOpenHelp?: (tab: Tab) => void;
   /** Average monthly spending (the Dashboard's runway figure), for the emergency-fund starting point. */
   avgMonthlySpend?: string;
+  layoutWidgets: WidgetId[];
+  onPinWidget: (id: WidgetId) => void;
 }) {
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<number | null>(null);
   useAutoCancelDelete(confirmingDeleteId, () => setConfirmingDeleteId(null));
@@ -504,6 +505,13 @@ export function BucketsView({
     />
   );
 
+  const pin = (
+    <span className="no-print" data-goals-pin>
+      <span className="account-col" style={{ marginRight: 10 }}>Savings goals</span>
+      <PinToDashboardButton widgetId="goals_overview" layoutWidgets={layoutWidgets} onPin={onPinWidget} />
+    </span>
+  );
+
   if (buckets.length === 0) {
     return (
       <div className="buckets-view">
@@ -515,6 +523,7 @@ export function BucketsView({
             </div>
             <p className="view-sub">Money you're setting aside for something</p>
           </div>
+          {pin}
         </div>
         <div className="goals-empty">
           {newGoalOpen ? (
@@ -562,6 +571,7 @@ export function BucketsView({
           </div>
           <p className="view-sub">Money you're setting aside for something, like a holiday or a yearly bill.</p>
         </div>
+        {pin}
       </div>
       <div className="buckets-grid">
         {buckets.map((b) => {
@@ -569,6 +579,7 @@ export function BucketsView({
           const target = b.target_amount ? parseFloat(b.target_amount) : null;
           const pct = target && target > 0 ? Math.min(100, Math.max(0, (saved / target) * 100)) : null;
           const plan = goalPlan(b, today);
+          const linked = linkedLabel(b);
           return (
             <div key={b.id} className="bucket-card" style={b.color ? { borderTop: `3px solid ${b.color}` } : undefined}>
               <div className="bucket-card-header">
@@ -610,13 +621,7 @@ export function BucketsView({
                 <span>{b.target_date ? `${daysLeft(b.target_date)} days left` : "—"}</span>
               </p>
               <GoalPlanLines plan={plan} targetDate={b.target_date} />
-              {(b.account_name || b.member_name) && (
-                <p className="bucket-target">
-                  {b.account_name && (b.tracks_account ? `Follows the ${b.account_name} balance` : `${b.account_name}`)}
-                  {b.account_name && b.member_name && " · "}
-                  {b.member_name && `${b.member_name}`}
-                </p>
-              )}
+              {linked && <p className="bucket-target">{linked}</p>}
               {b.sinking_amount && (
                 <p className="bucket-target" title="Automatically added to this bucket once a month">
                   Auto: {formatAmount(b.sinking_amount)}/mo

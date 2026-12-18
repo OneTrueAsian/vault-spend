@@ -11,24 +11,41 @@
   }
 }
 
-/* The Dashboard's row of money tiles (and any pinned account, goal or investment tiles next to
-   them): the tiles share the whole row, however many there are, and wrap below 200px each.
-   Each tile is a <button> inside a wrapper, and a button only grows to fit its text unless told
-   to fill its cell. */
-.stats.dashboard-stat-row {
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: var(--gap, 14px);
+/* The Dashboard is one grid of twelve columns (VS-115); each card spans its own width and is only as tall as
+   its content. Narrower windows widen the cards without changing the saved widths. These are media queries on
+   purpose: a container query would move the fixed-position menus inside the cards. */
+/* Rows are one pixel tall and each card spans as many as its own height plus the gap (usePackedGrid), with dense
+   placement, so a card takes the first spot it fits instead of waiting below the tallest card in the row above. */
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: 1px;
+  grid-auto-flow: row dense;
+  align-items: start;
+  column-gap: inherit;
+  row-gap: 0;
+}
+.dashboard-grid > * { min-width: 0; }
+.dashboard-grid > [data-card-width="3"] { grid-column: span 3; }
+.dashboard-grid > [data-card-width="4"] { grid-column: span 4; }
+.dashboard-grid > [data-card-width="6"] { grid-column: span 6; }
+.dashboard-grid > [data-card-width="8"] { grid-column: span 8; }
+.dashboard-grid > [data-card-width="12"] { grid-column: span 12; }
+.dashboard-grid > .stat-detail-panel,
+.dashboard-grid > .hidden-accounts-note { grid-column: 1 / -1; }
+
+@media (max-width: 1180px) {
+  .dashboard-grid > [data-card-width] { grid-column: span 12; }
+  .dashboard-grid > [data-card-width="3"] { grid-column: span 6; }
 }
 
-.dashboard-stat-row > * {
-  display: flex;
-  flex-direction: column;
+@media (max-width: 820px) {
+  .dashboard-grid > [data-card-width] { grid-column: span 12; }
+  .dashboard-grid > [data-card-width="3"] { grid-column: span 12; }
 }
 
-.dashboard-stat-row > * > .stat {
-  width: 100%;
-  flex: 1 1 auto;
-}
+/* A tile is a <button>, which only grows to fit its text unless told to fill its cell. */
+.dashboard-grid > * > .stat { width: 100%; }
 
 .stat {
   display: flex;
@@ -522,19 +539,23 @@
 .dashboard-goal-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; color: var(--on-accent); background: linear-gradient(135deg, var(--accent-strong), var(--accent)); flex: none; }
 .dashboard-goal-icon svg, .dashboard-goal-icon img { width: 18px; height: 18px; }
 .dashboard-goal-icon img { filter: brightness(0) invert(1); }
-.dashboard-goal-body { display: grid; gap: 6px; min-width: 0; }
+.dashboard-goal-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
 .dashboard-goal-line { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; font-size: 12.5px; }
-.dashboard-goal-name { min-width: 0; overflow-wrap: break-word; }
+.dashboard-goal-name { min-width: 0; overflow-wrap: anywhere; }
 .dashboard-goal-amount { white-space: nowrap; }
 .dashboard-goals .empty-state { margin-bottom: 10px; }
 
-/* Recent transactions beside Savings goals: each card is half the row, so the category sits under the
-   payee (the same arrangement the list already uses on a narrow window). */
-.dashboard-pair-row { align-items: start; }
-.dashboard-pair-row .recent-transaction { white-space: normal; }
-.dashboard-pair-row .recent-transaction { grid-template-columns: 26px minmax(0, 1fr) auto; }
-.dashboard-pair-row .recent-transaction-category { grid-column: 2; grid-row: 2; text-align: left; overflow-wrap: break-word; }
-.dashboard-pair-row .recent-transaction > .amount-col { grid-column: 3; grid-row: 1 / 3; }
+/* A long unbroken category or merchant name wraps instead of running out of a narrow card (VS-121). Scoped to these
+   cards: the Budget page and "Spending so far" draw the same bars. */
+[data-widget-id="budget_plan"] .category-bars-name { overflow-wrap: anywhere; }
+[data-widget-id="budget_plan"] .category-bars td.category-bars-note-cell { padding-left: 8px !important; }
+[data-widget-id="upcoming_bills"] .suggested-info .account-name-cell { overflow-wrap: anywhere; }
+
+/* Recent transactions narrower than the page: the category sits under the payee (the same arrangement the
+   list already uses on a narrow window). */
+.dashboard-grid > [data-widget-id="recent_transactions"]:not([data-card-width="12"]) .recent-transaction { white-space: normal; grid-template-columns: 26px minmax(0, 1fr) auto; }
+.dashboard-grid > [data-widget-id="recent_transactions"]:not([data-card-width="12"]) .recent-transaction-category { grid-column: 2; grid-row: 2; text-align: left; overflow-wrap: break-word; }
+.dashboard-grid > [data-widget-id="recent_transactions"]:not([data-card-width="12"]) .recent-transaction > .amount-col { grid-column: 3; grid-row: 1 / 3; }
 
 /* VS-149: Safe to spend beside Ask the Vault in one top row (only when Safe to spend is on and first). The two sit
    side by side while there is room; below 1200px they stack with Ask the Vault first, as it always has been.
@@ -584,8 +605,7 @@
 }
 
 /* The cards themselves no longer drag, so they do not show the grab cursor (only the grip does). */
-.dashboard-widget-customizing,
-.dashboard-stat-wrap { cursor: auto; }
+.dashboard-widget-customizing { cursor: auto; }
 
 /* Default theme: every card in Customize has a dashed outline, so a held solo card is marked by a solid accent one (the dimming alone is not enough). The long selector out-ranks the theme's dashed rule. */
 :root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) .dashboard-widget-customizing.dashboard-widget-dragging.dashboard-drop-target { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -608,6 +628,10 @@
 
 /* The library's empty overlay box would add one more 18px gap at the bottom of the page when nothing is held. */
 .reports-view > [data-dnd-overlay]:empty { display: none; }
+
+/* Customize: "Size" and its menu sit between the grip and the arrows; on a quarter-width tile the bar wraps. */
+.dashboard-widget-size { display: inline-flex; align-items: center; gap: 4px; min-width: 0; font-size: 12px; color: var(--text-muted); }
+.dashboard-widget-size .menu-select-toggle { min-height: 26px; padding: 2px 8px; font-size: 12px; }
 
 /* The cards (and the hero row) sit in one wrapper, so a card let go over the title, the toolbar or Ask the Vault counts as let go outside the list. It lays its children out exactly as the page does. */
 .dashboard-card-rows { display: flex; flex-direction: column; gap: inherit; }
@@ -637,4 +661,86 @@
 @media (prefers-reduced-motion: reduce) {
   .dashboard-widget-dragging,
   .dashboard-drop-target { transition: none; }
+}
+
+/* Reports cards: an amount stays on one line (the grid drops to fewer columns instead), and a wide table scrolls inside its card. */
+.card-stats .stat-value { white-space: nowrap; }
+.card-stats .stat-value-unit { white-space: normal; }
+.card-stats .stat { min-width: 0; }
+.report-card-scroll { overflow-x: auto; overflow-y: hidden; max-width: 100%; min-width: 0; }
+/* .ledger is overflow:hidden, which makes the table its own scroll box and leaves nothing for the pinned columns to stick to; clip does not (as in the Household tables). */
+.report-card-scroll > table.ledger { width: max-content; min-width: 100%; overflow: clip; }
+.report-table-scroll.report-card-scroll:focus-visible { outline-offset: -2px; }
+/* A wide table in a card: tight cells, and the first and last columns stay in view (opaque, in the card's own colour) while the figures between them scroll. */
+/* Never --card-bg: in Futuristic that is a gradient, which is not a colour, so the pinned cells came out see-through. */
+.report-card-scroll { --sticky-bg: var(--surface); }
+[data-palette="retro"] .report-card-scroll { --sticky-bg: var(--retro-window); }
+.report-card-scroll > table.ledger :is(th, td) { padding: 6px 8px; font-size: 12px; }
+.report-card-scroll > table.ledger :is(th, td):first-child { position: sticky; left: 0; z-index: 1; box-sizing: border-box; width: 112px; min-width: 96px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; box-shadow: 1px 0 0 var(--border); }
+.report-card-scroll > table.ledger :is(th, td):last-child { position: sticky; right: 0; z-index: 1; box-shadow: -1px 0 0 var(--border); }
+/* This card's first column holds only a short month name, and at the wide width its two amounts did not fit at one third (VS-119). */
+[data-widget-id="cashflow_last_year"] .report-card-scroll > table.ledger :is(th, td):first-child { width: auto; min-width: 0; }
+/* Target allocation (VS-120): columns as wide as what they hold, and a long kind name wraps inside its pinned column. */
+[data-widget-id="target_allocation"] .report-card-scroll > table.ledger { table-layout: auto; width: 100%; }
+[data-widget-id="target_allocation"] .report-card-scroll > table.ledger td:first-child { white-space: normal; overflow-wrap: anywhere; }
+/* Money put in (VS-120): six columns do not fit at half width, so only the account name stays put (a pinned Projected
+   would cover the figures) and it wraps. At the default Size all six must fit a 1280px window in every style, hence the
+   narrower name column and tighter cells. */
+[data-widget-id="money_put_in"] .report-card-scroll > table.ledger :is(th, td) { padding: 6px 4px; }
+[data-widget-id="money_put_in"] .report-card-scroll > table.ledger :is(th, td):first-child { width: 96px; min-width: 88px; padding-left: 8px; }
+[data-widget-id="money_put_in"] .report-card-scroll > table.ledger td:first-child { white-space: normal; overflow-wrap: anywhere; }
+[data-widget-id="money_put_in"] .report-card-scroll > table.ledger :is(th, td):last-child { position: static; box-shadow: none; }
+/* Holdings card (VS-120): a long account name wraps, and the amounts drop below it rather than over it. */
+.holding-rows { list-style: none; margin: 0; padding: 0; }
+.holding-rows li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.holding-rows .holding-name { flex: 1 1 130px; min-width: 0; overflow-wrap: anywhere; }
+.holding-rows .holding-figures { margin-left: auto; text-align: right; white-space: nowrap; }
+.holding-rows .account-col.report-over-budget { color: var(--negative); }
+.report-card-scroll > table.ledger :is(tbody, tfoot) td:is(:first-child, :last-child) { background-color: var(--sticky-bg); }
+/* Bill calendar: a narrow card scrolls the month sideways instead of squashing it, and a long name wraps in its day. */
+[data-widget-id="bill_calendar"] .cal-grid { min-width: 560px; }
+[data-widget-id="bill_calendar"] .cal-item-merchant { white-space: normal; overflow-wrap: anywhere; }
+@media print {
+  .report-card-scroll { overflow: visible; }
+  [data-widget-id="bill_calendar"] .cal-grid { min-width: 0; }
+  .report-card-scroll > table.ledger { width: 100%; }
+  .report-card-scroll > table.ledger :is(th, td):is(:first-child, :last-child) { position: static; box-shadow: none; width: auto; min-width: 0; max-width: none; }
+}
+
+.open-full-report:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+/* The Accounts page's stylesheet scopes these two to its .own-owe section, which the card does not use. */
+[data-widget-id="own_and_owe"] .own-owe-key { list-style: none; padding: 0; margin: 12px 0 0; }
+[data-widget-id="own_and_owe"] .chart-legend-item { min-width: 0; }
+
+/* The household cards: the Household page's layout for these pieces (its stylesheet loads with that page only). Long
+   names wrap; amounts stay whole; a table too wide for its card scrolls in its own region. */
+[data-widget-id="household_spending"] .stacked-rows-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; }
+[data-widget-id="household_spending"] .stacked-rows-label { grid-column: 1 / -1; white-space: normal; overflow-wrap: anywhere; }
+[data-widget-id="household_spending"] .stacked-rows-total { min-width: 0; }
+[data-widget-id="household_spending"] .stacked-rows-legend li { min-width: 0; overflow-wrap: anywhere; }
+[data-widget-id="household_spending"] .household-spending-notes { margin: 12px 0; padding: 0; list-style: none; font-size: 13px; color: var(--text-muted); }
+[data-widget-id="household_spending"] .household-spending-notes li { padding: 3px 0; overflow-wrap: anywhere; }
+[data-widget-id="household_spending"] .household-table-scroll { overflow-x: auto; }
+[data-widget-id="household_spending"] .ledger { table-layout: auto; width: 100%; min-width: 26em; }
+[data-widget-id="household_spending"] .ledger :is(th, td):first-child { white-space: normal; overflow-wrap: anywhere; }
+[data-widget-id="household_spending"] .ledger .amount-col { white-space: nowrap; }
+[data-widget-id="household_budget"] .household-table-scroll { overflow-x: auto; max-width: 100%; min-width: 0; }
+[data-widget-id="household_budget"] .ledger { table-layout: auto; width: 100%; overflow: clip; }
+[data-widget-id="household_budget"] .ledger :is(th, td) { white-space: normal; padding-left: 8px; padding-right: 8px; }
+[data-widget-id="household_budget"] .ledger :is(th, td):first-child { position: sticky; left: 0; z-index: 1; width: 160px; min-width: 130px; overflow-wrap: anywhere; }
+[data-widget-id="household_budget"] .ledger td:first-child { background: var(--status-base); }
+/* Room for an ordinary category name, so only a very long word is ever split. */
+[data-widget-id="household_budget"] .ledger td:first-child .cell-with-icon { min-width: 150px; }
+[data-widget-id="household_budget"] .ledger th:nth-child(n+3) { min-width: 80px; overflow-wrap: anywhere; }
+/* Five or more columns of people scroll whatever their width, so keep their names readable. */
+[data-widget-id="household_budget"] .ledger:has(th:nth-child(7)) th:nth-child(n+3) { min-width: 160px; }
+[data-widget-id="household_budget"] .ledger .amount-col:is(td) { white-space: nowrap; }
+/* The bar sits over its amount, so two people and Shared fit the card without scrolling. */
+[data-widget-id="household_budget"] .household-person-value { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+[data-widget-id="household_budget"] .household-person-bar { width: 72px; height: 6px; flex-shrink: 0; background: var(--surface-2); }
+[data-widget-id="household_budget"] .household-person-bar > span { display: block; height: 100%; background: var(--text-muted); }
+@media print {
+  [data-widget-id="household_budget"] .household-table-scroll { overflow: visible; }
+  [data-widget-id="household_budget"] .ledger :is(th, td):first-child { position: static; }
 }

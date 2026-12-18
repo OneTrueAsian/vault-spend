@@ -7,6 +7,7 @@ import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 import { BucketsView } from "./BucketsView";
+import { startPrivacyMask } from "../../shared/lib/privacy";
 import type { Bucket } from "../../shared/lib/types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -54,6 +55,8 @@ function render(over: Partial<ComponentProps<typeof BucketsView>> = {}) {
     onUpdateBucketDetails: vi.fn(),
     onAddContribution: vi.fn(),
     onDeleteBucket: vi.fn(),
+    layoutWidgets: [],
+    onPinWidget: vi.fn(),
     ...over,
   };
   act(() => root.render(<BucketsView {...props} />));
@@ -287,5 +290,45 @@ describe("BucketsView goal name says what is missing (VS-68)", () => {
     type(nameInput()!, "Holiday");
     expect(note()).toBeNull();
     expect(button("Create")!.disabled).toBe(false);
+  });
+});
+
+describe("BucketsView Pin to Dashboard (VS-121)", () => {
+  const pin = () => container.querySelector("[data-goals-pin]")!;
+
+  it.each([["with goals", [bucket()]], ["with no goals yet", []]])("pins the Savings goals card %s", (_, buckets) => {
+    const props = render({ buckets });
+    expect(pin().textContent).toBe("Savings goalsPin to Dashboard");
+    expect(pin().closest(".no-print")).not.toBeNull();
+    click(pin().querySelector("button")!);
+    expect(props.onPinWidget).toHaveBeenCalledWith("goals_overview");
+  });
+
+  it("shows Pinned once the card is on the Dashboard", () => {
+    render({ buckets: [bucket()], layoutWidgets: ["goals_overview"] });
+    expect(pin().textContent).toBe("Savings goalsPinned ✓");
+  });
+});
+
+describe("BucketsView with Hide amounts on", () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute("data-privacy");
+    vi.useRealTimers();
+  });
+
+  it("shows no figure for a goal that is behind schedule", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 15, 12));
+    render({ buckets: [bucket({ target_date: "2027-03-15", monthly_pace: "10.00", sinking_amount: "21.00" })] });
+    expect(container.querySelector('[data-goal-status="behind"]')).not.toBeNull();
+    expect(container.querySelector("[data-goal-needs]")!.textContent).toBe("needs $375/mo");
+    document.documentElement.setAttribute("data-privacy", "on");
+    const stop = startPrivacyMask(container);
+    try {
+      expect(container.querySelector("[data-goal-needs]")!.textContent).toBe("needs ••••/mo");
+      expect(container.textContent).not.toMatch(/\$\s?\d/);
+    } finally {
+      stop();
+    }
   });
 });

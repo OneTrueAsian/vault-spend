@@ -1,11 +1,11 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useState, type ReactNode } from "react";
 import type { Asset, FamilyMember } from "../../shared/lib/types";
 import { formatAmount, formatFullDate, isValidDecimalString, toLocalIsoDate } from "../../shared/lib/format";
 import { useAutoCancelDelete } from "../../shared/hooks/useAutoCancelDelete";
 import { MenuSelect } from "../../shared/ui/MenuSelect";
 import { RowMenu } from "../../shared/ui/RowMenu";
 import { AccountTypeIcon } from "../../shared/ui/icons";
-import { sumMoney } from "../../shared/lib/money";
+import { propertyFigures } from "../transactions/ownOwe";
 import { storedTypeLabel } from "../../shared/lib/accountGroups";
 
 const ASSET_TYPE_OPTIONS = ["real_estate", "vehicle", "other"];
@@ -132,7 +132,10 @@ export function PropertyAssetsSection({
   onUpdateValue,
   onSetMember,
   onDelete,
+  pin,
 }: {
+  /** The "Pin to Dashboard" button for this section. */
+  pin?: ReactNode;
   assets: Asset[];
   familyMembers: FamilyMember[];
   onCreate: (
@@ -151,8 +154,7 @@ export function PropertyAssetsSection({
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<number | null>(null);
   useAutoCancelDelete(confirmingDeleteId, () => setConfirmingDeleteId(null));
 
-  const total = sumMoney(assets.map((a) => a.value));
-  const sorted = [...assets].sort((a, b) => parseFloat(b.value) - parseFloat(a.value) || a.name.localeCompare(b.name));
+  const { total, sorted } = propertyFigures(assets);
 
   function commitEdit(id: number, value: string) {
     setEditing(null);
@@ -231,6 +233,7 @@ export function PropertyAssetsSection({
         {assets.length === 0 && <p className="account-group-empty">No property or valuables added yet.</p>}
         <div className="account-group-add">
           <NewAssetForm familyMembers={familyMembers} onCreate={onCreate} />
+          {pin}
         </div>
       </div>
     </section>

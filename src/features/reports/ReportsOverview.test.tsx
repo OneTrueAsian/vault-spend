@@ -17,6 +17,7 @@ vi.mock("../../shared/hooks/useFinancialRead", () => ({
 }));
 
 import { ReportsOverview, type ReportsTab } from "./ReportsOverview";
+import { useState, type ComponentProps } from "react";
 
 const TAB_LABELS = ["Where income went", "Categories by month", "Daily spending", "Tags and people", "Savings rate", "Year by year", "Comparisons"];
 // One heading per section, as drawn on the page.
@@ -50,6 +51,12 @@ function snapshotFor(today: Date, preset: RangePreset = "last_6") {
       daily: [{ date: `${last}-02`, amount: "1200.00" }, { date: `${last}-05`, amount: "300.00" }],
     },
   };
+}
+
+/** Holds the saved range the way App does. */
+function Overview({ saved = "last_6", onSave, ...props }: Omit<ComponentProps<typeof ReportsOverview>, "preset" | "onSetPreset"> & { saved?: RangePreset; onSave?: (preset: RangePreset) => void }) {
+  const [preset, setPreset] = useState<RangePreset>(saved);
+  return <ReportsOverview {...props} preset={preset} onSetPreset={(next) => { setPreset(next); onSave?.(next); }} />;
 }
 
 const people = [tx(1, "2026-11-02", "-1200.00", "Rent", { tags: ["holiday"], member_name: "Alex", member_id: 1 }), tx(2, "2026-11-01", "3000.00", "Income")];
@@ -86,7 +93,7 @@ describe("ReportsOverview tabs", () => {
     vi.useRealTimers();
   });
 
-  const show = (p: Partial<ReturnType<typeof props>> & { initialTab?: ReportsTab } = {}) => act(() => { root.render(<ReportsOverview {...props()} {...p} />); });
+  const show = (p: Partial<ReturnType<typeof props>> & { initialTab?: ReportsTab } = {}) => act(() => { root.render(<Overview {...props()} {...p} />); });
   const tab = (name: string) => [...container.querySelectorAll<HTMLButtonElement>("[role='tab']")].find((t) => t.textContent === name)!;
   const panelOf = (name: string) => container.querySelector<HTMLElement>(`[role='tabpanel'][aria-labelledby='${tab(name).id}']`)!;
   const open = (name: string) => act(() => tab(name).click());
@@ -341,14 +348,14 @@ describe("Print and Save as PDF include every section", () => {
   const press = (label: string) => act(() => { [...container.querySelectorAll("button")].find((b) => b.textContent === label)!.click(); });
 
   it("has no print block on screen until someone prints", () => {
-    act(() => { root.render(<ReportsOverview {...base} onPrint={vi.fn()} />); });
+    act(() => { root.render(<Overview {...base} onPrint={vi.fn()} />); });
     expect(printBlock()).toBeNull();
   });
 
   it("Print: every section is on the page when the printer is asked, though only the first tab was ever opened, then it goes away", () => {
     let seen: string[] = [];
     const onPrint = vi.fn(() => { seen = headingsIn(printBlock()!); });
-    act(() => { root.render(<ReportsOverview {...base} onPrint={onPrint} />); });
+    act(() => { root.render(<Overview {...base} onPrint={onPrint} />); });
     expect(container.querySelector("[data-report-heatmap]")).toBeNull();
     press("Print / Save as PDF");
     expect(onPrint).toHaveBeenCalledTimes(1);
@@ -360,7 +367,7 @@ describe("Print and Save as PDF include every section", () => {
     let seen: string[] = [];
     let finish: () => void = () => {};
     const onSavePdf = vi.fn(() => new Promise<void>((resolve) => { seen = headingsIn(printBlock()!); finish = resolve; }));
-    act(() => { root.render(<ReportsOverview {...base} onPrint={vi.fn()} onSavePdf={onSavePdf} />); });
+    act(() => { root.render(<Overview {...base} onPrint={vi.fn()} onSavePdf={onSavePdf} />); });
     press("Save as PDF");
     expect(seen).toEqual(ALL_HEADINGS);
     expect(printBlock()).not.toBeNull();
@@ -369,7 +376,7 @@ describe("Print and Save as PDF include every section", () => {
   });
 
   it("the system print shortcut (beforeprint) mounts the block too, and afterprint removes it", () => {
-    act(() => { root.render(<ReportsOverview {...base} onPrint={vi.fn()} />); });
+    act(() => { root.render(<Overview {...base} onPrint={vi.fn()} />); });
     act(() => { window.dispatchEvent(new Event("beforeprint")); });
     expect(headingsIn(printBlock()!)).toEqual(ALL_HEADINGS);
     act(() => { window.dispatchEvent(new Event("afterprint")); });
@@ -377,13 +384,13 @@ describe("Print and Save as PDF include every section", () => {
   });
 
   it("prints nothing extra while Comparisons is showing", () => {
-    act(() => { root.render(<ReportsOverview {...base} onPrint={vi.fn()} initialTab="comparisons" />); });
+    act(() => { root.render(<Overview {...base} onPrint={vi.fn()} initialTab="comparisons" />); });
     act(() => { window.dispatchEvent(new Event("beforeprint")); });
     expect(printBlock()).toBeNull();
   });
 
   it("keeps amounts out of every attribute in the print block", () => {
-    act(() => { root.render(<ReportsOverview {...base} onPrint={vi.fn()} />); });
+    act(() => { root.render(<Overview {...base} onPrint={vi.fn()} />); });
     act(() => { window.dispatchEvent(new Event("beforeprint")); });
     const bad = [...printBlock()!.querySelectorAll("*")].flatMap((el) => [...el.attributes].filter((a) => /\$\s?\d/.test(a.value)).map((a) => `${el.tagName}.${a.name}`));
     expect(bad).toEqual([]);
@@ -409,7 +416,7 @@ describe("report context (VS-98)", () => {
     vi.setSystemTime(new Date(y, m, d, 12));
     read.value = snapshotFor(new Date(y, m, d), preset);
   };
-  const show = (p: Record<string, unknown> = {}) => act(() => { root.render(<ReportsOverview {...props()} {...p} />); });
+  const show = (p: Record<string, unknown> = {}) => act(() => { root.render(<Overview {...props()} {...p} />); });
   const rangeOf = () => container.querySelector("[data-reports-hub]")!.getAttribute("data-report-range");
   const categoryButton = (name: string) => container.querySelector<HTMLButtonElement>(`button[data-report-category-open='${name}']`);
 
@@ -558,7 +565,7 @@ describe("Show values on the Sankey and the daily heatmap (VS-160)", () => {
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
-    act(() => root.render(<ReportsOverview {...p()} />));
+    act(() => root.render(<Overview {...p()} />));
   });
   afterEach(() => {
     stopMask?.();
@@ -631,5 +638,45 @@ describe("Show values on the Sankey and the daily heatmap (VS-160)", () => {
     const prev = days[days.indexOf(stopCell) - 1];
     expect(document.activeElement).toBe(prev);
     expect(status()).toContain(formatDisplayDate(prev.getAttribute("data-heatmap-day")!));
+  });
+});
+
+describe("ReportsOverview's saved range (VS-113)", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  const base = { accounts: [account], transactions: people, assets: [], familyMembers: [], onExportCsv: vi.fn(), onPrint: vi.fn(), onOpenBudget: vi.fn(), layoutWidgets: [], onPinWidget: vi.fn(), renderComparisons: (): ReactNode => null };
+  const pressed = () => container.querySelector("[data-range-preset].view-toggle-active")!.getAttribute("data-range-preset");
+  const click = (preset: RangePreset) => act(() => container.querySelector<HTMLButtonElement>(`[data-range-preset='${preset}']`)!.click());
+
+  beforeEach(() => {
+    read.value = null;
+    read.state = null;
+    read.refresh = vi.fn(() => Promise.resolve());
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it("opens on the saved range and reports a new one", () => {
+    const onSave = vi.fn();
+    act(() => root.render(<Overview {...base} saved="year_to_date" onSave={onSave} />));
+    expect(pressed()).toBe("year_to_date");
+    click("last_12");
+    expect(onSave).toHaveBeenCalledWith("last_12");
+    expect(pressed()).toBe("last_12");
+  });
+
+  it("opens a drill-down return on the range it was left on, until another is picked", () => {
+    const onSave = vi.fn();
+    act(() => root.render(<Overview {...base} saved="year_to_date" initialPreset="last_month" onSave={onSave} />));
+    expect(pressed()).toBe("last_month");
+    expect(onSave).not.toHaveBeenCalled();
+    click("current_month");
+    expect(pressed()).toBe("current_month");
+    expect(onSave).toHaveBeenCalledWith("current_month");
   });
 });

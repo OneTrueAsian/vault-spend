@@ -2,7 +2,7 @@
  * same technique as the Monarch-styled mockup this was adapted from. */
 import { formatAmount } from "../lib/format";
 import { ChartValues } from "./ChartValues";
-import { useEffect, useId, useRef, useState, type RefObject, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject, type CSSProperties, type KeyboardEvent, type MouseEvent } from "react";
 
 /** Draw in the container's pixel coordinate space so labels keep their font size. */
 export function useMeasuredWidth(fallback: number, min = 280): [RefObject<HTMLDivElement | null>, number] {
@@ -12,13 +12,21 @@ export function useMeasuredWidth(fallback: number, min = 280): [RefObject<HTMLDi
   const observedElement = useRef<HTMLDivElement | null>(null);
   // A SeriesChart renders nothing until it has points. Check the committed ref
   // after each render, but keep the observer while the same element is mounted.
-  useEffect(() => {
+  // It sets the width only when a new element mounts, so it cannot loop.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
     const el = ref.current;
     if (el === observedElement.current) return;
     observerRef.current?.disconnect();
     observerRef.current = null;
     observedElement.current = el;
     if (!el || typeof ResizeObserver === "undefined") return;
+    // The observer first reports after a paint, so measure now: the chart is never shown at the fallback width
+    // and then redrawn. The same content box the observer reports, so its first report changes nothing.
+    const style = getComputedStyle(el);
+    const box = ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"] as const;
+    const initial = Math.round(el.getBoundingClientRect().width - box.reduce((sum, side) => sum + (parseFloat(style[side]) || 0), 0));
+    if (initial > 0) setMeasured(initial);
     const observer = new ResizeObserver(([entry]) => {
       const width = Math.round(entry.contentRect.width);
       if (width > 0) setMeasured(previous => previous === width ? previous : width);

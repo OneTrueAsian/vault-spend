@@ -2,6 +2,7 @@ import "./CashFlowCharts.css";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Account, BillAwareForecast, CashFlow, CategoryAmount, DebtPayoffPlan, YoyCashFlow } from "../../shared/lib/types";
 import { lowestPoint } from "./lowestPoint";
+import { incomeVsExpenses, lastSixMonths, monthName, sixMonthRows, topCategorySlices, yearOverYearGroups } from "./cashFlowFigures";
 import { BarChart, DonutChart, LineChart, fmtMoneyShort } from "../../shared/ui/charts";
 import { formatAmount, formatDisplayDate } from "../../shared/lib/format";
 import { forecastHint } from "./forecastNotes";
@@ -11,58 +12,26 @@ import { PinToDashboardButton } from "../../shared/ui/PinToDashboardButton";
 import type { WidgetId } from "../../shared/lib/dashboardLayout";
 import { MenuSelect } from "../../shared/ui/MenuSelect";
 import { CategorySpendDialog } from "../../shared/ui/CategorySpendDialog";
-import { CATEGORY_COLORS } from "../../shared/ui/categoryPalette";
 import { HelpLink } from "../../shared/ui/HelpLink";
 import type { Tab } from "../../shared/native/appTypes";
 import { PageTabs } from "../../shared/ui/PageTabs";
-import { StackedRows, type StackedRow } from "../../shared/ui/StackedRows";
+import { StackedRows } from "../../shared/ui/StackedRows";
 import { useFinancialRead } from "../../shared/hooks/useFinancialRead";
 import { FinancialReadState } from "../../shared/native/FinancialReadState";
 import type { ReportSnapshot } from "../../shared/native/financialContracts";
 import { groupOf, owedAmount } from "../../shared/lib/accountGroups";
+import type { ReportSelections } from "../../shared/lib/reportSelections";
 
 export type CashFlowTab = "forecast" | "by-month" | "one-month" | "last-year" | "debt";
 
 /** v9's Cash Flow tabs, in v9's order, plus the debt planner the owner kept on this page (VS-31). */
-const CASH_FLOW_TABS: { id: CashFlowTab; label: string }[] = [
+export const CASH_FLOW_TABS: { id: CashFlowTab; label: string }[] = [
   { id: "forecast", label: "Forecast" },
   { id: "by-month", label: "Month by month" },
   { id: "one-month", label: "Look at one month" },
   { id: "last-year", label: "Compared with last year" },
   { id: "debt", label: "Debt payoff" },
 ];
-
-const monthName = (year: number, month: number, style: "short" | "long") =>
-  new Date(year, month - 1, 1).toLocaleDateString("en-US", { month: style });
-const monthKey = (m: { year: number; month: number }) => `${m.year}-${String(m.month).padStart(2, "0")}`;
-
-/** The six calendar months ending with this one. */
-function lastSixMonths(today: Date) {
-  const to = { year: today.getFullYear(), month: today.getMonth() + 1 };
-  const first = new Date(to.year, to.month - 6, 1);
-  const from = { year: first.getFullYear(), month: first.getMonth() + 1 };
-  return { from, to, key: `${monthKey(from)}..${monthKey(to)}` };
-}
-
-/** A row for every month in the report, even one with no spending: its segments are that month's
- * category cells, and its tick is what came in (the same income figure Month by month draws). Every
- * row stacks its categories in one order, largest over the six months first, as the legend lists them. */
-function sixMonthRows(snapshot: ReportSnapshot): StackedRow[] {
-  const totals = new Map<string, number>();
-  for (const c of snapshot.cells) totals.set(c.category, (totals.get(c.category) ?? 0) + parseFloat(c.amount));
-  const rank = (category: string) => totals.get(category) ?? 0;
-  return snapshot.flow.months.map((m) => {
-    const income = parseFloat(m.income);
-    return {
-      label: monthName(m.year, m.month, "short"),
-      segments: snapshot.cells
-        .filter((c) => c.month === monthKey(m))
-        .map((c) => ({ category: c.category, amount: parseFloat(c.amount) }))
-        .sort((a, b) => rank(b.category) - rank(a.category)),
-      tick: income > 0 ? income : undefined,
-    };
-  });
-}
 
 /** "Six months at a glance": the same report read Reports uses, for the last six months. It reads
  * again whenever `refreshKey` changes; the page passes its own month figures, which App refetches
@@ -146,6 +115,8 @@ export function CashFlowView({
   onSetAccountInterestRate,
   onCalculateDebtPayoff,
   onSetAccountExcludedFromDebtPayoff,
+  debt,
+  onSetDebt,
   layoutWidgets,
   onPinWidget,
   onOpenHelp,
@@ -185,6 +156,9 @@ export function CashFlowView({
     minimums: { accountId: number; minimumPayment: string }[],
   ) => Promise<DebtPayoffPlan | null>;
   onSetAccountExcludedFromDebtPayoff: (accountId: number, excluded: boolean) => void;
+  /** The debt planner's saved choices (see DebtPayoffPlannerSection). */
+  debt: ReportSelections["debt"];
+  onSetDebt: (change: Partial<ReportSelections["debt"]>) => void;
   /** The Dashboard's current widget layout, and a way to add to it — powers
    * the "Pin to Dashboard" button next to Top merchants and, further down,
    * the Debt Payoff Planner. */
@@ -206,62 +180,15 @@ export function CashFlowView({
     return <p className="empty-state">Loading…</p>;
   }
 
-  const totalIncome = parseFloat(cashFlow.total_income);
-  const totalExpense = parseFloat(cashFlow.total_expense);
-  const net = totalIncome - totalExpense;
-  const savingsRate = totalIncome ? (net / totalIncome) * 100 : 0;
+  const { net, savingsRate, barData, hasActivity: hasBarActivity } = incomeVsExpenses(cashFlow);
 
   // Each chart's bars stay index-aligned with its months, so a click on bar
   // `i` can resolve back to the real calendar month behind it (a "Jan"-style
   // label alone can't disambiguate which year, and in the comparison the
   // click always drills into "this year"'s side of the pair).
-  const barData = cashFlow.months.map((m) => ({
-    label: m.month_label,
-    values: [
-      { value: parseFloat(m.income), color: "var(--positive)", name: "Income" },
-      { value: parseFloat(m.expense), color: "var(--negative)", name: "Expenses" },
-    ],
-  }));
-  const yoyBarData = (yoyCashFlow?.current ?? []).map((m, i) => {
-    const prior = yoyCashFlow?.prior_year[i];
-    return {
-      label: m.month_label,
-      values: [
-        { value: parseFloat(m.income) - parseFloat(m.expense), color: "var(--positive)", name: "This year" },
-        {
-          value: prior ? parseFloat(prior.income) - parseFloat(prior.expense) : 0,
-          color: "var(--accent)",
-          name: "Last year",
-        },
-      ],
-    };
-  });
+  const { barData: yoyBarData, hasActivity: hasYoyActivity } = yearOverYearGroups(yoyCashFlow);
 
-  const hasActivity = (data: typeof barData) => data.some((month) => month.values.some((value) => value.value !== 0));
-  const hasBarActivity = hasActivity(barData);
-  const hasYoyActivity = hasActivity(yoyBarData);
-
-  // Month-over-month trend per displayed category — "New" when it had no
-  // spend at all the prior month (a percent change would be either
-  // meaningless (0 -> 0) or a nonsensical infinite jump (0 -> something)).
-  const previousMonthByCategory = new Map(previousMonthCategorySpending.map((c) => [c.category, parseFloat(c.amount)]));
-
-  const donutData = (topCategoriesData?.top_categories ?? []).map((c, i) => {
-    const current = parseFloat(c.amount);
-    const previous = previousMonthByCategory.get(c.category) ?? 0;
-    const trend: { pct: number; isNew: boolean } | null =
-      previous > 0 ? { pct: ((current - previous) / previous) * 100, isNew: false } : current > 0 ? { pct: 0, isNew: true } : null;
-    return {
-      label: c.category,
-      value: current,
-      color: CATEGORY_COLORS[i % CATEGORY_COLORS.length],
-      trend,
-    };
-  });
-
-  // Same "total matches what the ring itself sums to" convention as the
-  // Dashboard's own Spending by category donut.
-  const donutTotal = donutData.reduce((s, d) => s + d.value, 0);
+  const { slices: donutData, total: donutTotal } = topCategorySlices(topCategoriesData?.top_categories ?? [], previousMonthCategorySpending);
 
   const topMerchants = topCategoriesData?.top_merchants ?? [];
   const maxMerchant = topMerchants.length ? parseFloat(topMerchants[0].amount) : 1;
@@ -407,19 +334,8 @@ export function CashFlowView({
                             {fmtMoneyShort(d.value)}
                           </span>
                           {d.trend && (
-                            <span
-                              className={
-                                d.trend.isNew
-                                  ? "category-trend category-trend-new"
-                                  : d.trend.pct > 0
-                                    ? "category-trend category-trend-up"
-                                    : d.trend.pct < 0
-                                      ? "category-trend category-trend-down"
-                                      : "category-trend"
-                              }
-                              title="Vs. the prior month"
-                            >
-                              {d.trend.isNew ? "New" : `${d.trend.pct > 0 ? "▲" : d.trend.pct < 0 ? "▼" : "–"} ${Math.abs(d.trend.pct).toFixed(0)}%`}
+                            <span className={d.trend.className} title="Vs. the prior month">
+                              {d.trend.text}
                             </span>
                           )}
                         </button>
@@ -546,6 +462,8 @@ export function CashFlowView({
           onSetAccountInterestRate={onSetAccountInterestRate}
           onCalculateDebtPayoff={onCalculateDebtPayoff}
           onSetAccountExcludedFromDebtPayoff={onSetAccountExcludedFromDebtPayoff}
+          choices={debt}
+          onChangeChoices={onSetDebt}
           layoutWidgets={layoutWidgets}
           onPinWidget={onPinWidget}
         />

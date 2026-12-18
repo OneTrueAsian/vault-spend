@@ -1,0 +1,4 @@
+/* The bar stays in view while the page under it scrolls. Its tint is see-through, so it sits on an opaque layer. */
+[data-dashboard-return] { position: sticky; top: 0; z-index: 20; background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--status-base); }
+/* A jump to something further down (a pinned account) lands below the bar, not under it. */
+.main:has([data-dashboard-return]) { scroll-padding-top: 64px; }

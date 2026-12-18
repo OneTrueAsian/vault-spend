@@ -35,7 +35,7 @@ execFileSync("python", [
 import sqlite3, sys
 con = sqlite3.connect(sys.argv[1])
 acct = con.execute("SELECT id FROM accounts WHERE name = 'Joint Checking'").fetchone()[0]
-con.execute("UPDATE transactions SET date = date('now', '-45 days') WHERE account_id = ?", (acct,))
+con.execute("UPDATE transactions SET date = date('now', 'localtime', '-45 days') WHERE account_id = ?", (acct,))
 con.commit()
 `,
   path.join(dbDir, "vaultspend.db"),

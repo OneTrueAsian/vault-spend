@@ -26,6 +26,10 @@ pub enum UiStateKey {
     /// The ids of the settings a person chose for the Settings page's Quick settings tab, a JSON
     /// list in the order added. Per profile, so each profile keeps its own shortcuts.
     QuickSettings,
+    /// The Dashboard's card widths and layout version. Per profile.
+    DashboardCardSettings,
+    /// The report pages' saved choices. Per profile.
+    ReportSelections,
 }
 
 impl UiStateKey {
@@ -39,6 +43,8 @@ impl UiStateKey {
             UiStateKey::DashboardLayout => "dashboard_layout",
             UiStateKey::DashboardCustomLayouts => "dashboard_custom_layouts",
             UiStateKey::QuickSettings => "quick_settings",
+            UiStateKey::DashboardCardSettings => "dashboard_card_settings",
+            UiStateKey::ReportSelections => "report_selections",
         }
     }
 
@@ -52,6 +58,8 @@ impl UiStateKey {
             "dashboard_layout" => Some(UiStateKey::DashboardLayout),
             "dashboard_custom_layouts" => Some(UiStateKey::DashboardCustomLayouts),
             "quick_settings" => Some(UiStateKey::QuickSettings),
+            "dashboard_card_settings" => Some(UiStateKey::DashboardCardSettings),
+            "report_selections" => Some(UiStateKey::ReportSelections),
             _ => None,
         }
     }
@@ -134,7 +142,7 @@ mod tests {
     }
 
     #[test]
-    fn parse_accepts_exactly_the_eight_known_keys() {
+    fn parse_accepts_exactly_the_ten_known_keys() {
         assert_eq!(UiStateKey::parse("saved_filters"), Some(UiStateKey::SavedFilters));
         assert_eq!(UiStateKey::parse("safe_to_spend_buffer"), Some(UiStateKey::SafeToSpendBuffer));
         assert_eq!(UiStateKey::parse("notified_bills"), Some(UiStateKey::NotifiedBills));
@@ -146,6 +154,8 @@ mod tests {
         assert_eq!(UiStateKey::parse("dashboard_layout"), Some(UiStateKey::DashboardLayout));
         assert_eq!(UiStateKey::parse("dashboard_custom_layouts"), Some(UiStateKey::DashboardCustomLayouts));
         assert_eq!(UiStateKey::parse("quick_settings"), Some(UiStateKey::QuickSettings));
+        assert_eq!(UiStateKey::parse("dashboard_card_settings"), Some(UiStateKey::DashboardCardSettings));
+        assert_eq!(UiStateKey::parse("report_selections"), Some(UiStateKey::ReportSelections));
         assert_eq!(UiStateKey::parse("anything_else"), None, "not an arbitrary-key store");
     }
 

@@ -8,7 +8,9 @@ export type UiStateKey =
   | "show_bill_names_in_reminders"
   | "dashboard_layout"
   | "dashboard_custom_layouts"
-  | "quick_settings";
+  | "quick_settings"
+  | "dashboard_card_settings"
+  | "report_selections";
 
 /** `set_profile_ui_state`'s staleness guard needs the backend's current generation number — the
  * frontend had no reason to track its own copy of it before this. Fetched once per mount; `App`
@@ -20,6 +22,17 @@ export const getProfileUiState = (key: UiStateKey) => invokeProfile("get_profile
 
 export const setProfileUiState = (key: UiStateKey, value: string, expectedGeneration: number) =>
   invokeProfile("set_profile_ui_state", { key, value, expectedGeneration });
+
+/** What every save of a loaded value passes on: the profile generation read before the value was, so a write is
+ * refused after a profile switch. It rejects when the read threw, so nothing is written over what was not read. */
+export function saveOwner(generation: Promise<number>, loaded: Promise<{ readFailed?: boolean }>): Promise<number> {
+  const owner = loaded.then(({ readFailed }) => {
+    if (readFailed) throw new Error("The saved value could not be read.");
+    return generation;
+  });
+  owner.catch(() => {}); // only a save looks at it, and then writes nothing
+  return owner;
+}
 
 /** The exact global keys these settings used before this table existed — never read again once
  * `migrateLegacyProfileUiState` has run once on this computer (`device_settings.ui_state_migrated`).

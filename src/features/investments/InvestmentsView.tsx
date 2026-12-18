@@ -1,9 +1,9 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { Account, AllocationTarget, Holding, PortfolioPoint } from "../../shared/lib/types";
 import { allocationRows, driftStatus, targetsTotal } from "./allocation";
+import { donutData as holdingsByKind, driftText, goalFigures, historyPendingText, portfolioTotals, targetsSummary } from "./investmentFigures";
 import { DonutChart, LineChart, fmtMoneyShort } from "../../shared/ui/charts";
-import { formatAmount, formatDisplayDate, isValidDecimalString, shortMonthDay, toLocalIsoDate } from "../../shared/lib/format";
-import { projectGoal } from "../../shared/lib/projections";
+import { formatAmount, isValidDecimalString, shortMonthDay, toLocalIsoDate } from "../../shared/lib/format";
 import { useAutoCancelDelete } from "../../shared/hooks/useAutoCancelDelete";
 import { PinToDashboardButton } from "../../shared/ui/PinToDashboardButton";
 import type { WidgetId } from "../../shared/lib/dashboardLayout";
@@ -11,20 +11,16 @@ import { StatDetailPanel } from "../../shared/ui/StatDetailPanel";
 import { AccumulationSummaryCard } from "./AccumulationSection";
 import { MenuSelect } from "../../shared/ui/MenuSelect";
 import { HoldingImportDialog } from "./HoldingImportDialog";
-import { categoryColor } from "../../shared/ui/categoryPalette";
-import { sumMoney } from "../../shared/lib/money";
 import { HelpLink } from "../../shared/ui/HelpLink";
 import type { Tab } from "../../shared/native/appTypes";
 import { PageTabs } from "../../shared/ui/PageTabs";
 import { SegmentBar } from "../../shared/ui/SegmentBar";
-
-
-const PROJECTION_YEAR_OPTIONS = [5, 10, 15, 20, 25, 30, 40];
+import { PROJECTION_YEAR_OPTIONS, type ReportSelections } from "../../shared/lib/reportSelections";
 
 export type InvestmentsTab = "holdings" | "mix" | "growth" | "money-in";
 
 /** v9's Investments tabs, in v9's order. v9's "Retirement plan" tab is left out: production has no such feature (VS-31). */
-const INVESTMENTS_TABS: { id: InvestmentsTab; label: string }[] = [
+export const INVESTMENTS_TABS: { id: InvestmentsTab; label: string }[] = [
   { id: "holdings", label: "Holdings" },
   { id: "mix", label: "Mix and targets" },
   { id: "growth", label: "Growth calculator" },
@@ -37,28 +33,21 @@ let returnToTab: InvestmentsTab | null = null;
 
 function GoalProjectionCalculator({
   currentTotal,
+  figures,
+  onChangeFigures,
   onSaveAsGoal,
 }: {
   currentTotal: number;
+  figures: ReportSelections["goalProjection"];
+  onChangeFigures: (change: Partial<ReportSelections["goalProjection"]>) => void;
   onSaveAsGoal: (name: string, targetAmount: string, targetDate: string) => void;
 }) {
   const [saving, setSaving] = useState(false);
   const [goalName, setGoalName] = useState("Investment goal");
   // Follows the portfolio total until the person types their own figure, so it
   // isn't stuck at 0.00 when the holdings finish loading after this mounts.
-  const [typedStartingBalance, setStartingBalance] = useState<string | null>(null);
-  const startingBalance = typedStartingBalance ?? currentTotal.toFixed(2);
-  const [monthlyContribution, setMonthlyContribution] = useState("0");
-  const [annualReturnPct, setAnnualReturnPct] = useState("7");
-  const [years, setYears] = useState(20);
-
-  const parsedStart = parseFloat(startingBalance) || 0;
-  const parsedContribution = parseFloat(monthlyContribution) || 0;
-  const parsedReturn = parseFloat(annualReturnPct) || 0;
-  const points = projectGoal(parsedStart, parsedContribution, parsedReturn, years);
-  const finalBalance = points[points.length - 1].balance;
-  const totalContributed = parsedStart + parsedContribution * 12 * years;
-  const totalGrowth = finalBalance - totalContributed;
+  const { monthlyContribution, annualReturnPct, years } = figures;
+  const { startingBalance, points, final: finalBalance, contributed: totalContributed, growth: totalGrowth } = goalFigures(figures, currentTotal);
 
   return (
     <div className="card">
@@ -72,22 +61,22 @@ function GoalProjectionCalculator({
       <form className="labeled-field-form" onSubmit={(e) => e.preventDefault()}>
         <label className="labeled-field">
           <span className="labeled-field-label">Starting balance</span>
-          <input value={startingBalance} onChange={(e) => setStartingBalance(e.target.value)} placeholder="0.00" />
+          <input value={startingBalance} onChange={(e) => onChangeFigures({ startingBalance: e.target.value })} placeholder="0.00" />
         </label>
         <label className="labeled-field">
           <span className="labeled-field-label">Monthly contribution</span>
-          <input value={monthlyContribution} onChange={(e) => setMonthlyContribution(e.target.value)} placeholder="0.00" />
+          <input value={monthlyContribution} onChange={(e) => onChangeFigures({ monthlyContribution: e.target.value })} placeholder="0.00" />
         </label>
         <label className="labeled-field">
           <span className="labeled-field-label">Assumed annual return %</span>
-          <input value={annualReturnPct} onChange={(e) => setAnnualReturnPct(e.target.value)} placeholder="7" />
+          <input value={annualReturnPct} onChange={(e) => onChangeFigures({ annualReturnPct: e.target.value })} placeholder="7" />
         </label>
         <label className="labeled-field">
           <span className="labeled-field-label">Time horizon</span>
           <MenuSelect
             ariaLabel="Time horizon"
             value={String(years)}
-            onChange={(v) => setYears(Number(v))}
+            onChange={(v) => onChangeFigures({ years: Number(v) })}
             options={PROJECTION_YEAR_OPTIONS.map((y) => ({ value: String(y), label: `${y} years` }))}
           />
         </label>
@@ -169,7 +158,8 @@ function TargetAllocationCard({
 
   const shown = (assetClass: string, saved: number | null) => draft[assetClass] ?? (saved === null ? "" : String(saved));
   const draftTargets = rows.map((r) => ({ percent: shown(r.assetClass, r.targetPct) }));
-  const total = targetsTotal(newClass.trim() && newPercent.trim() ? [...draftTargets, { percent: newPercent }] : draftTargets);
+  const allDrafts = newClass.trim() && newPercent.trim() ? [...draftTargets, { percent: newPercent }] : draftTargets;
+  const total = targetsTotal(allDrafts);
 
   function handleSave() {
     const list = rows.map((r) => ({ assetClass: r.assetClass, percent: shown(r.assetClass, r.targetPct).trim() || "0" }));
@@ -220,11 +210,7 @@ function TargetAllocationCard({
                   {r.driftPoints === null ? (
                     <span className="account-col">—</span>
                   ) : (
-                    <span className={`drift-${status}`}>
-                      {r.driftPoints > 0 ? "+" : ""}
-                      {r.driftPoints.toFixed(1)} pts
-                      {status === "over" ? " over" : status === "under" ? " under" : ""}
-                    </span>
+                    <span className={`drift-${status}`}>{driftText(r)}</span>
                   )}
                 </td>
               </tr>
@@ -257,7 +243,7 @@ function TargetAllocationCard({
       </div>
       <div className="target-foot">
         <span className={total === 0 || Math.abs(total - 100) < 0.05 ? "modal-message-secondary" : "drift-over"} data-target-total>
-          {total === 0 ? "No targets set." : `Targets add up to ${Number(total.toFixed(1))}%${Math.abs(total - 100) < 0.05 ? "." : " — they should total 100%."}`}
+          {targetsSummary(allDrafts)}
         </span>
         <button type="button" onClick={handleSave} data-save-targets>
           Save targets
@@ -474,15 +460,21 @@ export function InvestmentsView({
   allocationTargets,
   onSetAllocationTargets,
   onSaveProjectionAsGoal,
+  goalProjection,
+  onSetGoalProjection,
   onOpenAccountDetail,
   onOpenHelp,
   onOpenAccounts,
-  initialTab = "holdings",
+  initialTab,
+  focusAccount,
 }: {
   portfolioHistory: PortfolioPoint[];
   allocationTargets: AllocationTarget[];
   onSetAllocationTargets: (targets: { assetClass: string; percent: string }[]) => void;
   onSaveProjectionAsGoal: (name: string, targetAmount: string, targetDate: string) => void;
+  /** The Growth calculator's saved figures. */
+  goalProjection: ReportSelections["goalProjection"];
+  onSetGoalProjection: (change: Partial<ReportSelections["goalProjection"]>) => void;
   /** Opens an investment account's Details page (its accumulation & projection). */
   onOpenAccountDetail: (accountId: number) => void;
   holdings: Holding[];
@@ -508,11 +500,19 @@ export function InvestmentsView({
   onOpenAccounts?: () => void;
   /** The tab the page opens on (Holdings unless a link asks for another). */
   initialTab?: InvestmentsTab;
+  /** An account whose holdings are scrolled to and focused (a pinned Dashboard card's link). */
+  focusAccount?: string;
 }) {
-  const [startTab] = useState(() => returnToTab ?? initialTab);
+  const [startTab] = useState(() => initialTab ?? returnToTab ?? "holdings");
   useEffect(() => {
     returnToTab = null;
   }, []);
+  const focusHeading = useRef<HTMLHeadingElement>(null);
+  // A passive effect, so it runs after App's layout effect has put the new page's scroll at the top.
+  useEffect(() => {
+    focusHeading.current?.focus({ preventScroll: true });
+    focusHeading.current?.scrollIntoView?.({ block: "start" });
+  }, [focusAccount]);
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<number | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   useAutoCancelDelete(confirmingDeleteId, () => setConfirmingDeleteId(null));
@@ -534,35 +534,9 @@ export function InvestmentsView({
     [holdings],
   );
 
-  const { totalValue, totalCost, totalGain, holdingsWithDayCount, totalDayGain, totalDayGainPct } = useMemo(() => {
-    const totalValue = sumMoney(holdings.map((h) => h.value));
-    const totalCost = sumMoney(holdings.map((h) => h.cost_basis));
-    const holdingsWithDayData = holdings.filter((h) => h.day_gain_loss !== null);
-    const totalDayGain = sumMoney(holdingsWithDayData.map((h) => h.day_gain_loss as string));
-    const totalDayPrevValue = holdingsWithDayData.reduce(
-      (s, h) => s + parseFloat(h.shares) * parseFloat(h.prev_close as string),
-      0,
-    );
-    return {
-      totalValue,
-      totalCost,
-      totalGain: totalValue - totalCost,
-      holdingsWithDayCount: holdingsWithDayData.length,
-      totalDayGain,
-      totalDayGainPct: totalDayPrevValue !== 0 ? (totalDayGain / totalDayPrevValue) * 100 : null,
-    };
-  }, [holdings]);
+  const { totalValue, totalCost, totalGain, holdingsWithDayCount, totalDayGain, totalDayGainPct } = useMemo(() => portfolioTotals(holdings), [holdings]);
 
-  const byClass = new Map<string, number>();
-  for (const h of holdings) {
-    const key = h.asset_class ?? "Other";
-    byClass.set(key, (byClass.get(key) ?? 0) + parseFloat(h.value));
-  }
-  const donutData = Array.from(byClass.entries()).map(([label, value], i) => ({
-    label,
-    value,
-    color: categoryColor(i),
-  }));
+  const donutData = holdingsByKind(holdings);
 
   function commitPriceEdit(id: number, value: string) {
     setEditingPrice(null);
@@ -722,17 +696,14 @@ export function InvestmentsView({
         {portfolioHistory.length >= 2 ? (
           <LineChart points={portfolioHistory.map((p) => ({ label: shortMonthDay(p.date), value: parseFloat(p.value) }))} height={160} maxLabels={6} caption="Portfolio value over time" />
         ) : (
-          <p className="modal-message-secondary">
-            Vault Spend records your portfolio's value each day you open it or refresh prices, so this chart fills in as time passes
-            {portfolioHistory.length === 1 ? ` (first point: ${formatAmount(portfolioHistory[0].value)} on ${formatDisplayDate(portfolioHistory[0].date)}).` : "."}
-          </p>
+          <p className="modal-message-secondary">{historyPendingText(portfolioHistory, formatAmount)}</p>
         )}
       </div>
       )}
 
       {tab === "mix" && <TargetAllocationCard holdings={holdings} targets={allocationTargets} onSave={onSetAllocationTargets} />}
 
-      {tab === "growth" && <GoalProjectionCalculator currentTotal={totalValue} onSaveAsGoal={onSaveProjectionAsGoal} />}
+      {tab === "growth" && <GoalProjectionCalculator currentTotal={totalValue} figures={goalProjection} onChangeFigures={onSetGoalProjection} onSaveAsGoal={onSaveProjectionAsGoal} />}
 
       {/* The summary draws nothing without an investment account, so the tab says why instead of standing empty. */}
       {tab === "money-in" &&
@@ -752,7 +723,7 @@ export function InvestmentsView({
         <>
       {Array.from(byAccount.entries()).map(([accountName, accountHoldings]) => (
         <div key={accountName}>
-          <h2 className="reports-section-title">{accountName}</h2>
+          <h2 className="reports-section-title" ref={accountName === focusAccount ? focusHeading : undefined} tabIndex={-1}>{accountName}</h2>
           <div className="table-scroll">
           <table className="ledger">
             <thead>

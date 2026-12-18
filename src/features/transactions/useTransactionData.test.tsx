@@ -138,3 +138,45 @@ it("does not dispatch an action when the session closes before context acquisiti
   client.dispose(); origin.resolve(context);
   await expect(write).rejects.toMatchObject({ code: "stale_profile" }); expect(invoke).toHaveBeenCalledTimes(1);
 });
+
+const snapshotCalls = () => vi.mocked(invoke).mock.calls.filter(([command]) => command === "get_transaction_snapshot_compact").length;
+const tick = () => act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); });
+
+it("waits for every read in flight, including one started while waiting, before it reads", async () => {
+  const replies = [deferred<TransactionSnapshot>(), deferred<TransactionSnapshot>(), deferred<TransactionSnapshot>()];
+  let next = 0;
+  vi.mocked(invoke).mockImplementation(async (command) => command === "get_transaction_context" ? context : replies[next++].promise);
+  let first!: Promise<unknown>, after!: Promise<TransactionSnapshot>, second!: Promise<unknown>;
+  act(() => { first = data.refresh(); });
+  await tick();
+  act(() => { after = data.refreshAfterPending(); });
+  await tick();
+  expect(snapshotCalls()).toBe(1);
+  // A newer user read starts while the background one waits; it replaces the first as it always did.
+  act(() => { second = data.refreshRows([1]); });
+  await tick();
+  await act(async () => { replies[0].resolve(snapshot(1)); await expect(first).rejects.toMatchObject({ code: "superseded" }); });
+  await tick();
+  expect(snapshotCalls()).toBe(2);
+  await act(async () => { replies[1].resolve(snapshot(2)); await second; });
+  await tick();
+  expect(snapshotCalls()).toBe(3);
+  await act(async () => { replies[2].resolve(snapshot(3)); await after; });
+  expect(data.snapshot?.revision.local).toBe(3);
+});
+
+it("counts a failed read in flight as settled", async () => {
+  const pending = deferred<TransactionSnapshot>();
+  vi.mocked(invoke).mockImplementation(async (command) => command === "get_transaction_context" ? context : pending.promise);
+  let first!: Promise<unknown>, after!: Promise<TransactionSnapshot>;
+  act(() => { first = data.refresh(); });
+  await tick();
+  act(() => { after = data.refreshAfterPending(); });
+  vi.mocked(invoke).mockImplementation(async () => snapshot(2));
+  await act(async () => {
+    pending.reject({ code: "internal_error", message: "Fixture failure" });
+    await expect(first).rejects.toMatchObject({ code: "internal_error" });
+    await after;
+  });
+  expect(data.snapshot?.revision.local).toBe(2);
+});

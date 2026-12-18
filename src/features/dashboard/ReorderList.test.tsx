@@ -7,7 +7,7 @@ import { widgetLabel, type WidgetId } from "../../shared/lib/dashboardLayout";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const ORDER: WidgetId[] = ["stat_net_worth", "stat_cash", "runway", "trend_spending"];
+const ORDER: WidgetId[] = ["stat_net_worth", "stat_cash", "runway", "net_worth_trend"];
 const hiddenSafe = (id: WidgetId) => id === "safe_to_spend";
 const none = () => false;
 
@@ -77,7 +77,7 @@ describe("ReorderList (narrow-window reorder, VS-151)", () => {
     await show(ORDER);
     expect(button(`Move ${widgetLabel("stat_net_worth")} up`).disabled).toBe(true);
     expect(button(`Move ${widgetLabel("stat_net_worth")} to top`).disabled).toBe(true);
-    expect(button(`Move ${widgetLabel("trend_spending")} down`).disabled).toBe(true);
+    expect(button(`Move ${widgetLabel("net_worth_trend")} down`).disabled).toBe(true);
     expect(button(`Move ${widgetLabel("stat_cash")} up`).disabled).toBe(false);
     expect(button(`Move ${widgetLabel("stat_cash")} down`).disabled).toBe(false);
   });
@@ -85,7 +85,7 @@ describe("ReorderList (narrow-window reorder, VS-151)", () => {
   it("Up and Down each commit once with the swapped order and the moved id", async () => {
     await show(ORDER);
     click(button(`Move ${widgetLabel("runway")} up`));
-    expect(commits).toEqual([{ next: ["stat_net_worth", "runway", "stat_cash", "trend_spending"], id: "runway" }]);
+    expect(commits).toEqual([{ next: ["stat_net_worth", "runway", "stat_cash", "net_worth_trend"], id: "runway" }]);
     click(button(`Move ${widgetLabel("runway")} down`));
     expect(commits).toHaveLength(2);
     expect(commits[1]).toEqual({ next: ORDER, id: "runway" });
@@ -93,9 +93,9 @@ describe("ReorderList (narrow-window reorder, VS-151)", () => {
 
   it("To top moves the card to the front and commits once", async () => {
     await show(ORDER);
-    click(button(`Move ${widgetLabel("trend_spending")} to top`));
-    expect(commits).toEqual([{ next: ["trend_spending", "stat_net_worth", "stat_cash", "runway"], id: "trend_spending" }]);
-    expect(titles()[0]).toBe(widgetLabel("trend_spending"));
+    click(button(`Move ${widgetLabel("net_worth_trend")} to top`));
+    expect(commits).toEqual([{ next: ["net_worth_trend", "stat_net_worth", "stat_cash", "runway"], id: "net_worth_trend" }]);
+    expect(titles()[0]).toBe(widgetLabel("net_worth_trend"));
   });
 
   async function openMoveBefore(id: WidgetId) {
@@ -106,12 +106,12 @@ describe("ReorderList (narrow-window reorder, VS-151)", () => {
 
   it("Move before... lists every other visible title and commits the chosen position", async () => {
     await show(ORDER);
-    const options = await openMoveBefore("trend_spending");
+    const options = await openMoveBefore("net_worth_trend");
     expect(options.map((o) => o.textContent?.replace("✓", "").trim())).toEqual(
       ["stat_net_worth", "stat_cash", "runway"].map((id) => widgetLabel(id as WidgetId)),
     );
     await act(async () => options[1].click());
-    expect(commits).toEqual([{ next: ["stat_net_worth", "trend_spending", "stat_cash", "runway"], id: "trend_spending" }]);
+    expect(commits).toEqual([{ next: ["stat_net_worth", "net_worth_trend", "stat_cash", "runway"], id: "net_worth_trend" }]);
   });
 
   it("never lists or counts a hidden Safe to spend, and steps over it", async () => {
@@ -133,10 +133,10 @@ describe("ReorderList (narrow-window reorder, VS-151)", () => {
     click(down);
     expect(titles()[1]).toBe(widgetLabel("stat_net_worth"));
     expect(document.activeElement).toBe(button(`Move ${widgetLabel("stat_net_worth")} down`));
-    const up = button(`Move ${widgetLabel("trend_spending")} up`);
+    const up = button(`Move ${widgetLabel("net_worth_trend")} up`);
     up.focus();
     click(up);
-    expect(document.activeElement).toBe(button(`Move ${widgetLabel("trend_spending")} up`));
+    expect(document.activeElement).toBe(button(`Move ${widgetLabel("net_worth_trend")} up`));
   });
 
   it("when the used control has nothing left to do, focus stays in the same card on its next control", async () => {
@@ -168,9 +168,9 @@ describe("ReorderList (narrow-window reorder, VS-151)", () => {
 
   it("after Move before..., focus is back on that card's menu button", async () => {
     await show(ORDER);
-    const options = await openMoveBefore("trend_spending");
+    const options = await openMoveBefore("net_worth_trend");
     await act(async () => options[0].click());
-    expect(document.activeElement).toBe(container.querySelector(`[data-reorder-id="trend_spending"] .menu-select-toggle`));
+    expect(document.activeElement).toBe(container.querySelector(`[data-reorder-id="net_worth_trend"] .menu-select-toggle`));
   });
 
   it("every row has a Remove button named with its title, in the row's actions, that removes just that card (DASH-1)", async () => {
@@ -181,7 +181,7 @@ describe("ReorderList (narrow-window reorder, VS-151)", () => {
     click(remove);
     expect(removed).toEqual(["runway"]);
     expect(commits).toEqual([]);
-    expect(titles()).toEqual(["stat_net_worth", "stat_cash", "trend_spending"].map((id) => widgetLabel(id as WidgetId)));
+    expect(titles()).toEqual(["stat_net_worth", "stat_cash", "net_worth_trend"].map((id) => widgetLabel(id as WidgetId)));
   });
 
   it("after Remove, focus goes to the next row's Remove button, or the one before when the last row went (DASH-1)", async () => {
@@ -190,7 +190,7 @@ describe("ReorderList (narrow-window reorder, VS-151)", () => {
     cash.focus();
     click(cash);
     expect(document.activeElement).toBe(button(`Remove ${widgetLabel("runway")}`));
-    const last = button(`Remove ${widgetLabel("trend_spending")}`);
+    const last = button(`Remove ${widgetLabel("net_worth_trend")}`);
     last.focus();
     click(last);
     expect(document.activeElement).toBe(button(`Remove ${widgetLabel("runway")}`));

@@ -76,6 +76,11 @@ if costco:
     for cat, amt, note in (("Groceries", "-120.40", None), ("Household", "-66.00", "Paper towels and cleaning")):
         cur.execute("INSERT INTO transaction_splits (transaction_id, category, amount, note) VALUES (?,?,?,?)", (costco, cat, amt, note))
     cur.execute("INSERT INTO transaction_tags (transaction_id, tag) VALUES (?, 'bulk buy')", (costco,))
+# A third tag with more than one spending row, in earlier months, so Spending by tag has a real list to show.
+for back, desc, amt in ((40, "Pizza Palace", 38.50), (70, "Family Bowling", 52.00), (100, "Birthday Cake Shop", 27.25)):
+    party = ptx(checking, days_ago(back), desc, -amt, "Gifts")
+    if party:
+        cur.execute("INSERT INTO transaction_tags (transaction_id, tag) VALUES (?, 'family night')", (party,))
 
 # An account that has gone quiet.
 cur.execute("INSERT INTO accounts (name, account_type, starting_balance, institution, mask) VALUES ('Old Checking', 'checking', '300.00', 'Regional Bank', '0912')")
@@ -238,4 +243,55 @@ cur.execute("""INSERT INTO app_settings (id, budget_exclusion_enabled, auto_link
                VALUES (1, 1, 1, 1, 1, 1)
                ON CONFLICT(id) DO UPDATE SET budget_exclusion_enabled = 1, auto_link_transfers = 1, safe_to_spend_enabled = 1,
                                              envelope_caps_enabled = 1, rollover_enabled = 1""")
+
+# VS-121: and the four new Budget and Recurring cards; their figures come from the budgets and recurring rows above.
+# VS-120: the Dashboard also shows the seven Investments cards (Accumulation & projection at Full detail), and the Growth
+# calculator has saved figures (starting balance left to follow the portfolio).
+# VS-119: the Dashboard also shows the seven Cash Flow cards, and every card and loan account has a minimum payment
+# saved, as if typed on Cash Flow's Debt payoff tab, so the Debt payoff card shows a plan.
+# VS-118: the Dashboard shows the Reports cards (two at Full detail), and the comparison setup is saved so the five
+# Compare cards show figures (the balance ones need the confirmations below). Spending, people and tags come from the rows above. Owner age 42, income typed by hand.
+import json
+cur.execute("INSERT OR REPLACE INTO profile_ui_state (key, value) VALUES ('dashboard_layout', ?)", (json.dumps([
+    "safe_to_spend", "stat_net_worth", "stat_cash", "stat_debt", "stat_investments", "needs_a_look", "insights", "runway",
+    "net_worth_trend", "spending_this_month", "month_budget", "upcoming_bills", "recent_transactions", "goals_overview",
+    "income_summary", "income_flow", "categories_by_month", "daily_spending", "spending_by_member", "spending_by_tag",
+    "savings_rate_trend", "year_by_year", "net_worth_by_member",
+    "comparison_income", "comparison_spending", "comparison_savings", "comparison_investments", "comparison_debt",
+    "six_months", "cash_forecast", "income_vs_expenses", "cashflow_last_year", "top_categories", "top_merchants", "debt_payoff",
+    "portfolio_summary", "portfolio_history", "holdings", "allocation", "target_allocation", "goal_projection", "money_put_in",
+    "budget_plan", "recurring_totals", "bill_calendar", "bill_audit",
+    "own_and_owe", "property_valuables", "household_spending", "household_budget"]),))
+minimum_for = {"Home Mortgage": "1800", "Car Loan": "385", "Jordan's Student Loan": "310", "Visa Rewards": "150", "Target RedCard": "50", "Rewards Card": "25"}
+cur.execute("INSERT OR REPLACE INTO profile_ui_state (key, value) VALUES ('report_selections', ?)", (json.dumps({"debt": {
+    "strategy": "avalanche", "extraPayment": "200",
+    "minimums": {str(i): minimum_for[n] for i, n in cur.execute("SELECT id, name FROM accounts WHERE account_type IN ('credit', 'loan')").fetchall()}},
+    "goalProjection": {"startingBalance": None, "monthlyContribution": "500", "annualReturnPct": "6", "years": 25}}),))
+cur.execute("INSERT OR REPLACE INTO profile_ui_state (key, value) VALUES ('dashboard_card_settings', ?)",
+            (json.dumps({"version": 2, "cards": {"daily_spending": {"detail": "full"}, "categories_by_month": {"detail": "full"}, "money_put_in": {"detail": "full"}}}),))
+def inv_class(name):
+    if "529" in name:
+        return "education"
+    return "retirement" if ("401" in name or "IRA" in name) else "taxable"
+cmp_setup = {
+    "formatVersion": 2,
+    "householdReferencePerson": {"kind": "owner"},
+    "people": [{"person": {"kind": "owner"}, "age": {"age": {"kind": "exact", "age": 42}, "confirmedOn": today.isoformat()}, "inHousehold": True}],
+    "income": {"householdMethod": "total", "householdTotal": {"value": "118000", "measuredOn": today.isoformat(), "explanation": "From last year's tax return"}, "perPerson": []},
+    "spending": {"period": None, "accountIds": [], "completenessConfirmed": True, "manualAnnual": None, "categoryMappings": []},
+    "savingsOverrides": [],
+    "investmentClasses": [{"source": {"kind": "account", "id": i}, "class": inv_class(n)} for i, n in cur.execute("SELECT id, name FROM accounts WHERE account_type = 'investment'").fetchall()],
+    "debtClasses": [{"source": {"kind": "account", "id": i}, "class": ("mortgage" if "Mortgage" in n else "student_loan" if "Student" in n else "vehicle" if "Car" in n else "other")} for i, n in cur.execute("SELECT id, name FROM accounts WHERE account_type = 'loan'").fetchall()],
+    "debtExclusions": [], "allocations": [],
+    # Balances are only compared once the person says the accounts behind them are complete and current.
+    "balanceConfirmations": [{"metric": m, "confirmedOn": today.isoformat()} for m in ("savings", "investments", "debt")], "manualOverrides": [], "cohortChoices": [], "universePreferences": [],
+}
+cur.execute("INSERT INTO comparison_setup (id, format_version, revision, payload, updated_at) VALUES (1, 2, 1, ?, ?)",
+            (json.dumps(cmp_setup), today.isoformat() + "T00:00:00Z"))
+
+# VS-121: the two Household cards show this month, and the month has only begun on the 1st, so each person has spending
+# dated on the 1st (on(0, 1) is never in the future) in budgeted categories: the cards are never empty.
+ptx(checking, on(0, 1), "Corner Market", -48.20, "Groceries", member=alex)
+ptx(checking, on(0, 1), "Neighbourhood Bistro", -36.50, "Dining Out", member=jordan)
+ptx(checking, on(0, 1), "Fuel Stop", -41.00, "Gas", member=alex)
 `;

@@ -38,7 +38,7 @@ type Props = ComponentProps<typeof CashFlowView>;
 function props(income = "0", expense = "0", compare = false, extra: Partial<Props> = {}): Props {
   const months = [{ year: 2026, month: 10, month_label: "Oct", income, expense }];
   const flow = { months, top_categories: [], top_merchants: [], total_income: income, total_expense: expense };
-  return { cashFlow: flow, range: 3, onSetRange: vi.fn(), compareLastYear: compare, onToggleCompareLastYear: vi.fn(), yoyCashFlow: compare ? { current: months, prior_year: [{ ...months[0], income: "10", expense: "5" }] } : null, onMonthClick: vi.fn(), topCategoriesData: flow, topCategoriesMonth: { year: 2026, month: 10 }, onSetTopCategoriesMonth: vi.fn(), previousMonthCategorySpending: [], forecastData: null, forecastDays: 30, onSetForecastDays: vi.fn(), accounts: [], onSetAccountInterestRate: vi.fn(), onCalculateDebtPayoff: vi.fn(), onSetAccountExcludedFromDebtPayoff: vi.fn(), layoutWidgets: [], onPinWidget: vi.fn(), ...extra };
+  return { cashFlow: flow, range: 3, onSetRange: vi.fn(), compareLastYear: compare, onToggleCompareLastYear: vi.fn(), yoyCashFlow: compare ? { current: months, prior_year: [{ ...months[0], income: "10", expense: "5" }] } : null, onMonthClick: vi.fn(), topCategoriesData: flow, topCategoriesMonth: { year: 2026, month: 10 }, onSetTopCategoriesMonth: vi.fn(), previousMonthCategorySpending: [], forecastData: null, forecastDays: 30, onSetForecastDays: vi.fn(), debt: { strategy: "snowball", extraPayment: "0", minimums: {} }, onSetDebt: vi.fn(), accounts: [], onSetAccountInterestRate: vi.fn(), onCalculateDebtPayoff: vi.fn(), onSetAccountExcludedFromDebtPayoff: vi.fn(), layoutWidgets: [], onPinWidget: vi.fn(), ...extra };
 }
 function show(income = "0", expense = "0", compare = false, extra: Partial<Props> = {}) {
   const p = props(income, expense, compare, extra);
@@ -360,5 +360,35 @@ describe("Six months at a glance", () => {
     const stop = startPrivacyMask(card());
     expect(card().textContent).not.toMatch(/\$\s?\d/);
     stop();
+  });
+});
+
+describe("saved choices (VS-113)", () => {
+  const active = (within: ParentNode) => [...within.querySelectorAll(".tab-btn-active")].map((b) => b.textContent);
+
+  it("opens on the saved range, forecast length, month and debt choices", () => {
+    const six = forecastHorizons(new Date()).find((h) => h.label === "6 months")!;
+    show("100", "20", true, { range: 6, forecastDays: six.days, topCategoriesMonth: { year: 2026, month: 9 }, accounts: [loan], debt: { strategy: "avalanche", extraPayment: "150", minimums: { 7: "25" } } });
+    expect(active(panel("forecast"))).toEqual(["6 months"]);
+    openTab("by-month");
+    expect(active(panel("by-month"))).toEqual(["6 months"]);
+    openTab("one-month");
+    expect(panel("one-month").querySelector(".month-select")!.textContent).toContain("September");
+    openTab("debt");
+    const inputs = [...panel("debt").querySelectorAll("input")].map((i) => i.value);
+    expect(inputs).toContain("150");
+    expect(inputs).toContain("25");
+    expect(panel("debt").textContent).toContain("Avalanche");
+  });
+
+  it("reports a change to a minimum or the extra payment", () => {
+    const p = show("0", "0", false, { accounts: [loan] });
+    openTab("debt");
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    const type = (el: HTMLInputElement, value: string) => act(() => { setter.call(el, value); el.dispatchEvent(new Event("input", { bubbles: true })); });
+    type(panel("debt").querySelector<HTMLInputElement>("input.amount-edit-input[placeholder='0.00']:not([value='5.0'])")!, "40");
+    expect(p.onSetDebt).toHaveBeenLastCalledWith({ minimums: { 7: "40" } });
+    type(panel("debt").querySelector<HTMLInputElement>(".labeled-field input")!, "75");
+    expect(p.onSetDebt).toHaveBeenLastCalledWith({ extraPayment: "75" });
   });
 });
