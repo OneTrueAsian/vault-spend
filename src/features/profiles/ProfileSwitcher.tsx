@@ -1,4 +1,3 @@
-import { phoneButtonActivation } from "../../shared/ui/phoneButtonActivation";
 import { usePopover } from "../../shared/hooks/usePopover";
 import type { Profile } from "../../shared/lib/types";
 import { ProfileIcon } from "../../shared/ui/icons";
@@ -34,7 +33,7 @@ export function ProfileSwitcher({
         ref={triggerRef}
         type="button"
         className="profile-switcher-toggle"
-        {...phoneButtonActivation(() => setOpen((v) => !v))}
+        onClick={() => setOpen((v) => !v)}
         aria-haspopup="true"
         aria-expanded={open}
         // The name and caret are hidden in the narrow sidebar rail, so the icon alone would leave the button unnamed.
@@ -53,10 +52,10 @@ export function ProfileSwitcher({
               className={
                 p.is_active ? "profile-switcher-option profile-switcher-option-active" : "profile-switcher-option"
               }
-              {...phoneButtonActivation(() => {
+              onClick={() => {
                 if (!p.is_active) onSwitchProfile(p.id);
                 setOpen(false);
-              })}
+              }}
             >
               <ProfileIcon iconKey={p.icon_key} className="profile-switcher-icon" />
               {p.name}
@@ -66,10 +65,10 @@ export function ProfileSwitcher({
           <button
             type="button"
             className="profile-switcher-manage"
-            {...phoneButtonActivation(() => {
+            onClick={() => {
               setOpen(false);
               onManageProfiles();
-            })}
+            }}
           >
             Manage profiles
           </button>
@@ -78,10 +77,10 @@ export function ProfileSwitcher({
               type="button"
               className="profile-switcher-manage"
               data-profile-switcher-lock
-              {...phoneButtonActivation(() => {
+              onClick={() => {
                 setOpen(false);
                 onLock();
-              })}
+              }}
             >
               Lock profile
             </button>
@@ -91,10 +90,10 @@ export function ProfileSwitcher({
               type="button"
               className="profile-switcher-manage"
               data-profile-switcher-log-out
-              {...phoneButtonActivation(() => {
+              onClick={() => {
                 setOpen(false);
                 onLogOut();
-              })}
+              }}
             >
               Log out
             </button>

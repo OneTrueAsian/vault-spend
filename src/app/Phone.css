@@ -212,28 +212,96 @@
   margin: auto 0;
 }
 
-/* Transactions: all five columns fit the screen, so each row's Details and ⋯ are in reach. The widths
- * replace the table's own percentages, which assume a wider window. */
+/* Transactions: five columns left the description about 90px, so names broke mid-word. Each row is
+ * stacked instead: description and amount on top, date and the row's buttons underneath. */
 :root[data-phone] .page-ledger .ledger-table-scroll > .ledger {
+  display: block;
   min-width: 0;
 }
-:root[data-phone] .page-ledger .ledger col:nth-child(1) { width: 34px !important; }
-:root[data-phone] .page-ledger .ledger col:nth-child(2) { width: 62px !important; }
-:root[data-phone] .page-ledger .ledger col:nth-child(3) { width: auto !important; }
-:root[data-phone] .page-ledger .ledger col:nth-child(4) { width: 100px !important; }
-:root[data-phone] .page-ledger .ledger col:nth-child(5) { width: 84px !important; }
-:root[data-phone] .page-ledger .ledger :is(th, td) {
-  padding-left: 5px;
-  padding-right: 5px;
+:root[data-phone] .page-ledger .ledger colgroup {
+  display: none;
 }
-:root[data-phone] .page-ledger .ledger td.actions-col {
-  text-align: right;
-  white-space: normal;
+:root[data-phone] .page-ledger .ledger :is(thead, tbody, thead tr, tbody tr, tbody td) {
+  display: block;
+}
+/* Sorting has its own control above the list, so only "select all" is left of the headings. */
+:root[data-phone] .page-ledger .ledger thead th:not(.select-col) {
+  display: none;
+}
+:root[data-phone] .page-ledger .ledger thead th.select-col {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: auto;
+}
+:root[data-phone] .page-ledger .ledger thead th.select-col::after {
+  content: "Select all";
+}
+:root[data-phone] .page-ledger .ledger tbody tr[data-payment-row] {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "select what amount"
+    "select date actions";
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 6px;
+  padding: 10px;
+  border-bottom: 1px solid var(--border);
+}
+:root[data-phone] .page-ledger .ledger tbody tr[data-payment-row] > td {
+  width: auto;
+  padding: 0;
+  border: 0;
+}
+:root[data-phone] .page-ledger .ledger tr[data-payment-row] > td.select-col { grid-area: select; }
+:root[data-phone] .page-ledger .ledger tr[data-payment-row] > td.date-col { grid-area: date; color: var(--text-muted); }
+:root[data-phone] .page-ledger .ledger tr[data-payment-row] > td:nth-child(3) { grid-area: what; overflow-wrap: break-word; font-size: 16px; }
+:root[data-phone] .page-ledger .ledger tr[data-payment-row] > td.amount-col { grid-area: amount; align-self: start; white-space: nowrap; font-size: 16px; }
+:root[data-phone] .page-ledger .ledger tr[data-payment-row] > td.actions-col {
+  grid-area: actions;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
 }
 :root[data-phone] .page-ledger .ledger td.actions-col > button.modal-secondary {
   padding: 6px 10px;
   font-size: 13px;
-  white-space: normal;
+}
+
+/* Themes shade cells one by one, which leaves patches between stacked cells; the row is shaded instead. */
+:root[data-phone] .page-ledger .ledger tbody tr[data-payment-row] > td {
+  background: transparent !important;
+}
+:root[data-phone] .page-ledger .ledger tbody tr[data-payment-row]:nth-child(even) {
+  background: var(--surface-2);
+}
+:root[data-phone] .page-ledger .ledger tbody tr[data-payment-row].ledger-row-selected {
+  background: var(--accent-soft);
+}
+
+/* The "copy from your computer" badge; tapping it opens the explanation. */
+:root[data-phone] .copy-notice {
+  margin-bottom: 10px;
+}
+:root[data-phone] .copy-notice summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+  font-size: 13px;
+  list-style: none;
+}
+:root[data-phone] .copy-notice summary::-webkit-details-marker {
+  display: none;
+}
+:root[data-phone] .copy-notice summary::after {
+  content: "ⓘ";
+  margin-left: 6px;
 }
 
 /* Goals: space between the icon row and its buttons, and between a form's buttons. */
@@ -281,10 +349,6 @@
 }
 :root[data-phone] .forecast-events li {
   grid-template-columns: minmax(0, 1fr);
-}
-:root[data-phone] .page-ledger .ledger :is(th, td) {
-  overflow-wrap: anywhere;
-  white-space: normal;
 }
 :root[data-phone] .category-manage-list.widget-catalog-list {
   grid-template-columns: minmax(0, 1fr);
@@ -350,6 +414,7 @@
 :root[data-phone] .dashboard-stat-row .stat-clickable .stat-value {
   font-size: clamp(11px, 17cqi, 16px);
   line-height: 1.15;
+  white-space: nowrap;
 }
 :root[data-phone] .dashboard-stat-row .stat-clickable :is(.stat-delta, .stat-spark-fluid) {
   display: none;

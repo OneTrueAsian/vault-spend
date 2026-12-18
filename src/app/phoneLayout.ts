@@ -38,10 +38,27 @@ export function followKeyboard(viewport: VisualViewport | null = window.visualVi
   viewport.addEventListener("scroll", update);
 }
 
+/** iPhone Mirroring wraps each tap in a mouse press, release and click on the page itself at
+ * (-1, -1). Left alone they read as a press outside whatever is open, closing menus mid-tap. */
+function isMirroringPhantom(event: MouseEvent): boolean {
+  return event.clientX < 0 && event.clientY < 0 && event.target === document.documentElement;
+}
+
+function dropPhantom(event: Event): void {
+  if (!isMirroringPhantom(event as MouseEvent)) return;
+  // Cancelling also stops the press taking focus away, which closes lists that close on blur.
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}
+
 export function applyPhoneLayout(phone = isPhone()): void {
   if (!phone) return;
   document.documentElement.dataset.phone = "true";
   followKeyboard();
+  // On the window in the capture phase, so no menu or dialog hears them first.
+  for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "click"]) {
+    window.addEventListener(type, dropPhantom, true);
+  }
   document
     .querySelector('meta[name="viewport"]')
     ?.setAttribute("content", `initial-scale=${SCALE}, minimum-scale=${SCALE}, maximum-scale=${SCALE}, viewport-fit=cover`);

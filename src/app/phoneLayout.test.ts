@@ -79,3 +79,11 @@ test.each(["launch-error", "profile-gate"])("the .%s screens shrink to the space
   expect(rule).toContain("height: var(--visible-height, 100%)");
   expect(rule).toContain("overflow-y: auto");
 });
+
+// Five columns left the description about 90px on a phone, so names broke mid-word.
+test("phone transaction rows stack, giving the description the free width", () => {
+  const css = readFileSync("src/app/Phone.css", "utf8");
+  const rule = css.match(/\.ledger tbody tr\[data-payment-row\] \{[^}]*\}/)?.[0] ?? "";
+  expect(rule).toContain("display: grid");
+  expect(rule).toContain("grid-template-columns: 24px minmax(0, 1fr) auto");
+});

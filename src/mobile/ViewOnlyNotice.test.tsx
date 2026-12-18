@@ -45,3 +45,16 @@ test("a refused change is explained in plain words", () => {
     "This can't be changed on this phone yet. Make the change on your computer, then sync.",
   );
 });
+
+// The full sentence took three lines on every page; a phone shows a badge and opens it on a tap.
+test.each([
+  ["a copy that sends changes back", true, "From your computer"],
+  ["a view-only copy", false, "View only · Dec 8"],
+])("%s shows only a short badge until it is tapped", async (_name, sends, badge) => {
+  invoke.mockImplementation(async (command: string) => (command === "phone_copy_date" ? "2026-12-08 20:15:00" : sends));
+  await act(async () => root.render(<ViewOnlyNotice />));
+  const details = container.querySelector("details")!;
+  expect(details.open).toBe(false);
+  expect(details.querySelector("summary")!.textContent).toContain(badge);
+  expect(details.querySelector("summary")!.textContent!.length).toBeLessThan(40);
+});

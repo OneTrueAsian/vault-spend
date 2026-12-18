@@ -85,7 +85,7 @@ it("offers Log out for any profile, with or without a password", () => {
 });
 
 
-it("mirrored pointer releases open the chooser, switch profiles, and log out once", () => {
+it("phone taps open the chooser, switch profiles, and log out once", () => {
   phone.mockReturnValue(true);
   container = document.createElement("div");
   document.body.append(container);
@@ -96,11 +96,7 @@ it("mirrored pointer releases open the chooser, switch profiles, and log out onc
     { id: "a", name: "Alex", is_active: true, icon_key: null, is_password_protected: false },
     { id: "b", name: "Blair", is_active: false, icon_key: null, is_password_protected: false },
   ]} onSwitchProfile={onSwitch} onManageProfiles={vi.fn()} onLogOut={onLogOut} />));
-  const release = (button: HTMLButtonElement) => {
-    act(() => button.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 })));
-    // The compatibility click may be retargeted after the panel changes.
-    act(() => document.body.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })));
-  };
+  const release = (button: HTMLButtonElement) => act(() => button.click());
   release(container.querySelector<HTMLButtonElement>(".profile-switcher-toggle")!);
   expect(container.querySelector(".profile-switcher-panel")).not.toBeNull();
   release([...container.querySelectorAll<HTMLButtonElement>(".profile-switcher-option")][1]);

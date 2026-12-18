@@ -1,4 +1,3 @@
-import { phoneButtonActivation } from "../shared/ui/phoneButtonActivation";
 import { isPhone } from "../shared/lib/isPhone";
 import { NavIcon } from "../shared/ui/icons";
 import { NAV_GROUP_LABELS, NAV_GROUP_ORDER, NAV_ITEMS, PINNED_NAV_ITEMS, type Tab } from "../shared/native/appTypes";
@@ -47,7 +46,7 @@ export function SidebarNav({ items, activeTab, iconOnly = false, dragNavTab, onS
                         ? "nav-item nav-item-dragging"
                         : "nav-item"
                   }
-                  {...phoneButtonActivation(() => onSelect(item.id), phone)}
+                  onClick={() => onSelect(item.id)}
                   onKeyDown={(e) => {
                     if (e.altKey && e.key === "ArrowUp") {
                       e.preventDefault();
@@ -99,7 +98,7 @@ export function SidebarNav({ items, activeTab, iconOnly = false, dragNavTab, onS
             data-tab={item.id}
             aria-label={item.label}
             className={activeTab === item.id ? "nav-item nav-item-active" : "nav-item"}
-            {...phoneButtonActivation(() => onSelect(item.id), phone)}
+            onClick={() => onSelect(item.id)}
           >
             <NavIcon name={item.icon} />
             <span className="nav-text">{item.label}</span>

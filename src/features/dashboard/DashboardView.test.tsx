@@ -1566,3 +1566,14 @@ describe("Moving Safe to spend out of the first slot (DASH-5)", () => {
     expect(document.activeElement).toBe(arrow("safe_to_spend", "Move down"));
   });
 });
+
+// Four cards across a phone leave each too narrow for a full figure, so it wrapped awkwardly.
+it("shortens the card figure on a phone and keeps the full one in the opened panel", async () => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
+  const history = [{ month_label: "Oct 2026", as_of: "2026-10-27", value: "304678.17", cash: "45213.88", debt: "0.00", investments: "0.00" }];
+  await render(props({ netWorthHistory: history, layoutWidgets: ["stat_net_worth"] }));
+  const card = container.querySelector<HTMLButtonElement>('[data-widget-id="stat_net_worth"] button.stat')!;
+  expect(card.querySelector(".stat-value")?.textContent).toBe("$304.7k");
+  act(() => card.click());
+  expect(container.querySelector(".stat-detail-panel")?.textContent).toContain("$304,678.17");
+});

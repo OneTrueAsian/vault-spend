@@ -30,6 +30,7 @@ import type { ReportsTab } from "../reports/ReportsOverview";
 import type { InvestmentsTab } from "../investments/InvestmentsView";
 import { StatDetailPanel } from "../../shared/ui/StatDetailPanel";
 import { formatAmount, formatDisplayDate, toLocalIsoDate } from "../../shared/lib/format";
+import { isPhone } from "../../shared/lib/isPhone";
 import { groupOf, isOverdrawn, netWorthContribution, owedAmount } from "../../shared/lib/accountGroups";
 import { netWorthByMember } from "../../shared/lib/memberBreakdowns";
 import {
@@ -543,6 +544,12 @@ export function DashboardView({
   }
 
 
+  // Four cards across a phone are too narrow for a full figure; the opened panel's title carries it.
+  const phone = isPhone();
+  const tileAmount = (value: number) => (phone ? fmtMoneyShort(value) : formatAmount(value));
+  const statTotals: Record<StatKey, number> = { networth: netWorthWithAssets, cash, debt, investments };
+  const panelTitle = (key: StatKey) => (phone ? `${STAT_LABELS[key]}: ${formatAmount(statTotals[key])}` : STAT_LABELS[key]);
+
   const widgetContent: Record<FixedWidgetId, React.ReactNode> = {
     stat_net_worth: (
       <button
@@ -560,7 +567,7 @@ export function DashboardView({
           </span>
           <span className="stat-label">Net Worth</span>
         </div>
-        <span className="stat-value"><TileAmount text={formatAmount(netWorthWithAssets)} /></span>
+        <span className="stat-value"><TileAmount text={tileAmount(netWorthWithAssets)} /></span>
         {monthsSpan > 1 && (
           <span className={netWorthDelta >= 0 ? "stat-delta up" : "stat-delta down"}>
             {netWorthDelta >= 0 ? "▲" : "▼"} {fmtMoneyShort(Math.abs(netWorthDelta))} over {monthsSpan}mo
@@ -584,7 +591,7 @@ export function DashboardView({
           </span>
           <span className="stat-label">Cash</span>
         </div>
-        <span className="stat-value"><TileAmount text={formatAmount(cash)} /></span>
+        <span className="stat-value"><TileAmount text={tileAmount(cash)} /></span>
         {monthsSpan > 1 && (
           <span className={cashDelta >= 0 ? "stat-delta up" : "stat-delta down"}>
             {cashDelta >= 0 ? "▲" : "▼"} {fmtMoneyShort(Math.abs(cashDelta))} over {monthsSpan}mo
@@ -609,7 +616,7 @@ export function DashboardView({
           </span>
           <span className="stat-label">Debt</span>
         </div>
-        <span className="stat-value"><TileAmount text={formatAmount(debt)} /></span>
+        <span className="stat-value"><TileAmount text={tileAmount(debt)} /></span>
         {monthsSpan > 1 && (
           <span className={debtDelta <= 0 ? "stat-delta up" : "stat-delta down"}>
             {debtDelta <= 0 ? "▼" : "▲"} {fmtMoneyShort(Math.abs(debtDelta))} over {monthsSpan}mo
@@ -641,7 +648,7 @@ export function DashboardView({
           </span>
           <span className="stat-label">Investments</span>
         </div>
-        <span className="stat-value"><TileAmount text={formatAmount(investments)} /></span>
+        <span className="stat-value"><TileAmount text={tileAmount(investments)} /></span>
         {monthsSpan > 1 && (
           <span className={investmentsDelta >= 0 ? "stat-delta up" : "stat-delta down"}>
             {investmentsDelta >= 0 ? "▲" : "▼"} {fmtMoneyShort(Math.abs(investmentsDelta))} over {monthsSpan}mo
@@ -1395,7 +1402,7 @@ export function DashboardView({
             )}
             <StatDetailPanel
               isOpen={expandedStat !== null && row.ids.some((id) => STAT_KEY_BY_WIDGET[id] === expandedStat)}
-              title={expandedStat ? STAT_LABELS[expandedStat] : null}
+              title={expandedStat ? panelTitle(expandedStat) : null}
               rows={expandedStat ? breakdowns[expandedStat] : null}
               changeRows={expandedStat ? changeBreakdowns[expandedStat] : null}
               changeLabel={monthsSpan > 1 ? `over ${monthsSpan}mo` : undefined}
