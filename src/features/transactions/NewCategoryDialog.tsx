@@ -30,7 +30,7 @@ export function NewCategoryDialog({
             placeholder='e.g. "Pet Care"'
           />
         </label>
-        <label className="modal-field">
+        <div className="modal-field">
           <span>Icon (optional)</span>
           <IconPicker
             options={CATEGORY_ICON_OPTIONS}
@@ -38,7 +38,7 @@ export function NewCategoryDialog({
             onChange={setIconKey}
             renderIcon={(key) => <CategoryIcon category={name} iconKey={key} />}
           />
-        </label>
+        </div>
         <div className="modal-actions">
           <button type="button" className="modal-secondary" onClick={onCancel}>
             Cancel

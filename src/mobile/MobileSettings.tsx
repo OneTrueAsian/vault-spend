@@ -191,8 +191,9 @@ export function MobileSettings() {
       </div>
 
       <p className="modal-message-secondary">
-        Take a saved, read-only snapshot with you. Refresh on your local Wi-Fi while Vault Spend is
-        open and the requested profile is active and unlocked. No cloud storage.
+        Take your data with you. A phone's browser saves a read-only snapshot. The phone app keeps a full copy, and can
+        make changes only if you allow it below. Refresh or sync on your local Wi-Fi while Vault Spend is open and the
+        requested profile is active and unlocked. No cloud storage.
       </p>
 
       <div className="mobile-desktop-status">

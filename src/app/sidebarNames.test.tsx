@@ -10,12 +10,16 @@ import path from "node:path";
 import { SidebarNav } from "./SidebarNav";
 import { NAV_ITEMS, PINNED_NAV_ITEMS } from "../shared/native/appTypes";
 
+const { phone } = vi.hoisted(() => ({ phone: vi.fn(() => false) }));
+vi.mock("../shared/lib/isPhone", () => ({ isPhone: phone }));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe("SidebarNav names", () => {
   let container: HTMLDivElement;
   let root: Root;
   beforeEach(() => {
+    phone.mockReturnValue(false);
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
@@ -85,6 +89,30 @@ describe("SidebarNav names", () => {
     const onSelect = render();
     act(() => container.querySelector<HTMLButtonElement>('button.nav-item[data-tab="settings"]')!.click());
     expect(onSelect).toHaveBeenCalledWith("settings");
+  });
+
+  it("phone menu buttons select every page without starting native drag-to-reorder", () => {
+    phone.mockReturnValue(true);
+    const onSelect = render();
+    for (const item of [...NAV_ITEMS, ...PINNED_NAV_ITEMS]) {
+      const button = container.querySelector<HTMLButtonElement>(`button[data-tab="${item.id}"]`)!;
+      expect(button.draggable).toBe(false);
+      act(() => button.click());
+      expect(onSelect).toHaveBeenLastCalledWith(item.id);
+    }
+  });
+
+  it("phone pointer release selects each page once even when the synthesized click follows", () => {
+    phone.mockReturnValue(true);
+    const onSelect = render();
+    for (const item of [...NAV_ITEMS, ...PINNED_NAV_ITEMS]) {
+      onSelect.mockClear();
+      const button = container.querySelector<HTMLButtonElement>(`button[data-tab="${item.id}"]`)!;
+      act(() => button.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 })));
+      expect(onSelect).toHaveBeenCalledExactlyOnceWith(item.id);
+      act(() => button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })));
+      expect(onSelect).toHaveBeenCalledExactlyOnceWith(item.id);
+    }
   });
 
   it("never hides .nav-text with display: none in the narrow layout", () => {

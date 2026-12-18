@@ -1,7 +1,7 @@
 # Vault Spend Legal Notice and Disclaimer
 
-**Version:** 2026-10-05
-**What changed:** Explained optional local mobile snapshots, remembered phone access, certificate trust and removal limits.
+**Version:** 2026-12-10
+**What changed:** Explained that the phone app keeps a full copy of your data, and can change your computer's data only if you allow it.
 
 ---
 
@@ -11,10 +11,10 @@ This summary explains the most important points in everyday language. The full n
 
 - Vault Spend is free, open-source software licensed under the MIT License.
 - Vault Spend is provided **"as is"**, without warranties or guarantees.
-- Your main financial data is stored locally on your computer. If you enable mobile snapshots, approved phones can save read-only copies over your private local network. Vault Spend does not operate an online user account system or maintain a cloud copy of your financial database.
+- Your main financial data is stored locally on your computer. If you enable mobile snapshots, approved phones can save copies over your private local network. A browser's copy is read-only. The phone app keeps a full copy and can change your computer's data only if you allow changes from that phone. Vault Spend does not operate an online user account system or maintain a cloud copy of your financial database.
 - Vault Spend may make limited internet requests for updates, fonts, or optional investment-price features. These are explained below.
 - Financial calculations, projections, budgets, reports, debt payoff estimates, and similar information are estimates only. They are not financial, investment, tax, accounting, or legal advice.
-- You are responsible for maintaining backups of your data and protecting your passwords, recovery codes, API keys, exported files, computer and any phone with saved snapshots.
+- You are responsible for maintaining backups of your data and protecting your passwords, recovery codes, API keys, exported files, computer and any phone with saved copies.
 - Vault Spend does not maintain your password, encryption key, or a master recovery key. If you lose your password and all valid recovery codes, Vault Spend has no built-in mechanism to restore access to an encrypted profile.
 - Vault Spend is an independent project. It is not affiliated with or endorsed by any bank, broker, financial institution, investment company, or third-party data provider.
 - Third-party services operate under their own terms, privacy policies, availability, and limitations.
@@ -66,7 +66,7 @@ Vault Spend does not sell your financial information.
 
 ### Optional Local Mobile Snapshots
 
-If you enable mobile snapshots, the app runs a local HTTPS connection on your chosen private network interface. You approve each phone and the profiles it may read. Approved phones receive limited, read-only financial snapshots directly from your computer. This feature uses no hosted viewer, financial cloud storage or internet relay. The phone viewer's files and fonts are supplied locally.
+If you enable mobile snapshots, the app runs a local HTTPS connection on your chosen private network interface. You approve each phone and the profiles it may read. Approved phone browsers receive limited, read-only financial snapshots directly from your computer. The Vault Spend phone app instead keeps a full copy of the profiles you approve. It can change your computer's data only if you allow changes from that phone, and those changes travel over your local network when it syncs. Vault Spend does not encrypt the phone's copy of a profile that has no password. This feature uses no hosted viewer, financial cloud storage or internet relay. The phone viewer's files and fonts are supplied locally.
 
 The browser remembers access and stores encrypted snapshots with its encryption keys. This does not add a separate phone password: someone using your unlocked phone may be able to view the saved data. Copies show their saved time and can remain readable while the computer is unavailable. Browser storage cleanup may remove them. A refresh requires the desktop app to be running with the requested profile active and unlocked.
 

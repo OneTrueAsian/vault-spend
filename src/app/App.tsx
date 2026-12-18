@@ -107,7 +107,7 @@ import { AutoLinkedReviewDialog } from "../features/transactions/AutoLinkedRevie
 import { ChooseExistingDataSourceDialog } from "../features/profiles/ChooseExistingDataSourceDialog";
 import { SwitchToProtectedProfileDialog } from "../features/profiles/SwitchToProtectedProfileDialog";
 import { UseExistingDataFileDialog } from "../features/profiles/UseExistingDataFileDialog";
-import { WelcomeDialog } from "./WelcomeDialog";
+import { WELCOME_SEEN_STORAGE_KEY, WelcomeDialog } from "./WelcomeDialog";
 import { WhatsNewDialog } from "./WhatsNewDialog";
 import { TransactionNotesDialog } from "../features/transactions/TransactionNotesDialog";
 import { ColumnMappingDialog } from "../features/imports/ColumnMappingDialog";
@@ -126,7 +126,7 @@ import { watchLedgerFilter, watchMonths } from "../features/dashboard/watchlist"
 import { idleAccountDays } from "../features/dashboard/needsAttention";
 import { ProfileSwitcher } from "../features/profiles/ProfileSwitcher";
 import { MobilePairingPrompt } from "../mobile/MobilePairingPrompt";
-import { lockCurrentProfile, unlockProfile } from "../shared/lib/protection";
+import { lockCurrentProfile, logOut, unlockProfile } from "../shared/lib/protection";
 import { hasObservableUnsavedInput } from "../shared/lib/unsavedInput";
 
 import { paymentDisplayIndex } from "../features/transactions/paymentDiscovery";
@@ -724,6 +724,15 @@ function App({
     onError: (error) => setStatus(errorMessage(error)),
   });
   const handleLockProfile = manualLock.start;
+  // Logging out works for any profile, and asks first in the same way when something isn't saved.
+  const manualLogOut = useManualProfileLock({
+    generation: getCurrentGeneration,
+    originGeneration: () => captureManualLockGeneration(profiles.find(profile => profile.is_active)?.id,
+      getCurrentGeneration, async () => (await invokeProfile("list_profiles")).find(profile => profile.is_active)?.id),
+    lock: logOut,
+    dirty: hasObservableUnsavedInput,
+    onError: (error) => setStatus(errorMessage(error)),
+  });
 
   const dashboardRead = useFinancialRead<DashboardSnapshot>();
   const loadDashboard = dashboardRead.refresh;
@@ -770,7 +779,6 @@ function App({
   // or someone else's computer) has never set this, so it always appears
   // there; dismissing it either way (including clicking outside the
   // dialog) marks it seen so it never comes back on this machine.
-  const WELCOME_SEEN_STORAGE_KEY = "vaultspend-welcome-seen";
   const [showWelcome, setShowWelcome] = useState(() => {
     try {
       return localStorage.getItem(WELCOME_SEEN_STORAGE_KEY) !== "1";
@@ -2240,6 +2248,7 @@ function App({
               setSidebarExpanded(false);
             }}
             onLock={profiles.find((p) => p.is_active)?.is_password_protected ? handleLockProfile : undefined}
+            onLogOut={manualLogOut.start}
           />
           <SidebarNav
             items={orderedNavItems}
@@ -3229,6 +3238,15 @@ function App({
             />
           )}
           {paletteOpen && <CommandPalette entries={paletteEntries} onRun={runPaletteEntry} onClose={() => setPaletteOpen(false)} />}
+          {manualLogOut.needsConfirmation && (
+            <ModalShell title="Log out?" onCancel={manualLogOut.cancel}>
+              <p className="modal-message">Logging out now will discard anything you haven't saved.</p>
+              <div className="modal-actions">
+                <button type="button" className="modal-secondary" autoFocus onClick={manualLogOut.cancel}>Keep editing</button>
+                <button type="button" onClick={() => void manualLogOut.confirm()}>Discard and log out</button>
+              </div>
+            </ModalShell>
+          )}
           {manualLock.needsConfirmation && (
             <ModalShell title="Lock this profile?" onCancel={manualLock.cancel}>
               <p className="modal-message">Locking now will discard anything you haven't saved.</p>

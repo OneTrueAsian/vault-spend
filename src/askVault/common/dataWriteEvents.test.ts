@@ -27,7 +27,7 @@ const NOT_RELEVANT: string[] = [
   "list_assets", "list_auto_linked_transfers", "list_backups", "list_buckets", "list_categories", "list_categories_with_icons", "list_family_members",
   "list_holding_import_files", "list_holdings", "list_investment_accumulation", "list_profiles", "list_protection_leftovers", "list_recurring",
   "list_recurring_candidates", "list_reviewed_months", "list_rules", "list_statement_layouts", "list_transaction_account_moves", "list_transactions", "list_transactions_by_ids",
-  "list_transfer_candidates", "load_holding_import", "locate_data_file", "lock_current_profile", "mark_auto_links_reviewed", "mark_ui_state_migrated",
+  "list_transfer_candidates", "load_holding_import", "locate_data_file", "lock_current_profile", "log_out", "mark_auto_links_reviewed", "mark_ui_state_migrated",
   "mobile_begin_app_pairing", "mobile_begin_pairing", "mobile_begin_setup", "mobile_cancel_pairing", "mobile_cancel_setup", "mobile_configure", "mobile_configure_guided",
   "mobile_decide_pairing", "mobile_disable", "mobile_export_certificate", "mobile_list_devices", "mobile_network_interfaces", "mobile_pairing_profiles",
   "mobile_pending_pairings", "mobile_public_certificate", "mobile_remove_grant", "mobile_reset_trust", "mobile_revoke_device", "mobile_saved_config",

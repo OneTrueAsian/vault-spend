@@ -8,7 +8,7 @@ use std::path::Path;
 
 impl Store {
     /// Registers an issued base for one phone and writes the matching copy. Only that scope travels.
-    /// `editable` is false while phone editing is off: the copy then refuses changes like any other.
+    /// With `editable` false the copy refuses changes like any other view-only copy.
     /// Call only for a phone approved to make changes, under profile exclusion.
     pub fn export_sync_copy(&self, dest: &Path, identity: SyncCopyIdentity, editable: bool) -> Result<SyncScope, String> {
         let scope = self.register_sync_copy(identity).map_err(|e| e.to_string())?;

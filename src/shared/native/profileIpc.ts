@@ -32,6 +32,7 @@ const decoders = {
   unlock_profile: validateStartupState,
   password_nudge: validateFlag,
   lock_current_profile: validateStartupState,
+  log_out: validateStartupState,
   verify_current_password: validateVoid,
   change_password: validateRecoveryDisplay,
   begin_regenerate_recovery: validateSetupChallenge,
@@ -74,6 +75,7 @@ interface Arguments {
   unlock_profile: { id: string; password: string };
   password_nudge: { expectedGeneration: number };
   lock_current_profile: { expectedGeneration: number };
+  log_out: { expectedGeneration: number };
   verify_current_password: { password: string; expectedGeneration: number };
   change_password: { currentPassword: string; token: string; answers: Answers };
   begin_regenerate_recovery: { currentPassword: string; expectedGeneration: number };

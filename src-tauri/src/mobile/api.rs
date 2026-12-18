@@ -5,7 +5,7 @@ use crate::{
     mobile::secrets::OsSecrets,
     mobile::sync::{self, Sender, Upload},
 };
-use budget_core::store::{MobileSnapshotContext, MobileSnapshotRefreshGate, MobileSnapshotRefreshPermit, PHONE_EDITING_ENABLED};
+use budget_core::store::{MobileSnapshotContext, MobileSnapshotRefreshGate, MobileSnapshotRefreshPermit};
 use http_body_util::BodyExt;
 use hyper::{
     body::{Body, Bytes, Frame, Incoming, SizeHint},
@@ -441,7 +441,7 @@ async fn receive(
     if let Err(code) = access.devices.renew(&credential, &installation, now) {
         return turned_away(&code);
     }
-    if !PHONE_EDITING_ENABLED || access.devices.authorize_write(&credential, &opaque, now).is_err() {
+    if access.devices.authorize_write(&credential, &opaque, now).is_err() {
         return error(StatusCode::FORBIDDEN, "sync_not_allowed");
     }
     let Ok(upload) = serde_json::from_slice::<Upload>(bytes) else {
@@ -554,7 +554,7 @@ fn project(
     crate::mobile::race::pause(app, "building")?;
     if let Some(held) = full {
         let identity = match access.devices.authorize_write(token, opaque, chrono::Utc::now().timestamp()) {
-            Ok((_, device_id)) if PHONE_EDITING_ENABLED => {
+            Ok((_, device_id)) => {
                 let sender = Sender {
                     profile_id: internal,
                     db_path: &profile.db_path,

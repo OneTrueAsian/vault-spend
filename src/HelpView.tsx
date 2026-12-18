@@ -1178,7 +1178,9 @@ const FAQ_ENTRIES: FaqEntry[] = [
       <p>
         Yes. Each profile&apos;s data is stored in files on your own computer, created fresh the first time you
         launch the app. No financial data is uploaded to an online service, so a fresh install on someone else&apos;s computer
-        starts completely empty. Statements are read on your computer: an uploaded statement is never sent anywhere. There is no online service account. If you enable mobile snapshots, approved phones receive read-only copies directly over your private local network. The phone viewer uses local files and makes no cloud or CDN requests. Text uses local fonts. Separately, desktop internet requests do not carry your transactions, balances or account names: it checks GitHub for a newer version when it opens, and it fetches live
+        starts completely empty. Statements are read on your computer: an uploaded statement is never sent anywhere. There is no online service account. If you enable mobile snapshots, approved phones receive copies directly over your private local network.
+        A browser's copy is read-only. The phone app keeps a full copy, and can change your computer's data only if you allow
+        changes from that phone. The phone viewer uses local files and makes no cloud or CDN requests. Text uses local fonts. Separately, desktop internet requests do not carry your transactions, balances or account names: it checks GitHub for a newer version when it opens, and it fetches live
         investment prices only if you set up a price provider. The legal notice lists them in full. You can also
         password-protect any profile (see above).
       </p>

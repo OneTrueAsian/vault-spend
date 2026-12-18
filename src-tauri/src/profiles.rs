@@ -356,6 +356,20 @@ fn entries_or_synthesize(config_path: &Path, live_db_path: &Path) -> Vec<Profile
     }
 }
 
+/// Writes the profile list down if there isn't one yet. The chooser can only be shown from a saved list,
+/// and a new install with one profile has none until something changes it.
+pub fn ensure_registry(config_path: &Path, live_db_path: &Path) -> Result<(), String> {
+    if registry_file_exists(config_path) {
+        return Ok(());
+    }
+    write_registry(
+        config_path,
+        &Registry {
+            profiles: entries_or_synthesize(config_path, live_db_path),
+        },
+    )
+}
+
 fn sanitize_for_id(name: &str) -> String {
     let s: String = name
         .trim()

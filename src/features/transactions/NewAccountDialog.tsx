@@ -81,7 +81,7 @@ export function NewAccountDialog({
             fill
           />
         </label>
-        <label className="modal-field">
+        <div className="modal-field">
           <span>Icon (optional)</span>
           <IconPicker
             options={ACCOUNT_ICON_OPTIONS}
@@ -89,7 +89,7 @@ export function NewAccountDialog({
             onChange={setIconKey}
             renderIcon={(key) => <AccountTypeIcon accountType={accountType} iconKey={key} />}
           />
-        </label>
+        </div>
         <label className="modal-field">
           <span>{balanceLabel} (optional)</span>
           <input

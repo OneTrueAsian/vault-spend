@@ -1,9 +1,9 @@
 import "./Phone.css";
 import { isPhone } from "../mobile/PhoneConnection";
 
-/** The app's sizes were chosen for a desktop window; this fits about 18% more on a phone. A fixed
+/** Use the phone's natural display size so text and touch targets aren't shrunk. A fixed
  * scale also stops iOS zooming in when a text box is tapped, which it never zooms back out of. */
-const SCALE = 0.85;
+const SCALE = 1;
 
 /** On a phone the sidebar's toggle opens the whole menu, not just the names beside the icons. */
 export function sidebarToggleName(open: boolean, phone = isPhone()): string {
@@ -44,5 +44,5 @@ export function applyPhoneLayout(phone = isPhone()): void {
   followKeyboard();
   document
     .querySelector('meta[name="viewport"]')
-    ?.setAttribute("content", `initial-scale=${SCALE}, minimum-scale=${SCALE}, maximum-scale=${SCALE}`);
+    ?.setAttribute("content", `initial-scale=${SCALE}, minimum-scale=${SCALE}, maximum-scale=${SCALE}, viewport-fit=cover`);
 }
