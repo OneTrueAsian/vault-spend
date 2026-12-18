@@ -102,14 +102,14 @@ describe("SidebarNav names", () => {
     }
   });
 
-  it("phone pointer release selects each page once even when the synthesized click follows", () => {
+  it("a phone tap selects each page once, on the click and not on the release", () => {
     phone.mockReturnValue(true);
     const onSelect = render();
     for (const item of [...NAV_ITEMS, ...PINNED_NAV_ITEMS]) {
       onSelect.mockClear();
       const button = container.querySelector<HTMLButtonElement>(`button[data-tab="${item.id}"]`)!;
       act(() => button.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 })));
-      expect(onSelect).toHaveBeenCalledExactlyOnceWith(item.id);
+      expect(onSelect).not.toHaveBeenCalled();
       act(() => button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })));
       expect(onSelect).toHaveBeenCalledExactlyOnceWith(item.id);
     }

@@ -8,9 +8,11 @@ import { ProtectionSetupDialog } from "./ProtectionSetupDialog";
 import { useAutoCancelDelete } from "../../shared/hooks/useAutoCancelDelete";
 import type { SelectorEntry, StartupState } from "../../shared/lib/startup";
 import { errorMessage } from "../../shared/lib/errorMessage";
+import { isPhone } from "../../shared/lib/isPhone";
 
 /** A card per profile — an avatar, the name, and (matching Settings' own Profiles section, the only
  * other place these two actions exist) inline Rename/Delete, plus a dedicated "Add profile" tile.
+ * A phone leaves Rename and Delete to Settings.
  * Rename/Delete/Create all reach the backend directly via the typed profile adapter (the same pattern
  * `EmptyRegistryScreen` already uses), since this screen renders before any profile is open and has
  * no access to `App.tsx`'s own handlers. Neither `rename_profile` nor `delete_profile` needs an open
@@ -170,7 +172,7 @@ export function ProfileSelector({
                         Delete
                       </button>
                     </span>
-                  ) : (
+                  ) : isPhone() ? null : (
                     <span className="profile-card-actions">
                       <button type="button" className="modal-secondary btn-sm" onClick={() => startEditing(p)}>
                         Rename

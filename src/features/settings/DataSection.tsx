@@ -101,8 +101,8 @@ export function DataSection({
   onImportSetupData: () => void;
   isProtected: boolean;
 }) {
-  // Exporting and backups belong to the computer; a setup file can be brought in here too.
-  if (usePhoneCopy()) return <SetupDataBlock onImportSetupData={onImportSetupData} />;
+  // Exporting, backups and bulk setup belong to the computer.
+  if (usePhoneCopy()) return null;
   return (
     <>
       <DataFileBlock
@@ -121,7 +121,7 @@ export function DataSection({
         onSetCopyDir={onSetCopyDir}
         onBrowseCopyDir={onBrowseCopyDir}
       />
-      <SetupDataBlock onDownloadSetupTemplate={onDownloadSetupTemplate} onImportSetupData={onImportSetupData} />
+      {!isPhone() && <SetupDataBlock onDownloadSetupTemplate={onDownloadSetupTemplate} onImportSetupData={onImportSetupData} />}
     </>
   );
 }
@@ -134,7 +134,7 @@ function SetupDataBlock({
   onImportSetupData,
 }: {
   /** Left out where the template can't be saved. */
-  onDownloadSetupTemplate?: () => void;
+  onDownloadSetupTemplate: () => void;
   onImportSetupData: () => void;
 }) {
   const feedback = useCardFeedback("setup-data");
@@ -145,14 +145,12 @@ function SetupDataBlock({
         <SettingStar id="setup-data" />
       </div>
       <p className="modal-message-secondary">
-        {onDownloadSetupTemplate
-          ? "Setting up from scratch? Download the template, fill in your accounts, categories, budgets, goals and holdings, then import it in one go."
-          : "Import a filled-in setup template: accounts, categories, budgets, goals and holdings in one go. You can download a blank template on your computer."}
+        Setting up from scratch? Download the template, fill in your accounts, categories, budgets, goals and holdings, then import it in one go.
       </p>
       <div className="settings-actions">
-        {onDownloadSetupTemplate && <button type="button" className="modal-secondary" onClick={() => { feedback.begin(); onDownloadSetupTemplate(); }}>
+        <button type="button" className="modal-secondary" onClick={() => { feedback.begin(); onDownloadSetupTemplate(); }}>
           Download setup template
-        </button>}
+        </button>
         <button type="button" onClick={() => { feedback.begin(); onImportSetupData(); }}>
           Import setup data
         </button>

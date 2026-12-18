@@ -61,12 +61,13 @@ export const SETTING_ENTRIES: SettingEntry[] = [
   { id: "about", group: "about", card: "About Vault Spend", label: "About Vault Spend", description: "What Vault Spend is and who makes it.", keywords: "version legal independent open source" },
 ];
 
-/** The phone app has no tray, sign-in start, watched folder, second backup folder or statement
- * layouts (null), and words a few other settings its own way. */
+/** The phone app has no tray, sign-in start, watched folder, second backup folder, statement
+ * layouts or setup import (null), and words a few other settings its own way. */
 const ON_PHONE: Record<string, Partial<SettingEntry> | null> = {
   "folder-imports": null,
   "backup-copy": null,
   "statement-layouts": null,
+  "setup-data": null,
   "start-when-i-sign-in": null,
   "data-file": { description: "Save a copy of your data.", keywords: "export save copy" },
   "mobile-snapshots": { card: "Your computer", label: "Your computer", description: "Pair this phone with your computer.", keywords: "pair pairing code computer wifi mobile" },

@@ -70,10 +70,9 @@ const protection = (isProtected: boolean) => (
 );
 
 describe("a phone showing the computer's copy", () => {
-  test("the data page offers the setup import, and no export or backups", async () => {
+  test("the data page offers no setup import, export or backups", async () => {
     await render(data);
-    expect(container.textContent).toContain("Import setup data");
-    expect(container.textContent).not.toMatch(/Export a copy|Back up now|Restore|Download setup template/);
+    expect(container.textContent).not.toMatch(/Import setup data|Export a copy|Back up now|Restore|Download setup template/);
   });
 
   test("password actions are left out, and automatic locking stays", async () => {
@@ -106,10 +105,10 @@ describe("a phone showing the computer's copy", () => {
 
   test("search and quick settings leave out the cards that are not there", () => {
     const ids = visibleSettings(true, true).map((entry) => entry.id);
-    for (const id of ["data-file", "backups", "backup-history", "live-prices", "statement-layouts", "protection-leftovers"]) {
+    for (const id of ["data-file", "backups", "backup-history", "live-prices", "statement-layouts", "protection-leftovers", "setup-data"]) {
       expect(ids).not.toContain(id);
     }
-    for (const id of ["password-protection", "automatic-locking", "mobile-snapshots", "categorization-rules", "setup-data"]) expect(ids).toContain(id);
+    for (const id of ["password-protection", "automatic-locking", "mobile-snapshots", "categorization-rules"]) expect(ids).toContain(id);
     expect(searchSettings("backup", true)).toEqual([]);
   });
 });
@@ -147,7 +146,7 @@ test("the phone's own profile keeps all of them", async () => {
   await render(data);
   expect(container.textContent).toContain("Export a copy");
   expect(container.textContent).toContain("Back up now");
-  expect(container.textContent).toContain("Setup data");
+  expect(container.textContent).not.toContain("Setup data");
   await render(transactions);
   expect(container.textContent).toContain("Import transactions");
   await render(investments);

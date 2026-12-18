@@ -1,6 +1,7 @@
 import type * as React from "react";
 import type { ReactNode } from "react";
 import type { ImportReview } from "../imports/useImportReview";
+import { isPhone } from "../../shared/lib/isPhone";
 
 interface TransactionsPageActionsProps {
   /** Narrow window (VS-158): only Add transaction stays beside the title; Import, Folder activity and Manage categories move into the More menu (Folder activity is also in the Review menu while files are waiting). */
@@ -156,17 +157,19 @@ export function TransactionsPageActions({
             >
               Categorize uncategorized
             </button>
-            <div className="more-menu-divider"></div>
-            <button
-              type="button"
-              className="more-menu-item"
-              onClick={() => {
-                setMoreMenuOpen(false);
-                handleExportTransactionsCsv();
-              }}
-            >
-              Export CSV
-            </button>
+            {!isPhone() && <>
+              <div className="more-menu-divider"></div>
+              <button
+                type="button"
+                className="more-menu-item"
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  handleExportTransactionsCsv();
+                }}
+              >
+                Export CSV
+              </button>
+            </>}
             <div className="more-menu-divider"></div>
             <button
               type="button"

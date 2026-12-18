@@ -270,12 +270,9 @@
   font-size: 13px;
 }
 
-/* Themes shade cells one by one, which leaves patches between stacked cells; the row is shaded instead. */
+/* Themes shade cells one by one, which leaves patches between stacked cells. */
 :root[data-phone] .page-ledger .ledger tbody tr[data-payment-row] > td {
   background: transparent !important;
-}
-:root[data-phone] .page-ledger .ledger tbody tr[data-payment-row]:nth-child(even) {
-  background: var(--surface-2);
 }
 :root[data-phone] .page-ledger .ledger tbody tr[data-payment-row].ledger-row-selected {
   background: var(--accent-soft);
@@ -304,6 +301,66 @@
   margin-left: 6px;
 }
 
+/* Wide tables (marked by phoneTables.ts): each row is a block, one "heading ... value" line per cell. */
+:root[data-phone] table.phone-stacked,
+:root[data-phone] table.phone-stacked :is(thead, tbody, tfoot, tr, tbody th, tfoot th) {
+  display: block;
+  width: auto;
+  min-width: 0;
+}
+:root[data-phone] table.phone-stacked colgroup,
+:root[data-phone] table.phone-stacked thead:not(:has(input)),
+:root[data-phone] table.phone-stacked thead th:not(:has(input)) {
+  display: none;
+}
+:root[data-phone] table.phone-stacked :is(tbody, tfoot) tr {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+:root[data-phone] table.phone-stacked :is(tbody, tfoot) :is(td, th) {
+  display: flow-root;
+  width: auto !important;
+  min-width: 0;
+  padding: 3px 0;
+  border: 0;
+  background: transparent !important;
+  text-align: right;
+  white-space: normal;
+}
+:root[data-phone] table.phone-stacked td[data-label]::before {
+  content: attr(data-label);
+  float: left;
+  margin-right: 12px;
+  color: var(--text-muted);
+  font-family: var(--font-body);
+  font-weight: 400;
+}
+/* The first column names the row, so it reads as its title. */
+:root[data-phone] table.phone-stacked :is(tbody, tfoot) :is(td, th):first-child {
+  text-align: left;
+  font-weight: 600;
+}
+:root[data-phone] table.phone-stacked :is(tbody, tfoot) td:first-child::before {
+  content: none;
+}
+:root[data-phone] table.phone-stacked td:empty {
+  display: none;
+}
+
+/* Possible transfers: date and amount share a line, the account names get the width under them. */
+:root[data-phone] .transfer-review-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  row-gap: 4px;
+}
+:root[data-phone] .transfer-review-row > .transfer-review-what {
+  grid-column: 2 / -1;
+  grid-row: 2;
+}
+:root[data-phone] .transfer-review-row > .transfer-review-note {
+  grid-column: 2 / -1;
+  grid-row: 3;
+}
+
 /* Goals: space between the icon row and its buttons, and between a form's buttons. */
 :root[data-phone] .bucket-card-header,
 :root[data-phone] .bucket-new-form-actions {
@@ -317,7 +374,7 @@
 
 /* At natural phone scale, desktop rows must wrap instead of squeezing their labels. */
 :root[data-phone] :is(.page, .modal-panel) {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 :root[data-phone] :is(.page, .modal-panel) :is(button, input, select, textarea) {
   max-width: 100%;
@@ -342,7 +399,7 @@
 :root[data-phone] :is(.stat-top, .stat-label, .stat-sub, .dashboard-goal-amount) {
   max-width: 100%;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 :root[data-phone] .stat-top {
   flex-wrap: wrap;
@@ -355,7 +412,7 @@
 }
 :root[data-phone] .widget-catalog-list .category-manage-name {
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 :root[data-phone] .account-card .account-card-end {
   min-width: 0;
@@ -364,7 +421,7 @@
 }
 :root[data-phone] .account-card .bal {
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   max-width: 100%;
 }
 
@@ -425,4 +482,132 @@
   -webkit-user-select: none;
   user-select: none;
   touch-action: manipulation;
+}
+
+/* Where income went: the diagram's labels fall off a phone's screen, so its table of figures is shown instead. */
+:root[data-phone] [data-report-sankey] .table-scroll {
+  display: none;
+}
+:root[data-phone] [data-report-sankey] .sr-only {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0;
+  overflow: visible;
+  clip: auto;
+  clip-path: none;
+  white-space: normal;
+}
+:root[data-phone] [data-report-sankey] .sr-only table {
+  width: 100%;
+  border-collapse: collapse;
+}
+:root[data-phone] [data-report-sankey] .sr-only :is(caption, thead) {
+  display: none;
+}
+:root[data-phone] [data-report-sankey] .sr-only td {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--border);
+}
+:root[data-phone] [data-report-sankey] .sr-only td:last-child {
+  text-align: right;
+  font-family: var(--font-mono);
+}
+
+/* Recurring calendar: seven columns cannot hold a bill's name, so a phone lists the days with bills. */
+:root[data-phone] .cal-grid {
+  display: flex;
+  flex-direction: column;
+}
+:root[data-phone] .cal-weekday,
+:root[data-phone] .cal-day-empty {
+  display: none;
+}
+:root[data-phone] .cal-day:not(:has(.cal-item)):not(.cal-day-today) {
+  display: none;
+}
+:root[data-phone] .cal-day {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-content: start;
+  min-height: 0;
+  padding: 8px 10px;
+  column-gap: 8px;
+}
+:root[data-phone] .cal-day-num {
+  grid-column: 1;
+  grid-row: 1 / span 8;
+  font-size: 16px;
+}
+:root[data-phone] .cal-item {
+  grid-column: 2;
+  flex-direction: row;
+  justify-content: space-between;
+  gap: 10px;
+}
+:root[data-phone] .cal-item-merchant {
+  min-width: 0;
+  white-space: normal;
+  font-size: 14px;
+}
+:root[data-phone] .cal-item-amount {
+  flex: none;
+  font-size: 14px;
+}
+
+/* Accounts: name and balance on the first line, the row's actions on their own line under the name. */
+:root[data-phone] .accounts-view .account-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "icon info end"
+    ". bar bar"
+    ". links menu";
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 4px;
+}
+:root[data-phone] .accounts-view .account-card > .icon-toggle-anchor { grid-area: icon; align-self: start; }
+:root[data-phone] .accounts-view .account-card > .info { grid-area: info; }
+:root[data-phone] .accounts-view .account-card > .account-card-end { grid-area: end; align-self: start; }
+:root[data-phone] .accounts-view .account-card > .credit-availability { grid-area: bar; margin: 0; }
+:root[data-phone] .accounts-view .account-card > .account-row-links { grid-area: links; gap: 22px; }
+:root[data-phone] .accounts-view .account-card > .row-menu-toggle { grid-area: menu; justify-self: end; min-width: 44px; }
+:root[data-phone] .accounts-view .account-row-links button { min-height: 36px; font-size: 14px; }
+
+/* No alternating row fills: they are square blocks edge to edge. A divider separates rows instead;
+ * a selected row keeps its highlight. */
+:root[data-phone] :is(.suggested-row, .cat-row, .recent-transaction, .dashboard-goal, .settings-quick-entry),
+:root[data-phone] .settings-view .feature-toggle-list > *,
+:root[data-phone] .page .breakdown-list li,
+:root[data-phone] .category-bars tr,
+:root[data-phone] .ledger tbody tr:not(.ledger-row-selected),
+:root[data-phone] .ledger tbody tr:not(.ledger-row-selected) > :is(th, td) {
+  background: transparent !important;
+}
+
+/* The calendar's list of days: the same plain rows, without the boxed grid behind them. */
+:root[data-phone] .cal-grid {
+  gap: 0;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+}
+:root[data-phone] .cal-day {
+  background: transparent !important;
+  border-bottom: 1px solid var(--border);
+}
+
+/* The category bars (Budget, spending): cell borders and fills drew boxes inside boxes. One line per row. */
+:root[data-phone] table.category-bars {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+:root[data-phone] .category-bars :is(th, td) {
+  border: 0 !important;
+  background: transparent !important;
+}
+:root[data-phone] .category-bars tr {
+  border-bottom: 1px solid var(--border);
 }

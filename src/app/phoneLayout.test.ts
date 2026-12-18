@@ -87,3 +87,33 @@ test("phone transaction rows stack, giving the description the free width", () =
   expect(rule).toContain("display: grid");
   expect(rule).toContain("grid-template-columns: 24px minmax(0, 1fr) auto");
 });
+
+const phoneRule = (selector: string) => {
+  const css = readFileSync("src/app/Phone.css", "utf8");
+  const at = css.indexOf(`:root[data-phone] ${selector} {`);
+  return at < 0 ? "" : css.slice(at, css.indexOf("}", at));
+};
+
+// The diagram's labels sit in its side margins, off a phone's screen, so a phone lists the same figures.
+test("a phone shows the income flow as a list instead of the diagram", () => {
+  expect(phoneRule("[data-report-sankey] .table-scroll")).toContain("display: none");
+  expect(phoneRule("[data-report-sankey] .sr-only")).toContain("position: static");
+});
+
+// Seven columns left each day about 50px, too narrow for a bill's name.
+test("a phone's bill calendar lists only the days that have bills", () => {
+  expect(phoneRule(".cal-grid")).toContain("flex-direction: column");
+  expect(phoneRule(".cal-day:not(:has(.cal-item)):not(.cal-day-today)")).toContain("display: none");
+});
+
+test("a phone's account row keeps the name and balance on top and the actions underneath", () => {
+  expect(phoneRule(".accounts-view .account-card")).toContain('"icon info end"');
+});
+
+// The themes' alternate-row fill is a square block edge to edge; a phone separates rows with a line.
+test("phone lists and tables have no alternating row shading", () => {
+  const css = readFileSync("src/app/Phone.css", "utf8");
+  for (const row of [".suggested-row", ".cat-row", ".ledger tbody tr", ".settings-quick-entry", ".breakdown-list li"]) expect(css).toContain(row);
+  expect(css).toMatch(/\.suggested-row,[\s\S]*?background: transparent !important/);
+  expect(css).not.toMatch(/tr\[data-payment-row\]:nth-child\(even\)/);
+});
