@@ -9,6 +9,7 @@ import { justSynced } from "./AutoSync";
 import { SyncReview, needsReview, type SyncResult } from "./SyncReview";
 import { errorMessage } from "../shared/lib/errorMessage";
 import { cardAttr } from "../shared/ui/SettingStar";
+import { usePhoneCopy } from "../shared/lib/usePhoneCopy";
 
 export { isPhone };
 
@@ -23,6 +24,7 @@ export function PhoneConnection({ onCopied }: { /** First run: the data comes ov
     [scanning, setScanning] = useState(false),
     [asking, setAsking] = useState<SyncResult | null>(null);
   const cancelled = useRef(false);
+  const copy = usePhoneCopy();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
@@ -113,6 +115,7 @@ export function PhoneConnection({ onCopied }: { /** First run: the data comes ov
         <>
           <p role="status">Paired with your computer.</p>
           <p>Keep your profile open on your computer, on the same Wi-Fi. This phone gets a copy of it, and checks for a newer one when you open the app.</p>
+          {copy && <p>Changes made here go to your computer when you sync. Some things still have to be changed there.</p>}
           <div className="settings-actions">
             <button
               disabled={busy}

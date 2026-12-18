@@ -33,11 +33,11 @@ test("the phone's own data shows no notice", async () => {
   expect(container.textContent).toBe("");
 });
 
-test("a copy that sends changes back says so instead of view only", async () => {
+// Nothing is refused on such a copy, so the explanation lives on Settings' Your computer card instead.
+test("a copy that sends changes back shows no notice on the pages", async () => {
   invoke.mockImplementation(async (command: string) => (command === "phone_copy_date" ? null : true));
   await act(async () => root.render(<ViewOnlyNotice />));
-  expect(container.textContent).toContain("Changes made here go to your computer when you sync");
-  expect(container.textContent).not.toContain("View only");
+  expect(container.textContent).toBe("");
 });
 
 test("a refused change is explained in plain words", () => {
@@ -48,7 +48,6 @@ test("a refused change is explained in plain words", () => {
 
 // The full sentence took three lines on every page; a phone shows a badge and opens it on a tap.
 test.each([
-  ["a copy that sends changes back", true, "From your computer"],
   ["a view-only copy", false, "View only · Dec 8"],
 ])("%s shows only a short badge until it is tapped", async (_name, sends, badge) => {
   invoke.mockImplementation(async (command: string) => (command === "phone_copy_date" ? "2026-12-08 20:15:00" : sends));

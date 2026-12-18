@@ -1,5 +1,6 @@
 import "./Phone.css";
 import { stackWideTables } from "./phoneTables";
+import { hideHeaderWhileScrolling } from "./phoneHeader";
 import { isPhone } from "../mobile/PhoneConnection";
 
 /** Use the phone's natural display size so text and touch targets aren't shrunk. A fixed
@@ -57,6 +58,7 @@ export function applyPhoneLayout(phone = isPhone()): void {
   document.documentElement.dataset.phone = "true";
   followKeyboard();
   stackWideTables(document.body);
+  hideHeaderWhileScrolling();
   // On the window in the capture phase, so no menu or dialog hears them first.
   for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "click"]) {
     window.addEventListener(type, dropPhantom, true);

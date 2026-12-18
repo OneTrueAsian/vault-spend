@@ -149,3 +149,12 @@ test("a refused camera is explained and pasting still works", async () => {
   expect(document.querySelector("[role=alert]")?.textContent).toContain("camera");
   expect(document.querySelector("textarea")).not.toBeNull();
 });
+
+test("the card says where changes go when the phone sends them back", async () => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
+  paired = true;
+  invoke.mockImplementation(async (command: string) => command === "phone_paired" || command === "phone_records_changes");
+  await act(async () => root.render(<PhoneConnection />));
+  expect(document.body.textContent).toContain("Changes made here go to your computer when you sync");
+  vi.restoreAllMocks();
+});

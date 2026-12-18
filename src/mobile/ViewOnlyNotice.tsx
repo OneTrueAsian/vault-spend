@@ -23,12 +23,8 @@ export function ViewOnlyNotice() {
       .then((value) => setSends(value === true))
       .catch(() => undefined);
   }, []);
-  if (sends)
-    return (
-      <Badge label="From your computer">
-        <strong>Copy from your computer.</strong> Changes made here go to your computer when you sync. Some things still have to be changed there.
-      </Badge>
-    );
+  // Changes work on such a copy; Settings' Your computer card says where they go.
+  if (sends) return null;
   if (!since) return null;
   // The computer writes the time in UTC without saying so.
   const copied = new Date(`${since.replace(" ", "T")}Z`).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
