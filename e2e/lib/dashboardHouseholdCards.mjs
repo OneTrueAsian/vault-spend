@@ -44,7 +44,7 @@ const BANK_UNBROKEN = "AMZNMKTPLACEAMZNCOMBILLWA1234567890";
 
 // The figures, worked out by hand from the rows below, so that a mistake shared by a card and the page still fails.
 // This month: A earned 3,000 and spent Rent 1,650 + Groceries 250; B Groceries 90 + Dining Out 45; C the long category
-// 120; D Groceries 75; Shared Gas 60. Last month E spent Groceries 60 (not this month's), so E is $0.00 here.
+// 120; D Groceries 75; Shared Subscriptions 60. Last month E spent Groceries 60 (not this month's), so E is $0.00 here.
 const SPENDING = { [A]: "$1,900.00", [B]: "$135.00", [C]: "$120.00", [D]: "$75.00", [E]: "$0.00", Shared: "$60.00" };
 const INCOME = { [A]: "$3,000.00", [B]: "$0.00", [C]: "$0.00", [D]: "$0.00", [E]: "$0.00", Shared: "$0.00" };
 // category: [planned, each person's share, in PEOPLE order]
@@ -52,7 +52,7 @@ const BUDGET = {
   Groceries: ["$400.00", ["$250.00", "$90.00", "$0.00", "$75.00", "$0.00", "$0.00"]],
   Rent: ["$1,650.00", ["$1,650.00", "$0.00", "$0.00", "$0.00", "$0.00", "$0.00"]],
   "Dining Out": ["$100.00", ["$0.00", "$45.00", "$0.00", "$0.00", "$0.00", "$0.00"]],
-  Gas: ["$150.00", ["$0.00", "$0.00", "$0.00", "$0.00", "$0.00", "$60.00"]],
+  Subscriptions: ["$150.00", ["$0.00", "$0.00", "$0.00", "$0.00", "$0.00", "$60.00"]],
   [LONG_CATEGORY]: ["$200.00", ["$0.00", "$0.00", "$120.00", "$0.00", "$0.00", "$0.00"]],
 };
 
@@ -81,12 +81,12 @@ add(first, '${BANK_UNBROKEN}', '-90.00', 'Groceries', b)
 add(first, 'F Dinner', '-45.00', 'Dining Out', b)
 add(first, 'F Vet', '-120.00', '${LONG_CATEGORY}', c)
 add(first, 'F Market', '-75.00', 'Groceries', d)
-add(first, 'F Fuel', '-60.00', 'Gas', None)
+add(first, 'F Fuel', '-60.00', 'Subscriptions', None)
 add(last_first, 'F Last month', '-60.00', 'Groceries', e)
 for month in (first, last_first):
     period = month.strftime('%Y-%m')
     for category, amount, group in [('Groceries', '400.00', 'flexible'), ('Rent', '1650.00', 'fixed'), ('Salary', '3000.00', 'income'),
-                                    ('Dining Out', '100.00', 'flexible'), ('Gas', '150.00', 'flexible'), ('${LONG_CATEGORY}', '200.00', 'flexible')]:
+                                    ('Dining Out', '100.00', 'flexible'), ('Subscriptions', '150.00', 'flexible'), ('${LONG_CATEGORY}', '200.00', 'flexible')]:
         cur.execute("INSERT INTO budgets(category,period,monthly_amount,budget_group) VALUES(?,?,?,?)", (category, period, amount, group))
 `);
 const shots = process.env.VS_SCREENS_DIR ?? makeTempDir("vaultspend-feature444-");
@@ -426,6 +426,13 @@ const layoutProblems = () =>
         for (const m of node.textContent.matchAll(/-?\$\d[\d,]*(\.\d+)?[kMBT]?/g)) {
           const lines = new Set(rectsOf(node, m.index, m.index + m[0].length).map((r) => Math.round(r.top / 4)));
           if (lines.size > 1) bad.push(`${id}: "${m[0]}" is drawn on ${lines.size} lines`);
+        }
+        // An ordinary word in a category name is never split across lines; only a very long one may be.
+        if (id === "household_budget" && node.parentElement.closest("td:first-child")) {
+          for (const m of node.textContent.matchAll(/\S+/g)) {
+            if (m[0].length > 14) continue;
+            if (new Set(rectsOf(node, m.index, m.index + m[0].length).map((r) => Math.round(r.top / 4))).size > 1) bad.push(`${id}: the word "${m[0]}" is split across lines`);
+          }
         }
         // Inside a scrolling table, text beyond the edge is meant to be reached by scrolling.
         if (node.parentElement.closest(".household-table-scroll")) continue;

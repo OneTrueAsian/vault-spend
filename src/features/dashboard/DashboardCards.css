@@ -548,6 +548,7 @@
 /* A long unbroken category or merchant name wraps instead of running out of a narrow card (VS-121). Scoped to these
    cards: the Budget page and "Spending so far" draw the same bars. */
 [data-widget-id="budget_plan"] .category-bars-name { overflow-wrap: anywhere; }
+[data-widget-id="budget_plan"] .category-bars td.category-bars-note-cell { padding-left: 8px !important; }
 [data-widget-id="upcoming_bills"] .suggested-info .account-name-cell { overflow-wrap: anywhere; }
 
 /* Recent transactions narrower than the page: the category sits under the payee (the same arrangement the
@@ -729,6 +730,8 @@
 [data-widget-id="household_budget"] .ledger :is(th, td) { white-space: normal; }
 [data-widget-id="household_budget"] .ledger :is(th, td):first-child { position: sticky; left: 0; z-index: 1; width: 160px; min-width: 130px; overflow-wrap: anywhere; }
 [data-widget-id="household_budget"] .ledger td:first-child { background: var(--status-base); }
+/* Room for an ordinary category name, so only a very long word is ever split. */
+[data-widget-id="household_budget"] .ledger td:first-child .cell-with-icon { min-width: 150px; }
 [data-widget-id="household_budget"] .ledger :is(th, td):nth-child(2) { min-width: 112px; }
 [data-widget-id="household_budget"] .ledger th:nth-child(n+3) { min-width: 160px; overflow-wrap: anywhere; }
 [data-widget-id="household_budget"] .ledger .amount-col:is(td) { white-space: nowrap; }

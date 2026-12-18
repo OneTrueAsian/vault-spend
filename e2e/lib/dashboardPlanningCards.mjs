@@ -391,6 +391,15 @@ const layoutProblems = () =>
           bad.push(`${id}: "${node.textContent.trim().slice(0, 40)}" runs outside its card`);
         }
       }
+      // An amount and the "over" or "left" note beside it never run together.
+      for (const row of cardEl.querySelectorAll(".category-bars tr")) {
+        const amount = row.querySelector(".category-bars-amount"), note = row.querySelector(".category-bars-note");
+        if (!amount || !note) continue;
+        const range = document.createRange();
+        range.selectNodeContents(amount);
+        const a = range.getBoundingClientRect(), n = note.getBoundingClientRect();
+        if (n.top < a.bottom && a.top < n.bottom && n.left - a.right < 4) bad.push(`${id}: "${amount.textContent.trim()}" runs into "${note.textContent.trim()}"`);
+      }
       for (const el of cardEl.querySelectorAll("*")) {
         if (el.closest(".sr-only, svg, .progress-track") || el.matches(".report-card-scroll")) continue;
         if (!el.textContent.trim() || el.clientWidth === 0) continue;
