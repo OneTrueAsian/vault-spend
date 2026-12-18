@@ -98,6 +98,70 @@ export const TAB_HELP: TabHelp[] = [
         ],
       },
       {
+        question: "How do I change how wide a card is?",
+        steps: [
+          <>Open the <strong>Layout</strong> menu and choose <strong>Customize</strong>.</>,
+          <>Use the card's <strong>Size</strong> menu. It lists the sizes that suit that card: small cards go from narrow up to <strong>Half width</strong>, and larger ones up to <strong>Full width</strong>. Safe to spend has no Size menu while it sits beside Ask the Vault.</>,
+          <>In a narrow window cards widen to fit, and your size comes back when there is room.</>,
+        ],
+      },
+      {
+        question: "How do I put a report on the Dashboard?",
+        steps: [
+          <>Open the <strong>Layout</strong> menu, choose <strong>Customize</strong>, then click <strong>+ Add widget</strong> and look under <strong>Reports</strong>.</>,
+          <>Cards there: <strong>Income, spending and savings rate</strong>, <strong>Where income went</strong>, <strong>Categories by month</strong>, <strong>Daily spending</strong>, <strong>Spending by person, over a period</strong>, <strong>Spending by tag</strong>, <strong>Savings rate</strong>, <strong>Year by year</strong> and <strong>Net worth by person</strong>. Each shows the same figures as its Reports page, over the date range you chose on Reports (Net worth by person has no range).</>,
+          <>Five more compare you with people your age: <strong>Compare your income</strong>, <strong>Compare your spending</strong>, <strong>Compare your savings</strong>, <strong>Compare your investments</strong> and <strong>Compare your debt</strong>. They need your details filled in once under Reports, Comparisons; until then they say so and point you there.</>,
+          <>Where a card can show more, its <strong>Summary</strong> or <strong>Full detail</strong> menu appears in Customize. Summary is the short version. <strong>Full detail</strong> shows everything the Reports page shows for it.</>,
+          <>Click <strong>Open full report</strong> on a card to open that report on the same date range. A <strong>Back to Dashboard</strong> bar at the top takes you straight back.</>,
+        ],
+      },
+      {
+        question: "How do I put Cash Flow on the Dashboard?",
+        steps: [
+          <>Open the <strong>Layout</strong> menu, choose <strong>Customize</strong>, then click <strong>+ Add widget</strong> and look under <strong>Cash Flow</strong>. <strong>Top merchants</strong> and <strong>Debt payoff planner</strong> also have a <strong>Pin to Dashboard</strong> button on the Cash Flow page. <strong>Open full report</strong> on a card opens the matching Cash Flow tab, and a <strong>Back to Dashboard</strong> bar there takes you back.</>,
+          <><strong>Six months at a glance</strong> shows each of the last six months' spending by category, with a tick for what came in. <strong>Cash forecast</strong> draws where your checking and savings balance is heading, for the length you picked on Cash Flow's <strong>Forecast</strong> tab, with a note on how it is worked out and, when you have Recurring items, the lowest balance and its date.</>,
+          <><strong>Income vs. expenses</strong> shows money in and out by month, the totals, what is left over and your savings rate. <strong>This year vs. last year</strong> sets each month's money in minus money out beside the same month a year earlier, as bars and as figures. Both cover the 3 or 6 months you picked on Cash Flow.</>,
+          <><strong>Top categories</strong> shows where a month's spending went and how each category changed from the month before. <strong>Top merchants</strong> lists up to 8 places you spent the most. Both follow the month picked on Cash Flow's <strong>Look at one month</strong> tab.</>,
+          <><strong>Debt payoff planner</strong> lists what you owe on each debt in your payoff plan. Once every one of them has a minimum payment typed on Cash Flow's <strong>Debt payoff</strong> tab, it also shows <strong>Debt-free in</strong> so many months, with the month and year, and the total interest, using the strategy and extra payment chosen there. A debt that would never be paid off that way reads <strong>Never at this payment level</strong>. In Customize, <strong>Full detail</strong> adds each debt's payoff date and interest.</>,
+        ],
+      },
+      {
+        question: "How do I put Investments on the Dashboard?",
+        steps: [
+          <>Open the <strong>Layout</strong> menu, choose <strong>Customize</strong>, then click <strong>+ Add widget</strong> and look under <strong>Investments</strong>. <strong>Allocation</strong> also has a <strong>Pin to Dashboard</strong> button on Investments' <strong>Mix and targets</strong> tab. <strong>Open full report</strong> on a card opens the matching Investments tab, and a <strong>Back to Dashboard</strong> bar there takes you back.</>,
+          <><strong>Portfolio summary</strong> shows your portfolio's value, what you paid, your total gain or loss and today's. <strong>Portfolio value over time</strong> draws that value over time, with the dates it covers. <strong>Holdings</strong> lists your five largest holdings by value, each with its account, value and gain or loss. <strong>Portfolio summary</strong> and <strong>Holdings</strong> also say how fresh the prices are: how many holdings are "priced today" (for example "3 of 4 priced today"), then <strong>Live prices last tried</strong> with the date and time (<strong>Live prices haven't been tried yet.</strong> before the first try), or <strong>Prices are entered by hand.</strong> when live prices are off. An investment account with a balance but no holdings is left out of these figures, and Portfolio summary then says <strong>Accounts without holdings aren't included.</strong></>,
+          <><strong>Allocation</strong> shows what your holdings are in, by kind. <strong>Target allocation</strong> compares each kind's share now against the target you chose and how far off it is; before you set targets it shows the shares and <strong>No targets set.</strong></>,
+          <><strong>Goal projection</strong> shows where the figures saved on the <strong>Growth calculator</strong> tab would lead, and lists them underneath. With nothing to project it says <strong>Set your figures in the Growth calculator.</strong> <strong>Accumulation &amp; projection</strong> totals what you have put into your investment accounts, what they are worth now and where their saved plans lead. It follows the today's dollars choice on Investments' <strong>Money put in</strong> tab. In Customize, <strong>Full detail</strong> shows the figures account by account.</>,
+          <>A single investment account you have pinned is its own card. Its <strong>View in Investments</strong> link opens the <strong>Holdings</strong> tab at that account, with the <strong>Back to Dashboard</strong> bar.</>,
+        ],
+      },
+      {
+        question: "How do I put Budget, Recurring and Goals on the Dashboard?",
+        steps: [
+          <>Open the <strong>Layout</strong> menu, choose <strong>Customize</strong>, then click <strong>+ Add widget</strong> and look under <strong>Budget</strong>, <strong>Recurring</strong> or <strong>Goals</strong>. Their pages also have <strong>Pin to Dashboard</strong> buttons: on Budget for <strong>This month's budget</strong> and <strong>Spending against the plan</strong>; on Recurring for <strong>Bills and income totals</strong>, and in the List, Calendar and Audit views for <strong>Upcoming bills</strong>, <strong>Bill calendar</strong> and <strong>Bill costs</strong>; and on Goals for <strong>Savings goals</strong>.</>,
+          <><strong>Spending against the plan</strong> shows this month's spending by category against what you planned. <strong>Bills and income totals</strong> shows both a month and a year. <strong>Bill calendar</strong> shows this month's bills and income on their days; in a narrow card it scrolls sideways. <strong>Bill costs</strong> lists what your five biggest bills cost a month, leaving out canceled ones. The Budget and Recurring cards always show this month.</>,
+          <>In Customize, <strong>Full detail</strong> shows every category and the income line on <strong>Spending against the plan</strong>, every bill on <strong>Bill costs</strong>, and the next income under <strong>Coming in</strong> on <strong>Upcoming bills</strong>. On <strong>Savings goals</strong> it adds what each goal needs a month, its days left and the account or person it is linked to.</>,
+          <><strong>Open full report</strong> on a card opens its page (on Recurring, the matching view), and a <strong>Back to Dashboard</strong> bar there takes you back.</>,
+        ],
+      },
+      {
+        question: "How do I put Accounts and Transactions on the Dashboard?",
+        steps: [
+          <>Open the <strong>Layout</strong> menu, choose <strong>Customize</strong>, then click <strong>+ Add widget</strong> and look under <strong>Accounts</strong> or <strong>Transactions</strong>. Their pages also have <strong>Pin to Dashboard</strong> buttons. On Accounts, <strong>What you own and owe</strong> and <strong>Property and valuables</strong> have theirs at the foot of each of those sections. On Transactions, the button for <strong>Recent transactions</strong> is at the foot of the <strong>More</strong> menu beside the page's buttons.</>,
+          <><strong>What you own and owe</strong> shows the same two bars and net worth as the Accounts page. <strong>Property and valuables</strong> shows their total and the five most valuable.</>,
+          <>In Customize, <strong>Full detail</strong> lists every property and valuable on <strong>Property and valuables</strong>, and shows 20 rows instead of 8 on <strong>Recent transactions</strong>.</>,
+          <><strong>Open full report</strong> on a card opens its page, and a <strong>Back to Dashboard</strong> bar there takes you back.</>,
+        ],
+      },
+      {
+        question: "How do I put the Household report on the Dashboard?",
+        steps: [
+          <>Open the <strong>Layout</strong> menu, choose <strong>Customize</strong>, then click <strong>+ Add widget</strong> and look under <strong>Household</strong>. The Household page also has <strong>Pin to Dashboard</strong> buttons: <strong>Spending by person, this month</strong> has one at the foot of its section, and <strong>Budget by person</strong> has one at the foot of its section once the budget has loaded.</>,
+          <><strong>Spending by person, this month</strong> shows each person's spending by category, the biggest one-off cost for each, and a table of what each person earned and spent. <strong>Budget by person</strong> shows each person's share of what has been spent against the shared budget. It scrolls sideways when there are many people or the card is narrow.</>,
+          <>Both cards always show this month, even if the Household page is on another month. <strong>Open full report</strong> opens the Household page on this month, and a <strong>Back to Dashboard</strong> bar there takes you back.</>,
+        ],
+      },
+      {
         question: "How do I keep an eye on spending like coffee or takeout?",
         steps: [
           <>Open <strong>+ Add widget</strong> and, under <strong>Pin a specific item</strong>, pick a <strong>Category</strong>, <strong>Tag</strong> or <strong>Saved filter</strong>, or type a <strong>Store</strong> name as it appears in your transactions.</>,
@@ -109,8 +173,8 @@ export const TAB_HELP: TabHelp[] = [
         question: "How do I save my own layout?",
         steps: [
           <>After customizing, the Layout menu shows "Custom (unsaved)".</>,
-          <>Click <strong>+ Save as</strong> and give it a name.</>,
-          <>Pick it from the Layout menu any time, next to the built-in Default, Bills Focus and Investor Focus, or select it and click <strong>Delete</strong> to remove it.</>,
+          <>Click <strong>+ Save as</strong> and give it a name. If a saved layout already has that name, the button changes to <strong>Replace</strong>.</>,
+          <>Pick it from the Layout menu any time, next to the built-in Default, Bills Focus and Investor Focus, or select it and click <strong>Delete</strong> to remove it. You'll be asked to confirm first.</>,
         ],
       },
       {
@@ -141,8 +205,8 @@ export const TAB_HELP: TabHelp[] = [
       <><strong>Safe to spend</strong> shows what's left of your cash after the Recurring bills due before your next paycheck, with an optional buffer you choose to keep (see FAQ).</>,
       <>The ring shows how many months of expenses your cash and savings cover, at your average spending over the last 90 days, against a goal of 6 months.</>,
       <>The spending-so-far card, named after this month (for example <strong>Spending in March 2026 so far</strong>), shows this month's spending by category, with how it compares to the same days last month. Click <strong>Everything else</strong> to open the smaller categories, and <strong>Show fewer</strong> to close them again. Under the bars, <strong>Biggest one-off cost</strong> names the largest single purchase.</>,
-      <>Beside your <strong>Recent transactions</strong> sits <strong>Savings goals</strong>, with every goal's progress toward its target. An <strong>Insights</strong> feed surfaces things worth a look on its own: a category on pace to go over budget, a month-over-month jump, an unusually large charge, and good news too, like a category you meaningfully cut back on.</>,
-      <>The "View" links on cards open the matching tab: <strong>Top merchants</strong> opens Cash Flow's <strong>Look at one month</strong>, <strong>Open payoff planner</strong> opens Cash Flow's <strong>Debt payoff</strong>, <strong>Allocation</strong> opens Investments' <strong>Mix and targets</strong> and <strong>Net worth by member</strong> opens Reports' <strong>Tags and people</strong>.</>,
+      <>The <strong>Savings goals</strong> card shows every goal's progress toward its target. An <strong>Insights</strong> feed surfaces things worth a look on its own: a category on pace to go over budget, a month-over-month jump, an unusually large charge, and good news too, like a category you meaningfully cut back on.</>,
+      <>The links on cards open the matching tab. On the Reports, Cash Flow, Investments, Budget, Recurring, Goals, Accounts, Transactions and Household cards the link reads <strong>Open full report</strong>: for example, <strong>Allocation</strong> opens Investments' <strong>Mix and targets</strong>, <strong>Top merchants</strong> opens Cash Flow's <strong>Look at one month</strong>, <strong>Debt payoff planner</strong> opens Cash Flow's <strong>Debt payoff</strong> and <strong>Net worth by person</strong> opens Reports' <strong>Tags and people</strong>.</>,
       <>The <strong>Ask the Vault</strong> question box sits at the top of the page, under the title (beside <strong>Safe to spend</strong> when that is turned on and first; see FAQ), and people who are new here also see a <strong>Get started</strong> checklist.</>,
     ],
     tags: [
@@ -1687,14 +1751,14 @@ const FAQ_ENTRIES: FaqEntry[] = [
     answer: (
       <p>
         Yes — choose <strong>Customize</strong> from the Layout menu
-        and change the layout (pin/unpin widgets, drag a card by its grip or use its arrows to reorder, or
+        and change the layout (pin/unpin widgets, drag a card by its grip or use its arrows to reorder, pick a card's size, or
         "+ Add widget" to pin a specific account/goal/investment
         account) until the Layout menu shows "Custom (unsaved)," then
         click <strong>"+ Save as"</strong> and give it a name. It's saved
         right alongside the built-in Default/Bills Focus/Investor Focus
         presets — pick it from the same menu any time to switch back,
         or select it and click <strong>"Delete"</strong> to remove it.
-        Saving under a name you've already used replaces that layout
+        A saved layout keeps the card sizes too. Saving under a name you've already used replaces that layout
         rather than creating a second copy.
       </p>
     ),

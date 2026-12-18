@@ -18,6 +18,10 @@ test("approval requires chosen profiles and explains offline revocation limits",
   expect(document.body.textContent).toContain("My phone");
   expect(button("Approve phone").disabled).toBe(true);
   expect(document.body.textContent).toContain("cannot erase saved offline copies");
+  expect(document.body.textContent).toContain("Pair your phone");
+  expect(document.body.textContent).toContain("On your phone you should see: Waiting for desktop approval…");
+  expect(document.body.textContent).toContain("Save your first offline copy");
+  expect(document.body.textContent).not.toContain("Ready offline");
   await act(async () => (document.querySelectorAll<HTMLInputElement>("input[type=checkbox]")[1]).click());
   await act(async () => button("Approve phone").click());
   expect(invoke).toHaveBeenCalledWith("mobile_decide_pairing", { id: "request", profiles: ["b"] });

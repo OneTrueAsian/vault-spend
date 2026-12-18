@@ -220,3 +220,157 @@ describe("StackedRows", () => {
     expect(document.querySelector(".chart-details h3")?.textContent).toContain("Rent");
   });
 });
+
+describe("StackedRows values view (VS-160)", () => {
+  const toggle = () => [...host.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Show values") || b.textContent?.startsWith("Hide values"));
+  const valuesRows = () => [...host.querySelectorAll(".chart-values table tbody tr")].map((tr) => [...tr.children].slice(0, 3).map((c) => c.textContent));
+  const rowButton = (row: string, what: string) => [...host.querySelectorAll<HTMLTableRowElement>(".chart-values tbody tr")]
+    .find((tr) => tr.children[0].textContent === row && tr.children[1].textContent === what)?.querySelector<HTMLButtonElement>("button") ?? null;
+  const open = () => act(() => toggle()!.click());
+  const uneven: StackedRow[] = [
+    { label: "Oct", segments: [{ category: "Rent", amount: 50000 }, { category: "Tiny", amount: 0.4 }], tick: 60000 },
+    { label: "Nov", segments: [] },
+  ];
+
+  it("has no Show values button, and keeps the table in sr-only, unless valuesToggle is on", () => {
+    act(() => root.render(<StackedRows rows={months} caption="Six months" tickLabel="What came in" />));
+    expect(toggle()).toBeUndefined();
+    expect(host.querySelector(".sr-only table")).not.toBeNull();
+    expect(host.querySelector(".chart-values")).toBeNull();
+    expect(host.querySelector(".sr-only button")).toBeNull();
+  });
+
+  it("lists every segment of every row when opened, including a tiny share and a row with no segments", () => {
+    act(() => root.render(<StackedRows rows={uneven} caption="Six months" tickLabel="What came in" valuesToggle />));
+    expect(toggle()?.textContent).toBe("Show values Six months");
+    open();
+    expect(valuesRows()).toEqual([
+      ["Oct", "Rent", "$50,000.00"],
+      ["Oct", "Tiny", "$0.40"],
+      ["Oct", "Total", "$50,000.40"],
+      ["Oct", "What came in", "$60,000.00"],
+      ["Nov", "Total", "$0.00"],
+    ]);
+  });
+
+  it("uses the same units and rounding as the chart's own format", () => {
+    act(() => root.render(<StackedRows rows={uneven} caption="Six months" tickLabel="What came in" valuesToggle format={(n) => `${Math.round(n / 1000)}k`} />));
+    open();
+    expect(valuesRows()).toContainEqual(["Oct", "Rent", "50k"]);
+    expect(valuesRows()).toContainEqual(["Oct", "Total", "50k"]);
+    expect(visualRows()[0].querySelector(".stacked-rows-total")?.textContent).toBe("50k");
+  });
+
+  it("leaves no dollar figure in the visible table or any aria-label when amounts are hidden", () => {
+    act(() => root.render(<StackedRows rows={uneven} caption="Six months" tickLabel="What came in" valuesToggle />));
+    const stop = startPrivacyMask(document.body);
+    try {
+      open();
+      expect(host.querySelector(".chart-values")!.textContent).not.toMatch(/\$\s?\d/);
+      for (const el of host.querySelectorAll("*")) expect(el.getAttribute("aria-label") ?? "").not.toMatch(/\$|\d/);
+    } finally {
+      stop();
+    }
+  });
+
+  it("gives each drawn row a Details button, named by its segment without figures, that opens the segment's own panel", () => {
+    act(() => root.render(<StackedRows rows={months} caption="Six months" tickLabel="What came in" valuesToggle />));
+    open();
+    const button = rowButton("Oct", "Groceries")!;
+    expect(button.textContent).toBe("Details Oct · Groceries");
+    expect(button.querySelector(".sr-only")?.textContent).toBe(" Oct · Groceries");
+    expect(rowButton("Oct", "Total")).toBeNull();
+    act(() => button.click());
+    const panel = document.querySelector(".chart-details")!;
+    expect(panel.getAttribute("role")).toBe("dialog");
+    const viaValues = panel.textContent;
+    act(() => document.querySelector<HTMLButtonElement>(".chart-details-close")!.click());
+    act(() => segs(visualRows()[0])[1].click());
+    expect(document.querySelector(".chart-details")!.textContent).toBe(viaValues);
+    expect(viaValues).toContain("$400.00");
+  });
+
+  it("returns focus to the row's Details button when its panel is closed", () => {
+    act(() => root.render(<StackedRows rows={months} caption="Six months" tickLabel="What came in" valuesToggle />));
+    open();
+    const button = rowButton("Nov", "Car upkeep")!;
+    act(() => button.focus());
+    act(() => button.click());
+    act(() => document.querySelector<HTMLButtonElement>(".chart-details-close")!.click());
+    expect(document.querySelector(".chart-details")).toBeNull();
+    expect(document.activeElement).toBe(button);
+    act(() => button.click());
+    act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(document.querySelector(".chart-details")).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("opens the grouped Everything else panel from a folded category's row, and the tick's panel from its row", () => {
+    const many = ["A", "B", "C", "D", "E", "F", "G"].map((category, i) => ({ category, amount: 70 - i * 10 }));
+    act(() => root.render(<StackedRows rows={[{ label: "Jordan", segments: many, tick: 900 }]} caption="By person" tickLabel="What they earned" valuesToggle />));
+    open();
+    act(() => rowButton("Jordan", "G")!.click());
+    expect(document.querySelector(".chart-details")?.textContent).toContain("Everything else");
+    expect(document.querySelector(".chart-details")?.textContent).toContain("Section total: $30.00");
+    act(() => rowButton("Jordan", "What they earned")!.click());
+    expect(document.querySelector(".chart-details")?.textContent).toContain("$900.00");
+  });
+
+  it("gives no Details button to a category the chart does not draw (refunds only)", () => {
+    act(() => root.render(<StackedRows rows={[{ label: "Nov", segments: [{ category: "Refunds", amount: -30 }, { category: "Rent", amount: 100 }] }]} caption="Six months" tickLabel="What came in" valuesToggle />));
+    open();
+    expect(rowButton("Nov", "Refunds")).toBeNull();
+    expect(rowButton("Nov", "Rent")).not.toBeNull();
+  });
+
+  it("puts Details buttons in the table only while the values are showing, so hidden buttons are never tabbable", () => {
+    act(() => root.render(<StackedRows rows={months} caption="Six months" tickLabel="What came in" valuesToggle />));
+    expect(host.querySelectorAll("table button")).toHaveLength(0);
+    open();
+    expect(host.querySelectorAll("table button").length).toBeGreaterThan(0);
+  });
+
+  it("adds no Details column while the values are hidden, so the hidden table is the plain three-column table", () => {
+    act(() => root.render(<StackedRows rows={months} caption="Six months" tickLabel="What came in" valuesToggle />));
+    expect(host.querySelectorAll("table th")).toHaveLength(3);
+    expect([...host.querySelectorAll("table tr")].every((tr) => tr.children.length === 3)).toBe(true);
+    expect(host.textContent).not.toContain("Details");
+  });
+
+  it("adds the Details column only while open, with as many cells as headers in every row", () => {
+    act(() => root.render(<StackedRows rows={months} caption="Six months" tickLabel="What came in" valuesToggle />));
+    open();
+    expect([...host.querySelectorAll("table th")].map((th) => th.textContent)).toEqual(["Row", "Category", "Amount", "Details"]);
+    const rows = [...host.querySelectorAll("table tr")];
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.every((tr) => tr.children.length === 4)).toBe(true);
+    act(() => toggle()!.click());
+    expect(host.querySelectorAll("table th")).toHaveLength(3);
+    expect([...host.querySelectorAll("table tr")].every((tr) => tr.children.length === 3)).toBe(true);
+  });
+
+  it("closes a panel opened from a row's Details button when Hide values is pressed, leaving focus on the toggle", () => {
+    act(() => root.render(<StackedRows rows={months} caption="Six months" tickLabel="What came in" valuesToggle />));
+    open();
+    act(() => rowButton("Oct", "Groceries")!.click());
+    expect(document.querySelector(".chart-details")).not.toBeNull();
+    act(() => toggle()!.focus());
+    act(() => toggle()!.click());
+    expect(toggle()?.textContent).toContain("Show values");
+    expect(document.querySelector(".chart-details")).toBeNull();
+    expect(document.activeElement).toBe(toggle());
+  });
+
+  it("keeps a panel opened from a chart segment open when values are shown and hidden", () => {
+    act(() => root.render(<StackedRows rows={months} caption="Six months" tickLabel="What came in" valuesToggle />));
+    act(() => segs(visualRows()[0])[1].click());
+    expect(document.querySelector(".chart-details")).not.toBeNull();
+    open();
+    expect(document.querySelector(".chart-details")).not.toBeNull();
+    act(() => toggle()!.focus());
+    act(() => toggle()!.click());
+    expect(toggle()?.textContent).toContain("Show values");
+    expect(document.querySelector(".chart-details")).not.toBeNull();
+    expect(document.activeElement).toBe(toggle());
+  });
+});

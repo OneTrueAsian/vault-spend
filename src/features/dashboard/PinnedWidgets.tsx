@@ -6,7 +6,7 @@ import { WATCH_KIND_LABEL, type WatchTarget, type WatchTotals } from "./watchlis
 import { formatAmount } from "../../shared/lib/format";
 import { groupOf, netWorthContribution, owedAmount } from "../../shared/lib/accountGroups";
 import { sumMoney } from "../../shared/lib/money";
-import { daysLeft } from "../budgets/BucketsView";
+import { daysLeft } from "../../shared/lib/goalFigures";
 import type { Account, Bucket, Holding } from "../../shared/lib/types";
 
 export function AccountWidget({ account, onOpenAccounts }: { account: Account; onOpenAccounts: () => void }) {
@@ -120,7 +120,7 @@ export function WatchWidget({ target, totals, usual, splitNote, missing, onOpen,
   );
 }
 
-export function InvestmentWidget({ accountName, accountHoldings, onOpenInvestments }: { accountName: string; accountHoldings: Holding[]; onOpenInvestments: () => void }) {
+export function InvestmentWidget({ accountName, accountHoldings, onOpen }: { accountName: string; accountHoldings: Holding[]; onOpen: () => void }) {
   const totalValue = sumMoney(accountHoldings.map((h) => h.value));
   const totalGain = sumMoney(accountHoldings.map((h) => h.gain_loss));
   return (
@@ -136,7 +136,18 @@ export function InvestmentWidget({ accountName, accountHoldings, onOpenInvestmen
         {totalGain > 0 ? "+" : ""}
         {formatAmount(totalGain.toFixed(2))} gain/loss
       </span>
-      <div className="clickable-row" onClick={onOpenInvestments} title="Go to the Investments tab">
+      <div
+        className="clickable-row"
+        role="link"
+        tabIndex={0}
+        onClick={onOpen}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
+          e.preventDefault();
+          onOpen();
+        }}
+        title="Open this account on Investments"
+      >
         <span className="category-link">View in Investments →</span>
       </div>
     </div>

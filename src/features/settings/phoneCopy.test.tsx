@@ -56,14 +56,14 @@ const transactions = (
   <TransactionsPageActions busy={false} importReview={{ pendingImport: null } as ImportReview} dataLoaded handleImport={later}
     setNewTransactionOpen={nothing} moreMenuRef={createRef<HTMLDivElement>()} setMoreMenuOpen={nothing} moreMenuOpen moreMenuShouldRender
     moreMenuClosing={false} openManageCategories={nothing} openManageFamilyMembers={nothing} handleRecategorize={later}
-    handleExportTransactionsCsv={later} openAccountMoveHistory={nothing} />
+    handleExportTransactionsCsv={later} openAccountMoveHistory={nothing} layoutWidgets={[]} onPinWidget={nothing} />
 );
 const checking: Account = { id: 7, name: "Everyday Checking", account_type: "checking", starting_balance: "100", current_balance: "123.45", institution: null, mask: null, interest_rate: null, excluded_from_debt_payoff: false, member_id: null, member_name: null, checkpoint_date: null, icon_key: null, import_flip_signs: null, hidden: false };
 const account = <AccountDetailView account={checking} onBack={nothing} onOpenTransactions={nothing} onOpenPayment={nothing} onMessage={nothing} />;
 const investments = (
   <InvestmentsView holdings={[]} accounts={[{ ...checking, id: 1, name: "Retirement", account_type: "investment" }]} onCreate={nothing} onImportSaved={later}
     onUpdatePrice={nothing} onDelete={nothing} livePricesEnabled={false} onFetchQuote={async () => null} layoutWidgets={[]} onPinWidget={nothing}
-    portfolioHistory={[]} allocationTargets={[]} onSetAllocationTargets={nothing} onSaveProjectionAsGoal={later} onOpenAccountDetail={nothing} />
+    portfolioHistory={[]} allocationTargets={[]} onSetAllocationTargets={nothing} goalProjection={{ startingBalance: null, monthlyContribution: "0", annualReturnPct: "7", years: 20 }} onSetGoalProjection={nothing} onSaveProjectionAsGoal={later} onOpenAccountDetail={nothing} />
 );
 const protection = (isProtected: boolean) => (
   <ProfileProtectionSection profiles={[{ id: "p", name: "Practice", is_active: true, is_password_protected: isProtected } as Profile]} onProtected={nothing} />

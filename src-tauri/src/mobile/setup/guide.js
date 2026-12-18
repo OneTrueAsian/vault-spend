@@ -12,7 +12,11 @@ function render(){
  {title:'Open the secure viewer',body:'<p>Return to this browser tab. Open the viewer below. It must open without a certificate warning.</p><p>Then return to Vault Spend on your computer and create a pairing QR. Approve this phone there and choose its profiles. This certificate page cannot approve your phone.</p><p>If you want a home-screen shortcut, add and open it before pairing. Its storage may be separate.</p><p>After pairing, save your first snapshot and wait for <b>Ready offline</b>.</p><a class="download" href="'+document.getElementById('viewer').getAttribute('href')+'">Open secure viewer</a>',next:'Review these instructions'}
  ];
  step=Math.min(step,steps.length-1);const s=steps[step];
- guide.innerHTML='<p class="small">Step '+(step+1)+' of '+steps.length+'</p><h2 tabindex="-1">'+s.title+'</h2>'+s.body+'<div class="actions"><button id="back" '+(step===0?'disabled':'')+'>Back</button><button id="next" class="primary" '+(s.gate?'disabled':'')+'>'+s.next+'</button></div>';
+ // Same stage names as the guide on the computer (src/mobile/mobileSetupPhases.ts), and what that screen should show now.
+ const installing='the setup guide, waiting for you to confirm the certificate is installed.';
+ const computer=['the phone setup guide, with Vault Spend open and awake.','the setup guide’s certificate step, which shows the certificate fingerprint.','the full SHA-256 fingerprint to compare with the certificate on this phone.',installing,installing,...(ios?['the setup guide, waiting for you to confirm trust is turned on.']:[]),'the setup guide’s last step, with Create pairing QR.'];
+ const phase=step===0?'Connect your devices':'Verify the certificate';
+ guide.innerHTML='<p class="small">'+phase+' · Step '+(step+1)+' of '+steps.length+'</p><h2 tabindex="-1">'+s.title+'</h2><p>On your computer you should see: '+computer[step]+'</p>'+s.body+'<div class="actions"><button id="back" '+(step===0?'disabled':'')+'>Back</button><button id="next" class="primary" '+(s.gate?'disabled':'')+'>'+s.next+'</button></div>';
  document.getElementById('back').onclick=()=>{step--;render();};
  document.getElementById('next').onclick=()=>{step=(step+1)%steps.length;render();};
  const verified=document.getElementById('verified');if(verified)verified.onchange=()=>{document.getElementById('next').disabled=!verified.checked;};

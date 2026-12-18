@@ -2,6 +2,8 @@ import type * as React from "react";
 import type { ReactNode } from "react";
 import type { ImportReview } from "../imports/useImportReview";
 import { isPhone } from "../../shared/lib/isPhone";
+import type { WidgetId } from "../../shared/lib/dashboardLayout";
+import { PinToDashboardButton } from "../../shared/ui/PinToDashboardButton";
 
 interface TransactionsPageActionsProps {
   /** Narrow window (VS-158): only Add transaction stays beside the title; Import, Folder activity and Manage categories move into the More menu (Folder activity is also in the Review menu while files are waiting). */
@@ -26,6 +28,8 @@ interface TransactionsPageActionsProps {
   openAccountMoveHistory: () => void;
   /** Folder activity (VS-102), shown once folder imports are set up: opens the activity dialog. */
   folderActivity?: { pendingCount: number; onOpen: () => void } | null;
+  layoutWidgets: WidgetId[];
+  onPinWidget: (id: WidgetId) => void;
 }
 
 /** The Transactions page's own buttons, beside its title: Import, Folder activity (once folder imports are set up), Add, Manage categories, and the ⋯ menu. Import and Add each ask
@@ -49,8 +53,17 @@ export function TransactionsPageActions({
   handleExportTransactionsCsv,
   openAccountMoveHistory,
   folderActivity = null,
+  layoutWidgets,
+  onPinWidget,
 }: TransactionsPageActionsProps) {
   const unavailable = busy || importReview.pendingImport !== null || !dataLoaded;
+  // At the foot of the More menu at every width, so it never crowds the page's own buttons. It is padded like the menu items above it.
+  const pin = (
+    <span className="no-print" data-pin-row="recent_transactions" style={{ display: "block", padding: "8px 10px" }}>
+      <span className="account-col" style={{ marginRight: 10 }}>Recent transactions card</span>
+      <PinToDashboardButton widgetId="recent_transactions" layoutWidgets={layoutWidgets} onPin={onPinWidget} />
+    </span>
+  );
   return (
     <div className="import-controls">
       {!narrow && (
@@ -182,6 +195,8 @@ export function TransactionsPageActions({
             >
               Account move history
             </button>
+            <div className="more-menu-divider"></div>
+            {pin}
           </div>
         )}
       </div>

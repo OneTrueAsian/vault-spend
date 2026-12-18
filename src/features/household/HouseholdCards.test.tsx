@@ -11,7 +11,7 @@ let props: ComponentProps<typeof HouseholdView>;
 beforeEach(() => {
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   props = { transactions: [], accounts: [], assets: [], familyMembers: [{id: 1, name: "Alex"}, {id: 2, name: "Sam"}], memberBudgetActuals: [], monthLabel: "November 2026", year: 2026, month: 11,
-    onPrevMonth: vi.fn(), onNextMonth: vi.fn(), onManageMembers: vi.fn(), onRenameMember: vi.fn(), onRemoveMember: vi.fn(), onSetYear: vi.fn(), onSetMonth: vi.fn() };
+    onPrevMonth: vi.fn(), onNextMonth: vi.fn(), onManageMembers: vi.fn(), onRenameMember: vi.fn(), onRemoveMember: vi.fn(), onSetYear: vi.fn(), onSetMonth: vi.fn(), layoutWidgets: [], onPinWidget: vi.fn() };
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 const show = (over: Partial<ComponentProps<typeof HouseholdView>> = {}) => act(() => root.render(<HouseholdView {...props} {...over} />));
@@ -132,4 +132,16 @@ it("leaves transfers and credit card payments out of a person's income", () => {
   });
   const rows = [...host.querySelectorAll('[data-month-by-person] tbody tr')].map(e => e.textContent);
   expect(rows[0]).toBe("Alex$147.70$0.00");
+});
+
+it("pins each household card from beside its section, then says Pinned", () => {
+  show();
+  for (const [id, name] of [["household_spending", "Spending by person, this month"], ["household_budget", "Budget by person"]]) {
+    const row = host.querySelector(`[data-pin-row="${id}"]`)!;
+    expect(row.querySelector("span.no-print")!.textContent).toBe(`${name}Pin to Dashboard`);
+    act(() => row.querySelector("button")!.click());
+    expect(props.onPinWidget).toHaveBeenLastCalledWith(id);
+  }
+  show({ layoutWidgets: ["household_spending", "household_budget"] });
+  expect([...host.querySelectorAll("[data-pin-row] .pin-widget-pinned")].map(e => e.textContent)).toEqual(["Pinned ✓", "Pinned ✓"]);
 });

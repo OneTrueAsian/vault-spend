@@ -111,6 +111,14 @@ describe.skipIf(!canBuild)("practice data registry, profiles, files and README",
     expect(result.samBackupNames).toHaveLength(2);
   });
 
+  it("gives Sam a Dashboard saved before the combined cards were split, with one named layout (VS-113)", () => {
+    const sam = registry.profiles.find((p) => p.id === "sam-1").db_path;
+    const saved = Object.fromEntries(query(sam, "SELECT key, value FROM profile_ui_state WHERE key LIKE 'dashboard%'"));
+    expect(JSON.parse(saved.dashboard_layout)).toEqual(["stat_cash", "stat_net_worth", "needs_a_look", "budget_bills", "trend_spending", "recent_transactions"]);
+    expect(JSON.parse(saved.dashboard_custom_layouts)).toEqual([{ name: "Sam's bills", widgets: ["stat_cash", "budget_bills", "needs_a_look"] }]);
+    expect(saved.dashboard_card_settings).toBeUndefined();
+  });
+
   it("keeps Fresh start empty with every default", () => {
     const fresh = registry.profiles.find((p) => p.id === "fresh-2").db_path;
     expect(query(fresh, "SELECT COUNT(*) FROM transactions")[0][0]).toBe(0);
@@ -237,6 +245,105 @@ describe.skipIf(!canBuild)("practice data covers every feature (COVERAGE.md)", (
   it("Safe to spend on, and 12+ completed months for Comparisons", () => {
     expect(one("SELECT safe_to_spend_enabled FROM app_settings WHERE id = 1")).toBe(1);
     expect(count("SELECT DISTINCT substr(date, 1, 7) FROM transactions WHERE CAST(amount AS REAL) < 0 AND category <> 'Transfer' AND date < '2026-11-01'")).toBeGreaterThanOrEqual(12);
+  });
+
+  it("Dashboard Reports cards: saved layout with every new card, two at Full detail (VS-118)", () => {
+    const saved = Object.fromEntries(query(db, "SELECT key, value FROM profile_ui_state WHERE key LIKE 'dashboard%'"));
+    const layout = JSON.parse(saved.dashboard_layout);
+    const cards = ["income_summary", "income_flow", "categories_by_month", "daily_spending", "spending_by_member", "spending_by_tag", "savings_rate_trend", "year_by_year", "net_worth_by_member",
+      "comparison_income", "comparison_spending", "comparison_savings", "comparison_investments", "comparison_debt"];
+    for (const id of cards) expect(layout, id).toContain(id);
+    expect(new Set(layout).size).toBe(layout.length);
+    expect(layout).toContain("stat_net_worth"); // the everyday cards stay
+    expect(JSON.parse(saved.dashboard_card_settings)).toEqual({ version: 2, cards: { daily_spending: { detail: "full" }, categories_by_month: { detail: "full" }, money_put_in: { detail: "full" } } });
+  });
+
+  it("Dashboard Reports cards: people, tags and spending to show (VS-118)", () => {
+    const since = monthsBack(TODAY, 11);
+    expect(count(`SELECT 1 FROM transactions t JOIN transaction_tags g ON g.transaction_id = t.id WHERE CAST(t.amount AS REAL) < 0 AND t.date >= '${since}'`)).toBeGreaterThan(0);
+    expect(count(`SELECT DISTINCT member_id FROM transactions WHERE member_id IS NOT NULL AND CAST(amount AS REAL) < 0 AND category <> 'Transfer' AND date >= '${since}'`)).toBeGreaterThanOrEqual(2);
+    const perTag = query(db, `SELECT g.tag, COUNT(*) FROM transactions t JOIN transaction_tags g ON g.transaction_id = t.id WHERE CAST(t.amount AS REAL) < 0 AND t.date >= '${since}' GROUP BY g.tag`);
+    expect(perTag.length).toBeGreaterThanOrEqual(3);
+    expect(perTag.filter(([, n]) => n > 1).length).toBeGreaterThanOrEqual(1);
+    expect(count(`SELECT 1 FROM transactions WHERE CAST(amount AS REAL) > 0 AND category = 'Income' AND date >= '${since}'`)).toBeGreaterThan(0);
+  });
+
+  it("Dashboard Reports cards: a saved comparison setup so the five Compare cards are set up (VS-118)", () => {
+    const [[revision, format, payload]] = query(db, "SELECT revision, format_version, payload FROM comparison_setup WHERE id = 1");
+    expect([revision, format]).toEqual([1, 2]);
+    const setup = JSON.parse(payload);
+    expect(setup.formatVersion).toBe(2);
+    expect(setup.householdReferencePerson).toEqual({ kind: "owner" });
+    expect(setup.people[0].age.age).toEqual({ kind: "exact", age: 42 });
+    expect(Number(setup.income.householdTotal.value)).toBeGreaterThan(0);
+    expect(setup.spending.completenessConfirmed).toBe(true);
+    expect(setup.balanceConfirmations.map((c) => c.metric).sort()).toEqual(["debt", "investments", "savings"]);
+    const classified = (list) => list.map((c) => c.source.id).sort((a, b) => a - b);
+    const idsOf = (sql) => query(db, sql).map(([id]) => id).sort((a, b) => a - b);
+    expect(classified(setup.investmentClasses)).toEqual(idsOf("SELECT id FROM accounts WHERE account_type = 'investment'"));
+    expect(classified(setup.debtClasses)).toEqual(idsOf("SELECT id FROM accounts WHERE account_type = 'loan'"));
+  });
+
+  it("Dashboard Cash Flow cards: all seven on the saved layout (VS-119)", () => {
+    const layout = JSON.parse(one("SELECT value FROM profile_ui_state WHERE key = 'dashboard_layout'"));
+    for (const id of ["six_months", "cash_forecast", "income_vs_expenses", "cashflow_last_year", "top_categories", "top_merchants", "debt_payoff"]) expect(layout, id).toContain(id);
+  });
+
+  it("Dashboard Cash Flow cards: a saved minimum for every debt, so the Debt payoff card shows a plan (VS-119)", () => {
+    const { debt } = JSON.parse(one("SELECT value FROM profile_ui_state WHERE key = 'report_selections'"));
+    const ids = query(db, "SELECT id FROM accounts WHERE account_type IN ('credit', 'loan')").map(([id]) => String(id)).sort();
+    expect(Object.keys(debt.minimums).sort()).toEqual(ids);
+    for (const value of Object.values(debt.minimums)) expect(Number(value)).toBeGreaterThan(0);
+  });
+
+  it("Dashboard Cash Flow cards: income and spending in the last six months and the same months a year ago (VS-119)", () => {
+    for (const back of [0, 1, 2, 3, 4, 5, 12, 13, 14]) {
+      const month = monthsBack(TODAY, back).slice(0, 7);
+      expect(count(`SELECT 1 FROM transactions WHERE category = 'Income' AND date LIKE '${month}%'`), `income in ${month}`).toBeGreaterThan(0);
+      expect(count(`SELECT 1 FROM transactions WHERE category = 'Groceries' AND date LIKE '${month}%'`), `spending in ${month}`).toBeGreaterThan(0);
+    }
+  });
+
+  it("Dashboard Investments cards: all seven on the saved layout, money put in at Full detail (VS-120)", () => {
+    const layout = JSON.parse(one("SELECT value FROM profile_ui_state WHERE key = 'dashboard_layout'"));
+    for (const id of ["portfolio_summary", "portfolio_history", "holdings", "allocation", "target_allocation", "goal_projection", "money_put_in"]) expect(layout, id).toContain(id);
+    const { cards } = JSON.parse(one("SELECT value FROM profile_ui_state WHERE key = 'dashboard_card_settings'"));
+    expect(cards.money_put_in).toEqual({ detail: "full" });
+  });
+
+  it("Dashboard Investments cards: holdings in two or more accounts, a withdraw date and saved goal figures (VS-120)", () => {
+    expect(count("SELECT DISTINCT account_id FROM holdings")).toBeGreaterThanOrEqual(2);
+    expect(count("SELECT 1 FROM investment_plans WHERE withdraw_date IS NOT NULL")).toBeGreaterThanOrEqual(1);
+    // The shapes parseReportSelections keeps; anything else falls back to the default without a word.
+    const { goalProjection } = JSON.parse(one("SELECT value FROM profile_ui_state WHERE key = 'report_selections'"));
+    expect(goalProjection).toEqual({ startingBalance: null, monthlyContribution: "500", annualReturnPct: "6", years: 25 });
+  });
+
+  it("Dashboard planning cards: the four new ones on the saved layout, with what their extras need (VS-121)", () => {
+    const layout = JSON.parse(one("SELECT value FROM profile_ui_state WHERE key = 'dashboard_layout'"));
+    for (const id of ["month_budget", "budget_plan", "upcoming_bills", "recurring_totals", "bill_calendar", "bill_audit", "goals_overview"]) expect(layout, id).toContain(id);
+    // Full detail has something to add: income items, more than five bills, more than eight planned categories, and goals with a date and a link.
+    expect(count("SELECT 1 FROM recurring WHERE CAST(amount AS REAL) > 0")).toBeGreaterThanOrEqual(1);
+    expect(count("SELECT 1 FROM recurring WHERE CAST(amount AS REAL) < 0")).toBeGreaterThan(5);
+    expect(count(`SELECT 1 FROM budgets WHERE period = '${TODAY.slice(0, 7)}' AND budget_group <> 'income'`)).toBeGreaterThan(8);
+    expect(count("SELECT 1 FROM buckets WHERE target_date IS NOT NULL")).toBeGreaterThanOrEqual(1);
+    expect(count("SELECT 1 FROM buckets WHERE account_id IS NOT NULL")).toBeGreaterThanOrEqual(1);
+  });
+
+  it("Dashboard account cards: both on the saved layout, with more than 8 transactions for Full detail (VS-121)", () => {
+    const layout = JSON.parse(one("SELECT value FROM profile_ui_state WHERE key = 'dashboard_layout'"));
+    for (const id of ["own_and_owe", "property_valuables", "recent_transactions"]) expect(layout, id).toContain(id);
+    expect(count("SELECT 1 FROM assets")).toBeGreaterThanOrEqual(1);
+    expect(count("SELECT 1 FROM transactions")).toBeGreaterThan(8);
+  });
+
+  it("Dashboard household cards: both on the saved layout, with spending by people dated on the 1st of this month (VS-121)", () => {
+    const layout = JSON.parse(one("SELECT value FROM profile_ui_state WHERE key = 'dashboard_layout'"));
+    for (const id of ["household_spending", "household_budget"]) expect(layout, id).toContain(id);
+    const first = `${TODAY.slice(0, 7)}-01`;
+    expect(count(`SELECT 1 FROM transactions WHERE date = '${first}' AND member_id IS NOT NULL AND CAST(amount AS REAL) < 0`)).toBeGreaterThanOrEqual(2);
+    // Budgeted categories, so Budget by person has rows too.
+    expect(count(`SELECT 1 FROM transactions t JOIN budgets b ON b.category = t.category AND b.period = '${TODAY.slice(0, 7)}' WHERE t.date = '${first}' AND t.member_id IS NOT NULL AND CAST(t.amount AS REAL) < 0`)).toBeGreaterThanOrEqual(2);
   });
 
   it("Settings: a rule", () => {

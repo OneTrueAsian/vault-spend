@@ -425,20 +425,17 @@
   max-width: 100%;
 }
 
-/* Keep the dashboard's four summary cards together in their original row. */
-:root[data-phone] .stats.dashboard-stat-row {
-  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-  gap: 6px;
+/* Four compact square summaries in one row, whatever width each card was given on the computer. The
+ * opened panel keeps the change details. */
+:root[data-phone] .dashboard-grid {
+  column-gap: 0;
 }
-:root[data-phone] .dashboard-stat-row .stat {
-  padding: 10px 6px;
-}
-
-/* Four compact square summaries; the expandable panel retains the change details. */
-:root[data-phone] .dashboard-stat-row > .dashboard-stat-wrap {
+:root[data-phone] .dashboard-grid > [data-widget-id^="stat_"] {
+  grid-column: span 3 !important;
   container-type: inline-size;
+  padding: 0 3px;
 }
-:root[data-phone] .dashboard-stat-row .stat-clickable {
+:root[data-phone] .dashboard-grid > [data-widget-id^="stat_"] .stat-clickable {
   aspect-ratio: 1;
   flex: none;
   min-height: 0;
@@ -447,33 +444,33 @@
   border-radius: 12px;
   justify-content: center;
 }
-:root[data-phone] .dashboard-stat-row .stat-clickable .stat-top {
+:root[data-phone] .dashboard-grid > [data-widget-id^="stat_"] .stat-top {
   flex-direction: column;
   align-items: flex-start;
   gap: 3px;
   margin: 0;
 }
-:root[data-phone] .dashboard-stat-row .stat-clickable .mini-ico {
+:root[data-phone] .dashboard-grid > [data-widget-id^="stat_"] .mini-ico {
   width: 20px;
   height: 20px;
   border-radius: 6px;
 }
-:root[data-phone] .dashboard-stat-row .stat-clickable .mini-ico :is(svg, img) {
+:root[data-phone] .dashboard-grid > [data-widget-id^="stat_"] .mini-ico :is(svg, img) {
   width: 14px;
   height: 14px;
 }
-:root[data-phone] .dashboard-stat-row .stat-clickable .stat-label {
+:root[data-phone] .dashboard-grid > [data-widget-id^="stat_"] .stat-label {
   font-size: clamp(7px, 10cqi, 10px);
   letter-spacing: 0;
   line-height: 1.15;
   white-space: nowrap;
 }
-:root[data-phone] .dashboard-stat-row .stat-clickable .stat-value {
+:root[data-phone] .dashboard-grid > [data-widget-id^="stat_"] .stat-value {
   font-size: clamp(11px, 17cqi, 16px);
   line-height: 1.15;
   white-space: nowrap;
 }
-:root[data-phone] .dashboard-stat-row .stat-clickable :is(.stat-delta, .stat-spark-fluid) {
+:root[data-phone] .dashboard-grid > [data-widget-id^="stat_"] :is(.stat-delta, .stat-spark-fluid) {
   display: none;
 }
 

@@ -2057,3 +2057,151 @@ fn only_a_balance_the_app_will_not_adjust_blocks_a_late_transaction_from_countin
         "the typed balance still stops rows dated on or before it from counting"
     );
 }
+
+/// A credit card (available credit starts at 5000) with a 1000 purchase on Nov 20, rolled forward on Dec 3 so a saved
+/// balance of 4000 counts the purchase. Returns the store, the card and the purchase's id.
+fn card_with_a_saved_balance() -> (Store, i64, i64) {
+    let store = Store::open_in_memory().unwrap();
+    let card = store.get_or_create_account("Credit Card", AccountType::Credit).unwrap();
+    store.set_account_starting_balance(card, "5000.00".parse().unwrap()).unwrap();
+    let ids = store
+        .save_transactions_with_ids(card, &[tx("2026-11-20", "Purchase", "-1000.00")])
+        .unwrap();
+    store.roll_forward_monthly_balances("2026-12-03".parse().unwrap()).unwrap();
+    (store, card, ids[0])
+}
+
+fn available_credit(store: &Store) -> Decimal {
+    store.list_accounts("2026-12-03".parse().unwrap()).unwrap()[0].current_balance
+}
+
+#[test]
+fn correcting_an_amount_a_saved_balance_already_counted_changes_todays_balance() {
+    let (store, _card, purchase) = card_with_a_saved_balance();
+    assert_eq!(available_credit(&store), "4000.00".parse().unwrap());
+
+    store.update_transaction_amount(purchase, "-600.00".parse().unwrap()).unwrap();
+    assert_eq!(available_credit(&store), "4400.00".parse().unwrap(), "the corrected purchase counts");
+
+    // The saved balance now records the corrected amount, so deleting the row takes exactly that back out.
+    store.delete_transaction(purchase, now_for_delete()).unwrap();
+    assert_eq!(available_credit(&store), "5000.00".parse().unwrap());
+}
+
+#[test]
+fn moving_a_row_out_of_a_saved_balance_by_its_date_keeps_the_balance_right() {
+    let (store, _card, purchase) = card_with_a_saved_balance();
+
+    // Dated after the saved balance, the purchase counts as a newer row instead of inside the saved balance.
+    store.update_transaction_date(purchase, "2026-12-03".parse().unwrap()).unwrap();
+    assert_eq!(available_credit(&store), "4000.00".parse().unwrap());
+
+    store.delete_transaction(purchase, now_for_delete()).unwrap();
+    assert_eq!(available_credit(&store), "5000.00".parse().unwrap());
+}
+
+#[test]
+fn moving_a_newer_row_into_a_saved_balance_by_its_date_still_counts_it() {
+    let (store, card, _purchase) = card_with_a_saved_balance();
+    let ids = store
+        .save_transactions_with_ids(card, &[tx("2026-12-03", "Groceries", "-300.00")])
+        .unwrap();
+    assert_eq!(available_credit(&store), "3700.00".parse().unwrap());
+
+    // Now dated inside the saved balance, which has to take it in or the 300 would silently stop counting.
+    store.update_transaction_date(ids[0], "2026-11-25".parse().unwrap()).unwrap();
+    assert_eq!(available_credit(&store), "3700.00".parse().unwrap());
+
+    store.delete_transaction(ids[0], now_for_delete()).unwrap();
+    assert_eq!(available_credit(&store), "4000.00".parse().unwrap());
+}
+
+#[test]
+fn correcting_a_row_before_a_balance_the_person_typed_leaves_that_balance_alone() {
+    let store = Store::open_in_memory().unwrap();
+    let card = store.get_or_create_account("Credit Card", AccountType::Credit).unwrap();
+    store.set_account_starting_balance(card, "5000.00".parse().unwrap()).unwrap();
+    let ids = store
+        .save_transactions_with_ids(card, &[tx("2026-11-20", "Purchase", "-1000.00")])
+        .unwrap();
+    store
+        .set_account_balance_override(card, "4000.00".parse().unwrap(), "2026-12-01".parse().unwrap())
+        .unwrap();
+
+    store.update_transaction_amount(ids[0], "-600.00".parse().unwrap()).unwrap();
+    assert_eq!(available_credit(&store), "4000.00".parse().unwrap());
+}
+
+#[test]
+fn correcting_a_loan_payments_principal_after_a_saved_balance_changes_todays_balance() {
+    let store = Store::open_in_memory().unwrap();
+    let loan = store.get_or_create_account("Car Loan", AccountType::Loan).unwrap();
+    store.set_account_starting_balance(loan, "10000.00".parse().unwrap()).unwrap();
+    let ids = store.save_transactions_with_ids(loan, &[tx("2026-11-20", "Payment", "500.00")]).unwrap();
+    store.roll_forward_monthly_balances("2026-12-03".parse().unwrap()).unwrap();
+    let owed = |store: &Store| store.list_accounts("2026-12-03".parse().unwrap()).unwrap()[0].current_balance;
+    let before = owed(&store);
+
+    store
+        .update_transaction_principal_amount(ids[0], Some("300.00".parse().unwrap()))
+        .unwrap();
+    let after = owed(&store);
+    assert_eq!(
+        (after - before).abs(),
+        "200.00".parse::<Decimal>().unwrap(),
+        "only 300 of the payment counts now"
+    );
+
+    store.update_transaction_principal_amount(ids[0], None).unwrap();
+    assert_eq!(owed(&store), before, "clearing the override counts the full payment again");
+}
+
+fn card_and_checking_for_a_debt_payment() -> (Store, i64, i64) {
+    let store = Store::open_in_memory().unwrap();
+    let checking = store.get_or_create_account("Checking", AccountType::Checking).unwrap();
+    let card = store.get_or_create_account("Credit Card", AccountType::Credit).unwrap();
+    store.set_account_starting_balance(card, "5000.00".parse().unwrap()).unwrap();
+    let source = store
+        .save_transactions_with_ids(checking, &[tx("2026-11-30", "Card payment", "-500.00")])
+        .unwrap()[0];
+    (store, card, source)
+}
+
+#[test]
+fn removing_a_debt_payment_a_saved_balance_already_counted_changes_todays_balance() {
+    let (store, card, source) = card_and_checking_for_a_debt_payment();
+    store
+        .apply_debt_payment(source, card, "500.00".parse().unwrap(), "2026-11-30".parse().unwrap())
+        .unwrap();
+    store.roll_forward_monthly_balances("2026-12-03".parse().unwrap()).unwrap();
+    let available = |store: &Store| {
+        let accounts = store.list_accounts("2026-12-03".parse().unwrap()).unwrap();
+        accounts.iter().find(|a| a.id == card).unwrap().current_balance
+    };
+    assert_eq!(available(&store), "5500.00".parse().unwrap());
+
+    store.unapply_debt_payment(source).unwrap();
+    assert_eq!(available(&store), "5000.00".parse().unwrap(), "the card no longer has that payment");
+}
+
+#[test]
+fn applying_a_debt_payment_dated_before_a_saved_balance_still_counts_it() {
+    let (store, card, source) = card_and_checking_for_a_debt_payment();
+    store.roll_forward_monthly_balances("2026-12-03".parse().unwrap()).unwrap();
+
+    store
+        .apply_debt_payment(source, card, "500.00".parse().unwrap(), "2026-11-30".parse().unwrap())
+        .unwrap();
+    let accounts = store.list_accounts("2026-12-03".parse().unwrap()).unwrap();
+    assert_eq!(
+        accounts.iter().find(|a| a.id == card).unwrap().current_balance,
+        "5500.00".parse().unwrap()
+    );
+
+    store.unapply_debt_payment(source).unwrap();
+    let accounts = store.list_accounts("2026-12-03".parse().unwrap()).unwrap();
+    assert_eq!(
+        accounts.iter().find(|a| a.id == card).unwrap().current_balance,
+        "5000.00".parse().unwrap()
+    );
+}

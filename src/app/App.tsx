@@ -20,7 +20,17 @@ import { observeRead, publishRead } from "../shared/native/observeRead";
 import { useFinancialRead } from "../shared/hooks/useFinancialRead";
 import type { DashboardSnapshot, ReportSummarySnapshot } from "../shared/native/financialContracts";
 import { FinancialReadState } from "../shared/native/FinancialReadState";
-import type { BudgetSnapshot } from "../shared/native/financialContracts";
+import type { BudgetSnapshot, ReportSnapshot } from "../shared/native/financialContracts";
+import { comparisonsFromResponse } from "./comparisonsState";
+import type { CashFlowCardsData, InvestmentCardsData } from "../features/dashboard/cards/types";
+import { useMoneyPutIn } from "./investmentCardsData";
+import { useHouseholdMonth } from "./householdCardsData";
+import { debtPlanArgs, debtPlanKey, useKeyedRead, valueFor } from "./cashFlowCardsData";
+import { cashFlowNeeds, comparisonsNeeded, investmentFocusAccount, recurringInitialView, reportsInitialPreset, resetsBudgetMonth, snapshotNeeded, startTabsFor, tabForPage, type DashboardReturn, type PageStartTab } from "./dashboardReturn";
+import { BackToDashboardBar } from "../features/reports/BackToDashboardBar";
+import { getComparisons, getComparisonSetup, useGeneration } from "../features/comparisons/api";
+import type { ComparisonsReport } from "../features/comparisons/types";
+import { presetRange, type RangePreset } from "../shared/lib/reportRange";
 import { PasswordNudge } from "../features/profiles/PasswordNudge";
 import { captureManualLockGeneration, useManualProfileLock } from "../features/profiles/useManualProfileLock";
 // Eager stylesheet modules keep the original cascade and prevent lazy views from reloading base rules.
@@ -73,6 +83,7 @@ import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { createPortal } from "react-dom";
 import { accountTypeLabel, pickDefaultAccountId } from "../shared/lib/accountGroups";
 import { useApplicationCalls } from "../shared/hooks/useApplicationCalls";
+import { bannerErrors } from "../shared/native/applicationContracts";
 import { getVersion } from "@tauri-apps/api/app";
 import { open, save } from "../shared/native/nativeDialog";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
@@ -115,11 +126,16 @@ import { needsMapping, type ColumnInspection, type ColumnMap, type ColumnMapSour
 import { importSignSuggestion, type ImportSignCounts, type ImportSignSuggestion } from "../shared/lib/importSigns";
 import {
   DEFAULT_LAYOUT,
-  loadDashboardLayout,
+  cardDetailsFor,
+  cardWidthsFor,
+  openDashboard,
   parseWidgetId,
   renameCategoryWatch,
   renameCategoryWatchInPresets,
-  saveDashboardLayout,
+  renameCategoryWatchWidths,
+  saveDashboard,
+  type CardDetails,
+  type CardWidths,
   type WidgetId,
 } from "../shared/lib/dashboardLayout";
 import { watchLedgerFilter, watchMonths } from "../features/dashboard/watchlist";
@@ -201,6 +217,8 @@ import { invokeProfile } from "../shared/native/profileIpc";
 import { createViewLoaders } from "./viewLoaders";
 import { createElement, type ComponentProps, type ComponentType } from "react";
 import { ensureUiStateMigrated, getCurrentGeneration, getProfileUiState, setProfileUiState } from "../shared/lib/profileUiState";
+import { savedTopMerchantsMonth, topMerchantsMonthFor, useReportSelections, type ReportSelections } from "../shared/lib/reportSelections";
+import { forecastDaysFor } from "../features/reports/forecastChart";
 import type {
   Account,
   AllocationTarget,
@@ -215,6 +233,7 @@ import type {
   CategoryAmount,
   CategoryIconEntry,
   CategoryTransaction,
+  DebtPayoffPlan,
   FamilyMember,
   BillAwareForecast,
   Holding,
@@ -259,17 +278,15 @@ import {
   type Theme,
 } from "../shared/native/appTypes";
 import type { SettingsGroupId } from "../shared/lib/settingsIndex";
-import type { CashFlowTab } from "../features/reports/CashFlowView";
-import type { ReportsTab } from "../features/reports/ReportsOverview";
 import { drillLedgerFilter, drillStillShown, type ReportDrill } from "../features/reports/reportReturn";
 import { ReportReturnBar } from "../features/reports/ReportReturnBar";
-import type { InvestmentsTab } from "../features/investments/InvestmentsView";
 
 const EMPTY_TRANSACTIONS: Transaction[] = [];
 const EMPTY_FLAGS: AnomalyFlag[] = [];
 const EMPTY_ACCOUNTS: Account[] = [];
 const EMPTY_MEMBERS: FamilyMember[] = [];
 const EMPTY_STRINGS: string[] = [];
+const NO_CATEGORY_SPENDING: CategoryAmount[] = [];
 const EMPTY_ICONS: CategoryIconEntry[] = [];
 
 function App({
@@ -290,17 +307,23 @@ function App({
   const [activeTab, setActiveTab] = useState<Tab>(initialTab);
   /** The tab a Dashboard link asks a page to open on (VS-31). Forgotten as soon as that page is left, so the
    * sidebar always opens a page on its first tab. */
-  const [pageStartTab, setPageStartTab] = useState<{
-    cashflow?: CashFlowTab;
-    reports?: ReportsTab;
-    investments?: InvestmentsTab;
-  }>({});
+  const [pageStartTab, setPageStartTab] = useState<PageStartTab>({});
+  /** Set when a Dashboard card's "Open full report" link opened a page (VS-118): shows the way back, and the range the card was drawn for. */
+  const [dashboardReturn, setDashboardReturn] = useState<DashboardReturn>(null);
+  const [dashboardPreset, setDashboardPreset] = useState<RangePreset | undefined>(undefined);
+  useEffect(() => {
+    if (dashboardReturn && activeTab !== tabForPage(dashboardReturn.page)) {
+      setDashboardReturn(null);
+      setDashboardPreset(undefined);
+    }
+  }, [activeTab, dashboardReturn]);
   useEffect(() => {
     setPageStartTab((cur) => {
       const keep: typeof cur = {};
       if (activeTab === "cashflow" && cur.cashflow) keep.cashflow = cur.cashflow;
       if (activeTab === "reports" && cur.reports) keep.reports = cur.reports;
       if (activeTab === "investments" && cur.investments) keep.investments = cur.investments;
+      if (activeTab === "recurring" && cur.recurring) keep.recurring = cur.recurring;
       return Object.keys(cur).every((k) => k in keep) ? cur : keep;
     });
   }, [activeTab]);
@@ -366,7 +389,8 @@ function App({
     iconOnly: sidebarIconOnly,
     handleBlur: handleSidebarBlur,
   } = useSidebarOverlay(sidebarRef);
-  const [layoutWidgets, setLayoutWidgetsState] = useState<WidgetId[]>(DEFAULT_LAYOUT);
+  const [dashboardArrangement, setDashboardArrangement] = useState<{ widgets: WidgetId[]; widths: CardWidths; details: CardDetails }>({ widgets: DEFAULT_LAYOUT, widths: {}, details: {} });
+  const { widgets: layoutWidgets, widths: cardWidths, details: cardDetails } = dashboardArrangement;
   // Set once the person changes the layout, so a slow first read of the saved one (it arrives
   // asynchronously after mount) can't land afterwards and undo what they just did.
   const layoutEditedRef = useRef(false);
@@ -388,6 +412,8 @@ function App({
   const categoryIcons = transactionData.snapshot?.categoryIcons ?? EMPTY_ICONS;
   const stats = transactionData.snapshot?.stats ?? null;
   const dataLoaded = transactionData.snapshot !== null;
+  const [reportSelections, changeReportSelections, savedChoices] = useReportSelections(accounts, dataLoaded);
+  const setReportSelection = (change: Partial<ReportSelections>) => changeReportSelections((s) => ({ ...s, ...change }));
   const {
     editingAmount,
     editingDate,
@@ -515,14 +541,14 @@ function App({
     void loadPaymentSource(sourceId);
   }
 
+  /** The load of the saved arrangement; its saves use the same profile generation, and none follow a failed read. */
+  const savedDashboard = useRef<ReturnType<typeof openDashboard> | null>(null);
   useEffect(() => {
     let cancelled = false;
-    ensureUiStateMigrated()
-      .catch(() => { }) // best effort — the same treatment every browser-storage read/write here already gets
-      .then(() => loadDashboardLayout())
-      .then((widgets) => {
-        if (!cancelled && !layoutEditedRef.current) setLayoutWidgetsState(widgets);
-      });
+    savedDashboard.current = openDashboard(ensureUiStateMigrated);
+    void savedDashboard.current.loaded.then((saved) => {
+      if (!cancelled && !layoutEditedRef.current) setDashboardArrangement(saved);
+    });
     return () => {
       cancelled = true;
     };
@@ -1133,10 +1159,16 @@ function App({
     setThemeStyleState(next);
   }
 
-  function setLayoutWidgets(next: WidgetId[]) {
+  /** `details` left out means no card is at Full detail (a built-in layout); a card that is removed loses its detail. */
+  function setLayout(widgets: WidgetId[], widths: CardWidths, details: CardDetails = {}) {
     layoutEditedRef.current = true;
-    setLayoutWidgetsState(next);
-    saveDashboardLayout(next);
+    const next = { widgets, widths: cardWidthsFor(widgets, widths), details: cardDetailsFor(widgets, details) };
+    setDashboardArrangement(next);
+    saveDashboard(next.widgets, next.widths, savedDashboard.current!.owner, next.details);
+  }
+
+  function setLayoutWidgets(next: WidgetId[]) {
+    setLayout(next, cardWidths, cardDetails);
   }
 
   /** Shared by the "+ Add widget" modal and every "Pin to Dashboard" button
@@ -1332,24 +1364,30 @@ function App({
       if (parsed.kind === "investment") return investmentAccountNames.has(parsed.accountName);
       return true;
     });
-    if (pruned.length !== layoutWidgets.length) setLayoutWidgets(pruned);
-  }, [accounts, buckets, holdings, layoutWidgets]);
+    if (pruned.length !== layoutWidgets.length) setLayout(pruned, cardWidths, cardDetails);
+  }, [accounts, buckets, holdings, layoutWidgets, cardWidths, cardDetails]);
 
-  const [cashFlow, setCashFlow] = useState<CashFlow | null>(null);
+  // VS-119: each Cash Flow figure is kept with what it was read for. The page shows the latest one held; a
+  // Dashboard card only gets one that matches the current selection.
+  const cashFlowRead = useKeyedRead<CashFlow>();
+  const loadCashFlow = cashFlowRead.load;
+  const cashFlow = cashFlowRead.held?.value ?? null;
   // Defaults to the shorter preset so a newer account (with only a month or
   // two of real history) doesn't open Cash Flow to a chart that's mostly
   // empty months — a user with a longer history can still switch to 6.
-  const [cashFlowRange, setCashFlowRange] = useState(3);
-  const [compareLastYear, setCompareLastYear] = useState(false);
-  const [yoyCashFlow, setYoyCashFlow] = useState<YoyCashFlow | null>(null);
+  const { cashFlowRange, compareLastYear } = reportSelections;
+  const yoyRead = useKeyedRead<YoyCashFlow>();
+  const loadYoy = yoyRead.load;
+  const yoyCashFlow = yoyRead.held?.value ?? null;
 
-  const refreshCashFlow = useCallback(async (months: number) => {
-    setCashFlow(await invoke<CashFlow>("get_cash_flow", { months }));
-  }, [invoke]);
+  const refreshCashFlow = useCallback(
+    (months: number) => loadCashFlow(String(months), () => invoke<CashFlow>("get_cash_flow", { months })),
+    [invoke, loadCashFlow],
+  );
 
   // Same trailing window get_cash_flow already shows, paired against the
   // identical span exactly one year earlier.
-  const refreshYoy = useCallback(async (months: number) => {
+  const refreshYoy = useCallback((months: number) => {
     const today = new Date();
     const toYear = today.getFullYear();
     const toMonth = today.getMonth() + 1;
@@ -1359,8 +1397,8 @@ function App({
       fromMonth += 12;
       fromYear -= 1;
     }
-    setYoyCashFlow(await invoke<YoyCashFlow>("year_over_year_cash_flow", { fromYear, fromMonth, toYear, toMonth }));
-  }, [invoke]);
+    return loadYoy(String(months), () => invoke<YoyCashFlow>("year_over_year_cash_flow", { fromYear, fromMonth, toYear, toMonth }));
+  }, [invoke, loadYoy]);
 
   const [monthDetail, setMonthDetail] = useState<MonthExpenseDetail | null>(null);
 
@@ -1378,39 +1416,41 @@ function App({
   // aggregate. `cash_flow_for_range` already computes both for an
   // arbitrary month range; passing the same month as both ends of the
   // range gets exactly one month's breakdown with no new backend code.
-  const topCategoriesNow = new Date();
-  const [topCategoriesMonth, setTopCategoriesMonth] = useState({
-    year: topCategoriesNow.getFullYear(),
-    month: topCategoriesNow.getMonth() + 1,
-  });
-  const [topCategoriesData, setTopCategoriesData] = useState<CashFlow | null>(null);
+  const topCategoriesMonth = topMerchantsMonthFor(reportSelections.topMerchantsMonth, new Date());
   // Uncapped per-category spend for the month right before the one being
   // viewed — a category can be in the *current* month's top 6 without
   // having been in the *prior* month's, so this can't come from that
   // month's own (also-capped) top_categories list.
-  const [previousMonthCategorySpending, setPreviousMonthCategorySpending] = useState<CategoryAmount[]>([]);
+  const monthRead = useKeyedRead<{ current: CashFlow; previous: CategoryAmount[] }>();
+  const loadMonth = monthRead.load;
+  const topCategoriesData = monthRead.held?.value.current ?? null;
+  const previousMonthCategorySpending = monthRead.held?.value.previous ?? NO_CATEGORY_SPENDING;
 
-  const refreshTopCategories = useCallback(async (year: number, month: number) => {
+  const refreshTopCategories = useCallback((year: number, month: number) => {
     let prevYear = year;
     let prevMonth = month - 1;
     if (prevMonth < 1) {
       prevMonth = 12;
       prevYear -= 1;
     }
-    const [current, previous] = await Promise.all([
-      invoke<CashFlow>("cash_flow_for_range", { fromYear: year, fromMonth: month, toYear: year, toMonth: month }),
-      invoke<CategoryAmount[]>("category_spending_for_month", { year: prevYear, month: prevMonth }),
-    ]);
-    setTopCategoriesData(current);
-    setPreviousMonthCategorySpending(previous);
-  }, [invoke]);
+    return loadMonth(`${year}-${month}`, async () => {
+      const [current, previous] = await Promise.all([
+        invoke<CashFlow>("cash_flow_for_range", { fromYear: year, fromMonth: month, toYear: year, toMonth: month }),
+        invoke<CategoryAmount[]>("category_spending_for_month", { year: prevYear, month: prevMonth }),
+      ]);
+      return { current, previous };
+    });
+  }, [invoke, loadMonth]);
 
-  const [forecastDays, setForecastDays] = useState(30);
-  const [forecastData, setForecastData] = useState<BillAwareForecast | null>(null);
+  const forecastDays = forecastDaysFor(reportSelections.forecastDays, new Date());
+  const forecastRead = useKeyedRead<BillAwareForecast>();
+  const loadForecast = forecastRead.load;
+  const forecastData = forecastRead.held?.value ?? null;
 
-  const refreshForecast = useCallback(async (days: number) => {
-    setForecastData(await invoke<BillAwareForecast>("bill_aware_forecast", { days }));
-  }, [invoke]);
+  const refreshForecast = useCallback(
+    (days: number) => loadForecast(String(days), () => invoke<BillAwareForecast>("bill_aware_forecast", { days })),
+    [invoke, loadForecast],
+  );
 
   // The Dashboard's "Safe to spend" needs a horizon long enough to reach the
   // next paycheck (monthly pay is up to ~35 days out) — its own fetch, since
@@ -1431,24 +1471,30 @@ function App({
     };
   }, [invoke, activeTab, appSettingsLoaded, appSettings.safe_to_spend_enabled, layoutWidgets, transactions, recurring, accounts]);
 
+  // The Dashboard's Cash Flow cards wait for the saved choices, so none is read for a default that is then replaced.
+  const cardsReady = activeTab === "dashboard" && savedChoices !== "loading";
   useEffect(() => {
-    if (activeTab === "cashflow") {
-      refreshCashFlow(cashFlowRange).catch((e) => setStatus(errorMessage(e)));
-      if (compareLastYear) refreshYoy(cashFlowRange).catch((e) => setStatus(errorMessage(e)));
-      refreshForecast(forecastDays).catch((e) => setStatus(errorMessage(e)));
-    }
-    // "Top merchants" also needs this data when pinned to the Dashboard —
-    // same fetch, just triggered from a second tab, and it always shows
-    // `topCategoriesMonth`'s (default: current month) figures either way.
-    if (activeTab === "cashflow" || (activeTab === "dashboard" && layoutWidgets.includes("top_merchants"))) {
-      refreshTopCategories(topCategoriesMonth.year, topCategoriesMonth.month).catch((e) => setStatus(errorMessage(e)));
-    }
+    const onPage = activeTab === "cashflow";
+    // The Dashboard's cards (VS-119) use the same reads, each only while a card drawn from it is on the layout.
+    const cards = cardsReady ? cashFlowNeeds(layoutWidgets) : null;
+    // A failed read is a status message on the page; on the Dashboard only its card says so.
+    const failed = (e: unknown) => {
+      if (onPage) setStatus(errorMessage(e));
+    };
+    if (onPage || cards?.cashFlow) refreshCashFlow(cashFlowRange).catch(failed);
+    // The card does not depend on the page's compare switch, and never changes it.
+    if ((onPage && compareLastYear) || cards?.yoy) refreshYoy(cashFlowRange).catch(failed);
+    if (onPage || cards?.forecast) refreshForecast(forecastDays).catch(failed);
+    // Always `topCategoriesMonth`'s (default: current month) figures.
+    if (onPage || cards?.month) refreshTopCategories(topCategoriesMonth.year, topCategoriesMonth.month).catch(failed);
   }, [
     activeTab,
+    cardsReady,
     cashFlowRange,
     dependentRevision,
     compareLastYear,
-    topCategoriesMonth,
+    topCategoriesMonth.year,
+    topCategoriesMonth.month,
     forecastDays,
     layoutWidgets,
     refreshCashFlow,
@@ -1463,6 +1509,112 @@ function App({
   // VS-46: a category watch's usual month comes from Budget's per-category spending for the 3 full months before
   // this one, fetched only while one is on the Dashboard.
   const [watchCategoryHistory, setWatchCategoryHistory] = useState<CategoryAmount[][] | null>(null);
+  // VS-118: the Reports cards share one snapshot (for the range Reports last used) and one comparisons read,
+  // each fetched only while the Dashboard is showing a card that needs it.
+  const dashboardReportRead = useFinancialRead<ReportSnapshot>();
+  const loadDashboardReport = dashboardReportRead.refresh;
+  const dashboardRange = presetRange(reportSelections.reportsPreset, new Date());
+  const dashboardRangeKey = `${dashboardRange.from.year}-${dashboardRange.from.month}..${dashboardRange.to.year}-${dashboardRange.to.month}`;
+  const wantsReportSnapshot = activeTab === "dashboard" && snapshotNeeded(layoutWidgets);
+  useEffect(() => {
+    if (!wantsReportSnapshot) return;
+    const { from, to } = presetRange(reportSelections.reportsPreset, new Date());
+    loadDashboardReport(dashboardRangeKey, (client) => client.report(from.year, from.month, to.year, to.month)).catch(() => {});
+  }, [wantsReportSnapshot, dashboardRangeKey, reportSelections.reportsPreset, dependentRevision, loadDashboardReport]);
+  const dashboardReportSnapshot = dashboardReportRead.data?.key === dashboardRangeKey ? dashboardReportRead.data.value : null;
+  const dashboardReportLoading = wantsReportSnapshot && !dashboardReportSnapshot && dashboardReportRead.state?.error == null;
+  const dashboardReportFailed = wantsReportSnapshot && dashboardReportRead.state?.key === dashboardRangeKey && dashboardReportRead.state.error != null;
+  // VS-119: "Six months at a glance" reads the same report as the page's section, for the six months ending this one.
+  const sixMonthsRead = useFinancialRead<ReportSnapshot>();
+  const loadSixMonths = sixMonthsRead.refresh;
+  const sixMonthsRange = presetRange("last_6", new Date());
+  const sixMonthsKey = `${sixMonthsRange.from.year}-${sixMonthsRange.from.month}..${sixMonthsRange.to.year}-${sixMonthsRange.to.month}`;
+  const wantsSixMonths = cardsReady && cashFlowNeeds(layoutWidgets).sixMonths;
+  useEffect(() => {
+    if (!wantsSixMonths) return;
+    const { from, to } = presetRange("last_6", new Date());
+    loadSixMonths(sixMonthsKey, (client) => client.report(from.year, from.month, to.year, to.month)).catch(() => {});
+  }, [wantsSixMonths, sixMonthsKey, dependentRevision, loadSixMonths]);
+  // VS-119: the debt card's plan, asked for only when every included debt has a saved minimum payment.
+  const debtPlanRead = useKeyedRead<DebtPayoffPlan>();
+  const loadDebtPlan = debtPlanRead.load;
+  const debtArgs = debtPlanArgs(accounts, reportSelections.debt);
+  const debtKey = debtPlanKey(accounts, debtArgs);
+  const wantsDebtPlan = cardsReady && cashFlowNeeds(layoutWidgets).debtPlan;
+  useEffect(() => {
+    if (!wantsDebtPlan || !debtKey || !debtArgs) return;
+    loadDebtPlan(debtKey, () => invoke<DebtPayoffPlan>("debt_payoff_projection", debtArgs)).catch(() => {});
+    // debtKey covers debtArgs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [invoke, wantsDebtPlan, debtKey, dependentRevision, loadDebtPlan]);
+  const monthKey = `${topCategoriesMonth.year}-${topCategoriesMonth.month}`;
+  const cardMonth = valueFor(monthRead.held, monthKey);
+  const cashFlowCards: CashFlowCardsData = {
+    range: cashFlowRange,
+    cashFlow: valueFor(cashFlowRead.held, String(cashFlowRange)),
+    yoy: valueFor(yoyRead.held, String(cashFlowRange)),
+    forecastDays,
+    forecast: valueFor(forecastRead.held, String(forecastDays)),
+    month: topCategoriesMonth,
+    monthData: cardMonth?.current ?? null,
+    previousMonthSpending: cardMonth?.previous ?? NO_CATEGORY_SPENDING,
+    sixMonths: valueFor(sixMonthsRead.data, sixMonthsKey),
+    debt: reportSelections.debt,
+    debtPlan: valueFor(debtPlanRead.held, debtKey),
+    failed: {
+      cashFlow: cashFlowRead.failedKey === String(cashFlowRange),
+      yoy: yoyRead.failedKey === String(cashFlowRange),
+      forecast: forecastRead.failedKey === String(forecastDays),
+      month: monthRead.failedKey === monthKey,
+      sixMonths: sixMonthsRead.state?.key === sixMonthsKey && sixMonthsRead.state.error != null,
+      // With the saved minimum payments unread, the debt card cannot say whether any is missing.
+      debtPlan: savedChoices === "failed" || (debtKey !== null && debtPlanRead.failedKey === debtKey),
+    },
+  };
+  // VS-120: the Investments cards use the holdings data the page already holds; only "Money put in" reads its own.
+  const moneyPutIn = useMoneyPutIn(invoke, cardsReady, layoutWidgets, dependentRevision);
+  const investmentCards: InvestmentCardsData = {
+    holdings,
+    history: portfolioHistory,
+    targets: allocationTargets,
+    goal: reportSelections.goalProjection,
+    livePrices: livePriceSettings && { enabled: livePriceSettings.enabled, lastTried: livePriceSettings.last_refreshed_at },
+    ...moneyPutIn,
+  };
+  // VS-121: the Household cards are about today's month, not the one Budget and Household are showing.
+  const householdMonth = useHouseholdMonth(cardsReady, layoutWidgets, dependentRevision, new Date());
+  const relatedErrors = bannerErrors(applicationCalls.errors);
+  const comparisonsGeneration = useGeneration();
+  const [comparisonsFailed, setComparisonsFailed] = useState(false);
+  const [dashboardComparisons, setDashboardComparisons] = useState<ComparisonsReport | null>(null);
+  const [dashboardComparisonsConfigured, setDashboardComparisonsConfigured] = useState<boolean | null>(null);
+  const [comparisonsReload, setComparisonsReload] = useState(0);
+  const comparisonsRequest = useRef(0);
+  // Set once a read has come back, so a reload keeps showing the last figures instead of flashing "Loading…".
+  const comparisonsHeld = useRef(false);
+  const wantsComparisons = activeTab === "dashboard" && comparisonsNeeded(layoutWidgets);
+  useEffect(() => {
+    if (comparisonsGeneration === null || !wantsComparisons) return;
+    const id = ++comparisonsRequest.current;
+    setComparisonsFailed(false);
+    if (!comparisonsHeld.current) setDashboardComparisonsConfigured(null);
+    Promise.all([getComparisons(comparisonsGeneration), getComparisonSetup(comparisonsGeneration)])
+      .then(([response, setup]) => {
+        if (id !== comparisonsRequest.current) return;
+        // The two reads are separate calls; if the setup moved between them, read again.
+        if (setup.revision !== response.setupRevision) setComparisonsReload((n) => n + 1);
+        else {
+          const loaded = comparisonsFromResponse(response);
+          setDashboardComparisons(loaded.report);
+          setDashboardComparisonsConfigured(loaded.configured);
+          comparisonsHeld.current = true;
+          setComparisonsFailed(loaded.failed);
+        }
+      })
+      .catch(() => {
+        if (id === comparisonsRequest.current) setComparisonsFailed(true);
+      });
+  }, [comparisonsGeneration, wantsComparisons, comparisonsReload, accounts, transactions, assets, familyMembers]);
   const watchesACategory = layoutWidgets.some((id) => id.startsWith("watch:category:"));
   useEffect(() => {
     if (activeTab !== "dashboard" || !watchesACategory) return;
@@ -2004,9 +2156,9 @@ function App({
 
   const { handleSetApplyToDebtEnabled, handleSetSplitPurchasesEnabled, handleSetEnvelopeCapsEnabled, handleSetRolloverEnabled, handleSetSafeToSpendEnabled, handleSetAutoLinkTransfers, handleSetBudgetExclusionEnabled } = useFeatureToggleActions({ invoke, refreshAppSettings, setStatus, refreshBudgetMonthActuals, budgetYear, budgetMonthNum, setSafeToSpendForecast, refresh });
 
-  const { handleSetStartingBalance, handleSetBalanceOverride, handleUpdateAccountType, handleSetAccountIcon, handleSetAccountHidden, handleDeleteAccount, handleSetAccountDetails, handleSetAccountInterestRate, handleSetAccountExcludedFromDebtPayoff, handleCalculateDebtPayoff, handleSetAccountMember } = useAccountActions({ invoke, refresh, setStatus, accounts });
+  const { handleSetStartingBalance, handleSetBalanceOverride, handleUpdateAccountType, handleSetAccountIcon, handleSetAccountHidden, handleDeleteAccount, handleSetAccountDetails, handleSetAccountInterestRate, handleSetAccountExcludedFromDebtPayoff, handleCalculateDebtPayoff, handleSetAccountMember } = useAccountActions({ invoke, refresh, refreshHoldings, setStatus, accounts });
 
-  const { handleSetLivePriceApiKey, handleRefreshLivePrices, handleFetchLiveQuote, handleCreateHolding, handleUpdateHoldingPrice, handleSetAllocationTargets, handleDeleteHolding, handleCreateAsset, handleUpdateAssetValue, handleSetAssetMember, handleDeleteAsset } = useInvestmentActions({ invoke, refreshLivePriceSettings, setStatus, refreshHoldings, refreshAssets });
+  const { handleSetLivePriceApiKey, handleRefreshLivePrices, handleFetchLiveQuote, handleCreateHolding, handleUpdateHoldingPrice, handleSetAllocationTargets, handleDeleteHolding, handleCreateAsset, handleUpdateAssetValue, handleSetAssetMember, handleDeleteAsset } = useInvestmentActions({ invoke, refreshLivePriceSettings, setStatus, refreshHoldings, refreshAssets, rereadAccounts: transactionData.refreshAfterPending });
 
   async function handleNewAccount(): Promise<number | null> {
     const result = await askNewAccount();
@@ -2136,8 +2288,8 @@ function App({
     // VS-46: a watch on the category keeps watching it under its new name, in saved layouts too.
     onRenamed: (oldName, newName) => {
       const next = renameCategoryWatch(layoutWidgets, oldName, newName);
-      if (next !== layoutWidgets) setLayoutWidgets(next);
-      void renameCategoryWatchInPresets(oldName, newName);
+      if (next !== layoutWidgets) setLayout(next, renameCategoryWatchWidths(layoutWidgets, cardWidths, oldName, newName), cardDetails);
+      void renameCategoryWatchInPresets(oldName, newName, savedDashboard.current!.generation);
     },
   });
 
@@ -2258,6 +2410,7 @@ function App({
             onSelect={(tab) => {
               // The sidebar's Accounts always shows every account, even when the idle-only list is already open.
               if (tab === "accounts") setAccountsIdleOnly(false);
+              setDashboardReturn(null);
               setActiveTab(tab);
               setSidebarExpanded(false);
             }}
@@ -2325,9 +2478,9 @@ function App({
             document.body,
           )}
 
-          {Object.keys(applicationCalls.errors).length > 0 && (
+          {relatedErrors.length > 0 && (
             <FinancialReadState label="Related profile data" initial={false} loading={false}
-              error={Object.values(applicationCalls.errors).map(error => error.message).join(" ")}
+              error={relatedErrors.map(error => error.message).join(" ")}
               onRetry={retryRelatedReads} />
           )}
           {dataLoaded && <TransactionReadState initial={false} loading={transactionData.loading} error={transactionData.error?.message ?? null} onRetry={() => void refresh().catch(() => {})} />}
@@ -2335,6 +2488,15 @@ function App({
             transactionData.error ? <TransactionReadState initial loading={false} error={transactionData.error.message} onRetry={() => void refresh().catch(() => {})} /> : <DataLoading />
           ) : (
           <>
+          {dashboardReturn && activeTab === tabForPage(dashboardReturn.page) && (
+            <BackToDashboardBar
+              onBack={() => {
+                setDashboardReturn(null);
+                setDashboardPreset(undefined);
+                setActiveTab("dashboard");
+              }}
+            />
+          )}
           {(activeTab === "dashboard" || activeTab === "accounts") && (
             <FinancialReadState label={activeTab === "dashboard" ? "Dashboard totals" : "Account trends"}
               initial={!dashboardSnapshot}
@@ -2353,6 +2515,7 @@ function App({
                 report={report}
                 recurring={recurring}
                 recurringMatches={recurringMatches}
+                recurringTotals={recurringTotals}
                 monthReviewOffer={monthReviewOffer}
                 onOpenMonthReview={handleOpenMonthReview}
                 transactions={transactions}
@@ -2367,25 +2530,36 @@ function App({
                 buckets={buckets}
                 categories={usedCategories}
                 categoryIconMap={categoryIconMap}
-                topCategoriesData={topCategoriesData}
+                cashFlowCards={savedChoices === "loading" ? undefined : cashFlowCards}
+                investmentCards={savedChoices === "loading" ? undefined : investmentCards}
+                household={householdMonth}
+                reportsPreset={reportSelections.reportsPreset}
+                reportSnapshot={dashboardReportSnapshot}
+                reportSnapshotLoading={dashboardReportLoading}
+                comparisons={dashboardComparisons}
+                reportSnapshotFailed={dashboardReportFailed}
+                comparisonsFailed={comparisonsFailed}
+                comparisonsConfigured={dashboardComparisonsConfigured}
+                onOpenReport={(target) => {
+                  setPageStartTab((cur) => startTabsFor(target, cur));
+                  if (resetsBudgetMonth(target.page)) {
+                    const today = new Date();
+                    setBudgetYear(today.getFullYear());
+                    setBudgetMonthNum(today.getMonth() + 1);
+                  }
+                  setDashboardPreset(target.preset);
+                  setDashboardReturn({ page: target.page, account: target.account });
+                  setActiveTab(tabForPage(target.page));
+                }}
                 layoutWidgets={layoutWidgets}
+                cardWidths={cardWidths}
+                cardDetails={cardDetails}
                 onSetLayoutWidgets={setLayoutWidgets}
+                onSetLayout={setLayout}
                 onOpenAddWidget={() => setAddWidgetModalOpen(true)}
                 onOpenTransactions={() => setActiveTab("ledger")}
                 onOpenRecurring={() => setActiveTab("recurring")}
                 onOpenBudget={() => setActiveTab("budget")}
-                onOpenCashFlow={(tab) => {
-                  setPageStartTab({ cashflow: tab });
-                  setActiveTab("cashflow");
-                }}
-                onOpenInvestments={(tab) => {
-                  setPageStartTab({ investments: tab });
-                  setActiveTab("investments");
-                }}
-                onOpenReports={(tab) => {
-                  setPageStartTab({ reports: tab });
-                  setActiveTab("reports");
-                }}
                 onOpenAccounts={() => setActiveTab("accounts")}
                 onOpenIdleAccounts={() => {
                   setAccountsIdleOnly(true);
@@ -2446,6 +2620,8 @@ function App({
                 )}
                 <TransactionsPageActions
                   narrow={transactionsNarrow}
+                  layoutWidgets={layoutWidgets}
+                  onPinWidget={(id) => addWidgetToDashboard(id, true)}
                   reviewMenu={
                     <TransactionsReviewMenu
                       items={[
@@ -2798,6 +2974,8 @@ function App({
               <BucketsView
                 onOpenHelp={openHelpFor}
                 avgMonthlySpend={avgMonthlySpend}
+                layoutWidgets={layoutWidgets}
+                onPinWidget={(id) => addWidgetToDashboard(id, true)}
                 buckets={buckets}
                 accounts={accounts}
                 familyMembers={familyMembers}
@@ -2838,6 +3016,8 @@ function App({
                 onApplySuggestions={handleApplyBudgetSuggestions}
                 onOpenMonthReview={() => void handleOpenMonthReview(budgetYear, budgetMonthNum)}
                 amountsHidden={amountsHidden}
+                layoutWidgets={layoutWidgets}
+                onPinWidget={(id) => addWidgetToDashboard(id, true)}
               />
             </Suspense>
           )}
@@ -2863,6 +3043,8 @@ function App({
                 onRemoveMember={handleDeleteFamilyMember}
                 onSetYear={setBudgetYear}
                 onSetMonth={setBudgetMonthNum}
+                layoutWidgets={layoutWidgets}
+                onPinWidget={(id) => addWidgetToDashboard(id, true)}
               />
             </Suspense>
           )}
@@ -2882,6 +3064,7 @@ function App({
           {activeTab === "recurring" && (
             <Suspense fallback={null}>
               <RecurringView
+                initialView={recurringInitialView(dashboardReturn, pageStartTab.recurring)}
                 onOpenHelp={openHelpFor}
                 recurring={recurring}
                 matches={recurringMatches}
@@ -2897,6 +3080,8 @@ function App({
                 onAddCandidate={handleAddRecurringCandidate}
                 onDismissCandidate={handleDismissRecurringCandidate}
                 onIgnorePriceChange={handleIgnoreRecurringPriceChange}
+                layoutWidgets={layoutWidgets}
+                onPinWidget={(id) => addWidgetToDashboard(id, true)}
               />
             </Suspense>
           )}
@@ -2905,6 +3090,7 @@ function App({
             <Suspense fallback={null}>
               <InvestmentsView
                 initialTab={pageStartTab.investments}
+                focusAccount={investmentFocusAccount(dashboardReturn)}
                 onOpenHelp={openHelpFor}
                 onOpenAccounts={() => setActiveTab("accounts")}
                 holdings={holdings}
@@ -2927,6 +3113,8 @@ function App({
                 onPinWidget={(id) => addWidgetToDashboard(id, true)}
                 portfolioHistory={portfolioHistory}
                 allocationTargets={allocationTargets}
+                goalProjection={reportSelections.goalProjection}
+                onSetGoalProjection={(change) => changeReportSelections((s) => ({ ...s, goalProjection: { ...s.goalProjection, ...change } }))}
                 onSetAllocationTargets={handleSetAllocationTargets}
                 onSaveProjectionAsGoal={handleSaveProjectionAsGoal}
                 onOpenAccountDetail={(id) => {
@@ -2952,21 +3140,26 @@ function App({
                 onOpenTransactionSetup={transactions.length === 0 ? () => setActiveTab("ledger") : undefined}
                 cashFlow={cashFlow}
                 range={cashFlowRange}
-                onSetRange={setCashFlowRange}
+                onSetRange={(months) => setReportSelection({ cashFlowRange: months })}
                 compareLastYear={compareLastYear}
-                onToggleCompareLastYear={() => setCompareLastYear((v) => !v)}
+                onToggleCompareLastYear={() => setReportSelection({ compareLastYear: !compareLastYear })}
                 yoyCashFlow={yoyCashFlow}
                 onMonthClick={handleMonthClick}
                 topCategoriesData={topCategoriesData}
                 topCategoriesMonth={topCategoriesMonth}
                 onSetTopCategoriesMonth={(year, month) => {
-                  setTopCategoriesData(null);
-                  setTopCategoriesMonth({ year, month });
+                  // Picking the month already shown reads nothing new, so its figures stay.
+                  if (year !== topCategoriesMonth.year || month !== topCategoriesMonth.month) monthRead.clear();
+                  setReportSelection({ topMerchantsMonth: savedTopMerchantsMonth(year, month, new Date()) });
                 }}
                 previousMonthCategorySpending={previousMonthCategorySpending}
                 forecastData={forecastData}
                 forecastDays={forecastDays}
-                onSetForecastDays={setForecastDays}
+                onSetForecastDays={(days) => setReportSelection({ forecastDays: days })}
+                debt={reportSelections.debt}
+                onSetDebt={(change) =>
+                  changeReportSelections((s) => ({ ...s, debt: { ...s.debt, ...change, minimums: { ...s.debt.minimums, ...change.minimums } } }))
+                }
                 accounts={accounts}
                 onSetAccountInterestRate={handleSetAccountInterestRate}
                 onCalculateDebtPayoff={handleCalculateDebtPayoff}
@@ -3007,6 +3200,8 @@ function App({
                 idleDays={idleAccountDaysById}
                 idleOnly={accountsIdleOnly}
                 onShowAllAccounts={() => setAccountsIdleOnly(false)}
+                layoutWidgets={layoutWidgets}
+                onPinWidget={(id) => addWidgetToDashboard(id, true)}
                 manualAssetsTotal={sumMoney(assets.map((a) => a.value))}
                 netWorthHistory={netWorthHistory}
                 accountContributionDeltas={accountContributionDeltas}
@@ -3037,8 +3232,10 @@ function App({
             <Suspense fallback={null}>
               <ReportsView
                 initialTab={reportRestore?.view.tab ?? pageStartTab.reports}
-                initialPreset={reportRestore?.view.preset}
+                initialPreset={reportRestore?.view.preset ?? reportsInitialPreset(dashboardReturn, dashboardPreset)}
                 focusCategory={reportRestore?.category}
+                preset={reportSelections.reportsPreset}
+                onSetPreset={(preset) => setReportSelection({ reportsPreset: preset })}
                 onOpenTransactions={(drill) => {
                   setReportDrill(drill);
                   openLedgerFiltered(drillLedgerFilter(drill));

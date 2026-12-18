@@ -2,6 +2,7 @@
 //   VS-165  a long bank description in Recent transactions stays in its own column (card full width).
 //   VS-166  in Customize, each stat tile (and the grip/arrows above it) sits inside the dashed box around the row.
 //   VS-167  in Customize, the "What makes up this month's budget alerts" panel does not sit on To do or Insights.
+//   VS-115  a stat tile's detail panel takes a whole row of the grid, right after the run of tiles.
 //
 // Run with: node e2e/run-all.mjs --spec=436 --concurrency=1
 
@@ -55,24 +56,23 @@ try {
   await chooseMenuOption(await b.$(".layout-select-toggle"), { label: "Customize" });
   await b.waitUntil(async () => (await b.$$(".dashboard-widget-controls")).length > 0, { timeout: 8000, timeoutMsg: "Customize did not start" });
 
-  // VS-166: every stat tile and its controls sit inside the dashed box around the row.
-  const stat = await b.execute(() => {
-    const row = document.querySelector(".dashboard-stat-row");
-    const box = row.closest(".dashboard-widget-customizing");
-    const boxBottom = box.getBoundingClientRect().bottom;
-    return {
-      tiles: [...row.querySelectorAll(":scope > * > .stat")].map((t) => Math.round(t.getBoundingClientRect().bottom - boxBottom)),
-      wrappers: [...row.children].map((w) => Math.round(w.getBoundingClientRect().bottom - boxBottom)),
-    };
-  });
-  check(stat.tiles.length >= 4, `VS-166 found ${stat.tiles.length} stat tiles in Customize`);
-  check(stat.tiles.every((d) => d <= 1), `VS-166 each stat tile ends inside the dashed box (overflow px per tile: ${stat.tiles.join(", ")})`);
-  check(stat.wrappers.every((d) => d <= 1), `VS-166 each tile wrapper ends inside the dashed box (overflow px: ${stat.wrappers.join(", ")})`);
+  // VS-166: every stat tile and its controls sit inside that card's own dashed box (one box per card since VS-115).
+  const stat = await b.execute(() =>
+    [...document.querySelectorAll('.dashboard-grid > [data-widget-id^="stat_"]')].map((card) => {
+      const box = card.getBoundingClientRect();
+      const past = (e) => { const r = e.getBoundingClientRect(); return Math.round(Math.max(box.left - r.left, r.right - box.right, box.top - r.top, r.bottom - box.bottom)); };
+      const controls = [...card.querySelectorAll(".dashboard-widget-controls button")];
+      return { dashed: card.classList.contains("dashboard-widget-customizing"), tile: past(card.querySelector(":scope > .stat")), controls: controls.length, past: Math.max(...controls.map(past)) };
+    }),
+  );
+  check(stat.length >= 4 && stat.every((s) => s.dashed), `VS-166 found ${stat.length} stat tiles in Customize, each with its own box`);
+  check(stat.every((s) => s.tile <= 1), `VS-166 each stat tile ends inside its dashed box (overflow px per tile: ${stat.map((s) => s.tile).join(", ")})`);
+  check(stat.every((s) => s.controls >= 5 && s.past <= 1), `VS-166 each tile's controls sit inside its dashed box (controls ${stat.map((s) => s.controls).join(", ")}; overflow px ${stat.map((s) => s.past).join(", ")})`);
 
   // VS-167: open the budget alerts panel while customizing.
   await scrollToCenter(".budget-alert-banner");
   await (await b.$(".budget-alert-banner")).click();
-  await b.waitUntil(async () => (await b.$$(".stat-detail-panel")).length > 0, { timeout: 5000, timeoutMsg: "the alerts panel did not open" });
+  await b.waitUntil(async () => (await b.$$('[data-widget-id="needs_a_look"] .stat-detail-panel')).length > 0, { timeout: 5000, timeoutMsg: "the alerts panel did not open" });
   await b.pause(400); // the panel slides in over 160 ms
   const panel = await b.execute(() => {
     const rect = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; };
@@ -80,16 +80,19 @@ try {
     const widget = document.querySelector('[data-widget-id="needs_a_look"]');
     const p = rect(widget.querySelector(".stat-detail-panel"));
     const todo = widget.querySelector(".card:has(.todo-list)");
-    const insights = widget.querySelector(".card:has(.insights-list)");
+    const insights = document.querySelector('[data-widget-id="insights"] .card:has(.insights-list)');
     return { onTodo: todo ? hit(p, rect(todo)) : null, onInsights: insights ? hit(p, rect(insights)) : null };
   });
   check(panel.onTodo === false, "VS-167 the alerts panel does not cover the To do card in Customize");
   check(panel.onInsights === false, "VS-167 the alerts panel does not cover the Insights card in Customize");
   // Close it from script: while VS-167 is unfixed the Close button sits under the Insights card and a real click is refused.
-  await b.execute(() => document.querySelector(".stat-detail-panel button")?.click());
+  await b.execute(() => document.querySelector('[data-widget-id="needs_a_look"] .stat-detail-panel button')?.click());
 
-  // VS-165: take Savings goals off so Recent transactions is a full-width card, then leave Customize.
-  await (await b.$('[data-widget-id="goals_overview"] button[aria-label="Remove widget"]')).click();
+  // VS-165: make Recent transactions a full-width card with its size menu, then leave Customize.
+  const size = await b.$('[data-widget-id="recent_transactions"] .dashboard-widget-size .menu-select-toggle');
+  await size.scrollIntoView({ block: "center" });
+  await chooseMenuOption(size, { label: "Full width" });
+  await b.waitUntil(async () => (await b.$$('[data-widget-id="recent_transactions"][data-card-width="12"]')).length === 1, { timeout: 5000, timeoutMsg: "Recent transactions did not become full width" });
   await b.execute(() => [...document.querySelectorAll(".dashboard-toolbar button")].find((x) => x.textContent.trim() === "Done")?.click());
   await b.waitUntil(async () => (await b.$$(".dashboard-widget-controls")).length === 0, { timeout: 5000, timeoutMsg: "Customize did not end" });
   await scrollToCenter(".recent-transactions");
@@ -101,13 +104,27 @@ try {
       return {
         text: title.textContent.slice(0, 28),
         onOther: others.some((o) => { const c = o.getBoundingClientRect(); return t.left < c.right - 1 && t.right > c.left + 1 && t.top < c.bottom - 1 && t.bottom > c.top + 1; }),
-        inPair: !!r.closest(".dashboard-pair-row"),
       };
     }),
   );
-  check(rows.length >= 3 && rows.every((r) => !r.inPair), "VS-165 Recent transactions is a full-width card for this check");
+  const shortfall = await b.execute(() => Math.round(document.querySelector(".dashboard-grid").getBoundingClientRect().width - document.querySelector('[data-widget-id="recent_transactions"]').getBoundingClientRect().width));
+  check(rows.length >= 3 && Math.abs(shortfall) <= 1, `VS-165 Recent transactions is a full-width card for this check (${shortfall}px short of the grid)`);
   const bad = rows.filter((r) => r.onOther).map((r) => r.text);
   check(bad.length === 0, `VS-165 no description runs onto the category or amount (${bad.length ? bad.join(" | ") : "none"})`);
+
+  // VS-115: the detail panel of a tile in the middle of the run opens below the whole run, as wide as the grid.
+  await scrollToCenter('[data-widget-id="stat_cash"]');
+  await (await b.$('[data-widget-id="stat_cash"] .stat')).click();
+  await b.waitUntil(async () => (await b.$$(".dashboard-grid > .stat-detail-panel")).length === 1, { timeout: 5000, timeoutMsg: "the stat detail panel did not open" });
+  await b.pause(400);
+  const detail = await b.execute(() => {
+    const grid = document.querySelector(".dashboard-grid").getBoundingClientRect();
+    const p = document.querySelector(".dashboard-grid > .stat-detail-panel");
+    let before = p.previousElementSibling;
+    while (before && !before.dataset.widgetId) before = before.previousElementSibling;
+    return { short: Math.round(grid.width - p.getBoundingClientRect().width), after: before?.dataset.widgetId };
+  });
+  check(Math.abs(detail.short) <= 1 && detail.after === "stat_investments", `VS-115 the stat detail panel spans the grid after the last tile (${detail.short}px short, after ${detail.after})`);
 } finally {
   await app.close();
 }

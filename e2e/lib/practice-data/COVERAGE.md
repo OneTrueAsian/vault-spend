@@ -14,6 +14,38 @@ profile) and a line here, with its test.
 | Dashboard | To do: quiet account | H | "Old Checking" with one deposit 60 days ago |
 | Dashboard | Insights: large expense, category jump, duplicate | H | Home Depot $412.30; duplicate Chipotle pair; UAT ER bill |
 | Dashboard | Layout, hide amounts, sidebar, command palette | UI | Per-device view settings, nothing to seed |
+| Dashboard | Reports card: Income, spending and savings rate; Savings rate; Year by year | H | Saved layout holds the cards; 15 months of income (ACME payroll) and spending rows |
+| Dashboard | Reports card: Where income went; Categories by month (Full detail); Daily spending (Full detail) | H | Saved layout with the last two at Full detail (`dashboard_card_settings`); categorized and uncategorized spending in the last 12 months |
+| Dashboard | Reports card: Spending by person, over a period; Net worth by person | H | Alex and Jordan own spending rows; Jordan's accounts; Shared money |
+| Dashboard | Reports card: Spending by tag | H | Tagged spending rows: "bulk buy", "work", and "family night" on three rows in earlier months |
+| Dashboard | Reports cards: Compare your income, spending, savings, investments, debt | H | Saved comparison setup (owner age 42, typed income, spending completeness confirmed, every investment and loan account classified, savings, investments and debt balances confirmed) with 12+ completed months; the setup itself can still be edited in Reports |
+| Dashboard | Reports cards: Compare cards before Comparisons is set up | UI | The main household has a saved setup, so this case needs one by hand: open Fresh start, add a Compare card from Add widget (it says to open the full report to set this up), or clear the saved setup in Reports, Comparisons |
+| Dashboard | A layout saved by an older build, carried over | S | A rearranged layout with both old combined cards and no card sizes, plus the named layout "Sam's bills" |
+| Dashboard | Cash Flow card: Six months at a glance | H | Saved layout holds the card; categorized spending and income in each of the last six months |
+| Dashboard | Cash Flow card: Cash forecast | H | Checking and savings balances; recurring bills and a paycheck, so the lowest balance shows |
+| Dashboard | Cash Flow card: Income vs. expenses | H | Income and spending rows in the last 3 and 6 months |
+| Dashboard | Cash Flow card: This year vs. last year | H | 15 months of history, so the same months a year earlier have income and spending |
+| Dashboard | Cash Flow card: Top categories | H | Categorized spending this month and the month before |
+| Dashboard | Cash Flow card: Top merchants | H | Spending rows this month |
+| Dashboard | Cash Flow card: Debt payoff planner | H | Three card and three loan balances, each with a saved minimum payment (`report_selections`), avalanche with $200 extra. To see "Add minimum payments to see your debt-free date.", clear one debt's Minimum payment box on Cash Flow, Debt payoff, then return to the Dashboard |
+| Dashboard | Investments card: Portfolio summary | H | Saved layout holds the card; holdings with cost in several accounts; live prices off, so "Prices are entered by hand." shows. For "Accounts without holdings aren't included.", add an investment account with a balance and no holdings |
+| Dashboard | Investments card: Portfolio value over time | H | 24 days of portfolio value history |
+| Dashboard | Investments card: Holdings | H | More than five holdings across several accounts, so only the five largest show |
+| Dashboard | Investments card: Allocation | H | Holdings of three kinds or more |
+| Dashboard | Investments card: Target allocation | H | Saved targets (55/20/25). For "No targets set.", clear the targets on Investments, Mix and targets |
+| Dashboard | Investments card: Goal projection | H | Saved goal figures (`report_selections`): $500 a month, 6%, 25 years, starting from the portfolio's value. For "Set your figures in the Growth calculator.", open Fresh start and add the card |
+| Dashboard | Investments card: Accumulation & projection | H | At Full detail (`dashboard_card_settings`); contributions and a withdrawal; 529 plans with withdraw dates, and accounts without one |
+| Dashboard | Budget card: This month's budget, with its link | H | On the saved layout; a budget this month and last |
+| Dashboard | Budget card: Spending against the plan | H | Saved layout holds the card; more than eight planned spending categories and an income line, so Summary has a "more" line and Full detail lists all |
+| Dashboard | Recurring card: Upcoming bills (Full detail: Coming in) | H + UI | A recurring paycheck; choose Full detail in Customize to see "Coming in" |
+| Dashboard | Recurring card: Bills and income totals | H | Saved layout holds the card; bills and a paycheck |
+| Dashboard | Recurring card: Bill calendar | H | Saved layout holds the card; bills still due this month and the four tracked practice bills show on their days (a bill whose next date is next month is not on this month's grid) |
+| Dashboard | Recurring card: Bill costs | H + UI | Saved layout holds the card; more than five bills, so only the top five show until Full detail. To see a cancelled bill left out, mark one Canceled on Recurring |
+| Dashboard | Goals card: Savings goals (Full detail) | H + UI | Goals with a target date and a linked account; choose Full detail in Customize to see the monthly need, days left and the link |
+| Dashboard | Accounts card: What you own and owe | H | Saved layout holds the card; cash, investments, property, cards and loans |
+| Dashboard | Accounts card: Property and valuables | H + UI | Saved layout holds the card; "Our House" and the car. To see "N more" and Full detail list more, add four more on Accounts |
+| Dashboard | Household cards: Spending by person, this month; Budget by person | H | Saved layout holds both; Alex and Jordan have spending dated on the 1st of this month in budgeted categories, so neither card is empty on any day of the month |
+| Dashboard | Transactions card: Recent transactions (Full detail: 20 rows) | H + UI | On the saved layout; far more than 20 rows. Choose Full detail in Customize to see 20 |
 | Accounts | Every account type with explained balances | H | Checking, savings, two cards, three loans, investments; balances = start + rows |
 | Accounts | Reconcile against a statement balance | H | "Statement Checking": $2,896.60 covers its first four rows |
 | Accounts | Check against a statement file | H | Practice Checking, Riverbend Checking, Harborview Brokerage + PDFs in `files/` |
@@ -41,7 +73,7 @@ profile) and a line here, with its test.
 | Goals | Goals on track, behind, following an account | H | Emergency Fund, Japan Trip, New Laptop, Holiday Gifts, Down Payment (follows Emergency Savings) |
 | Goals | Save monthly for a yearly cost | H | "Car Registration" sinking goal |
 | Cash Flow | Month view, forecast, compared with last year | H | 15 months; recurring bills |
-| Cash Flow | Debt payoff | H | Visa Rewards, Target RedCard, Home Mortgage, Car Loan, Jordan's Student Loan |
+| Cash Flow | Debt payoff | H | Visa Rewards, Target RedCard, Rewards Card, Home Mortgage, Car Loan, Jordan's Student Loan; minimum payments already saved, avalanche with $200 extra (see the Dashboard Debt payoff row to clear one) |
 | Investments | Holdings, mix and targets | H | Holdings in five accounts; allocation targets |
 | Investments | Gains, value history | H | Portfolio and account value history |
 | Investments | Accumulation and projection | H | Sample Roth IRA (missed month, withdrawal), Sam's 529 and Alex's 529 with plans; Fidelity Brokerage (no deposits) |
@@ -50,7 +82,7 @@ profile) and a line here, with its test.
 | Household | Empty state | F | No people |
 | Reports | Every tab, print and PDF | H | 15 months |
 | Reports → Transactions and back | Categories by month row opens its transactions; Back restores range and tab | H | categorized spending in the last 12 months, plus one Uncategorized spending row |
-| Reports | Comparisons with others your age | H + UI | 12+ completed months exist; the age setup is entered in the app |
+| Reports | Comparisons with others your age | H + UI | 12+ completed months exist; a starter setup is saved (see the Dashboard rows), and the age, income and account choices can be changed in the app |
 | Settings | Feature toggles | H, F | H has the opt-in features on; F has every default |
 | Settings | Profiles, switching | H, S, F | Three profiles in the registry |
 | Settings | Password protection | S | Plaintext with two backups, to protect live |

@@ -134,7 +134,7 @@ describe("forms that open on demand say what is missing straight away (VS-68)", 
       const [name, setName] = useState("");
       const layout = { customizeMode: false, setCustomizeMode: vi.fn(), customPresets: [], savingLayout: true, setSavingLayout: vi.fn(),
         newLayoutName: name, setNewLayoutName: setName, saveCurrentLayout: vi.fn(), deleteCustomLayout: vi.fn() };
-      return <DashboardLayoutToolbar onSetLayoutWidgets={vi.fn()} onOpenAddWidget={vi.fn()} presetKey="custom"
+      return <DashboardLayoutToolbar onSetLayout={vi.fn()} onOpenAddWidget={vi.fn()} presetKey="custom"
         layout={layout as unknown as Parameters<typeof DashboardLayoutToolbar>[0]["layout"]} />;
     }
     render(<Harness />);

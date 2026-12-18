@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { buildCategoryTable, inMonthRange, monthEndDate, monthHeading, monthKeys, monthStartDate, presetRange, yearlySummary } from "./reportRange";
+import { buildCategoryTable, inMonthRange, monthEndDate, monthHeading, monthKeys, monthStartDate, periodLabel, presetRange, yearlySummary } from "./reportRange";
 
 const TODAY = new Date(2026, 8, 18); // 2026-09-18
+
+describe("periodLabel", () => {
+  it("names the preset and the first and last month", () => {
+    expect(periodLabel("last_6", monthKeys(presetRange("last_6", TODAY).from, presetRange("last_6", TODAY).to))).toBe("Last 6 months: Apr ’26 – Sep ’26");
+  });
+  it("repeats the month for a single-month range", () => {
+    const { from, to } = presetRange("last_month", TODAY);
+    expect(periodLabel("last_month", monthKeys(from, to))).toBe("Last month: Aug ’26 – Aug ’26");
+  });
+});
 
 describe("presetRange", () => {
   it("covers the year so far, trailing months, last month, and current month", () => {

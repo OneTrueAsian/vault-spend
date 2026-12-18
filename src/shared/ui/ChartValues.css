@@ -1,0 +1,81 @@
+/* VS-160: the values view. Open, the chart's screen-reader table becomes a visible region the full width of its card;
+   it scrolls sideways inside its own border rather than widening the page. Theme variables only. */
+.chart-values {
+  width: 100%;
+  box-sizing: border-box;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.chart-values table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.chart-values caption {
+  padding: 0.5em 0.75em;
+  text-align: left;
+  font-weight: 600;
+}
+
+.chart-values th,
+.chart-values td {
+  padding: 0.4em 0.75em;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.chart-values th[scope="col"] {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.chart-values td {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The Show values / Hide values button: the same small underlined link-style button as .recent-see-all, with the
+   app's visible focus ring. It sits above the table, outside the chart. */
+.page button.chart-values-toggle {
+  display: block;
+  margin: 6px 0;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.page button.chart-values-detail {
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.page button.chart-values-toggle:focus-visible,
+.page button.chart-values-detail:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* Narrow screens: the table keeps a readable width and scrolls sideways inside its border. */
+@media (max-width: 720px) {
+  .chart-values table { min-width: 320px; }
+  .chart-values th,
+  .chart-values td { padding: 0.4em 0.5em; }
+}
+
+/* A donut with a values view: the chart keeps its size; opening the values takes the whole row so the table is
+   readable, and the legend wraps beneath. */
+.donut-values { flex: none; max-width: 100%; }
+.donut-values:has(.chart-values) { flex: 1 1 100%; }

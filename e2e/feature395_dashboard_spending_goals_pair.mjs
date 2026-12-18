@@ -1,5 +1,5 @@
 // VS-31 step 2 (D): the Dashboard's "Spending in <month> so far" card, the "Savings goals" card, and Recent
-// transactions beside it. Native geometry at 1440, 1180 and 720px in three styles, light and dark: no page-level
+// transactions. Native geometry at 1440, 1180 and 720px in three styles, light and dark: no page-level
 // sideways scroll, no clipped or cut-off text, no word split across lines, no text over a bar, and every bar inside
 // its track. Fixture, relative to today (this month's charges all fall on day 1 so "the same days" is well defined):
 //   this month: Car upkeep 1240 (D Brake repair, the biggest one-off), Rent 1100, Groceries 420, Dining Out 210,
@@ -146,15 +146,26 @@ const layoutIssues = () => b.execute(() => {
       }
     }
   }
-  // Recent transactions and Savings goals share one row on a wide window, and stack on a narrow one.
-  const pair = document.querySelector(".dashboard-pair-row");
-  if (!pair) issues.push({ kind: "pair row missing" });
-  else {
-    const [one, two] = [...pair.children].map(c => c.getBoundingClientRect());
-    const sideBySide = Math.abs(one.top - two.top) < 2;
-    if (innerWidth >= 1200 && !sideBySide) issues.push({ kind: "recent transactions and goals should sit side by side", innerWidth });
-    if (innerWidth < 1000 && sideBySide) issues.push({ kind: "recent transactions and goals should stack", innerWidth });
-    if (sideBySide && (one.right > two.left + 0.5 || two.right > main.getBoundingClientRect().right + 0.5)) issues.push({ kind: "pair cards overlap or overflow" });
+  // The cards are half-width cards of the 12-column grid (VS-115): half the grid above 1180px, where Recent
+  // transactions shares its row with Upcoming bills (its neighbour in the default order), and full width below.
+  const grid = document.querySelector(".dashboard-grid")?.getBoundingClientRect();
+  const box = id => document.querySelector(`.dashboard-grid > [data-widget-id="${id}"]`)?.getBoundingClientRect();
+  const wide = innerWidth > 1180;
+  for (const id of ["spending_this_month", "recent_transactions", "goals_overview"]) {
+    const r = box(id);
+    if (!grid || !r) { issues.push({ kind: "card not in the grid", id }); continue; }
+    const share = r.width / grid.width;
+    if (wide ? share < 0.45 || share > 0.5 : share < 0.99) issues.push({ kind: wide ? "card should be half the grid" : "card should fill the grid", id, share, innerWidth });
+    if (r.right > main.getBoundingClientRect().right + 0.5) issues.push({ kind: "card overflows the page", id });
+  }
+  // Cards fill the free space under a shorter neighbour (VS-113), so where Upcoming bills sits beside Recent
+  // transactions depends on the cards before them. Below 1180px they always stack; at any width none may overlap.
+  const [one, two] = [box("upcoming_bills"), box("recent_transactions")];
+  if (one && two && !wide && Math.abs(one.top - two.top) < 2) issues.push({ kind: "upcoming bills and recent transactions should stack", innerWidth });
+  const placed = ["spending_this_month", "upcoming_bills", "recent_transactions", "goals_overview"].map((id) => [id, box(id)]).filter(([, r]) => r);
+  for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) {
+    const [x, y] = [placed[i][1], placed[j][1]];
+    if (x.left < y.right - 0.5 && y.left < x.right - 0.5 && x.top < y.bottom - 0.5 && y.top < x.bottom - 0.5) issues.push({ kind: "cards overlap", a: placed[i][0], b: placed[j][0] });
   }
   return issues;
 });
@@ -227,7 +238,7 @@ try {
         if (width === 1180) continue;
         await scrollTo("[data-spending-so-far]");
         await b.saveScreenshot(path.join(shots, `dashboard-spending-${palette}-${theme}-${width}.png`));
-        await scrollTo(".dashboard-pair-row");
+        await scrollTo('[data-widget-id="recent_transactions"]');
         await b.saveScreenshot(path.join(shots, `dashboard-pair-${palette}-${theme}-${width}.png`));
         if (width === 720) {
           await scrollTo("[data-savings-goals]");
@@ -244,10 +255,10 @@ try {
   assert.equal(await b.execute(() => [...document.querySelectorAll("[data-spending-so-far] *, [data-savings-goals] *")].some(el => el.getAttributeNames().some(a => /\$\s?\d/.test(el.getAttribute(a) ?? "")))), false, "no amount in any attribute");
   await scrollTo("[data-spending-so-far]");
   await b.saveScreenshot(path.join(shots, "dashboard-spending-hidden-amounts.png"));
-  await scrollTo(".dashboard-pair-row");
+  await scrollTo('[data-widget-id="recent_transactions"]');
   await b.saveScreenshot(path.join(shots, "dashboard-pair-hidden-amounts.png"));
   await (await b.$("[data-privacy-toggle]")).click();
 
   console.log(`screenshots: ${shots}`);
-  console.log("FEATURE 395 PASSED: Spending in <month> so far (change against the same days, fold, biggest one-off, category click), Savings goals, and Recent transactions beside it lay out without clipping, overlap or split words in three styles, light and dark, at 1440, 1180 and 720; Hide amounts masks both cards.");
+  console.log("FEATURE 395 PASSED: Spending in <month> so far (change against the same days, fold, biggest one-off, category click), Savings goals and Recent transactions (half-width grid cards) lay out without clipping, overlap or split words in three styles, light and dark, at 1440, 1180 and 720; Hide amounts masks both cards.");
 } finally { await app.close(); }

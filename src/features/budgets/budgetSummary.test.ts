@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planBarRows } from "./budgetSummary";
+import { planBarRows, planTotals } from "./budgetSummary";
 
 describe("planBarRows", () => {
   const l = (category: string, budgeted: string, actual: string, over: Partial<{ budget_group: string; rollover: string }> = {}) => ({
@@ -51,5 +51,25 @@ describe("planBarRows", () => {
 
   it("has no 'more' note when everything fits", () => {
     expect(planBarRows([l("Groceries", "400.00", "100.00")]).more).toBeNull();
+  });
+
+  it("shows every row when the limit is lifted", () => {
+    const lines = Array.from({ length: 11 }, (_, i) => l(`Cat${i}`, "100.00", "10.00"));
+    const { rows, more } = planBarRows(lines, Infinity);
+    expect(rows).toHaveLength(11);
+    expect(more).toBeNull();
+  });
+});
+
+describe("planTotals", () => {
+  const line = (budget_group: string, budgeted: string, actual: string, rollover = "0") => ({ budget_group, budgeted, actual, rollover });
+
+  it("totals the spending lines with rollover, leaving income out and keeping a negative plan as it is", () => {
+    expect(planTotals([line("income", "5000.00", "4000.00"), line("fixed", "100.10", "0.10", "0.20"), line("flexible", "-50.00", "80.00"), line("nonmonthly", "10.00", "0.00")]))
+      .toEqual({ budgeted: 60.3, spent: 80.1, remaining: -19.8 });
+  });
+
+  it("is all zero with no lines", () => {
+    expect(planTotals([])).toEqual({ budgeted: 0, spent: 0, remaining: 0 });
   });
 });

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// VS-31 step 2 stream D: the "Spending in <month> so far" card inside the trend_spending widget, the
+// VS-31 step 2 stream D: the "Spending in <month> so far" card on its own widget, the
 // "Savings goals" card (goals_overview), and where Recent transactions sits next to it.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, type ComponentProps } from "react";
@@ -15,6 +15,7 @@ const invokeMock = vi.hoisted(() =>
 vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
 
 import { DashboardView } from "./DashboardView";
+import { BucketsView } from "../budgets/BucketsView";
 import { startPrivacyMask } from "../../shared/lib/privacy";
 import type { Bucket, Recurring, Transaction } from "../../shared/lib/types";
 import type { WidgetId } from "../../shared/lib/dashboardLayout";
@@ -32,6 +33,7 @@ function props(over: Partial<Props> = {}): Props {
     report: null,
     recurring: [],
     recurringMatches: [],
+    recurringTotals: { monthly_expense: "0.00", monthly_income: "0.00", annual_expense: "0.00", annual_income: "0.00" },
     monthReviewOffer: null,
     onOpenMonthReview: vi.fn(),
     transactions: [],
@@ -45,16 +47,14 @@ function props(over: Partial<Props> = {}): Props {
     buckets: [],
     categories: [],
     categoryIconMap: {},
-    topCategoriesData: null,
-    layoutWidgets: ["trend_spending"],
+    cardWidths: {},
+    onSetLayout: vi.fn(),
+    layoutWidgets: ["spending_this_month"],
     onSetLayoutWidgets: vi.fn(),
     onOpenAddWidget: vi.fn(),
     onOpenTransactions: vi.fn(),
     onOpenRecurring: vi.fn(),
     onOpenBudget: vi.fn(),
-    onOpenCashFlow: vi.fn(),
-    onOpenInvestments: vi.fn(),
-    onOpenReports: vi.fn(),
     onOpenAccounts: vi.fn(),
     onOpenBuckets: vi.fn(),
     onOpenUncategorized: vi.fn(),
@@ -226,10 +226,10 @@ describe("Spending in <month> so far", () => {
     expect(spendCard().querySelector("[data-biggest-one-off]")).toBeNull();
   });
 
-  it("keeps the net worth trend beside it in the same widget", async () => {
+  it("is a card of its own, without the net worth trend (VS-114)", async () => {
     await render(props());
-    const widget = container.querySelector('[data-widget-id="trend_spending"]')!;
-    expect(widget.textContent).toContain("Net worth trend");
+    const widget = container.querySelector('[data-widget-id="spending_this_month"]')!;
+    expect(widget.textContent).not.toContain("Net worth trend");
     expect(widget.contains(spendCard())).toBe(true);
   });
 
@@ -307,19 +307,10 @@ describe("Savings goals", () => {
 });
 
 describe("Recent transactions placement", () => {
-  it("sits beside Savings goals in one row, each widget keeping its own id", async () => {
+  it("shares the grid with Savings goals, each at half width", async () => {
     await render(props({ layoutWidgets: ["recent_transactions", "goals_overview"] }));
-    const pair = container.querySelector(".dashboard-pair-row")!;
-    expect(pair).not.toBeNull();
-    expect(pair.querySelector('[data-widget-id="recent_transactions"]')).not.toBeNull();
-    expect(pair.querySelector('[data-widget-id="goals_overview"]')).not.toBeNull();
-  });
-
-  it("stays full width when something sits between the two or Savings goals is gone", async () => {
-    await render(props({ layoutWidgets: ["recent_transactions", "runway", "goals_overview"] }));
-    expect(container.querySelector(".dashboard-pair-row")).toBeNull();
-    await render(props({ layoutWidgets: ["recent_transactions"] }));
-    expect(container.querySelector(".dashboard-pair-row")).toBeNull();
+    const cards = [...container.querySelectorAll<HTMLElement>(".dashboard-grid > [data-widget-id]")];
+    expect(cards.map((c) => [c.dataset.widgetId, c.dataset.cardWidth])).toEqual([["recent_transactions", "6"], ["goals_overview", "6"]]);
   });
 
   it("lets each widget of the pair be removed on its own while customizing", async () => {
@@ -328,8 +319,82 @@ describe("Recent transactions placement", () => {
     act(() => container.querySelector<HTMLButtonElement>(".layout-select-toggle")!.click());
     const customize = [...container.querySelectorAll<HTMLButtonElement>("[role='menuitemradio']")].find((m) => m.textContent?.includes("Customize"))!;
     act(() => customize.click());
-    const goals = container.querySelector('.dashboard-pair-row [data-widget-id="goals_overview"]')!;
+    const goals = container.querySelector('.dashboard-grid > [data-widget-id="goals_overview"]')!;
     await act(async () => goals.querySelector<HTMLButtonElement>('[aria-label="Remove widget"]')!.click());
     expect(onSetLayoutWidgets).toHaveBeenCalledWith(["runway", "recent_transactions"]);
+  });
+});
+
+describe("Savings goals at Full detail (VS-121)", () => {
+  const layout: WidgetId[] = ["goals_overview"];
+  const full = (buckets: Bucket[], over: Partial<Props> = {}) =>
+    render(props({ layoutWidgets: layout, cardDetails: { goals_overview: "full" }, buckets, ...over }));
+  const line = (name: string) => goalsCard().querySelector(`[data-goal-${name}]`)?.textContent ?? null;
+  const holiday = goal({ id: 1, name: "Holiday", target_date: "2027-03-15", account_id: 9, account_name: "Old savings", member_id: 2, member_name: "Sam", tracks_account: true });
+
+  it("keeps the Summary as it was, with the link at the foot", async () => {
+    const onOpenReport = vi.fn();
+    await render(props({ layoutWidgets: layout, buckets: [holiday], onOpenReport }));
+    expect(goalsCard().textContent).toBe("Savings goalsAll goalsHoliday$250 of $1,000Open full report →");
+    await act(async () => goalsCard().querySelector<HTMLElement>(".open-full-report")!.click());
+    expect(onOpenReport).toHaveBeenCalledWith({ page: "goals" });
+  });
+
+  it("adds what is needed a month, rounded up, days left and the linked account and person", async () => {
+    await full([holiday]);
+    expect(line("needs")).toBe("needs $188 a month");
+    expect(line("days")).toBe("120 days left");
+    // The account is not in `accounts` (renamed or hidden): the goal's own copy of the name is what shows.
+    expect(line("linked")).toBe("Follows the Old savings balance · Sam");
+  });
+
+  it("has no extra lines for a goal with no date and no link, as when the linked account was deleted", async () => {
+    await full([goal({ id: 1, name: "Holiday", account_id: null, account_name: null })]);
+    expect(line("needs")).toBeNull();
+    expect(line("days")).toBeNull();
+    expect(line("linked")).toBeNull();
+  });
+
+  it("has no needed amount without a target or once reached, but still counts the days", async () => {
+    await full([goal({ id: 1, name: "Rainy day", target_amount: null, target_date: "2027-03-15" })]);
+    expect(line("needs")).toBeNull();
+    expect(line("days")).toBe("120 days left");
+    await full([goal({ id: 2, name: "Car", saved_amount: "1000.00", target_date: "2027-03-15" })]);
+    expect(line("needs")).toBeNull();
+  });
+
+  it("needs the whole remainder, with 0 days left, once the date has passed and the goal is not reached", async () => {
+    await full([goal({ id: 1, name: "Holiday", target_date: "2026-10-01" })]);
+    expect(line("needs")).toBe("needs $750 a month");
+    expect(line("days")).toBe("0 days left");
+  });
+
+  it("masks the needed amount when amounts are hidden", async () => {
+    await full([holiday]);
+    const stop = startPrivacyMask(container);
+    try {
+      expect(line("needs")).toContain("••••");
+      expect(goalsCard().textContent).not.toMatch(/\$\s?\d/);
+    } finally {
+      stop();
+    }
+    noAmountInAttributes(goalsCard());
+  });
+
+  it("shows the same figures as the Goals page", async () => {
+    await full([holiday]);
+    const pageHost = document.body.appendChild(document.createElement("div"));
+    const pageRoot = createRoot(pageHost);
+    act(() =>
+      pageRoot.render(
+        <BucketsView buckets={[holiday]} accounts={[]} familyMembers={[]} layoutWidgets={[]} onPinWidget={vi.fn()} onCreateBucket={vi.fn()} onUpdateBucketDetails={vi.fn()} onAddContribution={vi.fn()} onDeleteBucket={vi.fn()} />,
+      ),
+    );
+    const page = pageHost.querySelector(".bucket-card")!;
+    expect(page.querySelector("[data-goal-needs]")!.textContent).toBe("needs $188/mo");
+    expect(page.textContent).toContain(line("days")!);
+    expect(page.textContent).toContain(line("linked")!);
+    act(() => pageRoot.unmount());
+    pageHost.remove();
   });
 });
