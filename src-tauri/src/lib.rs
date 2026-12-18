@@ -41,7 +41,20 @@ use commands::AppStateHandle;
 use std::sync::Mutex;
 use tauri::Manager;
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
+// Use Tauri's generated entry point on Android. iOS keeps the same panic boundary below,
+// without the stdout-to-os_log redirector that can deadlock with Xcode's log redirection.
+// Upstream: https://github.com/tauri-apps/tauri/issues/16482
+#[cfg(target_os = "ios")]
+#[unsafe(no_mangle)]
+#[inline(never)]
+pub extern "C" fn start_app() {
+    if let Err(error) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
+        eprintln!("attempt to unwind out of Rust: {error:?}");
+        std::process::abort();
+    }
+}
+
+#[cfg_attr(target_os = "android", tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(command_thread::CommandQueue::start())

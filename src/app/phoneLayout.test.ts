@@ -9,10 +9,10 @@ beforeEach(() => {
   delete document.documentElement.dataset.phone;
 });
 
-test("a phone gets the phone layout, smaller sizes and no zooming in on text boxes", () => {
+test("a phone gets the phone layout at natural size and no zooming in on text boxes", () => {
   applyPhoneLayout(true);
   expect(document.documentElement.dataset.phone).toBe("true");
-  expect(viewport()).toBe("initial-scale=0.85, minimum-scale=0.85, maximum-scale=0.85");
+  expect(viewport()).toBe("initial-scale=1, minimum-scale=1, maximum-scale=1, viewport-fit=cover");
 });
 
 test("the toggle is a menu button on a phone and keeps its desktop name elsewhere", () => {
