@@ -47,7 +47,8 @@ export function useImportReview({
   setStatus: (text: string, kind?: StatusKind) => void;
   refresh: () => Promise<void>;
   /** The new transactions' ids, once the list has been read back (the page opens its review inbox on them). */
-  onImported: (ids: number[]) => void;
+  /** `leftUncategorized`: the person chose to leave at least one row without a category. */
+  onImported: (ids: number[], leftUncategorized: boolean) => void;
   /** A folder export was imported, or its review closed: the page reads the folder queue again. */
   onFolderChanged?: () => void;
   call?: <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
@@ -387,7 +388,7 @@ export function useImportReview({
       (summary.row_errors ? ` — ${count(summary.row_errors, "row", "rows")} couldn't be imported (the review listed why)` : "");
     try {
       await refresh();
-      if (summary.inserted_ids.length > 0) onImported(summary.inserted_ids);
+      if (summary.inserted_ids.length > 0) onImported(summary.inserted_ids, [...importRowChoices].some(([index, category]) => category === null && includedIndices.has(index)));
       setStatus(imported, summary.inserted === 0 && summary.row_errors ? "info" : "success");
     } catch (e) {
       setStatus(`${imported}. The list couldn't be updated: ${errorMessage(e)}`, "error");

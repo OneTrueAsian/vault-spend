@@ -157,6 +157,16 @@ impl Store {
         Ok(result)
     }
 
+    /// The transactions in this account that `tx` would repeat, oldest first.
+    pub(super) fn matching_transaction_ids(&self, account_id: i64, tx: &Transaction) -> rusqlite::Result<Vec<i64>> {
+        let mut query = self
+            .conn
+            .prepare_cached("SELECT id FROM transactions WHERE account_id = ?1 AND fingerprint = ?2 AND deleted_at IS NULL ORDER BY id")?;
+        query
+            .query_map(params![account_id, fingerprint(account_id, tx)], |row| row.get(0))?
+            .collect()
+    }
+
     /// Inserts every transaction given, unconditionally. Duplicate handling
     /// is entirely the caller's responsibility (see `check_duplicates`) —
     /// this used to skip anything matching an existing fingerprint, but
@@ -248,7 +258,7 @@ impl Store {
     /// leave one committed with the other lost.
     pub fn create_transaction(&self, account_id: i64, tx: &Transaction, notes: Option<&str>) -> Result<i64, NotesError> {
         let normalized_notes = normalize_notes(notes)?;
-        let sql_tx = self.conn.unchecked_transaction()?;
+        let sql_tx = self.write_scope()?;
         // `save_transactions_with_ids`, not `save_transactions` +
         // `last_insert_rowid()`: the latter isn't necessarily this row's id
         // — `save_transactions` may itself run a later insert afterward
@@ -916,6 +926,18 @@ impl Store {
         Ok(())
     }
 
+    /// Replaces all tags atomically, including an explicit empty set.
+    pub fn set_transaction_tags(&self, transaction_id: i64, tags: &[String]) -> rusqlite::Result<()> {
+        self.atomically(|| {
+            self.conn
+                .execute("DELETE FROM transaction_tags WHERE transaction_id=?1", [transaction_id])?;
+            for tag in tags {
+                self.add_tag(transaction_id, tag)?;
+            }
+            Ok(())
+        })
+    }
+
     /// Adds a tag to a transaction (a no-op if it's already there, since
     /// tags have no ordering or count that a duplicate would affect).
     pub fn add_tag(&self, transaction_id: i64, tag: &str) -> rusqlite::Result<()> {
@@ -933,6 +955,32 @@ impl Store {
             params![transaction_id, tag],
         )?;
         Ok(())
+    }
+
+    /// How many transactions an account holds, deleted ones included.
+    pub fn transaction_count_for_account(&self, account_id: i64) -> rusqlite::Result<usize> {
+        let count: i64 = self
+            .conn
+            .query_row("SELECT COUNT(*) FROM transactions WHERE account_id=?1", [account_id], |row| row.get(0))?;
+        Ok(count as usize)
+    }
+
+    /// How many transactions are filed under a category.
+    pub fn transaction_count_for_category(&self, category: &str) -> rusqlite::Result<usize> {
+        let count: i64 = self
+            .conn
+            .query_row("SELECT COUNT(*) FROM transactions WHERE category=?1 COLLATE NOCASE", [category], |row| {
+                row.get(0)
+            })?;
+        Ok(count as usize)
+    }
+
+    /// One transaction's tags.
+    pub fn transaction_tags(&self, id: i64) -> rusqlite::Result<Vec<String>> {
+        let mut query = self
+            .conn
+            .prepare("SELECT tag FROM transaction_tags WHERE transaction_id=?1 ORDER BY tag COLLATE NOCASE, tag")?;
+        query.query_map([id], |row| row.get(0))?.collect()
     }
 
     /// Every distinct tag in use across any transaction, alphabetically —
@@ -982,15 +1030,17 @@ impl Store {
     /// trust-the-UI stance as every other setter in this crate that
     /// doesn't re-validate what the caller already checked.
     pub fn set_transaction_splits(&self, transaction_id: i64, splits: &[(String, Decimal, Option<String>)]) -> rusqlite::Result<()> {
-        self.conn
-            .execute("DELETE FROM transaction_splits WHERE transaction_id = ?1", params![transaction_id])?;
-        for (category, amount, note) in splits {
-            self.conn.execute(
-                "INSERT INTO transaction_splits (transaction_id, category, amount, note) VALUES (?1, ?2, ?3, ?4)",
-                params![transaction_id, category, amount.to_string(), note],
-            )?;
-        }
-        Ok(())
+        self.atomically(|| {
+            self.conn
+                .execute("DELETE FROM transaction_splits WHERE transaction_id = ?1", params![transaction_id])?;
+            for (category, amount, note) in splits {
+                self.conn.execute(
+                    "INSERT INTO transaction_splits (transaction_id, category, amount, note) VALUES (?1, ?2, ?3, ?4)",
+                    params![transaction_id, category, amount.to_string(), note],
+                )?;
+            }
+            Ok(())
+        })
     }
 
     /// A transaction's split lines, in the order they were saved. Empty

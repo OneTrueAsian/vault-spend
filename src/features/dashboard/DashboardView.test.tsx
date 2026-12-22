@@ -1660,6 +1660,17 @@ describe("Moving Safe to spend out of the first slot (DASH-5)", () => {
   });
 });
 
+// Four cards across a phone leave each too narrow for a full figure, so it wrapped awkwardly.
+it("shortens the card figure on a phone and keeps the full one in the opened panel", async () => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
+  const history = [{ month_label: "Oct 2026", as_of: "2026-10-27", value: "304678.17", cash: "45213.88", debt: "0.00", investments: "0.00" }];
+  await render(props({ netWorthHistory: history, layoutWidgets: ["stat_net_worth"] }));
+  const card = container.querySelector<HTMLButtonElement>('[data-widget-id="stat_net_worth"] button.stat')!;
+  expect(card.querySelector(".stat-value")?.textContent).toBe("$304.7k");
+  act(() => card.click());
+  expect(container.querySelector(".stat-detail-panel")?.textContent).toContain("$304,678.17");
+});
+
 // VS-114: each part of the old combined cards is a card of its own.
 describe("split cards", () => {
   const item = (id: string) => container.querySelector<HTMLElement>(`[data-widget-id="${id}"]`)!;
@@ -2152,3 +2163,21 @@ describe("Pinned account and goal cards follow their target (VS-121)", () => {
   });
 });
 
+
+it("says how much spending is left out for having no category, and offers to fix it", async () => {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+  const onOpenUncategorized = vi.fn();
+  const uncategorized = {
+    id: 1, transfer_counterpart_id: null, date: today, description: "Shop", amount: "-112.00",
+    category: null, category_source: null, confidence: null, account_id: 1, account_name: "Everyday checking",
+    applied_to_debt: null, principal_amount: null, split_count: 0, tags: [], member_id: null, member_name: null,
+    notes: null, excluded_from_budget: false,
+  };
+  await render(props({ transactions: [uncategorized], onOpenUncategorized, layoutWidgets: WIDGET_CATALOG.map((w) => w.id) }));
+  const note = container.querySelector("[data-spending-uncategorized]")!;
+  expect(note.textContent).toContain("$112 more has no category yet");
+  expect(container.textContent).toContain("Nothing with a category yet this month.");
+  act(() => note.querySelector("button")!.click());
+  expect(onOpenUncategorized).toHaveBeenCalledTimes(1);
+});

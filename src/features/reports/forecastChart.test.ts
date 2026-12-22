@@ -54,3 +54,8 @@ describe("a saved forecast length (VS-113)", () => {
     for (const n of [30, 60, 90]) expect(forecastDaysFor(n, day)).toBe(n);
   });
 });
+
+it("labels fewer days where the chart is narrow", () => {
+  const points = Array.from({ length: 30 }, (_, i) => ({ date: `2026-12-${String(i + 1).padStart(2, "0")}`, balance: "1" }));
+  expect(forecastChartPoints(points, 4).filter((p) => p.label !== "").length).toBeLessThanOrEqual(4);
+});

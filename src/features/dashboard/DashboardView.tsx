@@ -27,6 +27,7 @@ import { LineChart, ProgressRing, Sparkline, fmtMoneyShort } from "../../shared/
 import { CategoryBars, type CategoryBarRow } from "../../shared/ui/CategoryBars";
 import { StatDetailPanel } from "../../shared/ui/StatDetailPanel";
 import { formatAmount, formatDisplayDate, toLocalIsoDate } from "../../shared/lib/format";
+import { isPhone } from "../../shared/lib/isPhone";
 import { goalPlan } from "../../shared/lib/goalPlan";
 import { daysLeft, linkedLabel } from "../../shared/lib/goalFigures";
 import { groupOf, isOverdrawn, netWorthContribution } from "../../shared/lib/accountGroups";
@@ -572,7 +573,13 @@ export function DashboardView({
   }
 
 
-  const widgetContent: Partial<Record<FixedWidgetId, React.ReactNode>> = {
+  // Four cards across a phone are too narrow for a full figure; the opened panel's title carries it.
+  const phone = isPhone();
+  const tileAmount = (value: number) => (phone ? fmtMoneyShort(value) : formatAmount(value));
+  const statTotals: Record<StatKey, number> = { networth: netWorthWithAssets, cash, debt, investments };
+  const panelTitle = (key: StatKey) => (phone ? `${STAT_LABELS[key]}: ${formatAmount(statTotals[key])}` : STAT_LABELS[key]);
+
+    const widgetContent: Partial<Record<FixedWidgetId, React.ReactNode>> = {
     stat_net_worth: (
       <button
         type="button"
@@ -589,7 +596,7 @@ export function DashboardView({
           </span>
           <span className="stat-label">Net Worth</span>
         </div>
-        <span className="stat-value"><TileAmount text={formatAmount(netWorthWithAssets)} /></span>
+        <span className="stat-value"><TileAmount text={tileAmount(netWorthWithAssets)} /></span>
         {monthsSpan > 1 && (
           <span className={netWorthDelta >= 0 ? "stat-delta up" : "stat-delta down"}>
             {netWorthDelta >= 0 ? "▲" : "▼"} {fmtMoneyShort(Math.abs(netWorthDelta))} over {monthsSpan}mo
@@ -613,7 +620,7 @@ export function DashboardView({
           </span>
           <span className="stat-label">Cash</span>
         </div>
-        <span className="stat-value"><TileAmount text={formatAmount(cash)} /></span>
+        <span className="stat-value"><TileAmount text={tileAmount(cash)} /></span>
         {monthsSpan > 1 && (
           <span className={cashDelta >= 0 ? "stat-delta up" : "stat-delta down"}>
             {cashDelta >= 0 ? "▲" : "▼"} {fmtMoneyShort(Math.abs(cashDelta))} over {monthsSpan}mo
@@ -638,7 +645,7 @@ export function DashboardView({
           </span>
           <span className="stat-label">Debt</span>
         </div>
-        <span className="stat-value"><TileAmount text={formatAmount(debt)} /></span>
+        <span className="stat-value"><TileAmount text={tileAmount(debt)} /></span>
         {monthsSpan > 1 && (
           <span className={debtDelta <= 0 ? "stat-delta up" : "stat-delta down"}>
             {debtDelta <= 0 ? "▼" : "▲"} {fmtMoneyShort(Math.abs(debtDelta))} over {monthsSpan}mo
@@ -670,7 +677,7 @@ export function DashboardView({
           </span>
           <span className="stat-label">Investments</span>
         </div>
-        <span className="stat-value"><TileAmount text={formatAmount(investments)} /></span>
+        <span className="stat-value"><TileAmount text={tileAmount(investments)} /></span>
         {monthsSpan > 1 && (
           <span className={investmentsDelta >= 0 ? "stat-delta up" : "stat-delta down"}>
             {investmentsDelta >= 0 ? "▲" : "▼"} {fmtMoneyShort(Math.abs(investmentsDelta))} over {monthsSpan}mo
@@ -845,7 +852,13 @@ export function DashboardView({
             )}
           </>
         ) : (
-          <p className="empty-state">No spending yet this month.</p>
+          <p className="empty-state">{spending.uncategorized > 0 ? "Nothing with a category yet this month." : "No spending yet this month."}</p>
+        )}
+        {spending.uncategorized > 0 && (
+          <p className="modal-message-secondary" data-spending-uncategorized>
+            {wholeDollars(spending.uncategorized)} more has no category yet, so it isn't counted here.{" "}
+            <button type="button" className="recent-see-all" onClick={onOpenUncategorized}>Choose categories</button>
+          </p>
         )}
         {selectedSpendCategory && <CategorySpendDialog category={selectedSpendCategory} year={new Date().getFullYear()} month={new Date().getMonth() + 1} onClose={() => setSelectedSpendCategory(null)} />}
       </div>
@@ -1303,7 +1316,7 @@ export function DashboardView({
         <StatDetailPanel
           key={`detail:${run[0]}`}
           isOpen={expandedStat !== null && run.some((w) => STAT_KEY_BY_WIDGET[w] === expandedStat)}
-          title={expandedStat ? STAT_LABELS[expandedStat] : null}
+          title={expandedStat ? panelTitle(expandedStat) : null}
           rows={expandedStat ? breakdowns[expandedStat] : null}
           changeRows={expandedStat ? changeBreakdowns[expandedStat] : null}
           changeLabel={monthsSpan > 1 ? `over ${monthsSpan}mo` : undefined}

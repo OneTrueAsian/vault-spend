@@ -1,7 +1,7 @@
 // R1a/R1b: exclusive access to the shared executable and target\ directory. Builds, desktop runs and Cargo work on the shared
 // target directory take this lock; unit tests, lint and tsc do not. The lock never signals or kills another process: a holder
 // is waited for, refused, or (only when it is provably gone) its abandoned lock is replaced.
-import { spawn, spawnSync, execFileSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -16,7 +16,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const ownerFile = () => path.join(dir, "owner.json");
 const writeOwner = owner => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(ownerFile(), JSON.stringify(owner)); };
 const foreignOwner = (over = {}) => ({ operation: "tauri-build", pid: 424242, token: "foreign-token", startedAt: new Date().toISOString(), heartbeatAt: new Date().toISOString(), ...over });
-const alive = pid => execFileSync("tasklist", ["/fi", `PID eq ${pid}`, "/fo", "csv", "/nh"], { encoding: "utf8" }).includes(`"${pid}"`);
+const alive = pid => {
+  try { process.kill(pid, 0); return true; } catch (error) { return error.code === "EPERM"; }
+};
 
 describe("acquire and release", () => {
   it("records who holds the lock and what for, and release removes it", async () => {
@@ -177,6 +179,16 @@ describe("recovery contention without waiting", () => {
 });
 
 describe("real processes", () => {
+  const children = new Set();
+  afterEach(async () => {
+    // An assertion failure must not leave the test's lock holder running.
+    await Promise.all([...children].map(child => new Promise(resolve => {
+      if (child.exitCode !== null || child.signalCode !== null) return resolve();
+      child.once("exit", resolve);
+      child.kill("SIGKILL");
+    })));
+    children.clear();
+  });
   const script = (body) => {
     const file = path.join(root, `child-${Math.random().toString(36).slice(2)}.mjs`);
     fs.writeFileSync(file, `import { acquireAccess } from ${JSON.stringify(pathToFileURL(path.resolve("e2e/lib/exclusiveAccess.mjs")).href)};\n${body}`);
@@ -184,6 +196,7 @@ describe("real processes", () => {
   };
   const start = file => new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [file], { stdio: ["ignore", "pipe", "inherit"] });
+    children.add(child);
     child.stdout.on("data", d => { if (String(d).includes("HELD")) resolve(child); });
     child.on("error", reject); child.on("exit", code => reject(new Error(`child exited early (${code})`)));
   });
@@ -193,8 +206,10 @@ describe("real processes", () => {
     const refused = await acquireAccess({ dir, operation: "desktop-run" }).then(() => null, e => e);
     expect(refused).toBeInstanceOf(AccessHeldError); // alive: refused, and not killed
     expect(alive(crashedPid)).toBe(true);
-    execFileSync("taskkill", ["/pid", String(crashedPid), "/f"], { stdio: "ignore" }); // the test's own child, standing in for a crash
-    await sleep(300);
+    await new Promise(resolve => {
+      child.once("exit", resolve);
+      child.kill("SIGKILL"); // Only the test's own child, standing in for a crash.
+    });
     const lock = await acquireAccess({ dir, operation: "desktop-run" });
     expect(lock.recovered).toMatchObject({ pid: crashedPid });
     lock.release();

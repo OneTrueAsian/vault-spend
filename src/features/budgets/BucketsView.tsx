@@ -1,3 +1,6 @@
+import { amountProblem, signedAmount, type Direction } from "../../shared/lib/transactionDirection";
+import { isPhone } from "../../shared/lib/isPhone";
+import { PhoneDirection, PhoneField } from "../../shared/ui/PhoneField";
 import { pickableAccounts } from "../../shared/lib/hiddenAccounts";
 import "./BudgetAndGoals.css";
 import { FormEvent, useState } from "react";
@@ -156,19 +159,27 @@ function NewBucketForm({
 
   return (
     <form className="bucket-new-form" onSubmit={handleSubmit}>
-      <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder='e.g. "Emergency Fund"' />
-      <input value={target} onChange={(e) => setTarget(e.target.value)} placeholder="Target amount (optional)" />
-      <DateField value={targetDate} onChange={setTargetDate} ariaLabel="Target date (optional)" placeholder="Target date (optional)" title="Target date" />
-      <MenuSelect
-        ariaLabel="Linked account"
-        value={accountId}
-        onChange={setAccountId}
-        options={[
-          { value: "", label: "No linked account" },
-          ...pickableAccounts(accounts, accountId).map((a) => ({ value: String(a.id), label: a.name })),
-        ]}
-        fill
-      />
+      <PhoneField label="Name">
+        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder='e.g. "Emergency Fund"' />
+      </PhoneField>
+      <PhoneField label="Target amount">
+        <input inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="Target amount (optional)" />
+      </PhoneField>
+      <PhoneField label="Target date">
+        <DateField value={targetDate} onChange={setTargetDate} ariaLabel="Target date (optional)" placeholder="Target date (optional)" title="Target date" />
+      </PhoneField>
+      <PhoneField label="Account">
+        <MenuSelect
+          ariaLabel="Linked account"
+          value={accountId}
+          onChange={setAccountId}
+          options={[
+            { value: "", label: "No linked account" },
+            ...pickableAccounts(accounts, accountId).map((a) => ({ value: String(a.id), label: a.name })),
+          ]}
+          fill
+        />
+      </PhoneField>
       {accountId !== "" && (
         <label className="bucket-track-toggle">
           <input type="checkbox" checked={tracksAccount} onChange={(e) => setTracksAccount(e.target.checked)} />
@@ -187,12 +198,14 @@ function NewBucketForm({
           fill
         />
       )}
-      <input
-        value={sinkingAmount}
-        onChange={(e) => setSinkingAmount(e.target.value)}
-        placeholder="Auto-contribute monthly (optional)"
-        title="Automatically add this amount once a month, for an irregular annual cost like insurance or gifts"
-      />
+      <PhoneField label="Add every month">
+        <input
+          value={sinkingAmount}
+          onChange={(e) => setSinkingAmount(e.target.value)} inputMode="decimal"
+          placeholder="Auto-contribute monthly (optional)"
+          title="Automatically add this amount once a month, for an irregular annual cost like insurance or gifts"
+        />
+      </PhoneField>
       <IconPicker name={name} value={iconKey} onChange={setIconKey} />
       <ColorPicker value={color} onChange={setColor} />
       <div className="bucket-new-form-actions">
@@ -273,35 +286,45 @@ function EditBucketForm({
 
   return (
     <form className="bucket-new-form" onSubmit={handleSubmit}>
-      <input autoFocus value={name} onChange={(e) => setName(e.target.value)} aria-label="Goal name" placeholder="Goal name" />
-      <input
-        value={target}
-        onChange={(e) => setTarget(e.target.value)}
-        placeholder="Target amount (optional)"
-      />
-      <DateField value={targetDate} onChange={setTargetDate} ariaLabel="Target date (optional)" placeholder="Target date (optional)" title="Target date" />
-      <MenuSelect
-        ariaLabel="Linked account"
-        value={accountId}
-        onChange={setAccountId}
-        options={[
-          { value: "", label: "No linked account" },
-          ...pickableAccounts(accounts, accountId).map((a) => ({ value: String(a.id), label: a.name })),
-        ]}
-        fill
-      />
+      <PhoneField label="Name">
+        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} aria-label="Goal name" placeholder="Goal name" />
+      </PhoneField>
+      <PhoneField label="Target amount">
+        <input
+          value={target}
+          onChange={(e) => setTarget(e.target.value)} inputMode="decimal"
+          placeholder="Target amount (optional)"
+        />
+      </PhoneField>
+      <PhoneField label="Target date">
+        <DateField value={targetDate} onChange={setTargetDate} ariaLabel="Target date (optional)" placeholder="Target date (optional)" title="Target date" />
+      </PhoneField>
+      <PhoneField label="Account">
+        <MenuSelect
+          ariaLabel="Linked account"
+          value={accountId}
+          onChange={setAccountId}
+          options={[
+            { value: "", label: "No linked account" },
+            ...pickableAccounts(accounts, accountId).map((a) => ({ value: String(a.id), label: a.name })),
+          ]}
+          fill
+        />
+      </PhoneField>
       {accountId !== "" && (
         <label className="bucket-track-toggle">
           <input type="checkbox" checked={tracksAccount} onChange={(e) => setTracksAccount(e.target.checked)} />
           Progress follows this account's balance
         </label>
       )}
-      <input
-        value={sinkingAmount}
-        onChange={(e) => setSinkingAmount(e.target.value)}
-        placeholder="Auto-contribute monthly (optional)"
-        title="Automatically add this amount once a month, for an irregular annual cost like insurance or gifts"
-      />
+      <PhoneField label="Add every month">
+        <input
+          value={sinkingAmount}
+          onChange={(e) => setSinkingAmount(e.target.value)} inputMode="decimal"
+          placeholder="Auto-contribute monthly (optional)"
+          title="Automatically add this amount once a month, for an irregular annual cost like insurance or gifts"
+        />
+      </PhoneField>
       <IconPicker name={bucket.name} value={iconKey} onChange={setIconKey} />
       <ColorPicker value={color} onChange={setColor} />
       <div className="bucket-new-form-actions">
@@ -333,12 +356,17 @@ function ContributePopover({
   const [note, setNote] = useState("");
   const { open, setOpen, rootRef, triggerRef } = usePopover();
   // VS-49: what is stopping Add, said beside it instead of only greying it out.
-  const missing = !amount.trim() ? "Enter an amount." : amountTextProblem(amount);
+  // A phone picks Add / Take out; a computer types the minus.
+  const [direction, setDirection] = useState<Direction>("in");
+  const signed = isPhone() ? signedAmount(amount, direction) : amount.trim();
+  const missing = !amount.trim()
+    ? "Enter an amount."
+    : amountTextProblem(amount) ?? (isPhone() && amountProblem(amount) !== null ? "Enter an amount like 25.00, without a minus sign." : null);
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (missing !== null) return;
-    onAddContribution(bucketId, today, amount.trim(), note.trim() ? note.trim() : null);
+    if (missing !== null || signed === null) return;
+    onAddContribution(bucketId, today, signed, note.trim() ? note.trim() : null);
     setAmount("");
     setNote("");
     setOpen(false);
@@ -358,11 +386,13 @@ function ContributePopover({
       </button>
       {open && (
         <form className="bucket-contribute-panel" onSubmit={handleSubmit}>
+          <PhoneDirection direction={direction} onChange={setDirection} labels={["Take out", "Add"]} />
           <input
             autoFocus
+            inputMode="decimal"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            placeholder="Amount (negative = withdrawal)"
+            placeholder={isPhone() ? "Amount" : "Amount (negative = withdrawal)"}
             aria-label="Contribution amount"
             aria-invalid={amountTextProblem(amount) !== null}
             className="text-input"

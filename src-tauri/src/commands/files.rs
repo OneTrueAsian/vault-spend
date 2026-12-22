@@ -1,6 +1,7 @@
 //! Commands: where the data file lives, moving and exporting it, protected packages, and backups.
 
 use super::*;
+use tauri::Manager;
 
 #[cfg(test)]
 mod tests;
@@ -52,6 +53,14 @@ pub fn relocate_data_file(
     let runtime = &*state;
     let mut state = runtime.lock()?;
     copy_database_for_relocation(&state.store, &old_live_path, &new_db_path)?;
+    // The same data in a new place, so phone copies stay admitted. A failure only ends them.
+    if let Err(error) = app
+        .state::<crate::mobile::api::MobileAccess>()
+        .admission
+        .moved(&active_profile_id(&paths), &old_live_path, &new_db_path)
+    {
+        eprintln!("{error}");
+    }
     crate::config::write_db_location_config(&paths.config_path, &new_db_path).map_err(|e| e.to_string())?;
     let reopened = match state.store.db_key_bytes() {
         Some(key) => AppState::open_with_key(&new_db_path, budget_core::store::DatabaseKey::Raw(key))?,
@@ -374,6 +383,10 @@ pub fn restore_backup(
             .write_to(&budget_core::protection::keyfile::key_file_path_for(&restored_path))
             .map_err(|e| e.to_string())?;
     }
+    // Before the restored file is used: copies issued from the replaced data must not apply to it.
+    app.state::<crate::mobile::api::MobileAccess>()
+        .admission
+        .rotate(&active_profile_id(&paths), &restored_path)?;
     crate::config::write_db_location_config(&paths.config_path, &restored_path).map_err(|e| e.to_string())?;
     let reopened = match restored_dek.as_ref() {
         Some(dek) => AppState::open_with_key(&restored_path, budget_core::store::DatabaseKey::Raw(dek.as_bytes()))?,

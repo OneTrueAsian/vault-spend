@@ -1,4 +1,5 @@
 import { useDismissOnEscape, ProfileIcon, IconPicker, PROFILE_ICON_OPTIONS, isProfileIconKey, type ProfileIconKey } from "../../shared/ui/icons";
+import { isPhone } from "../../shared/lib/isPhone";
 import { createPortal } from "react-dom";
 import { type Profile } from "../../shared/lib/types";
 import { useState, FormEvent } from "react";
@@ -7,6 +8,7 @@ import { getCurrentGeneration } from "../../shared/lib/profileUiState";
 import { cardAttr, SettingStar } from "../../shared/ui/SettingStar";
 import { MoreInfo } from "../../shared/ui/MoreInfo";
 import { ProtectionSetupDialog } from "./ProtectionSetupDialog";
+import { usePhoneCopy } from "../../shared/lib/usePhoneCopy";
 
 /** `ManageCategoriesDialog`'s inline `.icon-picker-popover` positions itself
  * `absolute` against its own row — fine inside a plain `<ul>`, but the
@@ -56,6 +58,7 @@ export function ProfilesSection({
   const [newProfileName, setNewProfileName] = useState("");
   // VS-68: the box is always on screen, so its note waits until the box has been used.
   const [nameTouched, setNameTouched] = useState(false);
+  const phoneCopy = usePhoneCopy();
   const [protectNewProfile, setProtectNewProfile] = useState(false);
   const [pendingProtectedProfile, setPendingProtectedProfile] = useState<{ name: string; generation: number } | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -217,30 +220,36 @@ export function ProfilesSection({
         <button type="submit" disabled={!newProfileName.trim()}>
           New profile
         </button>
-        <button type="button" className="modal-secondary" onClick={onUseExistingDataFile}>
-          Use existing file
-        </button>
-        <label className="checkbox-label">
-          <input
-            type="checkbox"
-            data-protect-new-profile
-            checked={protectNewProfile}
-            onChange={(event) => setProtectNewProfile(event.target.checked)}
-          />
-          Protect this profile with a password
-        </label>
+        {!isPhone() && (
+          <button type="button" className="modal-secondary" onClick={onUseExistingDataFile}>
+            Use existing file
+          </button>
+        )}
+        {!phoneCopy && (
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              data-protect-new-profile
+              checked={protectNewProfile}
+              onChange={(event) => setProtectNewProfile(event.target.checked)}
+            />
+            {isPhone() ? "Protect the new profile with a password" : "Protect this profile with a password"}
+          </label>
+        )}
         {nameTouched && !newProfileName.trim() && (
           <small className="field-problem" role="status" data-new-profile-missing>Enter a name for the new profile.</small>
         )}
       </form>
-      <p className="modal-message-secondary">
-        Moving to a new computer, or upgrading from an older version? "Use existing file" opens a data file you
-        already have, as a new profile, instead of starting empty.{" "}
-        <MoreInfo>
-          It's checked for real account and transaction data before it is used. A file that isn't a Vault Spend
-          database is turned down with a clear reason.
-        </MoreInfo>
-      </p>
+      {!isPhone() && (
+        <p className="modal-message-secondary">
+          Moving to a new computer, or upgrading from an older version? "Use existing file" opens a data file you
+          already have, as a new profile, instead of starting empty.{" "}
+          <MoreInfo>
+            It's checked for real account and transaction data before it is used. A file that isn't a Vault Spend
+            database is turned down with a clear reason.
+          </MoreInfo>
+        </p>
+      )}
       {pendingProtectedProfile && (
         <ProtectionSetupDialog
           targetProfileId={null}

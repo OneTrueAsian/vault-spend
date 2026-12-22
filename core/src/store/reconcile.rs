@@ -242,11 +242,10 @@ impl Store {
     /// Records a finished reconciliation and settles every ticked, unsettled transaction on the
     /// account — only when the difference is exactly zero. `None` means nothing was written.
     ///
-    /// This opens its own transaction, so it fails with a SQLite "cannot start a transaction within a
-    /// transaction" error if the caller already holds one. A caller that already holds a transaction must
-    /// use `insert_reconciliation` and `settle_ticked` directly, as the statement finish does.
+    /// Uses a savepoint when a caller already holds a transaction; standalone calls own an immediate
+    /// transaction. Releasing the inner scope never commits its parent.
     pub fn finish_reconciliation(&self, req: &FinishReconciliation, now: NaiveDateTime) -> rusqlite::Result<Option<i64>> {
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.write_scope()?;
         let status = self.reconcile_status(req.account_id, req.statement_date, req.statement_start, req.statement_end)?;
         if status.difference != Some(Decimal::ZERO) {
             return Ok(None);
@@ -466,7 +465,7 @@ fn validate_principals(kind: AccountKind, add: &[Transaction], principals: &[Opt
 }
 
 /// One principal part against the amount of the payment it belongs to (see `validate_principals`).
-fn validate_principal(kind: AccountKind, amount: Decimal, principal: Decimal) -> Result<(), StatementFinishError> {
+pub(super) fn validate_principal(kind: AccountKind, amount: Decimal, principal: Decimal) -> Result<(), StatementFinishError> {
     if kind != AccountKind::Loan {
         return Err(StatementFinishError::BadInput("Only a loan payment can have a principal part."));
     }
@@ -605,10 +604,10 @@ impl Store {
     /// nothing the person did not see on this statement can be settled by it; an unticked row simply
     /// waits for the statement it appears on.
     ///
-    /// Like `finish_reconciliation`, this fails if the caller already holds a transaction. Everything
-    /// called inside runs plain statements and never opens a transaction of its own.
+    /// Like `finish_reconciliation`, this joins a caller's transaction with a savepoint. Standalone
+    /// calls own an immediate transaction; inner success never commits the caller's work.
     pub fn finish_statement_reconciliation(&self, f: &StatementFinish, now: NaiveDateTime) -> Result<StatementFinished, StatementFinishError> {
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.write_scope()?;
         let kind = match self.account_kind(f.account_id) {
             Err(rusqlite::Error::QueryReturnedNoRows) => return Err(StatementFinishError::NotThisAccount),
             other => other?,

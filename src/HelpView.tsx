@@ -1,8 +1,10 @@
+import { isPhone } from "./shared/lib/isPhone";
 import { Fragment, ReactNode, useEffect, useState, type SyntheticEvent } from "react";
 import type { Tab } from "./shared/native/appTypes";
 import thirdPartyNotices from "../docs/THIRD-PARTY-NOTICES.txt?raw";
 import { LegalNoticeHelp } from "./features/help/LegalNoticeHelp";
 import { ReportIssueCard } from "./features/help/ReportIssueCard";
+import { SyncHelpSteps } from "./features/help/SyncHelp";
 
 /** One filterable unit of help content. `tags` drives search — always
  * include the entry's own visible name/heading among them (so searching
@@ -978,6 +980,9 @@ type FaqEntry = {
   question: string;
   tags: string[];
   answer: ReactNode;
+  /** Said instead on a phone, where the computer's answer would be wrong. */
+  phoneAnswer?: ReactNode;
+  computerOnly?: boolean;
 };
 
 const FAQ_ENTRIES: FaqEntry[] = [
@@ -1242,7 +1247,9 @@ const FAQ_ENTRIES: FaqEntry[] = [
       <p>
         Yes. Each profile&apos;s data is stored in files on your own computer, created fresh the first time you
         launch the app. No financial data is uploaded to an online service, so a fresh install on someone else&apos;s computer
-        starts completely empty. Statements are read on your computer: an uploaded statement is never sent anywhere. There is no online service account. If you enable mobile snapshots, approved phones receive read-only copies directly over your private local network. The phone viewer uses local files and makes no cloud or CDN requests. Text uses local fonts. Separately, desktop internet requests do not carry your transactions, balances or account names: it checks GitHub for a newer version when it opens, and it fetches live
+        starts completely empty. Statements are read on your computer: an uploaded statement is never sent anywhere. There is no online service account. If you enable mobile snapshots, approved phones receive copies directly over your private local network.
+        A browser's copy is read-only. The phone app keeps a full copy, and can change your computer's data only if you allow
+        changes from that phone. The phone viewer uses local files and makes no cloud or CDN requests. Text uses local fonts. Separately, desktop internet requests do not carry your transactions, balances or account names: it checks GitHub for a newer version when it opens, and it fetches live
         investment prices only if you set up a price provider. The legal notice lists them in full. You can also
         password-protect any profile (see above).
       </p>
@@ -1272,6 +1279,7 @@ const FAQ_ENTRIES: FaqEntry[] = [
   },
   {
     question: 'I got a "Windows protected your PC" warning — is this safe?',
+    computerOnly: true,
     tags: ["windows", "smartscreen", "warning", "install", "security", "unsigned"],
     answer: (
       <p>
@@ -1284,6 +1292,7 @@ const FAQ_ENTRIES: FaqEntry[] = [
   },
   {
     question: 'Windows says "An Application Control policy has blocked this file" — what now?',
+    computerOnly: true,
     tags: ["windows", "smart app control", "application control", "blocked", "install", "installer", "security", "unsigned"],
     answer: (
       <>
@@ -1307,6 +1316,13 @@ const FAQ_ENTRIES: FaqEntry[] = [
   },
   {
     question: "Will I get a reminder before a bill is due?",
+    phoneAnswer: (
+      <p>
+        Turn on <strong>Settings → Features → Bill reminders → "Remind me about bills"</strong> and your phone sends a
+        notification at 9:00 in the morning, 3 days before a bill on the Recurring page is due. Each reminder is set up
+        while you use Vault Spend, so open it now and then.
+      </p>
+    ),
     tags: ["reminder", "notification", "bill", "recurring", "due date", "alert", "tray", "background", "startup", "autostart"],
     answer: (
       <p>
@@ -1979,6 +1995,8 @@ const FAQ_ENTRIES: FaqEntry[] = [
   },
 ];
 
+const SYNC_TAGS = ["sync", "sync your phone and computer", "phone", "mobile", "desktop", "computer", "pair", "pairing", "qr", "code", "wifi", "wi-fi", "approve"];
+
 /** Static, in-app version of the project README — no backend calls, just
  * the same tour/instructions/FAQ so a user never has to leave the app (or
  * find a separate file) to look something up. Keep this in sync with
@@ -2004,15 +2022,17 @@ export function HelpView({ focusTab = null }: { focusTab?: Tab | null }) {
   const searching = query.trim() !== "";
   const gettingStartedVisible = matchesQuery(GETTING_STARTED.tags, query);
   const tabHelpVisible = TAB_HELP.filter((h) => tabHelpMatches(h, query));
+  const syncVisible = matchesQuery(SYNC_TAGS, query);
   const importingVisible = matchesQuery(IMPORTING_ENTRY.tags, query);
   const bulkSetupVisible = matchesQuery(BULK_SETUP_ENTRY.tags, query);
   const exportVisible = EXPORT_ENTRIES.filter((e) => matchesQuery(e.tags, query));
   const reportIssueVisible = matchesQuery(REPORT_ISSUE_TAGS, query);
-  const faqVisible = FAQ_ENTRIES.filter((e) => matchesQuery(e.tags, query) || e.question.toLowerCase().includes(query.trim().toLowerCase()));
+  const faqVisible = FAQ_ENTRIES.filter((e) => !(e.computerOnly && isPhone())).filter((e) => matchesQuery(e.tags, query) || e.question.toLowerCase().includes(query.trim().toLowerCase()));
 
   const nothingMatched =
     searching &&
     !gettingStartedVisible &&
+    !syncVisible &&
     tabHelpVisible.length === 0 &&
     !importingVisible &&
     !bulkSetupVisible &&
@@ -2069,6 +2089,13 @@ export function HelpView({ focusTab = null }: { focusTab?: Tab | null }) {
         </details>
       )}
 
+      {syncVisible && (
+        <details className="card help-topic" data-sync-help {...fold("sync")}>
+          <summary className="reports-section-title">Sync your phone and computer</summary>
+          <SyncHelpSteps />
+        </details>
+      )}
+
       {tabHelpVisible.length > 0 && (
         <div className="card">
           <h2 className="reports-section-title">Help for each page</h2>
@@ -2113,7 +2140,7 @@ export function HelpView({ focusTab = null }: { focusTab?: Tab | null }) {
         </details>
       )}
 
-      {bulkSetupVisible && (
+      {bulkSetupVisible && !isPhone() && (
         <details className="card help-topic" {...fold("bulk-setup")}>
           <summary className="reports-section-title">Bulk setup-data import/export</summary>
           {BULK_SETUP_ENTRY.node}
@@ -2139,7 +2166,7 @@ export function HelpView({ focusTab = null }: { focusTab?: Tab | null }) {
               <summary>
                 <h3>{entry.question}</h3>
               </summary>
-              {entry.answer}
+              {(isPhone() && entry.phoneAnswer) || entry.answer}
             </details>
           ))}
         </div>

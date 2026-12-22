@@ -23,7 +23,7 @@ impl Store {
                 "That request has no valid identity. Review the move again.".to_string(),
             ));
         }
-        let write = WriteTx::begin(&self.conn)?;
+        let write = self.write_scope()?;
 
         // A retry of a request that already committed gets the first answer back, whatever the data is now.
         let digest = request_digest(&ids, destination, expected_token, today, inputs);

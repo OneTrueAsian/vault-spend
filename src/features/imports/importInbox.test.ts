@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { buildInbox, inboxButtonLabel, LOW_CONFIDENCE, suggestCategory } from "./importInbox";
+import { describe, expect, it, test } from "vitest";
+import { buildInbox, inboxButtonLabel, LOW_CONFIDENCE, suggestCategory, withoutUncategorizedOnly } from "./importInbox";
 import type { AnomalyFlag, Transaction } from "../../shared/lib/types";
 
 function txn(over: Partial<Transaction> & Pick<Transaction, "id">): Transaction {
@@ -178,4 +178,10 @@ describe("inboxButtonLabel", () => {
     expect(inboxButtonLabel(3)).toBe("Review transactions (3)");
     expect(inboxButtonLabel(1)).toBe("Review transactions (1)");
   });
+});
+
+test("after leaving rows uncategorized, only rows with another reason are asked about", () => {
+  const only = { reasons: [{ kind: "uncategorized" }] };
+  const both = { reasons: [{ kind: "uncategorized" }, { kind: "duplicate" }] };
+  expect(withoutUncategorizedOnly([only, both] as never)).toEqual([both]);
 });

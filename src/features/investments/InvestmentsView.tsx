@@ -1,3 +1,4 @@
+import { SignToggle } from "../../shared/ui/SignToggle";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { Account, AllocationTarget, Holding, PortfolioPoint } from "../../shared/lib/types";
 import { allocationRows, driftStatus, targetsTotal } from "./allocation";
@@ -61,15 +62,16 @@ function GoalProjectionCalculator({
       <form className="labeled-field-form" onSubmit={(e) => e.preventDefault()}>
         <label className="labeled-field">
           <span className="labeled-field-label">Starting balance</span>
-          <input value={startingBalance} onChange={(e) => onChangeFigures({ startingBalance: e.target.value })} placeholder="0.00" />
+          <input value={startingBalance} inputMode="decimal" onChange={(e) => onChangeFigures({ startingBalance: e.target.value })} placeholder="0.00" />
         </label>
         <label className="labeled-field">
           <span className="labeled-field-label">Monthly contribution</span>
-          <input value={monthlyContribution} onChange={(e) => onChangeFigures({ monthlyContribution: e.target.value })} placeholder="0.00" />
+          <input value={monthlyContribution} inputMode="decimal" onChange={(e) => onChangeFigures({ monthlyContribution: e.target.value })} placeholder="0.00" />
         </label>
         <label className="labeled-field">
           <span className="labeled-field-label">Assumed annual return %</span>
-          <input value={annualReturnPct} onChange={(e) => onChangeFigures({ annualReturnPct: e.target.value })} placeholder="7" />
+          <input value={annualReturnPct} inputMode="decimal" onChange={(e) => onChangeFigures({ annualReturnPct: e.target.value })} placeholder="7" />
+          <SignToggle value={annualReturnPct} onChange={(value) => onChangeFigures({ annualReturnPct: value })} />
         </label>
         <label className="labeled-field">
           <span className="labeled-field-label">Time horizon</span>
@@ -201,7 +203,7 @@ function TargetAllocationCard({
                     className="target-input"
                     aria-label={`Target percent for ${r.assetClass}`}
                     data-target-input={r.assetClass}
-                    value={shown(r.assetClass, r.targetPct)}
+                    value={shown(r.assetClass, r.targetPct)} inputMode="decimal"
                     onChange={(e) => setDraft((d) => ({ ...d, [r.assetClass]: e.target.value }))}
                     placeholder="—"
                   />
@@ -232,7 +234,7 @@ function TargetAllocationCard({
                 className="target-input"
                 aria-label="Target percent for the new class"
                 placeholder="%"
-                value={newPercent}
+                value={newPercent} inputMode="decimal"
                 onChange={(e) => setNewPercent(e.target.value)}
               />
             </td>
@@ -396,7 +398,7 @@ function NewHoldingForm({
       <label className="labeled-field">
         <span className="labeled-field-label">Shares</span>
         <input
-          value={shares}
+          inputMode="decimal" value={shares}
           onChange={(e) => setShares(e.target.value)}
           placeholder="0"
           aria-invalid={submitAttempted && sharesError !== null}
@@ -406,7 +408,7 @@ function NewHoldingForm({
       <label className="labeled-field">
         <span className="labeled-field-label">Price</span>
         <input
-          value={price}
+          inputMode="decimal" value={price}
           onChange={(e) => {
             setPriceTouched(true);
             setPrice(e.target.value);
@@ -419,7 +421,7 @@ function NewHoldingForm({
       <label className="labeled-field">
         <span className="labeled-field-label">What you paid ($)</span>
         <input
-          value={costBasis}
+          inputMode="decimal" value={costBasis}
           onChange={(e) => setCostBasis(e.target.value)}
           placeholder="0.00"
           aria-invalid={submitAttempted && costBasisError !== null}
@@ -756,7 +758,7 @@ export function InvestmentsView({
                         <input
                           autoFocus
                           className="amount-edit-input"
-                          value={editingPrice.value}
+                          inputMode="decimal" value={editingPrice.value}
                           onChange={(e) => setEditingPrice({ id: h.id, value: e.target.value })}
                           onBlur={() => commitPriceEdit(h.id, editingPrice.value)}
                           onKeyDown={(e) => {

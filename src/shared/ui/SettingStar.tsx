@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import { SETTING_ENTRIES } from "../lib/settingsIndex";
+import { visibleSettings } from "../lib/settingsIndex";
 
 /** What the Settings page lends its sections: whether a setting is in Quick settings, and a way to add or remove it.
  * Null outside the page, so a section shown on its own simply has no star. */
@@ -16,7 +16,7 @@ export const cardAttr = (id: string) => ({ "data-setting-card": id, tabIndex: -1
 export function SettingStar({ id }: { id: string }) {
   const quick = useContext(QuickSettingsContext);
   if (!quick) return null;
-  const entry = SETTING_ENTRIES.find((e) => e.id === id);
+  const entry = visibleSettings().find((e) => e.id === id);
   if (!entry) throw new Error(`SettingStar: "${id}" is not in settingsIndex.ts`);
   const on = quick.has(id);
   const name = on ? `Remove ${entry.label} from Quick settings` : `Add ${entry.label} to Quick settings`;

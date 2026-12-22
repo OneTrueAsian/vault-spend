@@ -237,6 +237,13 @@ pub fn after_profile_opened(
     device: &DeviceSettingsStore,
     now: NaiveDateTime,
 ) -> MaintenanceSummary {
+    // A phone's copy from the computer refuses changes, and the computer keeps its own backups.
+    if store.view_only_since().ok().flatten().is_some() {
+        if crate::background::refresh_reminder_index(config_path, db_path, store, device, now.date()).is_err() {
+            eprintln!("Could not refresh bill reminders after opening the profile.");
+        }
+        return MaintenanceSummary::default();
+    }
     let profile_id = profiles::profile_id_for(config_path, db_path);
     take_over_legacy_settings(&profile_id, store, device);
     crate::open_timing::mark("takeover_settings");
@@ -711,6 +718,21 @@ mod tests {
     }
 
     // ---- after_profile_opened ----
+
+    #[test]
+    fn a_view_only_copy_gets_no_housekeeping_or_backup() {
+        let dir = temp_dir("after-open-view-only");
+        let source = Store::open(dir.join("source.db")).unwrap();
+        let db_path = dir.join("vaultspend.db");
+        source.export_phone_copy(&db_path).unwrap();
+        let store = Store::open(&db_path).unwrap();
+        let device = DeviceSettingsStore::load(dir.join(DEVICE_SETTINGS_FILENAME));
+
+        let summary = after_profile_opened(&dir.join("config.json"), &db_path, &store, &device, now());
+
+        assert_eq!(summary, Default::default());
+        assert!(!crate::backups::backups_dir_for(&db_path, false).exists());
+    }
 
     #[test]
     fn opening_a_profile_takes_over_the_old_settings_and_mirrors_the_due_backup() {

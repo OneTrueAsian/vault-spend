@@ -57,6 +57,17 @@ impl MobileConfig {
         self.present_in(&interfaces())
     }
 }
+/// What the computer shows for the phone app to scan. Needs the `.local` name from guided setup.
+pub fn app_pairing_text(config: &MobileConfig, fingerprint: &str, code: &str) -> Result<String, String> {
+    let id = config
+        .hostname
+        .as_deref()
+        .filter(|host| valid_local_hostname(host))
+        .and_then(|host| host.strip_prefix("vault-spend-")?.strip_suffix(".local"))
+        .ok_or("Run \"Set up a phone\" once to enable the local name, then pair the app.")?;
+    let root = fingerprint.replace(':', "").to_ascii_lowercase();
+    Ok(format!("vault-spend-app:1?i={id}&a={}&p={}&f={root}&c={code}", config.ipv4, config.port))
+}
 pub fn valid_local_hostname(host: &str) -> bool {
     host.strip_prefix("vault-spend-")
         .and_then(|s| s.strip_suffix(".local"))
@@ -670,7 +681,7 @@ fn start_listener_with_app(
                         let Ok(Ok(tls))=tokio::time::timeout(Duration::from_secs(5),acceptor.accept(socket)).await else{return;};
                         let service=service_fn(move|request|{let origin=origin.clone();let host=host.clone();let app=app.clone();let installation=installation.clone();async move{Ok::<_,Infallible>(match app {Some(routes)=>routes.respond(request,host,origin,installation).await,None=>crate::mobile::api::public_response(request,&host,&origin).await})}});
                         let mut http=hyper::server::conn::http1::Builder::new();http.timer(TokioTimer::new()).header_read_timeout(Duration::from_secs(5)).max_buf_size(16384).max_headers(40).keep_alive(false);
-                        let _=tokio::time::timeout(Duration::from_secs(20),http.serve_connection(TokioIo::new(tls),service)).await;
+                        let _=tokio::time::timeout(Duration::from_secs(90),http.serve_connection(TokioIo::new(tls),service)).await;
                     });
                 }
             }

@@ -1,4 +1,10 @@
 import { useProfileActions } from "../features/profiles/useProfileActions";
+import { isPhone } from "../shared/lib/isPhone";
+import { usePhoneCopy } from "../shared/lib/usePhoneCopy";
+import { notifyDataWrite } from "../askVault/common/dataWriteEvents";
+import { listen } from "@tauri-apps/api/event";
+import { ViewOnlyNotice } from "../mobile/ViewOnlyNotice";
+import { AutoSync } from "../mobile/AutoSync";
 import { useAccountActions } from "../features/transactions/useAccountActions";
 import { useFamilyMemberActions } from "../features/household/useFamilyMemberActions";
 import { useCategoryActions } from "../features/transactions/useCategoryActions";
@@ -112,11 +118,11 @@ import { AutoLinkedReviewDialog } from "../features/transactions/AutoLinkedRevie
 import { ChooseExistingDataSourceDialog } from "../features/profiles/ChooseExistingDataSourceDialog";
 import { SwitchToProtectedProfileDialog } from "../features/profiles/SwitchToProtectedProfileDialog";
 import { UseExistingDataFileDialog } from "../features/profiles/UseExistingDataFileDialog";
-import { WelcomeDialog } from "./WelcomeDialog";
+import { WELCOME_SEEN_STORAGE_KEY, WelcomeDialog } from "./WelcomeDialog";
 import { WhatsNewDialog } from "./WhatsNewDialog";
 import { TransactionNotesDialog } from "../features/transactions/TransactionNotesDialog";
 import { ColumnMappingDialog } from "../features/imports/ColumnMappingDialog";
-import { needsMapping, type ColumnInspection, type ColumnMap, type ColumnMapSource } from "../shared/lib/columnMapping";
+import { sampleAmounts, needsMapping, type ColumnInspection, type ColumnMap, type ColumnMapSource } from "../shared/lib/columnMapping";
 import { importSignSuggestion, type ImportSignCounts, type ImportSignSuggestion } from "../shared/lib/importSigns";
 import {
   DEFAULT_LAYOUT,
@@ -136,7 +142,7 @@ import { watchLedgerFilter, watchMonths } from "../features/dashboard/watchlist"
 import { idleAccountDays } from "../features/dashboard/needsAttention";
 import { ProfileSwitcher } from "../features/profiles/ProfileSwitcher";
 import { MobilePairingPrompt } from "../mobile/MobilePairingPrompt";
-import { lockCurrentProfile, unlockProfile } from "../shared/lib/protection";
+import { lockCurrentProfile, logOut, unlockProfile } from "../shared/lib/protection";
 import { hasObservableUnsavedInput } from "../shared/lib/unsavedInput";
 
 import { paymentDisplayIndex } from "../features/transactions/paymentDiscovery";
@@ -157,7 +163,7 @@ import { SELECT_ALL_CAP } from "../features/transactions/transactionSelection";
 import { ImportInboxDialog } from "../features/imports/ImportInboxDialog";
 import { CommandPalette, ShortcutsDialog } from "./CommandPalette";
 import type { PaletteEntry } from "./paletteSearch";
-import { buildInbox, inboxButtonLabel, type InboxItem } from "../features/imports/importInbox";
+import { buildInbox, inboxButtonLabel, withoutUncategorizedOnly, type InboxItem } from "../features/imports/importInbox";
 import { monthReviewDue } from "../features/transactions/monthReview";
 import { loadPrivacyPrefs, savePrivacyPrefs, startPrivacyMask, type PrivacyPrefs } from "../shared/lib/privacy";
 // Each tab view is its own chunk, loaded only the first time its tab is
@@ -202,6 +208,7 @@ const HelpView = lazyView<typeof import("../HelpView").HelpView>("help");
 import { UpdateBanner } from "../features/updates/UpdateBanner";
 import { SidebarNav } from "./SidebarNav";
 import { useSidebarOverlay } from "./useSidebarOverlay";
+import { sidebarToggleName } from "./phoneLayout";
 import { formatAmount, formatDisplayDate, toLocalIsoDate } from "../shared/lib/format";
 import { useDelayedVisibility } from "../shared/hooks/useDelayedVisibility";
 import { DataLoading } from "./DataLoading";
@@ -665,6 +672,7 @@ function App({
   async function handleSetTray(enabled: boolean) {
     try {
       await invokeProfile("set_tray_enabled", { enabled });
+      if (isPhone()) await invoke("phone_refresh_reminders");
       const settings = await invokeProfile("get_background_settings");
       // Turning the tray off also ends "start at sign-in" — hidden in a tray
       // that isn't there would leave nothing to bring the window back.
@@ -673,7 +681,8 @@ function App({
         settings.autostart_enabled = false;
       }
       setBackgroundSettings(settings);
-      setStatus(enabled ? "Vault Spend will keep running in the tray and remind you about bills." : "Background reminders are off.", "success");
+      const on = isPhone() ? "Vault Spend will remind you about bills." : "Vault Spend will keep running in the tray and remind you about bills.";
+      setStatus(enabled ? on : isPhone() ? "Bill reminders are off." : "Background reminders are off.", "success");
     } catch (e) {
       setStatus(errorMessage(e));
     }
@@ -741,6 +750,15 @@ function App({
     onError: (error) => setStatus(errorMessage(error)),
   });
   const handleLockProfile = manualLock.start;
+  // Logging out works for any profile, and asks first in the same way when something isn't saved.
+  const manualLogOut = useManualProfileLock({
+    generation: getCurrentGeneration,
+    originGeneration: () => captureManualLockGeneration(profiles.find(profile => profile.is_active)?.id,
+      getCurrentGeneration, async () => (await invokeProfile("list_profiles")).find(profile => profile.is_active)?.id),
+    lock: logOut,
+    dirty: hasObservableUnsavedInput,
+    onError: (error) => setStatus(errorMessage(error)),
+  });
 
   const dashboardRead = useFinancialRead<DashboardSnapshot>();
   const loadDashboard = dashboardRead.refresh;
@@ -787,7 +805,6 @@ function App({
   // or someone else's computer) has never set this, so it always appears
   // there; dismissing it either way (including clicking outside the
   // dialog) marks it seen so it never comes back on this machine.
-  const WELCOME_SEEN_STORAGE_KEY = "vaultspend-welcome-seen";
   const [showWelcome, setShowWelcome] = useState(() => {
     try {
       return localStorage.getItem(WELCOME_SEEN_STORAGE_KEY) !== "1";
@@ -831,6 +848,11 @@ function App({
       } catch {
         // storage unavailable — show it every launch, harmless
       }
+      // Someone opening the phone app for the first time has nothing to compare "new" against.
+      if (lastSeen === null && isPhone() && localStorage.getItem(WELCOME_SEEN_STORAGE_KEY) === null) {
+        localStorage.setItem(LAST_SEEN_VERSION_KEY, current);
+        return;
+      }
       if (lastSeen !== current) setWhatsNewVersion(current);
     })();
   }, []);
@@ -854,6 +876,9 @@ function App({
     confirmingBulkFlip,
     undoToast,
     similarToast,
+    categoryUndo,
+    setCategoryUndo,
+    handleUndoCategory,
     bulkTagText,
     setNewTransactionOpen,
     setReviewIds,
@@ -1219,8 +1244,8 @@ function App({
   function askImportAccount(): Promise<number | "new" | null> {
     return new Promise((resolve) => setDialog({ kind: "importAccount", resolve }));
   }
-  function askConfirmInvert(accountName?: string, suggestion?: ImportSignSuggestion): Promise<boolean> {
-    return new Promise((resolve) => setDialog({ kind: "confirmInvert", resolve, accountName, suggestion }));
+  function askConfirmInvert(accountName?: string, suggestion?: ImportSignSuggestion, samples?: [string, string][]): Promise<boolean | null> {
+    return new Promise((resolve) => setDialog({ kind: "confirmInvert", resolve, accountName, suggestion, samples }));
   }
   function askColumnMap(inspection: ColumnInspection, accountName?: string, changing = false): Promise<ColumnMap | null> {
     return new Promise((resolve) => setDialog({ kind: "columnMapping", resolve, inspection, accountName, changing }));
@@ -1746,6 +1771,20 @@ function App({
     refreshAssets,
   ]);
 
+  // A phone's changes land on this computer while the page is open, so read everything again.
+  useEffect(() => {
+    const reload = () => {
+      // No command ran on this computer, so an open illustration has to be told.
+      notifyDataWrite("phone-changes-applied");
+      for (const read of [refresh, refreshBuckets, refreshRecurring, refreshRecurringTotals, refreshHoldings, refreshAssets])
+        read().catch((e) => setStatus(errorMessage(e)));
+    };
+    const stop = Promise.resolve()
+      .then(() => listen("phone-changes-applied", reload))
+      .catch(() => undefined);
+    return () => void stop.then((unlisten) => unlisten?.()).catch(() => undefined);
+  }, [refresh, refreshBuckets, refreshRecurring, refreshRecurringTotals, refreshHoldings, refreshAssets]);
+
   useEffect(() => {
     // the Budget tab browses arbitrary months, independent of Reports'
     // fixed "current month" view — refetch whenever the tab is open or
@@ -1842,6 +1881,7 @@ function App({
   // loaded (null = nothing pending). `inbox`: the fixed list the open dialog
   // works through.
   const [inboxRequest, setInboxRequest] = useState<Set<number> | null>(null);
+  const skipUncategorized = useRef(false);
   const [inbox, setInbox] = useState<InboxItem[] | null>(null);
   // Watched-folder imports (VS-102): the queue of exports waiting for review and Folder activity.
   const folderImports = useFolderImports({ active: dataLoaded });
@@ -1853,7 +1893,11 @@ function App({
     setBusy,
     setStatus,
     refresh: async () => { await refresh(); },
-    onImported: (ids) => setInboxRequest(new Set(ids)),
+    onImported: (ids, leftUncategorized) => {
+      // Having just chosen "leave uncategorized", a phone shouldn't be asked the same thing again.
+      skipUncategorized.current = leftUncategorized && isPhone();
+      setInboxRequest(new Set(ids));
+    },
     onFolderChanged: () => void folderImports.refresh(),
   });
   const inboxCount = useMemo(() => buildInbox({ transactions, flags: anomalyFlags, scopeIds: null }).length, [transactions, anomalyFlags]);
@@ -1862,7 +1906,8 @@ function App({
     const loaded = new Set(transactions.map((t) => t.id));
     if (![...inboxRequest].every((id) => loaded.has(id))) return; // the import hasn't been read back yet
     setInboxRequest(null);
-    const items = buildInbox({ transactions, flags: anomalyFlags, scopeIds: inboxRequest });
+    let items = buildInbox({ transactions, flags: anomalyFlags, scopeIds: inboxRequest });
+    if (skipUncategorized.current) items = withoutUncategorizedOnly(items);
     if (items.length > 0) setInbox(items);
   }, [inboxRequest, transactions, anomalyFlags]);
 
@@ -1963,6 +2008,9 @@ function App({
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [paletteOpen, setNewTransactionOpen]);
 
+  // On the computer's copy a phone leaves out what only the computer can do.
+  const phoneCopy = usePhoneCopy();
+
   // Recent transactions only — the palette filters on every keystroke.
   const paletteEntries = useMemo<PaletteEntry[]>(() => {
     const entries: PaletteEntry[] = [];
@@ -1997,9 +2045,9 @@ function App({
         keywords: t.category ?? undefined,
       });
     }
-    return entries;
+    return phoneCopy ? entries.filter((e) => e.id !== "action:backup") : entries;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orderedNavItems.map((i) => i.id).join(","), privacyPrefs.hidden, inboxCount, accounts, buckets, transactions, profiles]);
+  }, [orderedNavItems.map((i) => i.id).join(","), privacyPrefs.hidden, inboxCount, accounts, buckets, transactions, profiles, phoneCopy]);
 
   function runPaletteEntry(entry: PaletteEntry) {
     setPaletteOpen(false);
@@ -2188,7 +2236,8 @@ function App({
       columnMap,
       columnHeaders: columnMap && columns ? columns.inspection.headers : null,
     }).catch(() => null);
-    const invertAmounts = await askConfirmInvert(account?.name, importSignSuggestion(account, counts));
+    const invertAmounts = await askConfirmInvert(account?.name, importSignSuggestion(account, counts), inspection ? sampleAmounts(inspection, columnMap) : []);
+    if (invertAmounts === null) return; // cancelled: nothing read, nothing saved
 
     await importReview.begin(path, invertAmounts, accountId, columnMap, columns);
   }
@@ -2347,8 +2396,8 @@ function App({
             data-sidebar-expand
             aria-expanded={sidebarExpanded}
             aria-controls="app-sidebar"
-            aria-label={sidebarExpanded ? "Hide names" : "Show names"}
-            title={sidebarExpanded ? "Hide names" : "Show names"}
+            aria-label={sidebarToggleName(sidebarExpanded)}
+            title={sidebarToggleName(sidebarExpanded)}
             onClick={() => setSidebarExpanded((v) => !v)}
           >
             <span aria-hidden="true">☰</span>
@@ -2366,6 +2415,7 @@ function App({
               setSidebarExpanded(false);
             }}
             onLock={profiles.find((p) => p.is_active)?.is_password_protected ? handleLockProfile : undefined}
+            onLogOut={manualLogOut.start}
           />
           <SidebarNav
             items={orderedNavItems}
@@ -2399,7 +2449,9 @@ function App({
       <div className="main" ref={mainScrollRef}>
         <div className={activeTab === "ledger" ? "page page-ledger" : activeTab === "settings" ? "page page-settings" : "page"} role="main">
 
-          <UpdateBanner />
+          {!isPhone() && <UpdateBanner />}
+          {isPhone() && <ViewOnlyNotice />}
+          {isPhone() && <AutoSync />}
           {/* Body level, like the dialogs: `position: fixed` inside `.page` is laid out
           against the whole page under the Transparent style's backdrop-filter. */}
           {createPortal(
@@ -2427,6 +2479,14 @@ function App({
                   kind="info"
                   action={{ label: "Undo", onClick: handleUndoDismissTransferCandidates }}
                   onDismiss={() => setDismissUndoToast(null)}
+                />
+              )}
+              {categoryUndo && (
+                <StatusBanner
+                  text={categoryUndo.text}
+                  kind="info"
+                  action={{ label: "Undo", onClick: handleUndoCategory }}
+                  onDismiss={() => setCategoryUndo(null)}
                 />
               )}
               {similarToast && (
@@ -3335,6 +3395,11 @@ function App({
             <ConfirmInvertDialog
               accountName={dialog.accountName}
               suggestion={dialog.suggestion}
+              samples={dialog.samples}
+              onAbort={() => {
+                dialog.resolve(null);
+                setDialog(null);
+              }}
               onCancel={() => {
                 dialog.resolve(false);
                 setDialog(null);
@@ -3398,6 +3463,15 @@ function App({
             />
           )}
           {paletteOpen && <CommandPalette entries={paletteEntries} onRun={runPaletteEntry} onClose={() => setPaletteOpen(false)} />}
+          {manualLogOut.needsConfirmation && (
+            <ModalShell title="Log out?" onCancel={manualLogOut.cancel}>
+              <p className="modal-message">Logging out now will discard anything you haven't saved.</p>
+              <div className="modal-actions">
+                <button type="button" className="modal-secondary" autoFocus onClick={manualLogOut.cancel}>Keep editing</button>
+                <button type="button" onClick={() => void manualLogOut.confirm()}>Discard and log out</button>
+              </div>
+            </ModalShell>
+          )}
           {manualLock.needsConfirmation && (
             <ModalShell title="Lock this profile?" onCancel={manualLock.cancel}>
               <p className="modal-message">Locking now will discard anything you haven't saved.</p>

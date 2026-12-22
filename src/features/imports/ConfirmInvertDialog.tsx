@@ -9,11 +9,17 @@ export function ConfirmInvertDialog({
   onConfirm,
   accountName,
   suggestion,
+  onAbort,
+  samples = [],
 }: {
   onCancel: () => void;
   onConfirm: () => void;
   accountName?: string;
   suggestion?: ImportSignSuggestion;
+  /** Leaves the import altogether. */
+  onAbort?: () => void;
+  /** A few rows of the file as [description, amount], to judge the signs by. */
+  samples?: [string, string][];
 }) {
   const flip = suggestion?.flip ?? null;
   const hint =
@@ -24,7 +30,7 @@ export function ConfirmInvertDialog({
         : null;
   const keepIsPrimary = flip !== true;
   return (
-    <ModalShell title="Which way do the amounts go?" onCancel={onCancel}>
+    <ModalShell title="Which way do the amounts go?" onCancel={onAbort ?? onCancel}>
       <p className="modal-message">
         Does this file show charges as positive amounts, like a credit card
         statement (with payments shown as negative)?
@@ -39,7 +45,21 @@ export function ConfirmInvertDialog({
           {hint}
         </p>
       )}
+      {samples.length > 0 && (
+        <ul className="import-sign-samples" aria-label="Rows from your file">
+          {samples.map(([description, amount], i) => (
+            <li key={i}>
+              <span>{description}</span> <span>{amount}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="modal-actions">
+        {onAbort && (
+          <button type="button" className="modal-secondary" onClick={onAbort}>
+            Cancel import
+          </button>
+        )}
         <button type="button" className={keepIsPrimary ? undefined : "modal-secondary"} onClick={onCancel} autoFocus={keepIsPrimary}>
           Keep as-is
         </button>

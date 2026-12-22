@@ -139,7 +139,7 @@ impl Store {
             }]));
         }
 
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.write_scope()?;
         let current: i64 = tx
             .query_row("SELECT revision FROM comparison_setup WHERE id = 1", [], |r| r.get(0))
             .optional()?

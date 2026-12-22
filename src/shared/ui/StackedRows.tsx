@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { formatAmount } from "../lib/format";
+import { isPhone } from "../lib/isPhone";
 import { CATEGORY_COLORS } from "./categoryPalette";
 import "./ChartPieces.css";
 import { useChartDetails, type ChartDetail } from "./useChartDetails";
@@ -60,6 +61,17 @@ export function StackedRows({
   // Empty only when there is truly nothing: a month of refunds alone still shows its row and total.
   if (rows.every((r) => !r.tick && r.segments.every((s) => s.amount === 0))) return <p className="empty-state">{emptyText}</p>;
   const hasTick = rows.some((r) => r.tick !== undefined);
+  // A finger cannot pick a sliver out of a bar, so on a phone the whole row's figures open together.
+  const phone = isPhone();
+  const rowDetail = (r: StackedRow) => ({
+    title: r.label,
+    entries: [
+      ...r.segments.filter((s) => s.amount !== 0).map((s) => ({ label: s.category, amount: s.amount })),
+      ...(r.tick !== undefined ? [{ label: tickLabel, amount: r.tick }] : []),
+    ],
+    total: sum(r.segments.map((s) => s.amount)),
+    totalLabel: "Total spending",
+  });
   const rowTotal = (r: StackedRow) => sum(r.segments.map((s) => s.amount));
   const segmentDetail = (r: StackedRow, s: { category: string; amount: number }): ChartDetail => ({
     title: `${r.label} · ${s.category}`,
@@ -133,10 +145,10 @@ export function StackedRows({
               ...drawn[ri].map((s, si) => ({
                 key: `${ri}-${si}`, className: "stacked-rows-seg",
                 style: { width: pct(s.amount, scale), background: color(s.category) },
-                detail: segmentDetail(r, s),
+                detail: phone ? rowDetail(r) : segmentDetail(r, s),
               })),
               ...(r.tick !== undefined ? [{ key: `${ri}-tick`, className: "stacked-rows-tick",
-                detail: tickDetail(r),
+                detail: phone ? rowDetail(r) : tickDetail(r),
                 style: { left: pct(r.tick, scale), background: "var(--text)" },
               }] : []),
             ]} />

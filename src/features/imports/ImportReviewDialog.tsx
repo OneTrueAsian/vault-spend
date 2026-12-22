@@ -1,3 +1,4 @@
+import { isPhone } from "../../shared/lib/isPhone";
 import { useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import "../transactions/Transactions.css";
 import { ImportCategoryReconcile, type CategoryChoice } from "../../shared/ui/ImportCategoryReconcile";
@@ -126,7 +127,7 @@ function ImportReviewContent({
         <p id="import-remaining-choices" className="import-remaining-choices" aria-live="polite" data-import-remaining={remaining}>
           {remaining > 0 ? `${count(remaining, "row still needs", "rows still need")} a category` : ""}
         </p>
-        {remaining > 0 && (
+        {remaining > 0 && !(isPhone() && tabState.selected === "needs") && (
           <button type="button" className="modal-secondary" onClick={reviewCategories} disabled={busy} data-import-review-categories>
             Review categories
           </button>

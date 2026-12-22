@@ -1,6 +1,8 @@
 //! Commands: recurring bills and income, their matches and suggestions.
 
+use super::phone_record::{self as phone, on};
 use super::*;
+use budget_core::store::sync::{PlanAction, PlanOp, PlanRole};
 
 #[derive(Serialize)]
 pub struct RecurringDto {
@@ -52,6 +54,19 @@ pub fn create_recurring(
     let state = state.lock()?;
     let amount = parse_amount(&amount)?;
     let anchor_date = parse_date(&anchor_date)?;
+    let mut change = PlanAction::new(PlanOp::BillCreate)
+        .set("merchant", &merchant)
+        .maybe("category", category.as_deref())
+        .set("amount", amount)
+        .set("cadence", &cadence)
+        .set("anchor", anchor_date);
+    if let Some(account) = account_id {
+        change = change.with(PlanRole::Account, account);
+    }
+    if let Some(id) = phone::plan(&state, change)? {
+        refresh_open_reminders(&state.store, &paths, &device);
+        return Ok(id);
+    }
     let result = state
         .store
         .create_recurring(&merchant, category.as_deref(), amount, &cadence, anchor_date, account_id)
@@ -92,6 +107,10 @@ pub fn delete_recurring(
     device: tauri::State<crate::device_settings::DeviceSettingsStore>,
 ) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::plan(&state, on(PlanOp::BillDelete, PlanRole::Bill, id))?.is_some() {
+        refresh_open_reminders(&state.store, &paths, &device);
+        return Ok(());
+    }
     state.store.delete_recurring(id).map_err(|e| e.to_string())?;
     refresh_open_reminders(&state.store, &paths, &device);
     Ok(())
@@ -106,6 +125,10 @@ pub fn set_recurring_status(
     device: tauri::State<crate::device_settings::DeviceSettingsStore>,
 ) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::plan(&state, on(PlanOp::BillStatus, PlanRole::Bill, id).set("status", &status))?.is_some() {
+        refresh_open_reminders(&state.store, &paths, &device);
+        return Ok(());
+    }
     state.store.set_recurring_status(id, &status).map_err(|e| e.to_string())?;
     refresh_open_reminders(&state.store, &paths, &device);
     Ok(())
@@ -180,6 +203,19 @@ pub fn update_recurring(
     let state = state.lock()?;
     let amount = parse_amount(&amount)?;
     let anchor_date = parse_date(&anchor_date)?;
+    let mut change = on(PlanOp::BillUpdate, PlanRole::Bill, id)
+        .set("merchant", &merchant)
+        .maybe("category", category.as_deref())
+        .set("amount", amount)
+        .set("cadence", &cadence)
+        .set("anchor", anchor_date);
+    if let Some(account) = account_id {
+        change = change.with(PlanRole::Account, account);
+    }
+    if phone::plan(&state, change)?.is_some() {
+        refresh_open_reminders(&state.store, &paths, &device);
+        return Ok(());
+    }
     state
         .store
         .update_recurring(id, &merchant, category.as_deref(), amount, &cadence, anchor_date, account_id)
@@ -197,6 +233,14 @@ pub fn set_recurring_member(
     device: tauri::State<crate::device_settings::DeviceSettingsStore>,
 ) -> Result<(), String> {
     let state = state.lock()?;
+    let mut change = on(PlanOp::BillMember, PlanRole::Bill, id);
+    if let Some(member) = member_id {
+        change = change.with(PlanRole::Member, member);
+    }
+    if phone::plan(&state, change)?.is_some() {
+        refresh_open_reminders(&state.store, &paths, &device);
+        return Ok(());
+    }
     state.store.set_recurring_member(id, member_id).map_err(|e| e.to_string())?;
     refresh_open_reminders(&state.store, &paths, &device);
     Ok(())
@@ -224,6 +268,17 @@ pub fn list_recurring_candidates(state: tauri::State<AppStateHandle>) -> Result<
 pub fn dismiss_recurring_candidate(merchant: String, amount: String, cadence: String, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
     let amount = parse_amount(&amount)?;
+    if phone::plan(
+        &state,
+        PlanAction::new(PlanOp::BillDismissCandidate)
+            .set("merchant", &merchant)
+            .set("amount", amount)
+            .set("cadence", &cadence),
+    )?
+    .is_some()
+    {
+        return Ok(());
+    }
     state
         .store
         .dismiss_recurring_candidate(&merchant, amount, &cadence)
@@ -233,6 +288,9 @@ pub fn dismiss_recurring_candidate(merchant: String, amount: String, cadence: St
 #[tauri::command]
 pub fn dismiss_recurring_price_change(id: i64, from: String, to: String, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::plan(&state, on(PlanOp::BillDismissPrice, PlanRole::Bill, id).set("from", &from).set("to", &to))?.is_some() {
+        return Ok(());
+    }
     state
         .store
         .dismiss_recurring_price_change(id, parse_amount(&from)?, parse_amount(&to)?)

@@ -1,6 +1,7 @@
 import type * as React from "react";
 import type { ReactNode } from "react";
 import type { ImportReview } from "../imports/useImportReview";
+import { isPhone } from "../../shared/lib/isPhone";
 import type { WidgetId } from "../../shared/lib/dashboardLayout";
 import { PinToDashboardButton } from "../../shared/ui/PinToDashboardButton";
 
@@ -29,6 +30,14 @@ interface TransactionsPageActionsProps {
   folderActivity?: { pendingCount: number; onOpen: () => void } | null;
   layoutWidgets: WidgetId[];
   onPinWidget: (id: WidgetId) => void;
+}
+
+/** The menu opens leftwards from its button. On a phone the button can wrap to the left edge, where that
+ * would put the menu off the screen, so it opens rightwards there. */
+export function keepOnScreen(panel: HTMLDivElement | null) {
+  const button = panel?.parentElement;
+  if (!panel || !button || !isPhone() || button.getBoundingClientRect().right - panel.offsetWidth >= 8) return;
+  Object.assign(panel.style, { left: "0", right: "auto", transformOrigin: "top left" });
 }
 
 /** The Transactions page's own buttons, beside its title: Import, Folder activity (once folder imports are set up), Add, Manage categories, and the ⋯ menu. Import and Add each ask
@@ -108,7 +117,7 @@ export function TransactionsPageActions({
           {narrow ? "More" : "⋯"}
         </button>
         {moreMenuShouldRender && (
-          <div className={moreMenuClosing ? "more-menu-panel more-menu-panel-closing" : "more-menu-panel"}>
+          <div ref={keepOnScreen} className={moreMenuClosing ? "more-menu-panel more-menu-panel-closing" : "more-menu-panel"}>
             {narrow && (
               <>
                 <button
@@ -169,17 +178,19 @@ export function TransactionsPageActions({
             >
               Categorize uncategorized
             </button>
-            <div className="more-menu-divider"></div>
-            <button
-              type="button"
-              className="more-menu-item"
-              onClick={() => {
-                setMoreMenuOpen(false);
-                handleExportTransactionsCsv();
-              }}
-            >
-              Export CSV
-            </button>
+            {!isPhone() && <>
+              <div className="more-menu-divider"></div>
+              <button
+                type="button"
+                className="more-menu-item"
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  handleExportTransactionsCsv();
+                }}
+              >
+                Export CSV
+              </button>
+            </>}
             <div className="more-menu-divider"></div>
             <button
               type="button"

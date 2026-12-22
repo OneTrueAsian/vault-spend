@@ -1,4 +1,5 @@
 import { RowMenu } from "../../shared/ui/RowMenu";
+import { SignToggle } from "../../shared/ui/SignToggle";
 import "./AccountsCards.css";
 import { useState } from "react";
 import type { Account, AccountContributionDelta, Asset, FamilyMember, NetWorthPoint } from "../../shared/lib/types";
@@ -16,6 +17,7 @@ import { HelpLink } from "../../shared/ui/HelpLink";
 import type { Tab } from "../../shared/native/appTypes";
 import { hiddenAccountCount } from "../../shared/lib/hiddenAccounts";
 import { STALE_ACCOUNT_DAYS } from "../dashboard/needsAttention";
+import { isPhone } from "../../shared/lib/isPhone";
 
 /** Lets a user override the type-guessed icon (`icons/accountIcons.tsx`)
  * with an explicit choice — floats below the type badge that opens it
@@ -54,9 +56,10 @@ function AccountIconPicker({
  * "balance". */
 type EditingBalance = { id: number; value: string; mode: "balance" | "limit" };
 
-/** The account types Account details can reconcile against a statement (AccountDetailView). */
+/** The account types Account details can reconcile against a statement (AccountDetailView). That is done
+ * on the computer, so a phone offers none. */
 function canReconcile(accountType: string): boolean {
-  return accountType === "checking" || accountType === "savings";
+  return !isPhone() && (accountType === "checking" || accountType === "savings");
 }
 
 /** Every stat on this page that can be clicked open to show what makes it
@@ -194,6 +197,7 @@ function AccountCard({
               autoFocus
               className="amount-edit-input"
               value={editing.value}
+              inputMode="decimal"
               onChange={(e) => setEditing({ id: a.id, value: e.target.value, mode: "balance" })}
               onBlur={() => commitEdit(a.id, editing.value)}
               onKeyDown={(e) => {
@@ -201,6 +205,7 @@ function AccountCard({
                 if (e.key === "Escape") setEditing(null);
               }}
             />
+            <SignToggle value={editing.value} onChange={(value) => setEditing({ id: a.id, value, mode: "balance" })} />
             <span className="field-hint">
               {isLiability
                 ? "Sets what's owed to exactly this amount — new transactions still change it from here."
@@ -230,6 +235,7 @@ function AccountCard({
               autoFocus
               className="amount-edit-input"
               value={editing.value}
+              inputMode="decimal"
               onChange={(e) => setEditing({ id: a.id, value: e.target.value, mode: "limit" })}
               onBlur={() => commitEdit(a.id, editing.value)}
               onKeyDown={(e) => {

@@ -111,6 +111,7 @@ impl Store {
     /// Refused, with nothing changed, if any row is one side of a linked transfer or an applied debt
     /// payment. Deleted and unknown ids are skipped. All or nothing.
     pub fn flip_transaction_signs(&self, ids: &[i64]) -> Result<FlipSignsSummary, FlipSignsError> {
+        let sql_tx = self.write_scope()?;
         let ids: BTreeSet<i64> = ids.iter().copied().collect();
         let mut rows = Vec::new(); // (id, account_id, date, description, amount, principal)
         for id in &ids {
@@ -155,7 +156,6 @@ impl Store {
             return Err(FlipSignsError::Linked { transfers, debt_payments });
         }
 
-        let sql_tx = self.conn.unchecked_transaction()?;
         // Per account: (date, how much this row's flip moves the account's balance).
         let mut balance_moves: BTreeMap<i64, Vec<(String, Decimal)>> = BTreeMap::new();
         for (id, account_id, date, description, amount, principal) in &rows {

@@ -21,7 +21,7 @@ use super::historical_move;
 use super::{Store, fingerprint, normalize_description};
 use crate::models::Transaction;
 use chrono::NaiveDate;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{OptionalExtension, params};
 use rust_decimal::Decimal;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -384,33 +384,6 @@ struct Plan {
     anchors: Vec<AnchorPlan>,
     corrected_count: usize,
     holdings_before: std::collections::HashMap<i64, Decimal>,
-}
-
-/// An RAII write transaction that begins `IMMEDIATE`: the write lock is taken before anything is read, so a
-/// second connection cannot change the data between validation and the writes.
-struct WriteTx<'a> {
-    conn: &'a Connection,
-    open: bool,
-}
-
-impl<'a> WriteTx<'a> {
-    fn begin(conn: &'a Connection) -> rusqlite::Result<Self> {
-        conn.execute_batch("BEGIN IMMEDIATE")?;
-        Ok(WriteTx { conn, open: true })
-    }
-    fn commit(mut self) -> rusqlite::Result<()> {
-        self.conn.execute_batch("COMMIT")?;
-        self.open = false;
-        Ok(())
-    }
-}
-
-impl Drop for WriteTx<'_> {
-    fn drop(&mut self) {
-        if self.open {
-            let _ = self.conn.execute_batch("ROLLBACK");
-        }
-    }
 }
 
 /// "Oct 1, 2026", the way a person reads a date; anything that is not a stored date is left as it is.

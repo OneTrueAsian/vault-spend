@@ -1,0 +1,23 @@
+.sync-change + .sync-change {
+  border-top: 1px solid var(--border);
+  margin-top: 16px;
+  padding-top: 16px;
+}
+.sync-values {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.sync-values th,
+.sync-values td {
+  text-align: left;
+  vertical-align: top;
+  padding: 6px 8px 6px 0;
+  overflow-wrap: anywhere;
+}
+.sync-change .settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}

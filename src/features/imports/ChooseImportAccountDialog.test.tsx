@@ -92,3 +92,17 @@ describe("ChooseImportAccountDialog", () => {
     expect(onChoose).not.toHaveBeenCalled();
   });
 });
+
+describe("ChooseImportAccountDialog with one account", () => {
+  it("has it chosen already, since there is nothing else to pick", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const onChoose = vi.fn();
+    act(() => root.render(<ChooseImportAccountDialog accounts={[{ id: 7, name: "Checking" }] as Account[]} onCancel={vi.fn()} onChoose={onChoose} onNewAccount={vi.fn()} />));
+    act(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Continue")!.click());
+    expect(onChoose).toHaveBeenCalledWith(7);
+    act(() => root.unmount());
+    host.remove();
+  });
+});

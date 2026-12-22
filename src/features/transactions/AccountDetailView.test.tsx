@@ -558,3 +558,21 @@ describe("AccountDetailView history chart title", () => {
     expect(chartCaption()).toBe("Amount owed over time");
   });
 });
+
+describe("AccountDetailView history on a phone", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("says the chart starts at the first change, not a year ago", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
+    answer({
+      account_balance_history: [
+        { date: "2026-01-31", balance: "0" },
+        { date: "2026-11-30", balance: "0" },
+        { date: "2026-12-21", balance: "50" },
+      ],
+    });
+    await showAccount(account);
+    expect(host.textContent).toContain("since Nov 30");
+    expect(host.textContent).not.toContain("over the last year");
+  });
+});

@@ -1,3 +1,4 @@
+import { isPhone } from "../../shared/lib/isPhone";
 import "./CashFlowCharts.css";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Account, BillAwareForecast, CashFlow, CategoryAmount, DebtPayoffPlan, YoyCashFlow } from "../../shared/lib/types";
@@ -410,7 +411,7 @@ export function CashFlowView({
             <>
             <LineChart
               // Only about 8 of the 30-366 daily points are labelled (see forecastChartPoints).
-              points={forecastChartPoints(forecastData.points)}
+              points={forecastChartPoints(forecastData.points, isPhone() ? 4 : 8)}
               height={200}
               caption="Projected balance by day"
             />

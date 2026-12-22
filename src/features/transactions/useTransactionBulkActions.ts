@@ -1,4 +1,6 @@
+import { isPhone } from "../../shared/lib/isPhone";
 import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { useAutoCancelDelete } from "../../shared/hooks/useAutoCancelDelete";
 import { errorMessage } from "../../shared/lib/errorMessage";
 import { distinctMerchants, similarOfferText } from "./similarRules";
@@ -47,6 +49,28 @@ export function useTransactionBulkActions({ data, list, onStatus: setStatus, onB
     return () => clearTimeout(timer);
   }, [similarToast]);
 
+  // A phone's list is easy to mis-tap, so replacing a category can be taken back.
+  const [categoryUndo, setCategoryUndo] = useState<{ text: string; id: number; previous: string; source: string | null; confidence: number | null } | null>(null);
+
+  useEffect(() => {
+    if (!categoryUndo) return;
+    const timer = setTimeout(() => setCategoryUndo(null), 10000);
+    return () => clearTimeout(timer);
+  }, [categoryUndo]);
+
+  async function handleUndoCategory() {
+    if (!categoryUndo) return;
+    const { id, previous, source, confidence } = categoryUndo;
+    setCategoryUndo(null);
+    setSimilarToast(null);
+    try {
+      await callTransaction("correct_category", { id, category: previous, source, confidence });
+      await refreshRows([id]);
+    } catch (e) {
+      setStatus(errorMessage(e));
+    }
+  }
+
   async function handleCategoryChange(id: number, value: string) {
     if (value === "__new__") {
       const custom = await askNewCategory();
@@ -54,7 +78,8 @@ export function useTransactionBulkActions({ data, list, onStatus: setStatus, onB
       value = custom;
     }
 
-    const description = transactions.find((t) => t.id === id)?.description.trim();
+    const before = transactions.find((t) => t.id === id);
+    const description = before?.description.trim();
 
     // optimistic update so the dropdown doesn't snap back while the call is in flight
     setTransactions((prev) =>
@@ -63,6 +88,9 @@ export function useTransactionBulkActions({ data, list, onStatus: setStatus, onB
     try {
       await callTransaction("correct_category", { id, category: value });
       await refreshRows([id]);
+      if (isPhone() && before?.category && before.category !== value) {
+        setCategoryUndo({ text: `Category changed to ${value}.`, id, previous: before.category, source: before.category_source, confidence: before.confidence });
+      }
       if (description) void offerToApplyToSimilar([description], value);
     } catch (e) {
       setStatus(errorMessage(e));
@@ -147,7 +175,8 @@ export function useTransactionBulkActions({ data, list, onStatus: setStatus, onB
         setStatus(`Categorized ${ids.length} transaction${ids.length === 1 ? "" : "s"} — review below and fix any mistakes.`, "success");
       } else {
         setReviewIds(null);
-        setStatus("Nothing new to categorize.", "info");
+        const sends = isPhone() && (await invoke<boolean>("phone_records_changes").catch(() => false));
+        setStatus(sends ? "Your computer will categorize these when you sync." : "Nothing new to categorize.", "info");
       }
     } catch (e) {
       setStatus(errorMessage(e));
@@ -275,6 +304,9 @@ export function useTransactionBulkActions({ data, list, onStatus: setStatus, onB
     confirmingBulkFlip,
     undoToast,
     similarToast,
+    categoryUndo,
+    setCategoryUndo,
+    handleUndoCategory,
     bulkTagText,
     setNewTransactionOpen,
     setReviewIds,

@@ -725,12 +725,26 @@ impl Store {
         let name = self.account_name_for_log(effect.account_id);
         let held = Self::held_back_reasons(&effect);
         if !held.is_empty() {
+            // The person may agree to leave an unknown saved balance alone, never a damaged one.
+            let accepted =
+                effect.plan.verdict == Verdict::NeedsConfirmation && self.accepted_balance_reviews.borrow().contains(&effect.account_id);
+            if self.strict_saved_balance_effects.get() && !accepted {
+                *self.saved_balance_review.borrow_mut() = Some(super::sync::SavedBalanceReview {
+                    account_id: super::sync::SyncRowId::new(effect.account_id).map_err(|_| rusqlite::Error::InvalidQuery)?,
+                    integrity: effect.plan.verdict == Verdict::Integrity,
+                    reasons: effect.plan.reasons.clone(),
+                });
+                return Err(rusqlite::Error::InvalidQuery);
+            }
             self.log_activity(&format!(
                 "{name}: {} transaction(s) changed without changing a saved balance — {}",
                 effect.row_count,
                 held.join("; ")
             ));
-        } else if self.atomically(|| self.write_saved_balance_effect(&effect)).is_err() {
+        } else if let Err(error) = self.atomically(|| self.write_saved_balance_effect(&effect)) {
+            if self.strict_saved_balance_effects.get() {
+                return Err(error);
+            }
             self.log_activity(&format!(
                 "{name}: {} transaction(s) changed but the saved balance record could not be updated",
                 effect.row_count
@@ -766,6 +780,16 @@ impl Store {
         let Some((account_id, old_date, old_quantity)) = self.live_row_footprint(id)? else {
             return change();
         };
+        // Phone sync must stop rather than leave a saved balance behind, so it applies each half through the
+        // strict path: the old revision leaves before the edit and the new one arrives after it.
+        if self.strict_saved_balance_effects.get() {
+            let leaving = self.plan_rows_against_saved_balances(account_id, &[id], false)?;
+            self.apply_saved_balance_effect(leaving)?;
+            let result = change()?;
+            let arriving = self.plan_rows_against_saved_balances(account_id, &[id], true)?;
+            self.apply_saved_balance_effect(arriving)?;
+            return Ok(result);
+        }
         let leaving = self.plan_rows_against_saved_balances(account_id, &[id], false)?;
         let result = change()?;
         let Some((_, new_date, new_quantity)) = self.live_row_footprint(id)? else {

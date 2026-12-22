@@ -1,3 +1,4 @@
+import { isPhone } from "../shared/lib/isPhone";
 import { NavIcon } from "../shared/ui/icons";
 import { NAV_GROUP_LABELS, NAV_GROUP_ORDER, NAV_ITEMS, PINNED_NAV_ITEMS, type Tab } from "../shared/native/appTypes";
 
@@ -21,6 +22,8 @@ interface SidebarNavProps {
  * carries its name as `aria-label` (and its id as `data-tab`), because in a narrow window the visible
  * name is hidden and only the icon shows; the name then appears on hover and focus. */
 export function SidebarNav({ items, activeTab, iconOnly = false, dragNavTab, onSelect, onDragStartItem, onDragEndItem, onDropItem, onMoveItem }: SidebarNavProps) {
+  const phone = isPhone();
+  const canDrag = !phone;
   return (
     <>
       {NAV_GROUP_ORDER.map((group) => (
@@ -33,7 +36,7 @@ export function SidebarNav({ items, activeTab, iconOnly = false, dragNavTab, onS
                 <button
                   key={item.id}
                   type="button"
-                  draggable
+                  draggable={canDrag}
                   data-tab={item.id}
                   aria-label={item.label}
                   className={
@@ -54,8 +57,12 @@ export function SidebarNav({ items, activeTab, iconOnly = false, dragNavTab, onS
                     }
                   }}
                   aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-                  title={iconOnly ? undefined : "Drag to reorder, or focus and press Alt+↑/↓"}
+                  title={iconOnly || !canDrag ? undefined : "Drag to reorder, or focus and press Alt+↑/↓"}
                   onDragStart={(e) => {
+                    if (!canDrag) {
+                      e.preventDefault();
+                      return;
+                    }
                     // Native drag-and-drop requires a payload via setData or
                     // the browser treats the drag as invalid and shows
                     // "not-allowed" over every drop target, regardless of

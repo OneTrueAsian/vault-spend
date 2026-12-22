@@ -44,9 +44,14 @@ impl CertificateBundle {
         Ok(Sha256::digest(der).iter().map(|n| format!("{n:02X}")).collect::<Vec<_>>().join(":"))
     }
     pub fn tls_config(&self) -> Result<Arc<rustls::ServerConfig>, String> {
-        let certificates = rustls::pki_types::CertificateDer::pem_slice_iter(self.leaf_pem.as_bytes())
+        let mut certificates = rustls::pki_types::CertificateDer::pem_slice_iter(self.leaf_pem.as_bytes())
             .collect::<Result<Vec<_>, _>>()
             .map_err(|_| INVALID)?;
+        // The public root follows the server certificate, so the phone app can match it to the fingerprint it paired with.
+        certificates.push(pem_der(&self.root_pem)?.into());
+        self.tls_config_with(certificates)
+    }
+    fn tls_config_with(&self, certificates: Vec<rustls::pki_types::CertificateDer<'static>>) -> Result<Arc<rustls::ServerConfig>, String> {
         let key = rustls::pki_types::PrivateKeyDer::from_pem_slice(self.leaf_key.as_bytes()).map_err(|_| INVALID)?;
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let mut config = rustls::ServerConfig::builder_with_provider(provider)
@@ -57,6 +62,11 @@ impl CertificateBundle {
             .map_err(|_| INVALID)?;
         config.alpn_protocols = vec![b"http/1.1".to_vec()];
         Ok(Arc::new(config))
+    }
+    /// Test seed: what a computer from before the phone app sends (no root).
+    #[cfg(test)]
+    pub fn server_certificate_only_tls_config(&self) -> Result<Arc<rustls::ServerConfig>, String> {
+        self.tls_config_with(vec![pem_der(&self.leaf_pem)?.into()])
     }
     /// True for a root saved before roots were limited to this computer (no name-constraints extension).
     pub fn needs_trust_upgrade(&self) -> bool {

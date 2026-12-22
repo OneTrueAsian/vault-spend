@@ -120,3 +120,21 @@ describe("biggestOneOff", () => {
     expect(big?.description).toBe("Old gym");
   });
 });
+
+describe("spending with no category", () => {
+  it("is totalled apart, so the card can say it is not in the figures above", () => {
+    const result = spendingSoFar({
+      spendingThisMonth: [],
+      today: new Date(2026, 11, 21),
+      transactions: [
+        txn({ id: 1, date: "2026-12-06", amount: "-15.49", category: null }),
+        txn({ id: 2, date: "2026-12-10", amount: "-13.75", category: null }),
+        txn({ id: 3, date: "2026-12-08", amount: "2450.00", category: null }),
+        txn({ id: 4, date: "2026-12-09", amount: "-99.00", category: null, transfer_counterpart_id: 9 }),
+        txn({ id: 5, date: "2026-11-09", amount: "-99.00", category: null }),
+        txn({ id: 6, date: "2026-12-11", amount: "-99.00", category: null, split_count: 2 }),
+      ],
+    });
+    expect(result.uncategorized).toBeCloseTo(29.24);
+  });
+});

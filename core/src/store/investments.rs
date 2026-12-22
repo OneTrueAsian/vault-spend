@@ -128,7 +128,7 @@ impl Store {
         if rows.is_empty() || rows.len() > crate::holding_import::MAX_ROWS {
             return Err("Select between 1 and 5,000 valid holdings.".into());
         }
-        let tx = self.conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        let tx = self.write_scope().map_err(|e| e.to_string())?;
         let account = self
             .list_accounts(today)
             .map_err(|e| e.to_string())?
@@ -539,7 +539,7 @@ impl Store {
         today: NaiveDate,
     ) -> Result<(), PlanError> {
         // Dropped without `commit`, the transaction rolls back whatever was written.
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = self.write_scope()?;
         self.set_investment_plan(account_id, plan, today)?;
         if let Some(pct) = inflation {
             self.set_inflation_pct(pct)?;

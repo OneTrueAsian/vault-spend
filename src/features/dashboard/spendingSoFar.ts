@@ -37,6 +37,13 @@ export function spendingSoFar({ spendingThisMonth, transactions, today }: { spen
     before.set(t.category!, (before.get(t.category!) ?? 0) - parseFloat(t.amount));
   }
 
+  // Money out with no category is not in any row above, though Reports counts it.
+  const thisFrom = isoDate(year, month, 1);
+  const thisTo = isoDate(year, month, day);
+  const uncategorized = transactions
+    .filter((t) => t.date >= thisFrom && t.date <= thisTo && parseFloat(t.amount) < 0 && t.category === null && t.transfer_counterpart_id === null && t.split_count === 0)
+    .reduce((sum, t) => sum - parseFloat(t.amount), 0);
+
   const rows: SpendingRow[] = spendingThisMonth
     .map((c) => ({ key: c.category, label: c.category, amount: parseFloat(c.amount), previous: before.get(c.category) ?? 0 }))
     .filter((r) => r.amount > 0)
@@ -47,6 +54,7 @@ export function spendingSoFar({ spendingThisMonth, transactions, today }: { spen
     subtitle: `${shortMonth(year, month)} 1\u2013${day}, largest first. The change is against ${shortMonth(previousYear, previousMonth)} 1\u2013${previousEndDay}.`,
     rows,
     total: rows.reduce((sum, r) => sum + r.amount, 0),
+    uncategorized,
   };
 }
 

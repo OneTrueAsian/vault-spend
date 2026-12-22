@@ -9,6 +9,8 @@ import { ModalShell } from "../../shared/ui/Modal";
 import { MenuSelect } from "../../shared/ui/MenuSelect";
 import { errorMessage } from "../../shared/lib/errorMessage";
 import { getCurrentGeneration } from "../../shared/lib/profileUiState";
+import { isPhone } from "../../shared/lib/isPhone";
+import { open } from "../../shared/native/nativeDialog";
 import { HOLDING_FIELDS, HOLDING_SAMPLE, addHoldingValues, formatHoldingAmount as formatAmount, holdingCount, mappingFromDraft, suggestHoldingMapping, type HoldingPreview, type HoldingSource, type ImportDirectory } from "./holdingImport";
 
 export function HoldingImportDialog({ accounts, onClose, onSaved }: { accounts: Account[]; onClose: () => void; onSaved: (count: number, account: string) => Promise<void> }) {
@@ -117,6 +119,15 @@ export function HoldingImportDialog({ accounts, onClose, onSaved }: { accounts: 
     });
   }
 
+  // A phone has its own file picker, and no folders worth browsing by hand.
+  const phone = isPhone();
+  async function pickFile() {
+    await run(async () => {
+      const picked = await open({ multiple: false, filters: [{ name: "CSV", extensions: ["csv"] }] });
+      if (typeof picked === "string" && mounted.current) { setPath(picked); setFormat("csv"); }
+    });
+  }
+
   const chosen = preview?.rows.filter(row => selected.has(row.row_number)) ?? [];
   const total = addHoldingValues(chosen.map(row => row.value ?? "0"));
   const after = addHoldingValues([preview?.holdings_value ?? "0", total]);
@@ -142,7 +153,10 @@ export function HoldingImportDialog({ accounts, onClose, onSaved }: { accounts: 
       {step === "source" && <>
         <p className="modal-message">Add the positions you own today. Existing holdings stay unchanged. Use CSV or paste rows with headings from a spreadsheet.</p>
         <div className="holding-import-source-actions"><button type="button" className="modal-secondary" disabled={busy} aria-pressed={inputMode === "file"} onClick={() => setInputMode("file")}>CSV file</button><button type="button" className="modal-secondary" disabled={busy} aria-pressed={inputMode === "paste"} onClick={() => { setInputMode("paste"); setBrowsing(false); }}>Paste rows</button><button type="button" className="modal-secondary" disabled={busy} onClick={() => void run(async () => { await navigator.clipboard.writeText(HOLDING_SAMPLE); setMessage("Sample CSV copied. Replace the examples with your own holdings."); })}>Copy sample CSV</button></div>
-        {inputMode === "file" ? <div ref={dropArea} className={`holding-import-drop${dropOver ? " is-over" : ""}`}>
+        {inputMode === "file" ? phone ? <div className="holding-import-drop">
+          {path && <p className="field-hint">Chosen file: {path.split("/").pop()}</p>}
+          <button type="button" className="modal-secondary" disabled={busy} onClick={() => void pickFile()}>Choose a CSV file</button>
+        </div> : <div ref={dropArea} className={`holding-import-drop${dropOver ? " is-over" : ""}`}>
           <p className="field-hint">Drop one CSV file here, browse in the app, or enter its full path.</p>
           <label className="modal-field"><span>CSV file path</span><input value={path} disabled={busy} onChange={e => setPath(e.target.value)} placeholder="Full path to your CSV file" /></label>
           <button type="button" className="modal-secondary" disabled={busy} onClick={() => void openFolder()}>Browse files</button>

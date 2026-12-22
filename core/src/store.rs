@@ -82,6 +82,8 @@ pub use self::ask_vault::{
 };
 pub use self::reports::{AccountContributionDelta, CategoryMonthAmount, DailySpendAmount, NetWorthBreakdown};
 mod mobile_snapshot;
+mod phone_copy;
+pub mod sync;
 pub use self::mobile_snapshot::{
     MOBILE_REFRESH_INTERVAL, MobileRefreshDenied, MobileSnapshotContext, MobileSnapshotError, MobileSnapshotRefreshGate, MobileSnapshotRefreshPermit,
 };
@@ -104,7 +106,7 @@ impl CategorySource {
         }
     }
 
-    fn parse(s: &str) -> Option<Self> {
+    pub fn parse(s: &str) -> Option<Self> {
         match s {
             "rule" => Some(CategorySource::Rule),
             "user" => Some(CategorySource::User),
@@ -319,6 +321,11 @@ pub fn looks_like_a_vault_spend_database(path: impl AsRef<Path>) -> Result<(), S
 
 pub struct Store {
     conn: Connection,
+    strict_saved_balance_effects: std::cell::Cell<bool>,
+    saved_balance_review: std::cell::RefCell<Option<sync::SavedBalanceReview>>,
+    /// Accounts the person agreed to change without recalculating a saved balance.
+    accepted_balance_reviews: std::cell::RefCell<Vec<i64>>,
+    failed_write_cleanup: std::cell::Cell<bool>,
     anomaly_cache: Box<std::cell::RefCell<Option<AnomalyCache>>>,
     /// Where to append a human-readable line for every account-affecting
     /// change (see `log_activity`) — `Some` only in a debug ("test") build
@@ -355,7 +362,7 @@ impl Store {
             cache: &self.anomaly_cache,
             committed: false,
         };
-        let transaction = self.conn.unchecked_transaction()?;
+        let transaction = self.read_scope()?;
         // Establish a database read snapshot before the caller's related queries.
         self.conn
             .query_row("SELECT COUNT(*) FROM sqlite_master", [], |row| row.get::<_, i64>(0))?;
@@ -388,10 +395,15 @@ impl Store {
         let store = Store {
             conn,
             activity_log_path,
+            strict_saved_balance_effects: std::cell::Cell::new(false),
+            saved_balance_review: std::cell::RefCell::new(None),
+            accepted_balance_reviews: std::cell::RefCell::new(Vec::new()),
+            failed_write_cleanup: std::cell::Cell::new(false),
             db_key: None,
             anomaly_cache: Box::new(std::cell::RefCell::new(None)),
         };
         store.init_schema()?;
+        store.enforce_view_only()?;
         Ok(store)
     }
 
@@ -399,6 +411,10 @@ impl Store {
         let store = Store {
             conn: Connection::open_in_memory()?,
             activity_log_path: None,
+            strict_saved_balance_effects: std::cell::Cell::new(false),
+            saved_balance_review: std::cell::RefCell::new(None),
+            accepted_balance_reviews: std::cell::RefCell::new(Vec::new()),
+            failed_write_cleanup: std::cell::Cell::new(false),
             db_key: None,
             anomaly_cache: Box::new(std::cell::RefCell::new(None)),
         };
@@ -477,7 +493,12 @@ impl Store {
     fn log_activity(&self, message: &str) {
         let Some(path) = &self.activity_log_path else { return };
         let timestamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S");
-        let line = format!("[{timestamp}] {message}\n");
+        let phase = if self.conn.is_autocommit() {
+            "completed"
+        } else {
+            "attempt; transaction not committed"
+        };
+        let line = format!("[{timestamp}] [{phase}] {message}\n");
         use std::io::Write;
         if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
             let _ = f.write_all(line.as_bytes());

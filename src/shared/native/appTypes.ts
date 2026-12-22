@@ -62,7 +62,7 @@ export type PendingDialog =
   }
   | { kind: "newCategory"; resolve: (name: string | null) => void }
   | { kind: "importAccount"; resolve: (choice: number | "new" | null) => void }
-  | { kind: "confirmInvert"; resolve: (invert: boolean) => void; accountName?: string; suggestion?: ImportSignSuggestion }
+  | { kind: "confirmInvert"; resolve: (invert: boolean | null) => void; accountName?: string; suggestion?: ImportSignSuggestion; samples?: [string, string][] }
   | { kind: "columnMapping"; resolve: (map: ColumnMap | null) => void; inspection: ColumnInspection; accountName?: string; changing?: boolean }
   | { kind: "csvExportWarning"; resolve: (proceed: boolean) => void };
 

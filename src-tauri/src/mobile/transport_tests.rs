@@ -591,3 +591,406 @@ fn physical_lan_networks_are_listed_before_virtual_adapters() {
     assert_eq!(names(vec![net("vEthernet (WSL)", "172.21.64.1")]), ["vEthernet (WSL)"]);
     assert!(prefer_physical_networks(Vec::new()).is_empty());
 }
+
+#[test]
+fn the_handshake_sends_the_root_after_the_server_certificate() {
+    use rustls::pki_types::{pem::PemObject, CertificateDer};
+    use sha2::{Digest, Sha256};
+    let store = MemorySecrets::default();
+    let ip = "192.168.1.103".parse().unwrap();
+    let bundle = ensure_identity(&store, ip, chrono::Utc::now().timestamp()).unwrap();
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(CertificateDer::from_pem_slice(bundle.root_pem.as_bytes()).unwrap()).unwrap();
+    let client = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let mut client = rustls::ClientConnection::new(Arc::new(client), rustls::pki_types::ServerName::try_from("192.168.1.103").unwrap()).unwrap();
+    let mut server = rustls::ServerConnection::new(bundle.tls_config().unwrap()).unwrap();
+    while client.is_handshaking() || server.is_handshaking() {
+        let mut wire = Vec::new();
+        while client.wants_write() {
+            client.write_tls(&mut wire).unwrap();
+        }
+        let mut remaining = wire.as_slice();
+        while !remaining.is_empty() {
+            server.read_tls(&mut remaining).unwrap();
+            server.process_new_packets().unwrap();
+        }
+        let mut wire = Vec::new();
+        while server.wants_write() {
+            server.write_tls(&mut wire).unwrap();
+        }
+        let mut remaining = wire.as_slice();
+        while !remaining.is_empty() {
+            client.read_tls(&mut remaining).unwrap();
+            client.process_new_packets().unwrap();
+        }
+    }
+    let chain = client.peer_certificates().unwrap();
+    assert_eq!(chain.len(), 2);
+    let sent: Vec<_> = Sha256::digest(chain[1].as_ref()).iter().map(|n| format!("{n:02X}")).collect();
+    assert_eq!(sent.join(":"), bundle.fingerprint().unwrap());
+}
+
+/// The real phone API with no desktop behind it: a request that passes every header check answers `mobile_unavailable`.
+struct ApiOnly;
+impl crate::mobile::api::Routes for ApiOnly {
+    fn respond(
+        &self,
+        request: hyper::Request<hyper::body::Incoming>,
+        host: String,
+        origin: String,
+        installation: String,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = hyper::Response<crate::mobile::api::Delivery>> + Send + '_>> {
+        Box::pin(async move { crate::mobile::api::respond(request, &host, &origin, None, installation).await })
+    }
+    fn cancel(&self) {}
+}
+
+/// Starts a named-host server and returns what a phone would have saved after pairing with it.
+fn app_server(made_at: i64, certificate_only: bool) -> (Running, crate::mobile::client::Computer) {
+    app_server_with(made_at, certificate_only, Arc::new(ApiOnly))
+}
+fn app_server_with(made_at: i64, certificate_only: bool, routes: Arc<dyn crate::mobile::api::Routes>) -> (Running, crate::mobile::client::Computer) {
+    use rustls::pki_types::{pem::PemObject, CertificateDer};
+    use sha2::{Digest, Sha256};
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let store = Arc::new(MemorySecrets::default());
+    let bundle = crate::mobile::certificates::ensure_guided_identity(store.as_ref(), Ipv4Addr::LOCALHOST, made_at).unwrap();
+    let config = MobileConfig {
+        enabled: true,
+        ipv4: Ipv4Addr::LOCALHOST,
+        port,
+        interface: "fixture-only".into(),
+        identity_initialized: true,
+        hostname: bundle.hostname.clone(),
+    };
+    let root = CertificateDer::from_pem_slice(bundle.root_pem.as_bytes()).unwrap();
+    let computer = crate::mobile::client::Computer {
+        installation_id: bundle.installation_id.clone(),
+        ipv4: Ipv4Addr::LOCALHOST,
+        port,
+        fingerprint: Sha256::digest(root.as_ref()).into(),
+    };
+    let tls = if certificate_only {
+        bundle.server_certificate_only_tls_config().unwrap()
+    } else {
+        bundle.tls_config().unwrap()
+    };
+    // A server started with an old identity would renew it at once; the stored copy is discarded so it cannot.
+    if made_at < chrono::Utc::now().timestamp() - 90 * 86400 {
+        store.fail.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+    let status = Arc::new(Mutex::new(MobileStatus::default()));
+    let running = start_listener_with_app(listener, config, false, store, bundle, tls, status, Some(routes)).unwrap();
+    (running, computer)
+}
+
+#[test]
+fn the_app_reaches_the_real_api_over_its_pinned_connection() {
+    use crate::mobile::client::{send, Route, Token};
+    let (running, computer) = app_server(chrono::Utc::now().timestamp(), false);
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        for route in [Route::Status, Route::Redeem { body: "{}".into() }] {
+            let reply = send(&computer, Some(&"e".repeat(64)), route).await.unwrap();
+            assert_eq!(reply.status, 503);
+            assert_eq!(reply.body, br#"{"error":"mobile_unavailable"}"#);
+            assert_eq!(reply.token, Token::Unchanged);
+        }
+    });
+    running.stop();
+}
+
+#[test]
+fn the_app_refuses_another_root_another_name_an_expired_certificate_and_an_old_computer() {
+    use crate::mobile::client::{send, ClientError, Route};
+    let now = chrono::Utc::now().timestamp();
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let refused = |computer: &crate::mobile::client::Computer| runtime.block_on(send(computer, None, Route::Status)).unwrap_err();
+
+    let (running, computer) = app_server(now, false);
+    let mut other_root = computer.clone();
+    other_root.fingerprint = [7; 32];
+    assert_eq!(refused(&other_root), ClientError::WrongComputer);
+    let mut other_name = computer.clone();
+    other_name.installation_id = "a".repeat(32);
+    assert_eq!(refused(&other_name), ClientError::WrongComputer);
+    running.stop();
+
+    let (running, expired) = app_server(now - 200 * 86400, false);
+    assert_eq!(refused(&expired), ClientError::WrongComputer);
+    running.stop();
+
+    let (running, old) = app_server(now, true);
+    assert_eq!(refused(&old), ClientError::OldComputer);
+    running.stop();
+}
+
+/// A computer's pairing routes backed by the real device registry, without a desktop window.
+struct PairingOnly(Arc<Devices>);
+impl crate::mobile::api::Routes for PairingOnly {
+    fn respond(
+        &self,
+        request: hyper::Request<hyper::body::Incoming>,
+        _host: String,
+        _origin: String,
+        installation: String,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = hyper::Response<crate::mobile::api::Delivery>> + Send + '_>> {
+        Box::pin(async move {
+            use http_body_util::BodyExt;
+            let now = chrono::Utc::now().timestamp();
+            let path = request.uri().path().to_owned();
+            let token = request
+                .headers()
+                .get("cookie")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.split_once('='))
+                .map(|(_, v)| v.to_owned())
+                .unwrap_or_default();
+            if let Some(opaque) = path.strip_prefix("/api/copy/") {
+                let (status, bytes) = match self.0.authorize_copy(&token, opaque, now) {
+                    Ok(profile) => (200, crate::mobile::copy::encode(&profile, 1, None, b"database bytes", false)),
+                    Err(error) => (403, serde_json::json!({ "error": error }).to_string().into_bytes()),
+                };
+                let (parts, _) = reply_with(status).into_parts();
+                return hyper::Response::from_parts(parts, crate::mobile::api::Delivery::plain(bytes.into()));
+            }
+            let body = request.into_body().collect().await.unwrap().to_bytes();
+            let value: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
+            let text = |name: &str| value[name].as_str().unwrap_or_default().to_owned();
+            let (status, reply, cookie) = match path.as_str() {
+                "/api/pair/redeem" => match self.0.redeem(&text("code"), &text("label"), now) {
+                    Ok(claim) => (202, serde_json::json!({ "claim": claim }), None),
+                    Err(error) => (403, serde_json::json!({ "error": error }), None),
+                },
+                "/api/pair/complete" => match self.0.complete(&text("claim"), &installation, now) {
+                    Ok(token) => (200, serde_json::json!({ "paired": true }), Some(token)),
+                    Err(error) => (
+                        if error == "mobile_confirmation_pending" { 409 } else { 403 },
+                        serde_json::json!({ "error": error }),
+                        None,
+                    ),
+                },
+                "/api/status" => match self.0.grant_for(&token, "main", now) {
+                    Ok(grant) => (
+                        200,
+                        serde_json::json!({"profiles":[{"id":grant.opaque,"name":"Main","refreshable":true}]}),
+                        None,
+                    ),
+                    Err(error) => (401, serde_json::json!({ "error": error }), None),
+                },
+                _ => (404, serde_json::json!({}), None),
+            };
+            let (mut parts, _) = reply_with(status).into_parts();
+            if let Some(token) = cookie {
+                let value = format!("{}={token}; Path=/", crate::mobile::devices::COOKIE);
+                parts.headers.insert("set-cookie", value.parse().unwrap());
+            }
+            hyper::Response::from_parts(parts, crate::mobile::api::Delivery::plain(reply.to_string().into()))
+        })
+    }
+    fn cancel(&self) {}
+}
+fn reply_with(status: u16) -> hyper::Response<()> {
+    hyper::Response::builder().status(status).body(()).unwrap()
+}
+
+#[test]
+fn the_app_pairs_only_after_approval_remembers_it_and_can_forget() {
+    use crate::mobile::client::PairingText;
+    use crate::mobile::pairing::{Phone, Progress};
+    let devices = test_devices();
+    let (running, computer) = app_server_with(chrono::Utc::now().timestamp(), false, Arc::new(PairingOnly(devices.clone())));
+    let storage = Arc::new(MemorySecrets::default());
+    let phone = Phone::new(storage.clone());
+    let code = devices.begin(chrono::Utc::now().timestamp()).unwrap();
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        let pairing = || PairingText {
+            computer: computer.clone(),
+            code: code.clone(),
+        };
+        phone.begin(pairing(), "My phone").await.unwrap();
+        assert_eq!(phone.check().await.unwrap(), Progress::Waiting);
+        assert!(!phone.paired().unwrap());
+        let request = devices.pending(chrono::Utc::now().timestamp()).remove(0);
+        assert_eq!(request.label, "My phone");
+        devices
+            .decide(&request.id, Some(vec!["main".into()]), chrono::Utc::now().timestamp())
+            .unwrap();
+        assert_eq!(phone.check().await.unwrap(), Progress::Paired);
+        assert!(Phone::new(storage.clone()).paired().unwrap());
+        // The code was single use.
+        assert!(Phone::new(Arc::new(MemorySecrets::default())).begin(pairing(), "Other").await.is_err());
+    });
+    // With the computer gone, forgetting still removes it from the phone.
+    running.stop();
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        assert!(!phone.forget().await.unwrap());
+        assert!(!phone.paired().unwrap());
+    });
+}
+
+#[test]
+fn the_computers_pairing_code_is_the_one_the_app_reads() {
+    let config = MobileConfig {
+        enabled: true,
+        ipv4: "192.168.1.20".parse().unwrap(),
+        port: 47321,
+        interface: "wifi".into(),
+        identity_initialized: true,
+        hostname: Some(crate::mobile::certificates::local_hostname(&"a".repeat(32))),
+    };
+    let fingerprint = vec!["0F"; 32].join(":");
+    let text = app_pairing_text(&config, &fingerprint, &"c".repeat(64)).unwrap();
+    let read = crate::mobile::client::PairingText::parse(&text).unwrap();
+    assert_eq!(read.computer.installation_id, "a".repeat(32));
+    assert_eq!(read.computer.ipv4, config.ipv4);
+    assert_eq!(read.computer.port, 47321);
+    assert_eq!(read.computer.fingerprint, [0x0f; 32]);
+    assert_eq!(read.code, "c".repeat(64));
+    let by_address = MobileConfig { hostname: None, ..config };
+    assert!(app_pairing_text(&by_address, &fingerprint, &"c".repeat(64)).is_err());
+}
+
+#[test]
+fn an_approved_app_downloads_the_open_profile() {
+    use crate::mobile::client::PairingText;
+    use crate::mobile::pairing::Phone;
+    let devices = test_devices();
+    let (running, computer) = app_server_with(chrono::Utc::now().timestamp(), false, Arc::new(PairingOnly(devices.clone())));
+    let phone = Phone::new(Arc::new(MemorySecrets::default()));
+    let now = || chrono::Utc::now().timestamp();
+    let code = devices.begin_app(now()).unwrap();
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        assert!(phone.fetch_copy(None).await.is_err(), "nothing to fetch before pairing");
+        phone
+            .begin(
+                PairingText {
+                    computer: computer.clone(),
+                    code,
+                },
+                "My phone",
+            )
+            .await
+            .unwrap();
+        let request = devices.pending(now()).remove(0);
+        devices.decide(&request.id, Some(vec!["main".into()]), now()).unwrap();
+        phone.check().await.unwrap();
+
+        let copy = phone.fetch_copy(None).await.unwrap();
+        assert_eq!(copy.profile_name, "main");
+        assert_eq!(copy.database, b"database bytes");
+    });
+    running.stop();
+}
+
+/// Status and the upload route over a real connection, with the real apply behind them. The desktop's
+/// own header, session and profile checks are in `api.rs` and need the running app.
+struct ChangesOnly {
+    devices: Arc<Devices>,
+    pair: Arc<Mutex<crate::mobile::sync::tests::Pair>>,
+    /// Applies the changes but answers with a failure, like a reply that never arrives.
+    lose_reply: Arc<std::sync::atomic::AtomicBool>,
+}
+impl crate::mobile::api::Routes for ChangesOnly {
+    fn respond(
+        &self,
+        request: hyper::Request<hyper::body::Incoming>,
+        _host: String,
+        _origin: String,
+        installation: String,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = hyper::Response<crate::mobile::api::Delivery>> + Send + '_>> {
+        use crate::mobile::api::Delivery;
+        Box::pin(async move {
+            use http_body_util::BodyExt;
+            let path = request.uri().path().to_owned();
+            let now = chrono::Utc::now().timestamp();
+            let token = request
+                .headers()
+                .get("cookie")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.split_once('='))
+                .map(|(_, v)| v.to_owned())
+                .unwrap_or_default();
+            let json = |status: u16, value: serde_json::Value| reply_with(status).map(|_| Delivery::plain(value.to_string().into()));
+            if path.starts_with("/api/pair/") {
+                return PairingOnly(self.devices.clone()).respond(request, _host, _origin, installation).await;
+            }
+            if path == "/api/status" {
+                let opaque = self.devices.grant_for(&token, "main", now).unwrap().opaque;
+                return json(
+                    200,
+                    serde_json::json!({"profiles":[{"id":opaque,"refreshable":true}],"csrf":"d".repeat(64)}),
+                );
+            }
+            let opaque = path.strip_prefix("/api/sync/").unwrap().to_owned();
+            assert_eq!(request.headers()["x-vault-csrf"], "d".repeat(64));
+            let bytes = request.into_body().collect().await.unwrap().to_bytes();
+            let upload: crate::mobile::sync::Upload = serde_json::from_slice(&bytes).unwrap();
+            let Ok((internal, _)) = self.devices.authorize_write(&token, &opaque, now) else {
+                return json(403, serde_json::json!({"error":"sync_not_allowed"}));
+            };
+            let pair = self.pair.lock().unwrap();
+            // The pair was admitted for the device id "phone".
+            let sender = crate::mobile::sync::Sender {
+                profile_id: &internal,
+                db_path: &pair.db,
+                device_id: "phone",
+            };
+            let reply = crate::mobile::sync::apply(&pair.mac, &pair.admission, &sender, &upload.entries, &upload.choices, || Ok(())).unwrap();
+            if self.lose_reply.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                return json(503, serde_json::json!({"error":"mobile_refresh_unavailable"}));
+            }
+            json(200, serde_json::to_value(reply).unwrap())
+        })
+    }
+    fn cancel(&self) {}
+}
+
+#[test]
+fn a_phone_change_reaches_the_computer_once_even_when_the_reply_is_lost() {
+    use crate::mobile::client::PairingText;
+    use crate::mobile::pairing::Phone;
+    let devices = test_devices();
+    let pair = crate::mobile::sync::tests::Pair::new("transport");
+    pair.add("add-one");
+    let pair = Arc::new(Mutex::new(pair));
+    let lose_reply = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let routes = ChangesOnly {
+        devices: devices.clone(),
+        pair: pair.clone(),
+        lose_reply: lose_reply.clone(),
+    };
+    let (running, computer) = app_server_with(chrono::Utc::now().timestamp(), false, Arc::new(routes));
+    let phone = Phone::new(Arc::new(MemorySecrets::default()));
+    let now = || chrono::Utc::now().timestamp();
+    let code = devices.begin_app(now()).unwrap();
+    let pending = || crate::mobile::sync::pending(&pair.lock().unwrap().phone).unwrap();
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        phone.begin(PairingText { computer, code }, "My phone").await.unwrap();
+        let request = devices.pending(now()).remove(0);
+        devices.decide(&request.id, Some(vec!["main".into()]), now()).unwrap();
+        phone.check().await.unwrap();
+
+        let refused = phone.send_changes(pending(), vec![]).await.unwrap_err();
+        assert!(refused.to_string().contains("isn't accepting changes"), "{refused}");
+        assert_eq!(pair.lock().unwrap().count(), 0);
+
+        let id = devices.list().unwrap()[0]["id"].as_str().unwrap().to_owned();
+        devices.set_may_write(&id, true).unwrap();
+        lose_reply.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert!(phone.send_changes(pending(), vec![]).await.is_err());
+        assert_eq!(pair.lock().unwrap().count(), 1, "applied, though the phone never heard");
+        assert_eq!(pending().len(), 1, "still waiting on the phone");
+
+        let reply = phone.send_changes(pending(), vec![]).await.unwrap();
+        let guard = pair.lock().unwrap();
+        assert!(crate::mobile::sync::acknowledge(&guard.phone, &reply).unwrap().is_empty());
+        assert_eq!(guard.count(), 1);
+        assert!(crate::mobile::sync::pending(&guard.phone).unwrap().is_empty());
+    });
+    running.stop();
+}

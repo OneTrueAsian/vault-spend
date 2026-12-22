@@ -618,7 +618,10 @@ export function LineChart({
             : <circle cx={lastX} cy={lastY} r={4} fill={color} stroke="var(--surface)" strokeWidth={2} />
         )}
         {points.map((p, i) => {
-          const step = maxLabels && points.length > maxLabels ? Math.ceil((points.length - 1) / (maxLabels - 1)) : 1;
+          // No more labels than the width holds, so they don't run into each other on a phone.
+          const fits = Math.max(2, Math.floor(innerW / (Math.max(...points.map((q) => q.label.length)) * 7 + 12)) + 1);
+          const most = maxLabels && Math.min(maxLabels, fits);
+          const step = most && points.length > most ? Math.ceil((points.length - 1) / (most - 1)) : 1;
           // Every `step`th label, plus the newest — dropping a regular one that would sit on top of it.
           const show = i === last || (i % step === 0 && last - i >= step * 0.6);
           if (!show) return null;

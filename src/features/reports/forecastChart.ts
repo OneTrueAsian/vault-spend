@@ -24,7 +24,7 @@ export function forecastDaysFor(saved: number, today: Date): number {
   return forecastHorizons(today).find((h) => Math.abs(h.days - saved) <= 3)?.days ?? saved;
 }
 
-export function forecastChartPoints(points: { date: string; balance: string }[]): { label: string; value: number }[] {
-  const every = Math.max(1, Math.ceil(points.length / 8));
+export function forecastChartPoints(points: { date: string; balance: string }[], labels = 8): { label: string; value: number }[] {
+  const every = Math.max(1, Math.ceil(points.length / labels));
   return points.map((p, i) => ({ label: i % every === 0 ? shortMonthDay(p.date) : "", value: parseFloat(p.balance) }));
 }

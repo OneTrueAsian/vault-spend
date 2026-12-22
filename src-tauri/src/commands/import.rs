@@ -1,6 +1,7 @@
 //! Commands: importing files (preview, settle, commit), the sign question, and the setup-data template.
 
 use super::*;
+use crate::commands::phone_record as phone;
 use budget_core::csv_loader::{self, ColumnGuess, ColumnMap, CsvInspection, LoadResult};
 
 /// Where an import's rows come from: a file the person picked, or the saved copy of an export a
@@ -347,7 +348,7 @@ fn resolve_import_account(state: &AppState, file_name: Option<&str>, default_acc
 }
 
 /// `preview_import` against an already-locked profile. A pure read: nothing is created or remembered.
-fn preview_import_for(
+pub(crate) fn preview_import_for(
     state: &mut AppState,
     path: &str,
     invert_amounts: bool,
@@ -513,7 +514,7 @@ pub struct CommitImportRequest {
     pub column_headers: Option<Vec<String>>,
 }
 
-fn commit_import_for(state: &mut AppState, req: CommitImportRequest) -> Result<ImportSummary, String> {
+pub(crate) fn commit_import_for(state: &mut AppState, req: CommitImportRequest) -> Result<ImportSummary, String> {
     let path = req.path.clone();
     commit_source(state, &ImportSource::Path(&path), None, req)
 }
@@ -702,7 +703,11 @@ pub(crate) fn commit_source(
                 .commit_staged_import(&batch, staged.batch_id, staged.row_version, &now)
                 .map_err(|e| e.to_string())?
         }
-        None => state.store.commit_import_batch(&batch).map_err(|e| e.to_string())?,
+        // A phone records the reviewed rows; the computer writes them again when it syncs.
+        None => match phone::import(state, &batch)? {
+            Some(outcome) => outcome,
+            None => state.store.commit_import_batch(&batch).map_err(|e| e.to_string())?,
+        },
     };
     state.import_review = None;
     // The stored rules already have them; the in-memory ones learn only now that the import is saved.
@@ -714,16 +719,17 @@ pub(crate) fn commit_source(
     // here only goes to the log, since the import itself already succeeded. This import's own rows
     // are left out, so a row the person left uncategorized stays that way.
     let just_imported: std::collections::HashSet<i64> = outcome.inserted_ids.iter().copied().collect();
-    if let Err(e) = categorize_uncategorized_except(state, &just_imported) {
-        eprintln!("import saved; categorizing older rows failed: {e}");
-    }
-    let auto_linked = match state.store.auto_link_transfers_if_enabled() {
-        Ok(linked) => linked.len(),
-        Err(e) => {
-            eprintln!("import saved; linking transfers failed: {e}");
-            0
+    // On a phone the computer does both, once everything from the phone has arrived.
+    let mut auto_linked = 0;
+    if !phone::records(state)? {
+        if let Err(e) = categorize_uncategorized_except(state, &just_imported) {
+            eprintln!("import saved; categorizing older rows failed: {e}");
         }
-    };
+        match state.store.auto_link_transfers_if_enabled() {
+            Ok(linked) => auto_linked = linked.len(),
+            Err(e) => eprintln!("import saved; linking transfers failed: {e}"),
+        }
+    }
 
     Ok(ImportSummary {
         inserted: outcome.inserted_ids.len(),
@@ -945,7 +951,11 @@ pub fn commit_setup_import(
     data.buckets = keep(data.buckets, &included_buckets);
     data.holdings = keep(data.holdings, &included_holdings);
 
-    let outcome = state.store.apply_setup_import(&data, &current_month_key()).map_err(|e| e.to_string())?;
+    let month = current_month_key();
+    let outcome = match phone::import_setup(&state, &data, &month)? {
+        Some(outcome) => outcome,
+        None => state.store.apply_setup_import(&data, &month).map_err(|e| e.to_string())?,
+    };
 
     Ok(SetupImportSummaryDto {
         accounts_created: outcome.accounts_created,

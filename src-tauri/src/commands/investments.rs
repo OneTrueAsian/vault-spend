@@ -1,6 +1,8 @@
 //! Commands: holdings, portfolio history, investment plans, allocation targets and live prices.
 
+use super::phone_record::{self as phone, on};
 use super::*;
+use budget_core::store::sync::{PlanAction, PlanOp, PlanRole};
 
 #[derive(Serialize)]
 pub struct HoldingDto {
@@ -44,6 +46,16 @@ pub fn create_holding(
     }
     if cost_basis < Decimal::ZERO {
         return Err("Cost basis can't be negative.".to_string());
+    }
+    let change = on(PlanOp::HoldingCreate, PlanRole::Account, account_id)
+        .set("symbol", &symbol)
+        .set("name", &name)
+        .set("shares", shares)
+        .set("price", price)
+        .set("cost", cost_basis)
+        .maybe("class", asset_class.as_deref());
+    if let Some(id) = phone::plan(&state, change)? {
+        return Ok(id);
     }
     let id = state
         .store
@@ -237,6 +249,15 @@ pub fn set_investment_plan(
         withdraw_month,
         withdraw_years,
     };
+    let change = on(PlanOp::InvestmentPlan, PlanRole::Account, account_id)
+        .maybe("monthly", plan.monthly_contribution)
+        .set("return", plan.annual_return_pct)
+        .maybe("withdraw", plan.withdraw_month)
+        .maybe("years", plan.withdraw_years)
+        .maybe("inflation", inflation_pct);
+    if phone::plan(&state, change)?.is_some() {
+        return Ok(());
+    }
     state
         .store
         .set_investment_plan_with_inflation(account_id, &plan, inflation_pct, chrono::Local::now().date_naive())
@@ -274,6 +295,12 @@ pub fn list_allocation_targets(state: tauri::State<AppStateHandle>) -> Result<Ve
 pub fn set_allocation_target(asset_class: String, percent: String, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
     let percent = parse_amount(&percent)?;
+    let change = PlanAction::new(PlanOp::AllocationTarget)
+        .set("class", &asset_class)
+        .set("percent", percent);
+    if phone::plan(&state, change)?.is_some() {
+        return Ok(());
+    }
     state.store.set_allocation_target(&asset_class, percent).map_err(|e| e.to_string())
 }
 
@@ -284,6 +311,9 @@ pub fn update_holding_price(id: i64, price: String, state: tauri::State<AppState
     if price <= Decimal::ZERO {
         return Err("Price must be greater than zero.".to_string());
     }
+    if phone::plan(&state, on(PlanOp::HoldingPrice, PlanRole::Holding, id).set("price", price))?.is_some() {
+        return Ok(());
+    }
     let today = chrono::Local::now().date_naive();
     state.store.update_holding_price(id, price, today).map_err(|e| e.to_string())?;
     let _ = state.store.record_portfolio_snapshot(today);
@@ -293,6 +323,9 @@ pub fn update_holding_price(id: i64, price: String, state: tauri::State<AppState
 #[tauri::command]
 pub fn delete_holding(id: i64, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::plan(&state, on(PlanOp::HoldingDelete, PlanRole::Holding, id))?.is_some() {
+        return Ok(());
+    }
     state.store.delete_holding(id).map_err(|e| e.to_string())?;
     let _ = state.store.record_portfolio_snapshot(chrono::Local::now().date_naive());
     Ok(())
