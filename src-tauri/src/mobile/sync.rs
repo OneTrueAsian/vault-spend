@@ -20,6 +20,12 @@ pub struct Upload {
 pub struct Reply {
     pub answers: Vec<SyncBatchItem>,
 }
+impl Reply {
+    /// Every change in the batch is still waiting for a decision.
+    pub fn changed_nothing(&self) -> bool {
+        !self.answers.iter().any(|a| matches!(a.outcome, SyncItemOutcome::Applied(_)))
+    }
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Refusal {

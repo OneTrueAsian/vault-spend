@@ -1,5 +1,5 @@
 use super::*;
-use crate::mobile::certificates::{ensure_identity, legacy_identity, MemorySecrets};
+use crate::mobile::certificates::{MemorySecrets, ensure_identity, legacy_identity};
 use crate::mobile::devices::Devices;
 fn test_devices() -> Arc<Devices> {
     Arc::new(Devices::new(Arc::new(MemorySecrets::default())))
@@ -102,10 +102,12 @@ fn assets_have_an_exact_nonfinancial_allowlist_and_security_headers() {
         let response = asset_response(&make(asset.path), host, origin);
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.headers()["x-content-type-options"], "nosniff");
-        assert!(response.headers()["content-security-policy"]
-            .to_str()
-            .unwrap()
-            .contains("script-src 'self'"));
+        assert!(
+            response.headers()["content-security-policy"]
+                .to_str()
+                .unwrap()
+                .contains("script-src 'self'")
+        );
     }
     for path in [
         "/api/snapshot",
@@ -594,7 +596,7 @@ fn physical_lan_networks_are_listed_before_virtual_adapters() {
 
 #[test]
 fn the_handshake_sends_the_root_after_the_server_certificate() {
-    use rustls::pki_types::{pem::PemObject, CertificateDer};
+    use rustls::pki_types::{CertificateDer, pem::PemObject};
     use sha2::{Digest, Sha256};
     let store = MemorySecrets::default();
     let ip = "192.168.1.103".parse().unwrap();
@@ -654,7 +656,7 @@ fn app_server(made_at: i64, certificate_only: bool) -> (Running, crate::mobile::
     app_server_with(made_at, certificate_only, Arc::new(ApiOnly))
 }
 fn app_server_with(made_at: i64, certificate_only: bool, routes: Arc<dyn crate::mobile::api::Routes>) -> (Running, crate::mobile::client::Computer) {
-    use rustls::pki_types::{pem::PemObject, CertificateDer};
+    use rustls::pki_types::{CertificateDer, pem::PemObject};
     use sha2::{Digest, Sha256};
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -691,7 +693,7 @@ fn app_server_with(made_at: i64, certificate_only: bool, routes: Arc<dyn crate::
 
 #[test]
 fn the_app_reaches_the_real_api_over_its_pinned_connection() {
-    use crate::mobile::client::{send, Route, Token};
+    use crate::mobile::client::{Route, Token, send};
     let (running, computer) = app_server(chrono::Utc::now().timestamp(), false);
     tokio::runtime::Runtime::new().unwrap().block_on(async {
         for route in [Route::Status, Route::Redeem { body: "{}".into() }] {
@@ -706,7 +708,7 @@ fn the_app_reaches_the_real_api_over_its_pinned_connection() {
 
 #[test]
 fn the_app_refuses_another_root_another_name_an_expired_certificate_and_an_old_computer() {
-    use crate::mobile::client::{send, ClientError, Route};
+    use crate::mobile::client::{ClientError, Route, send};
     let now = chrono::Utc::now().timestamp();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let refused = |computer: &crate::mobile::client::Computer| runtime.block_on(send(computer, None, Route::Status)).unwrap_err();
@@ -865,7 +867,7 @@ fn an_approved_app_downloads_the_open_profile() {
     let now = || chrono::Utc::now().timestamp();
     let code = devices.begin_app(now()).unwrap();
     tokio::runtime::Runtime::new().unwrap().block_on(async {
-        assert!(phone.fetch_copy(None).await.is_err(), "nothing to fetch before pairing");
+        assert!(phone.look().await.is_err(), "nothing to fetch before pairing");
         phone
             .begin(
                 PairingText {
@@ -880,7 +882,7 @@ fn an_approved_app_downloads_the_open_profile() {
         devices.decide(&request.id, Some(vec!["main".into()]), now()).unwrap();
         phone.check().await.unwrap();
 
-        let copy = phone.fetch_copy(None).await.unwrap();
+        let copy = phone.fetch_copy(&phone.look().await.unwrap(), None).await.unwrap();
         assert_eq!(copy.profile_name, "main");
         assert_eq!(copy.database, b"database bytes");
     });
@@ -894,6 +896,7 @@ struct ChangesOnly {
     pair: Arc<Mutex<crate::mobile::sync::tests::Pair>>,
     /// Applies the changes but answers with a failure, like a reply that never arrives.
     lose_reply: Arc<std::sync::atomic::AtomicBool>,
+    uploads: Arc<std::sync::atomic::AtomicUsize>,
 }
 impl crate::mobile::api::Routes for ChangesOnly {
     fn respond(
@@ -926,7 +929,12 @@ impl crate::mobile::api::Routes for ChangesOnly {
                     serde_json::json!({"profiles":[{"id":opaque,"refreshable":true}],"csrf":"d".repeat(64)}),
                 );
             }
+            if path.starts_with("/api/copy/") {
+                let copy = crate::mobile::copy::encode("Home", 1, None, b"database bytes", true);
+                return reply_with(200).map(|_| Delivery::plain(copy.into()));
+            }
             let opaque = path.strip_prefix("/api/sync/").unwrap().to_owned();
+            self.uploads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             assert_eq!(request.headers()["x-vault-csrf"], "d".repeat(64));
             let bytes = request.into_body().collect().await.unwrap().to_bytes();
             let upload: crate::mobile::sync::Upload = serde_json::from_slice(&bytes).unwrap();
@@ -963,6 +971,7 @@ fn a_phone_change_reaches_the_computer_once_even_when_the_reply_is_lost() {
         devices: devices.clone(),
         pair: pair.clone(),
         lose_reply: lose_reply.clone(),
+        uploads: Default::default(),
     };
     let (running, computer) = app_server_with(chrono::Utc::now().timestamp(), false, Arc::new(routes));
     let phone = Phone::new(Arc::new(MemorySecrets::default()));
@@ -975,22 +984,258 @@ fn a_phone_change_reaches_the_computer_once_even_when_the_reply_is_lost() {
         devices.decide(&request.id, Some(vec!["main".into()]), now()).unwrap();
         phone.check().await.unwrap();
 
-        let refused = phone.send_changes(pending(), vec![]).await.unwrap_err();
+        let open = phone.look().await.unwrap();
+        let refused = phone.send_changes(&open, pending(), vec![]).await.unwrap_err();
         assert!(refused.to_string().contains("isn't accepting changes"), "{refused}");
         assert_eq!(pair.lock().unwrap().count(), 0);
 
         let id = devices.list().unwrap()[0]["id"].as_str().unwrap().to_owned();
         devices.set_may_write(&id, true).unwrap();
         lose_reply.store(true, std::sync::atomic::Ordering::SeqCst);
-        assert!(phone.send_changes(pending(), vec![]).await.is_err());
+        assert!(phone.send_changes(&open, pending(), vec![]).await.is_err());
         assert_eq!(pair.lock().unwrap().count(), 1, "applied, though the phone never heard");
         assert_eq!(pending().len(), 1, "still waiting on the phone");
 
-        let reply = phone.send_changes(pending(), vec![]).await.unwrap();
+        let reply = phone.send_changes(&open, pending(), vec![]).await.unwrap();
         let guard = pair.lock().unwrap();
         assert!(crate::mobile::sync::acknowledge(&guard.phone, &reply).unwrap().is_empty());
         assert_eq!(guard.count(), 1);
         assert!(crate::mobile::sync::pending(&guard.phone).unwrap().is_empty());
+    });
+    running.stop();
+}
+
+/// A computer whose open profile and data marker the test chooses.
+#[derive(Default)]
+struct Shared {
+    /// The profile open there, and the marker for its data.
+    open: Mutex<(String, String)>,
+    copies: std::sync::atomic::AtomicUsize,
+    limited: std::sync::atomic::AtomicBool,
+}
+struct Computers(Arc<Devices>, Arc<Shared>);
+impl crate::mobile::api::Routes for Computers {
+    fn respond(
+        &self,
+        request: hyper::Request<hyper::body::Incoming>,
+        host: String,
+        origin: String,
+        installation: String,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = hyper::Response<crate::mobile::api::Delivery>> + Send + '_>> {
+        use crate::mobile::api::Delivery;
+        use std::sync::atomic::Ordering::SeqCst;
+        Box::pin(async move {
+            let path = request.uri().path().to_owned();
+            if path.starts_with("/api/pair/") {
+                return PairingOnly(self.0.clone()).respond(request, host, origin, installation).await;
+            }
+            let reply = |status: u16, body: Vec<u8>| reply_with(status).map(|_| Delivery::plain(body.into()));
+            if path == "/api/status" {
+                let (id, version) = self.1.open.lock().unwrap().clone();
+                let body = serde_json::json!({"profiles":[{"id":id,"refreshable":true,"version":version}],"csrf":"d".repeat(64)});
+                return reply(200, body.to_string().into_bytes());
+            }
+            if self.1.limited.load(SeqCst) {
+                return reply(429, b"{}".to_vec());
+            }
+            self.1.copies.fetch_add(1, SeqCst);
+            reply(200, crate::mobile::copy::encode("Home", 1, None, b"database bytes", false))
+        })
+    }
+    fn cancel(&self) {}
+}
+
+#[derive(Default)]
+struct PhoneCopy(std::sync::atomic::AtomicUsize);
+impl crate::mobile::phone_sync::Local for PhoneCopy {
+    fn held(&self) -> Result<crate::mobile::phone_sync::Held, String> {
+        Ok(crate::mobile::phone_sync::Held {
+            entries: Vec::new(),
+            copy_id: None,
+        })
+    }
+    fn acknowledge(
+        &self,
+        _: &crate::mobile::sync::Reply,
+    ) -> Result<(Vec<budget_core::store::sync::SyncBatchItem>, Vec<budget_core::store::sync::SyncEntry>), String> {
+        unreachable!("nothing is sent")
+    }
+    fn unsent(&self) -> Result<Vec<budget_core::store::sync::SyncUnsent>, String> {
+        Ok(Vec::new())
+    }
+    fn replace(&self, _: &crate::mobile::copy::Copy) -> Result<(), String> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(())
+    }
+}
+
+async fn pair_with(phone: &crate::mobile::pairing::Phone, devices: &Devices, computer: crate::mobile::client::Computer) {
+    let now = || chrono::Utc::now().timestamp();
+    let code = devices.begin_app(now()).unwrap();
+    phone
+        .begin(crate::mobile::client::PairingText { computer, code }, "My phone")
+        .await
+        .unwrap();
+    let request = devices.pending(now()).remove(0);
+    devices.decide(&request.id, Some(vec!["main".into()]), now()).unwrap();
+    phone.check().await.unwrap();
+}
+
+#[test]
+fn the_app_downloads_only_something_new_and_stays_with_its_own_profile() {
+    use crate::mobile::pairing::Phone;
+    use crate::mobile::phone_sync::{Memory, apply, run};
+    use std::sync::atomic::Ordering::SeqCst;
+    let devices = test_devices();
+    let shared = Arc::new(Shared::default());
+    let open = |id: &str, version: &str| *shared.open.lock().unwrap() = ("b".repeat(63) + id, version.into());
+    open("1", "first");
+    let (running, computer) = app_server_with(
+        chrono::Utc::now().timestamp(),
+        false,
+        Arc::new(Computers(devices.clone(), shared.clone())),
+    );
+    let storage = Arc::new(MemorySecrets::default());
+    let phone = Phone::new(storage.clone());
+    let copy = PhoneCopy::default();
+    let mut memory = Memory::default();
+    let counts = || (shared.copies.load(SeqCst), copy.0.load(SeqCst));
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        pair_with(&phone, &devices, computer).await;
+        assert!(run(&copy, &phone, &mut memory, false, vec![]).await.unwrap().replaced);
+        assert_eq!(counts(), (1, 1));
+
+        let quiet = run(&copy, &phone, &mut memory, true, vec![]).await.unwrap();
+        assert!(!quiet.ready && !quiet.replaced, "nothing changed on the computer");
+        assert_eq!(counts(), (1, 1));
+
+        open("1", "second");
+        assert!(run(&copy, &phone, &mut memory, true, vec![]).await.unwrap().ready);
+        assert!(
+            run(&copy, &phone, &mut memory, true, vec![]).await.unwrap().ready,
+            "still waiting to be put in place"
+        );
+        assert_eq!(counts(), (2, 1), "downloaded once, and not put in place until asked");
+        assert!(apply(&copy, &phone, &mut memory).unwrap().replaced);
+        assert_eq!(counts(), (2, 2));
+
+        // Someone else's profile is opened on the computer.
+        open("2", "third");
+        let other = run(&copy, &Phone::new(storage.clone()), &mut memory, true, vec![]).await.unwrap();
+        assert!(!other.ready && !other.replaced);
+        assert_eq!(counts(), (2, 2), "a restarted app must not swap profiles by itself either");
+
+        open("1", "fourth");
+        shared.limited.store(true, SeqCst);
+        let early = run(&copy, &phone, &mut memory, true, vec![]).await.unwrap();
+        assert!(!early.ready, "asked again later rather than reported");
+        assert!(
+            run(&copy, &phone, &mut memory, false, vec![])
+                .await
+                .err()
+                .unwrap()
+                .contains("a moment ago")
+        );
+    });
+    running.stop();
+}
+
+#[test]
+fn a_computer_that_moved_to_another_address_is_found_by_name() {
+    use crate::mobile::pairing::Phone;
+    let devices = test_devices();
+    let shared = Arc::new(Shared::default());
+    *shared.open.lock().unwrap() = ("b".repeat(64), "first".into());
+    let (running, computer) = app_server_with(chrono::Utc::now().timestamp(), false, Arc::new(Computers(devices.clone(), shared)));
+    assert_eq!(computer.ipv4, std::net::Ipv4Addr::LOCALHOST);
+    let storage = Arc::new(MemorySecrets::default());
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        pair_with(&Phone::new(storage.clone()), &devices, computer).await;
+        // The router gives the computer a new address.
+        let mut saved: serde_json::Value = serde_json::from_slice(&storage.read().unwrap().unwrap()).unwrap();
+        saved["ipv4"] = "127.0.0.2".into();
+        storage.write(saved.to_string().as_bytes()).unwrap();
+
+        let lost = Phone::new(storage.clone()).with_finder(|_, _| None);
+        assert!(lost.look().await.is_err());
+        let found = Phone::new(storage.clone()).with_finder(|_, _| Some(std::net::Ipv4Addr::LOCALHOST));
+        found.look().await.unwrap();
+        lost.look().await.unwrap(); // the new address was saved
+    });
+    running.stop();
+}
+
+/// The phone's copy as a real database, so held changes behave as they do in the app.
+struct RealCopy(Arc<Mutex<crate::mobile::sync::tests::Pair>>);
+impl crate::mobile::phone_sync::Local for RealCopy {
+    fn held(&self) -> Result<crate::mobile::phone_sync::Held, String> {
+        Ok(crate::mobile::phone_sync::Held {
+            entries: crate::mobile::sync::pending(&self.0.lock().unwrap().phone)?,
+            copy_id: None,
+        })
+    }
+    fn acknowledge(
+        &self,
+        reply: &crate::mobile::sync::Reply,
+    ) -> Result<(Vec<budget_core::store::sync::SyncBatchItem>, Vec<budget_core::store::sync::SyncEntry>), String> {
+        let pair = self.0.lock().unwrap();
+        Ok((
+            crate::mobile::sync::acknowledge(&pair.phone, reply)?,
+            crate::mobile::sync::pending(&pair.phone)?,
+        ))
+    }
+    fn unsent(&self) -> Result<Vec<budget_core::store::sync::SyncUnsent>, String> {
+        Ok(Vec::new())
+    }
+    fn replace(&self, _: &crate::mobile::copy::Copy) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_held_change_is_sent_once_and_goes_through_when_the_person_decides() {
+    use crate::mobile::pairing::Phone;
+    use crate::mobile::phone_sync::{Memory, run};
+    use budget_core::store::sync::{SyncChoice, SyncItemOutcome, SyncKeep};
+    use std::sync::atomic::Ordering::SeqCst;
+    let devices = test_devices();
+    let (pair, row) = crate::mobile::sync::tests::Pair::with_row("held-once");
+    pair.change_amount("phone-edit", row, "-9.00");
+    // The computer edits the same row, so the phone's change is held.
+    pair.mac.update_transaction_amount(row, "-7.00".parse().unwrap()).unwrap();
+    let pair = Arc::new(Mutex::new(pair));
+    let uploads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let routes = ChangesOnly {
+        devices: devices.clone(),
+        pair: pair.clone(),
+        lose_reply: Default::default(),
+        uploads: uploads.clone(),
+    };
+    let (running, computer) = app_server_with(chrono::Utc::now().timestamp(), false, Arc::new(routes));
+    let phone = Phone::new(Arc::new(MemorySecrets::default()));
+    let copy = RealCopy(pair.clone());
+    let mut memory = Memory::default();
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        pair_with(&phone, &devices, computer).await;
+        let id = devices.list().unwrap()[0]["id"].as_str().unwrap().to_owned();
+        devices.set_may_write(&id, true).unwrap();
+        let mut token = String::new();
+        for _ in 0..3 {
+            let answer = run(&copy, &phone, &mut memory, true, vec![]).await.unwrap();
+            let SyncItemOutcome::Held(conflict) = &answer.waiting[0].outcome else {
+                panic!("expected a conflict")
+            };
+            token = conflict.token.clone();
+        }
+        assert_eq!(uploads.load(SeqCst), 1);
+        let choice = SyncChoice {
+            operation_id: "phone-edit".into(),
+            keep: SyncKeep::Computer,
+            seen: vec![token],
+        };
+        let decided = run(&copy, &phone, &mut memory, false, vec![choice]).await.unwrap();
+        assert!(decided.waiting.is_empty() && decided.replaced);
+        assert!(crate::mobile::sync::pending(&pair.lock().unwrap().phone).unwrap().is_empty());
     });
     running.stop();
 }

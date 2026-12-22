@@ -21,3 +21,18 @@
   gap: 8px;
   margin-top: 12px;
 }
+.sync-paused {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+  font-size: 14px;
+}
+.sync-paused button {
+  flex: none;
+}

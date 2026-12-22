@@ -252,6 +252,8 @@ pub async fn send(computer: &Computer, token: Option<&str>, route: Route) -> Res
         .no_proxy()
         .https_only(true)
         .redirect(reqwest::redirect::Policy::none())
+        // Away from home nothing answers, and the app asks again shortly.
+        .connect_timeout(Duration::from_secs(4))
         // The computer backs up and applies before it answers.
         .timeout(Duration::from_secs(if matches!(route, Route::Changes { .. }) { 75 } else { 16 }))
         .build()

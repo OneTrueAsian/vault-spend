@@ -102,8 +102,6 @@ test("Sync now brings the data from the computer and starts again on it", async 
   await act(async () => button("Sync now").click());
   expect(invoke).toHaveBeenCalledWith("phone_sync", { automatic: false });
   expect(reload).toHaveBeenCalled();
-  // The restarted page must not ask for the same copy again.
-  expect(Number(sessionStorage.getItem("vault-spend-last-auto-sync"))).toBeGreaterThan(0);
   vi.unstubAllGlobals();
 });
 
@@ -155,6 +153,6 @@ test("the card says where changes go when the phone sends them back", async () =
   paired = true;
   invoke.mockImplementation(async (command: string) => command === "phone_paired" || command === "phone_records_changes");
   await act(async () => root.render(<PhoneConnection />));
-  expect(document.body.textContent).toContain("Changes made here go to your computer when you sync");
+  expect(document.body.textContent).toContain("Changes made here go to your computer by themselves");
   vi.restoreAllMocks();
 });

@@ -1,23 +1,24 @@
 //! Only typed reads and narrow pairing/session operations; never a desktop IPC bridge.
 use crate::{
     mobile::admission::Admission,
-    mobile::devices::{Devices, COOKIE, LIFETIME},
+    mobile::devices::{COOKIE, Devices, LIFETIME},
     mobile::secrets::OsSecrets,
     mobile::sync::{self, Sender, Upload},
+    mobile::version::Versions,
 };
 use budget_core::store::{MobileSnapshotContext, MobileSnapshotRefreshGate, MobileSnapshotRefreshPermit};
 use http_body_util::BodyExt;
 use hyper::{
-    body::{Body, Bytes, Frame, Incoming, SizeHint},
     Method, Request, Response, StatusCode,
+    body::{Body, Bytes, Frame, Incoming, SizeHint},
 };
 use serde::Deserialize;
 use std::{
     path::PathBuf,
     pin::Pin,
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc,
+        atomic::{AtomicBool, Ordering},
     },
     task::{Context, Poll},
 };
@@ -64,6 +65,7 @@ pub struct MobileAccess {
     pub devices: Arc<Devices>,
     pub admission: Arc<Admission>,
     uploading: Arc<AtomicBool>,
+    versions: Arc<Versions>,
     gate: MobileSnapshotRefreshGate,
     #[cfg(debug_assertions)]
     pub race: Arc<std::sync::Mutex<Option<Arc<crate::mobile::race::Race>>>>,
@@ -74,6 +76,7 @@ impl MobileAccess {
             devices: Arc::new(Devices::new(Arc::new(OsSecrets::new(directory.join("mobile-devices.protected"))))),
             admission: Arc::new(Admission::new(directory.join("mobile-sync.json"))),
             uploading: Arc::new(AtomicBool::new(false)),
+            versions: Arc::new(Versions::new()),
             gate: MobileSnapshotRefreshGate::default(),
             #[cfg(debug_assertions)]
             race: Arc::new(std::sync::Mutex::new(None)),
@@ -336,8 +339,15 @@ pub async fn respond(
                 Ok(grant) => grant,
                 Err(_) => continue,
             };
-            approved
-                .push(serde_json::json!({"id":grant.opaque,"epoch":grant.epoch,"name":p.name,"icon":p.icon_key,"refreshable":p.is_active && open}));
+            let refreshable = p.is_active && open;
+            let may_write = access.devices.authorize_write(&credential, &grant.opaque, now).is_ok();
+            let version = refreshable
+                .then(|| data_version(&app, &access))
+                .flatten()
+                .map(|data| crate::mobile::version::for_phone(&data, may_write));
+            approved.push(
+                serde_json::json!({"id":grant.opaque,"epoch":grant.epoch,"name":p.name,"icon":p.icon_key,"refreshable":refreshable,"version":version}),
+            );
         }
         let granted = device.grants.clone();
         let devices = access.devices.clone();
@@ -427,6 +437,13 @@ pub async fn respond(
     cookie(&mut response, &cookie_token, device.expires - now);
     response
 }
+/// The marker for the open profile's data.
+fn data_version(app: &tauri::AppHandle, access: &MobileAccess) -> Option<String> {
+    let runtime = app.state::<crate::runtime::AppRuntime>();
+    let session = runtime.lock().ok()?;
+    let generation = app.state::<crate::config::AppPaths>().current_generation();
+    access.versions.mark(&session.store, generation, runtime.current_revision())
+}
 /// A phone's changes. Applied on the command thread while the profile is held, so nothing else
 /// writes and the profile can't be swapped between the backup and the last change.
 async fn receive(
@@ -494,6 +511,7 @@ fn apply_upload(app: &tauri::AppHandle, token: &str, opaque: &str, stamp: Sessio
         db_path: &profile.db_path,
         device_id: &device_id,
     };
+    let before = access.versions.count(&session.store);
     let reply = sync::apply(&session.store, &access.admission, &sender, &upload.entries, &upload.choices, || {
         let backups = crate::backups::backups_dir_for(&profile.db_path, session.store.is_encrypted());
         crate::backups::create_sync_backup(&session.store, &profile.db_path, &backups, chrono::Local::now().naive_local()).map(|_| ())
@@ -502,7 +520,12 @@ fn apply_upload(app: &tauri::AppHandle, token: &str, opaque: &str, stamp: Sessio
     // The phone may have taught or removed rules.
     let rules = session.store.load_rules().map_err(|_| "mobile_profile_unavailable")?;
     session.rules = rules;
-    let _ = app.emit("phone-changes-applied", ());
+    // A batch that was only held again changed nothing to show or to send to a phone.
+    if reply.changed_nothing() {
+        access.versions.ignore_since(&session.store, before);
+    } else {
+        let _ = app.emit("phone-changes-applied", ());
+    }
     Ok(reply)
 }
 fn valid_session(app: &tauri::AppHandle, access: &MobileAccess, token: &str, opaque: &str, stamp: SessionStamp) -> Result<(), String> {
@@ -553,6 +576,7 @@ fn project(
     #[cfg(debug_assertions)]
     crate::mobile::race::pause(app, "building")?;
     if let Some(held) = full {
+        let before = access.versions.count(&session.store);
         let identity = match access.devices.authorize_write(token, opaque, chrono::Utc::now().timestamp()) {
             Ok((_, device_id)) => {
                 let sender = Sender {
@@ -565,6 +589,7 @@ fn project(
             _ => None,
         };
         let bytes = crate::mobile::copy::build(&session.store, &profile.name, &profile.db_path, identity).map_err(|_| "mobile_copy_unavailable")?;
+        access.versions.ignore_since(&session.store, before);
         drop(session);
         valid_session(app, &access, token, opaque, stamp)?;
         return Ok(bytes);

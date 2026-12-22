@@ -1,7 +1,8 @@
 //! Pairing the phone app with a computer. The device token is saved with the computer's identity in
 //! protected storage and never handed to a screen.
 use crate::mobile::{
-    client::{send, ClientError, Computer, PairingText, Reply, Route, Token},
+    certificates::local_hostname,
+    client::{ClientError, Computer, PairingText, Reply, Route, Token, send},
     secrets::SecretStore,
     sync::{Reply as Changes, Upload},
 };
@@ -17,7 +18,50 @@ struct Saved {
     port: u16,
     fingerprint: [u8; 32],
     token: String,
+    /// The computer's profile this phone has a copy of, as the computer names it to this phone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    profile: Option<String>,
 }
+
+/// The profile open on the computer, and what's needed to ask about it.
+pub struct Open {
+    computer: Computer,
+    token: String,
+    pub id: String,
+    /// Changes when the profile's data does. Older computers don't send it.
+    pub version: Option<String>,
+    csrf: Option<String>,
+}
+
+/// `Busy` means the computer handed out a copy a moment ago.
+#[derive(Debug, PartialEq, Eq)]
+pub enum FetchError {
+    Busy,
+    Other(String),
+}
+impl std::fmt::Display for FetchError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Busy => "Your computer sent a copy a moment ago. Wait half a minute, then try again.",
+            Self::Other(message) => message,
+        })
+    }
+}
+impl From<String> for FetchError {
+    fn from(message: String) -> Self {
+        Self::Other(message)
+    }
+}
+
+/// Asks the local network where the computer's `.local` name is now.
+fn find_on_network(host: &str, port: u16) -> Option<std::net::Ipv4Addr> {
+    use std::net::{SocketAddr, ToSocketAddrs};
+    (host, port).to_socket_addrs().ok()?.find_map(|address| match address {
+        SocketAddr::V4(v4) if v4.ip().is_private() => Some(*v4.ip()),
+        _ => None,
+    })
+}
+pub type Finder = fn(&str, u16) -> Option<std::net::Ipv4Addr>;
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -55,6 +99,7 @@ pub struct Phone {
     store: Arc<dyn SecretStore>,
     /// The request the computer has not approved yet. Kept in memory only.
     pending: Mutex<Option<(Computer, String)>>,
+    finder: Finder,
 }
 
 const NOT_SAVED: &str = "This phone couldn't save the pairing. Try again.";
@@ -84,7 +129,14 @@ impl Phone {
         Self {
             store,
             pending: Mutex::new(None),
+            finder: find_on_network,
         }
+    }
+
+    #[cfg(test)]
+    pub fn with_finder(mut self, finder: Finder) -> Self {
+        self.finder = finder;
+        self
     }
 
     fn pending(&self) -> std::sync::MutexGuard<'_, Option<(Computer, String)>> {
@@ -114,9 +166,9 @@ impl Phone {
                     port: computer.port,
                     fingerprint: computer.fingerprint,
                     token: token.clone(),
+                    profile: None,
                 };
-                let bytes = zeroize::Zeroizing::new(serde_json::to_vec(&saved).map_err(|_| NOT_SAVED)?);
-                self.store.write(&bytes).map_err(|_| NOT_SAVED)?;
+                self.save(&saved)?;
                 *self.pending() = None;
                 Ok(Progress::Paired)
             }
@@ -127,28 +179,77 @@ impl Phone {
         }
     }
 
-    fn saved(&self) -> Result<Option<(Computer, String)>, String> {
+    fn read_saved(&self) -> Result<Option<Saved>, String> {
         let Some(bytes) = self.store.read()?.filter(|bytes| !bytes.is_empty()) else {
             return Ok(None);
         };
-        let saved: Saved = serde_json::from_slice(&bytes).map_err(|_| "The saved pairing couldn't be read. Pair again.")?;
-        let computer = Computer {
-            installation_id: saved.installation_id,
-            ipv4: saved.ipv4,
-            port: saved.port,
-            fingerprint: saved.fingerprint,
-        };
-        Ok(Some((computer, saved.token)))
+        Ok(Some(
+            serde_json::from_slice(&bytes).map_err(|_| "The saved pairing couldn't be read. Pair again.")?,
+        ))
+    }
+
+    fn save(&self, saved: &Saved) -> Result<(), String> {
+        let bytes = zeroize::Zeroizing::new(serde_json::to_vec(saved).map_err(|_| NOT_SAVED)?);
+        self.store.write(&bytes).map_err(|_| NOT_SAVED.into())
+    }
+
+    fn saved(&self) -> Result<Option<(Computer, String)>, String> {
+        Ok(self.read_saved()?.map(|saved| {
+            let computer = Computer {
+                installation_id: saved.installation_id,
+                ipv4: saved.ipv4,
+                port: saved.port,
+                fingerprint: saved.fingerprint,
+            };
+            (computer, saved.token)
+        }))
     }
 
     pub fn paired(&self) -> Result<bool, String> {
         Ok(self.saved()?.is_some())
     }
 
-    /// The profile open on the computer, and what's needed to ask about it.
-    async fn open_profile(&self) -> Result<(Computer, String, String, serde_json::Value), String> {
+    pub fn profile(&self) -> Result<Option<String>, String> {
+        Ok(self.read_saved()?.and_then(|saved| saved.profile))
+    }
+
+    pub fn remember_profile(&self, id: &str) -> Result<(), String> {
+        let Some(mut saved) = self.read_saved()? else { return Ok(()) };
+        if saved.profile.as_deref() == Some(id) {
+            return Ok(());
+        }
+        saved.profile = Some(id.into());
+        self.save(&saved)
+    }
+
+    /// Asks the computer for its status. A computer that has moved to another address on the network
+    /// is looked for by name; the certificate check is the same wherever it answers from.
+    async fn status(&self) -> Result<(Computer, String, Reply), String> {
         let (computer, token) = self.saved()?.ok_or("Pair with your computer first.")?;
-        let status = send(&computer, Some(&token), Route::Status).await.map_err(message)?;
+        let failed = match send(&computer, Some(&token), Route::Status).await {
+            Ok(reply) => return Ok((computer, token, reply)),
+            Err(failed) => failed,
+        };
+        if failed != ClientError::Unreachable {
+            return Err(message(failed));
+        }
+        let (finder, host, port) = (self.finder, local_hostname(&computer.installation_id), computer.port);
+        let found = tokio::task::spawn_blocking(move || finder(&host, port)).await.ok().flatten();
+        let Some(ipv4) = found.filter(|ipv4| *ipv4 != computer.ipv4) else {
+            return Err(message(failed));
+        };
+        let moved = Computer { ipv4, ..computer };
+        let reply = send(&moved, Some(&token), Route::Status).await.map_err(message)?;
+        if let Some(mut saved) = self.read_saved()? {
+            saved.ipv4 = ipv4;
+            self.save(&saved)?;
+        }
+        Ok((moved, token, reply))
+    }
+
+    /// The profile that is open on the computer.
+    pub async fn look(&self) -> Result<Open, String> {
+        let (computer, token, status) = self.status().await?;
         if status.status == 401 {
             return Err("Your computer no longer recognizes this phone. Pair again.".into());
         }
@@ -156,35 +257,42 @@ impl Phone {
         let open = body["profiles"]
             .as_array()
             .and_then(|profiles| profiles.iter().find(|p| p["refreshable"] == true))
-            .and_then(|p| p["id"].as_str())
-            .ok_or("Open and unlock your profile on your computer, then try again.")?
-            .to_owned();
-        Ok((computer, token, open, body))
+            .ok_or("Open and unlock your profile on your computer, then try again.")?;
+        Ok(Open {
+            computer,
+            token,
+            id: open["id"].as_str().ok_or("Your computer's answer couldn't be read. Try again.")?.into(),
+            version: open["version"].as_str().map(str::to_owned),
+            csrf: body["csrf"].as_str().map(str::to_owned),
+        })
     }
 
-    /// Downloads the profile that is open on the computer. `held` names the copy this phone has now.
-    pub async fn fetch_copy(&self, held: Option<String>) -> Result<crate::mobile::copy::Copy, String> {
-        let (computer, token, open, _) = self.open_profile().await?;
-        let mut route = Route::parse(&format!("/api/copy/{open}"), None, None).map_err(message)?;
+    /// Downloads that profile. `held` names the copy this phone has now.
+    pub async fn fetch_copy(&self, open: &Open, held: Option<String>) -> Result<crate::mobile::copy::Copy, FetchError> {
+        let mut route = Route::parse(&format!("/api/copy/{}", open.id), None, None).map_err(message)?;
         if let Route::Copy { held: slot, .. } = &mut route {
             *slot = held;
         }
-        let reply = send(&computer, Some(&token), route).await.map_err(message)?;
-        if reply.status != 200 {
-            return Err("Your computer didn't send the copy. Keep your profile open there and try again.".into());
+        let reply = send(&open.computer, Some(&open.token), route).await.map_err(message)?;
+        match reply.status {
+            200 => Ok(crate::mobile::copy::decode(&reply.body)?),
+            429 => Err(FetchError::Busy),
+            _ => Err(FetchError::Other(
+                "Your computer didn't send the copy. Keep your profile open there and try again.".into(),
+            )),
         }
-        crate::mobile::copy::decode(&reply.body)
     }
 
     /// Sends changes made on this phone, and any decisions about held ones, and returns what the
     /// computer did with each.
-    pub async fn send_changes(&self, entries: Vec<SyncEntry>, choices: Vec<SyncChoice>) -> Result<Changes, SendError> {
-        let (computer, token, open, status) = self.open_profile().await?;
-        let csrf = status["csrf"].as_str().ok_or_else(refused)?.to_owned();
+    pub async fn send_changes(&self, open: &Open, entries: Vec<SyncEntry>, choices: Vec<SyncChoice>) -> Result<Changes, SendError> {
         let body = serde_json::to_string(&Upload { entries, choices }).map_err(|_| SendError::from("This phone couldn't prepare its changes."))?;
-        let reply = send(&computer, Some(&token), Route::Changes { id: open, body, csrf })
-            .await
-            .map_err(message)?;
+        let route = Route::Changes {
+            id: open.id.clone(),
+            body,
+            csrf: open.csrf.clone().ok_or_else(refused)?,
+        };
+        let reply = send(&open.computer, Some(&open.token), route).await.map_err(message)?;
         if reply.status == 200 {
             return serde_json::from_slice(&reply.body).map_err(|_| "Your computer's answer couldn't be read. Try again.".into());
         }

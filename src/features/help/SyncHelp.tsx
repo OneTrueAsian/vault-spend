@@ -73,8 +73,13 @@ export function SyncHelpSteps() {
           Anything you had already entered on the phone stays in its own profile and isn't synced.
         </li>
         <li>
-          The phone syncs when you open or unlock the app with that profile open. To sync straight away, open{" "}
-          <strong>Settings → Data → Your computer</strong> and choose <strong>Sync now</strong>.
+          Syncing is automatic while the phone app is open with that profile: changes made on either one show up on
+          the other, usually within half a minute. The phone's screen may refresh when changes arrive. If the phone app
+          is closed or away from home, it catches up the next time you open it on the same Wi-Fi.
+        </li>
+        <li>
+          To sync straight away, open <strong>Settings → Data → Your computer</strong> and choose{" "}
+          <strong>Sync now</strong>.
           <Shot src={phoneSync} alt="The Your computer card on a paired phone, with Sync now" />
         </li>
         <li>

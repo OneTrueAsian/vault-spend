@@ -1,7 +1,8 @@
 //! Phone app IPC for pairing with a computer. None of these returns the device token.
 use crate::mobile::{
     client::PairingText,
-    pairing::{Phone, Progress, SendError},
+    pairing::{Phone, Progress},
+    phone_sync::{self, Held, Local, Memory, Synced},
     secrets::OsSecrets,
 };
 use crate::{
@@ -15,13 +16,7 @@ use budget_core::{
     protection::keyfile::key_file_path_for,
     store::sync::{SyncBatchItem, SyncChoice, SyncEntry, SyncUnsent},
 };
-use std::{
-    path::Path,
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc,
-    },
-};
+use std::{path::Path, sync::Arc};
 use tauri::{Manager, State};
 
 pub fn phone(directory: &Path) -> Phone {
@@ -34,33 +29,23 @@ pub async fn phone_pair_begin(phone: State<'_, Phone>, code: String, label: Stri
     phone.begin(pairing, &label).await
 }
 #[tauri::command]
-pub async fn phone_pair_check(phone: State<'_, Phone>) -> Result<Progress, String> {
-    phone.check().await
+pub async fn phone_pair_check(phone: State<'_, Phone>, syncing: State<'_, Syncing>) -> Result<Progress, String> {
+    let progress = phone.check().await?;
+    if progress == Progress::Paired {
+        // Nothing learned from an earlier pairing holds for this one.
+        *syncing.0.lock().await = Memory::default();
+    }
+    Ok(progress)
 }
 #[tauri::command]
 pub fn phone_paired(phone: State<'_, Phone>) -> Result<bool, String> {
     phone.paired()
 }
 #[tauri::command]
-pub async fn phone_forget(phone: State<'_, Phone>) -> Result<bool, String> {
+pub async fn phone_forget(phone: State<'_, Phone>, syncing: State<'_, Syncing>) -> Result<bool, String> {
+    let mut memory = syncing.0.lock().await;
+    *memory = Memory::default();
     phone.forget().await
-}
-
-#[derive(Default, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Synced {
-    /// A new copy is in place, so the page has to start again.
-    replaced: bool,
-    /// Changes held for a decision, and those waiting behind them.
-    waiting: Vec<SyncBatchItem>,
-    /// Changes the computer can never take, so the person can read them before giving them up.
-    unsent: Vec<SyncUnsent>,
-}
-
-/// What this phone holds now, read before anything is asked of the computer.
-struct Held {
-    entries: Vec<SyncEntry>,
-    copy_id: Option<String>,
 }
 
 /// Reads the copy's unsent changes, refusing when they can't be checked.
@@ -96,63 +81,67 @@ fn nothing_else_waiting(copy: &Path, open: Option<&budget_core::store::Store>) -
     }
 }
 
-/// One sync or discard at a time.
-static RUNNING: AtomicBool = AtomicBool::new(false);
+/// One sync, discard or copy swap at a time, and what earlier syncs learned.
+#[derive(Default)]
+pub struct Syncing(tokio::sync::Mutex<Memory>);
 
-/// Sends this phone's changes, then replaces its copy with the computer's. `automatic` is the run on
-/// opening the app, which only refreshes a copy that is already open. `choices` answers conflicts
-/// reported by an earlier run.
-#[tauri::command]
-pub async fn phone_sync(app: tauri::AppHandle, phone: State<'_, Phone>, automatic: bool, choices: Option<Vec<SyncChoice>>) -> Result<Synced, String> {
-    let nothing = Synced::default();
-    if automatic {
-        let paths = app.state::<AppPaths>();
-        let current = paths.db_path.lock().map_err(|_| "db path poisoned")?.clone();
-        let open = app.state::<AppStateHandle>().is_open();
-        if !open || current != copy_path(&paths.config_path) || !phone.paired()? {
-            return Ok(nothing);
-        }
+struct OnPhone<'a>(&'a tauri::AppHandle);
+impl Local for OnPhone<'_> {
+    fn held(&self) -> Result<Held, String> {
+        held(self.0)
     }
-    if RUNNING.swap(true, Ordering::SeqCst) {
-        return Ok(nothing);
+    fn acknowledge(&self, reply: &sync::Reply) -> Result<(Vec<SyncBatchItem>, Vec<SyncEntry>), String> {
+        with_copy(self.0, |store| Ok((sync::acknowledge(store, reply)?, sync::pending(store)?)))
     }
-    let result = sync_now(&app, &phone, choices.unwrap_or_default()).await;
-    RUNNING.store(false, Ordering::SeqCst);
-    result
+    fn unsent(&self) -> Result<Vec<SyncUnsent>, String> {
+        with_copy(self.0, |store| store.describe_pending_sync_changes().map_err(|e| e.to_string()))
+    }
+    fn replace(&self, copy: &crate::mobile::copy::Copy) -> Result<(), String> {
+        replace(self.0, copy)
+    }
 }
 
-async fn sync_now(app: &tauri::AppHandle, phone: &Phone, choices: Vec<SyncChoice>) -> Result<Synced, String> {
-    let mut now = held(app)?;
-    while !now.entries.is_empty() {
-        let reply = match phone.send_changes(std::mem::take(&mut now.entries), choices.clone()).await {
-            Ok(reply) => reply,
-            Err(SendError::NotAdmitted) => {
-                return Ok(Synced {
-                    unsent: with_copy(app, |store| store.describe_pending_sync_changes().map_err(|e| e.to_string()))?,
-                    ..Synced::default()
-                })
-            }
-            Err(SendError::Other(message)) => return Err(message),
+/// Whether the copy from the computer is the profile that is open.
+fn copy_is_open(app: &tauri::AppHandle) -> Result<bool, String> {
+    let paths = app.state::<AppPaths>();
+    let current = paths.db_path.lock().map_err(|_| "db path poisoned")?.clone();
+    Ok(app.state::<AppStateHandle>().is_open() && current == copy_path(&paths.config_path))
+}
+
+/// Sends this phone's changes, then gets the computer's copy. `automatic` is the timer while the app
+/// is open: it only refreshes a copy that is already open, and `phone_apply` puts that copy in place.
+/// `choices` answers conflicts reported by an earlier run.
+#[tauri::command]
+pub async fn phone_sync(
+    app: tauri::AppHandle,
+    phone: State<'_, Phone>,
+    syncing: State<'_, Syncing>,
+    automatic: bool,
+    choices: Option<Vec<SyncChoice>>,
+) -> Result<Synced, String> {
+    // The timer leaves a run in progress alone. What the person asked for waits for it.
+    let mut memory = if automatic {
+        if !copy_is_open(&app)? || !phone.paired()? {
+            return Ok(Synced::default());
+        }
+        let Ok(memory) = syncing.0.try_lock() else {
+            return Ok(Synced::default());
         };
-        if reply.answers.is_empty() {
-            return Err("Your computer didn't answer for these changes. They are still saved on this phone.".into());
-        }
-        let (waiting, left) = with_copy(app, |store| Ok((sync::acknowledge(store, &reply)?, sync::pending(store)?)))?;
-        // Send again only while that gets somewhere; what is held stays until the person decides.
-        if waiting.len() == reply.answers.len() {
-            return Ok(Synced {
-                waiting,
-                ..Synced::default()
-            });
-        }
-        now.entries = left;
+        memory
+    } else {
+        syncing.0.lock().await
+    };
+    phone_sync::run(&OnPhone(&app), &phone, &mut memory, automatic, choices.unwrap_or_default()).await
+}
+
+/// Puts the copy that `phone_sync` downloaded in place, once the person isn't in the middle of anything.
+#[tauri::command]
+pub async fn phone_apply(app: tauri::AppHandle, phone: State<'_, Phone>, syncing: State<'_, Syncing>) -> Result<Synced, String> {
+    let mut memory = syncing.0.lock().await;
+    if !copy_is_open(&app)? || !phone.paired()? {
+        return Ok(Synced::default());
     }
-    let copy = phone.fetch_copy(now.copy_id).await?;
-    replace(app, &copy)?;
-    Ok(Synced {
-        replaced: true,
-        ..Synced::default()
-    })
+    phone_sync::apply(&OnPhone(&app), &phone, &mut memory)
 }
 
 /// Runs `work` on the copy from the computer, which must be the open profile.
@@ -169,23 +158,19 @@ fn with_copy<T>(app: &tauri::AppHandle, work: impl FnOnce(&budget_core::store::S
 /// Gives up the changes the computer can't accept and takes its copy instead. Only offered after the
 /// computer has refused them, and only on the person's say-so.
 #[tauri::command]
-pub async fn phone_discard_changes(app: tauri::AppHandle, phone: State<'_, Phone>) -> Result<Synced, String> {
-    if RUNNING.swap(true, Ordering::SeqCst) {
-        return Ok(Synced::default());
-    }
-    let result = async {
-        // Ask for the copy first: if the computer can't be reached, nothing is given up.
-        let copy = phone.fetch_copy(None).await?;
-        with_copy(&app, |store| store.discard_pending_sync_changes().map_err(|e| e.to_string()))?;
-        replace(&app, &copy)?;
-        Ok(Synced {
-            replaced: true,
-            ..Synced::default()
-        })
-    }
-    .await;
-    RUNNING.store(false, Ordering::SeqCst);
-    result
+pub async fn phone_discard_changes(app: tauri::AppHandle, phone: State<'_, Phone>, syncing: State<'_, Syncing>) -> Result<Synced, String> {
+    let mut memory = syncing.0.lock().await;
+    // Ask for the copy first: if the computer can't be reached, nothing is given up.
+    let open = phone.look().await?;
+    let copy = phone.fetch_copy(&open, None).await.map_err(|e| e.to_string())?;
+    with_copy(&app, |store| store.discard_pending_sync_changes().map_err(|e| e.to_string()))?;
+    replace(&app, &copy)?;
+    phone.remember_profile(&open.id)?;
+    *memory = Memory::default();
+    Ok(Synced {
+        replaced: true,
+        ..Synced::default()
+    })
 }
 
 /// Puts a downloaded copy in place and opens it. A protected profile is left at its password screen,

@@ -307,6 +307,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("phone_paired", Class::Read),
     ("phone_forget", Class::DeviceOnly),
     ("phone_sync", Class::DeviceOnly),
+    ("phone_apply", Class::DeviceOnly),
     ("phone_discard_changes", Class::DeviceOnly),
     ("phone_copy_date", Class::Read),
     ("phone_records_changes", Class::Read),
