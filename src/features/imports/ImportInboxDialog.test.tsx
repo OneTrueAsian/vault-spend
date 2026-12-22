@@ -68,6 +68,16 @@ it("requires missing categories and applies a bulk category to both uncategorize
   expect(host.querySelector('[data-inbox-summary]')?.textContent).toContain("All 2 reviewed");
 });
 
+// WebKit doesn't focus a clicked button: unless mousedown is cancelled, the menu loses focus and
+// closes before the click arrives, so the category never changes.
+it("keeps focus in the category menu while a category is pressed", () => {
+  mount([item(1, null, ["uncategorized"])]);
+  act(() => host.querySelector<HTMLButtonElement>('[aria-label="Category for Merchant 1"]')!.click());
+  const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+  host.querySelector('[role="menuitemradio"]')!.dispatchEvent(press);
+  expect(press.defaultPrevented).toBe(true);
+});
+
 it("keeps failed rows selected for retry and never repeats completed rows", async () => {
   const setCategory = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("Write failed")).mockResolvedValue(undefined);
   mount([item(1, "Groceries", ["low_confidence"]), item(2, "Groceries", ["low_confidence"])], setCategory);
