@@ -1,3 +1,4 @@
+import { isPhone } from "../shared/lib/isPhone";
 import { ModalShell } from "../shared/ui/Modal";
 
 /** Set once the Welcome dialog has been closed, so also marks an install that has been used. */
@@ -17,7 +18,7 @@ export function WelcomeDialog({
         tour of how everything works?
       </p>
       <p className="modal-message modal-message-secondary">
-        You can always come back to this from the Help tab in the sidebar.
+        You can always come back to this from the Help tab in the {isPhone() ? "menu" : "sidebar"}.
       </p>
       <div className="modal-actions">
         <button type="button" className="modal-secondary" onClick={onGetStarted}>

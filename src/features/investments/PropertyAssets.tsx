@@ -84,6 +84,7 @@ function NewAssetForm({
         fill
       />
       <input
+        inputMode="decimal"
         value={value}
         onChange={(e) => setValue(e.target.value)}
         placeholder="Current value"
@@ -195,7 +196,7 @@ export function PropertyAssetsSection({
                     autoFocus
                     className="amount-edit-input"
                     aria-label={`Value of ${a.name}`}
-                    value={editing.value}
+                    inputMode="decimal" value={editing.value}
                     onChange={(e) => setEditing({ id: a.id, value: e.target.value })}
                     onBlur={() => commitEdit(a.id, editing.value)}
                     onKeyDown={(e) => {

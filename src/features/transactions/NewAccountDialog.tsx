@@ -3,6 +3,7 @@ import { useState, FormEvent } from "react";
 import { type AccountIconKey, IconPicker, ACCOUNT_ICON_OPTIONS, AccountTypeIcon } from "../../shared/ui/icons";
 import { MenuSelect } from "../../shared/ui/MenuSelect";
 import { ModalShell } from "../../shared/ui/Modal";
+import { SignToggle } from "../../shared/ui/SignToggle";
 
 export const ACCOUNT_TYPE_OPTIONS = ["checking", "savings", "credit", "loan", "investment", "other"];
 
@@ -96,7 +97,9 @@ export function NewAccountDialog({
             value={startingBalance}
             onChange={(e) => setStartingBalance(e.target.value)}
             placeholder="0.00"
+            inputMode="decimal"
           />
+          <SignToggle value={startingBalance} onChange={setStartingBalance} />
         </label>
         <label className="modal-field">
           <span>Institution (optional)</span>
@@ -104,7 +107,7 @@ export function NewAccountDialog({
         </label>
         <label className="modal-field">
           <span>Last 4 digits (optional)</span>
-          <input value={mask} onChange={(e) => setMask(e.target.value)} placeholder="4821" maxLength={4} />
+          <input value={mask} inputMode="numeric" onChange={(e) => setMask(e.target.value)} placeholder="4821" maxLength={4} />
         </label>
         {familyMembers.length > 0 && (
           <label className="modal-field">

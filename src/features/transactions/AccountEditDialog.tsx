@@ -82,7 +82,7 @@ export function AccountEditDialog({
         </label>
         <label className="modal-field">
           <span>Last 4 digits (optional)</span>
-          <input value={mask} maxLength={4} onChange={(e) => setMask(e.target.value)} placeholder="1234" />
+          <input value={mask} inputMode="numeric" maxLength={4} onChange={(e) => setMask(e.target.value)} placeholder="1234" />
         </label>
         <div className="modal-actions modal-actions-split">
           {confirmingDelete ? (

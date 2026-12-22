@@ -1,4 +1,5 @@
 import { RowMenu } from "../../shared/ui/RowMenu";
+import { SignToggle } from "../../shared/ui/SignToggle";
 import "./AccountsCards.css";
 import { useState } from "react";
 import type { Account, AccountContributionDelta, Asset, FamilyMember, NetWorthPoint } from "../../shared/lib/types";
@@ -196,6 +197,7 @@ function AccountCard({
               autoFocus
               className="amount-edit-input"
               value={editing.value}
+              inputMode="decimal"
               onChange={(e) => setEditing({ id: a.id, value: e.target.value, mode: "balance" })}
               onBlur={() => commitEdit(a.id, editing.value)}
               onKeyDown={(e) => {
@@ -203,6 +205,7 @@ function AccountCard({
                 if (e.key === "Escape") setEditing(null);
               }}
             />
+            <SignToggle value={editing.value} onChange={(value) => setEditing({ id: a.id, value, mode: "balance" })} />
             <span className="field-hint">
               {isLiability
                 ? "Sets what's owed to exactly this amount — new transactions still change it from here."
@@ -232,6 +235,7 @@ function AccountCard({
               autoFocus
               className="amount-edit-input"
               value={editing.value}
+              inputMode="decimal"
               onChange={(e) => setEditing({ id: a.id, value: e.target.value, mode: "limit" })}
               onBlur={() => commitEdit(a.id, editing.value)}
               onKeyDown={(e) => {

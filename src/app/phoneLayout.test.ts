@@ -47,6 +47,24 @@ test("while the keyboard is up the app shrinks to the space above it and keeps t
   expect(height()).toBe("");
 });
 
+// The iPhone's own web view shrinks innerHeight along with the visible area when the keyboard opens.
+test("the keyboard is noticed when the window shrinks with it", () => {
+  const viewport = Object.assign(new EventTarget(), { height: 900 });
+  window.scrollTo = vi.fn();
+  Object.defineProperty(window, "innerHeight", { value: 900, configurable: true });
+  document.body.innerHTML = "<input>";
+  const box = document.querySelector("input")!;
+  box.scrollIntoView = vi.fn();
+  box.focus();
+  followKeyboard(viewport as unknown as VisualViewport);
+  Object.defineProperty(window, "innerHeight", { value: 461, configurable: true });
+  viewport.height = 461;
+  viewport.dispatchEvent(new Event("resize"));
+  expect(document.documentElement.style.getPropertyValue("--visible-height")).toBe("461px");
+  expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+  document.documentElement.style.removeProperty("--visible-height");
+});
+
 test("scrolling is left alone when no text box is in use, even if the visible area is shorter", () => {
   // A real iPhone: the status bar and home indicator leave the visible area over 100px short with no keyboard.
   const viewport = Object.assign(new EventTarget(), { height: 787 });
@@ -116,4 +134,81 @@ test("phone lists and tables have no alternating row shading", () => {
   for (const row of [".suggested-row", ".cat-row", ".ledger tbody tr", ".settings-quick-entry", ".breakdown-list li"]) expect(css).toContain(row);
   expect(css).toMatch(/\.suggested-row,[\s\S]*?background: transparent !important/);
   expect(css).not.toMatch(/tr\[data-payment-row\]:nth-child\(even\)/);
+});
+
+// iOS sizes the page when it first loads, so asking for the whole screen later leaves a blank band.
+test("the page asks for the whole screen from the start", () => {
+  expect(readFileSync("index.html", "utf8")).toMatch(/name="viewport" content="[^"]*viewport-fit=cover/);
+});
+
+test("the strip behind the clock beats the styles that hide or repaint it", () => {
+  const rule = readFileSync("src/app/Phone.css", "utf8").match(/:root\[data-phone\] \.app-shell::before \{[^}]*\}/)![0];
+  expect(rule).toContain("display: block !important");
+  expect(rule).toContain("background: var(--bg) !important");
+});
+
+test("a tap on plain page reaches the lists that close on a press outside them", () => {
+  expect(readFileSync("src/app/Phone.css", "utf8")).toMatch(/:root\[data-phone\] #root \{\s*cursor: pointer;/);
+});
+
+test("a style cannot blur the status cover away", async () => {
+  const { readFileSync } = await import("node:fs");
+  expect(readFileSync("src/app/Phone.css", "utf8")).toMatch(/\.app-shell::before \{[^}]*filter: none !important;/);
+});
+
+// Without this, iOS shrinks the page to fit inside the clock and home bar, leaving a blank band.
+test("the phone app stops iOS from shrinking the page inside the safe areas", () => {
+  const native = readFileSync("src-tauri/src/lib.rs", "utf8");
+  expect(native).toContain("draw_edge_to_edge(&window)?");
+  expect(native).toContain("const NEVER: isize = 2;");
+  expect(native).toContain("setContentInsetAdjustmentBehavior: NEVER");
+});
+
+// Drawing edge to edge means every full screen has to keep itself clear of the clock and home bar.
+test("the first-run legal notice stays clear of the clock", () => {
+  const css = readFileSync("src/app/Phone.css", "utf8");
+  expect(css).toMatch(/:root\[data-phone\] :is\(\.launch-error, \.profile-gate, \.legal-notice\) \{[^}]*safe-area-inset-top/);
+});
+
+test("text scrolled on a full screen passes behind a cover, not through the clock", () => {
+  const css = readFileSync("src/app/Phone.css", "utf8");
+  const rule = css.match(/:root\[data-phone\] :is\(\.launch-error, \.profile-gate, \.legal-notice\)::before \{[^}]*\}/)?.[0] ?? "";
+  expect(rule).toContain("position: fixed");
+  expect(rule).toContain("height: env(safe-area-inset-top)");
+  expect(rule).toContain("background: var(--bg)");
+});
+
+test("turned sideways, the menu clears the camera cutout and scrolls as one list", () => {
+  const css = readFileSync("src/app/Phone.css", "utf8");
+  expect(css).toMatch(/\.sidebar-expanded \.sidebar \{[^}]*padding-left: env\(safe-area-inset-left\)/);
+  expect(css).toMatch(/@media \(max-height: 500px\) \{[\s\S]*?\.sidebar-expanded \.sidebar \{\s*overflow-y: auto;/);
+});
+
+test("every number field asks the phone for a number keypad", () => {
+  const fields: [file: string, value: string, mode: string][] = [
+    ["features/reports/DebtPayoffPlanner", 'defaultValue={a.interest_rate ?? ""}', "decimal"],
+    ["features/reports/DebtPayoffPlanner", 'value={minimums[a.id] ?? ""}', "decimal"],
+    ["features/reports/DebtPayoffPlanner", "value={extraPayment}", "decimal"],
+    ["features/investments/InvestmentsView", "value={monthlyContribution}", "decimal"],
+    ["features/investments/InvestmentsView", "value={annualReturnPct}", "decimal"],
+    ["features/investments/InvestmentsView", "value={newPercent}", "decimal"],
+    ["features/transactions/AccountDetailView", "value={statementStart}", "decimal"],
+    ["features/transactions/NewAccountDialog", "value={mask}", "numeric"],
+    ["features/transactions/AccountEditDialog", "value={mask}", "numeric"],
+  ];
+  const missing = fields.filter(([file, value, mode]) => {
+    const source = readFileSync(`src/${file}.tsx`, "utf8");
+    const at = source.indexOf(value);
+    const tag = source.slice(source.lastIndexOf("<input", at), source.indexOf("/>", at));
+    return at < 0 || !tag.includes(`inputMode="${mode}"`);
+  });
+  expect(missing).toEqual([]);
+});
+
+test("side-by-side fields line up by their tops, so a +/− button under one doesn't shift its neighbor", () => {
+  expect(readFileSync("src/app/Phone.css", "utf8")).toMatch(/\.labeled-field-form \{\s*align-items: flex-start;/);
+});
+
+test("the figures under a form stand clear of its last +/− button", () => {
+  expect(readFileSync("src/app/Phone.css", "utf8")).toMatch(/\.labeled-field-form \+ \.stats \{\s*margin-top: /);
 });

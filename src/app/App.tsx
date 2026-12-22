@@ -122,7 +122,7 @@ import { WELCOME_SEEN_STORAGE_KEY, WelcomeDialog } from "./WelcomeDialog";
 import { WhatsNewDialog } from "./WhatsNewDialog";
 import { TransactionNotesDialog } from "../features/transactions/TransactionNotesDialog";
 import { ColumnMappingDialog } from "../features/imports/ColumnMappingDialog";
-import { needsMapping, type ColumnInspection, type ColumnMap, type ColumnMapSource } from "../shared/lib/columnMapping";
+import { sampleAmounts, needsMapping, type ColumnInspection, type ColumnMap, type ColumnMapSource } from "../shared/lib/columnMapping";
 import { importSignSuggestion, type ImportSignCounts, type ImportSignSuggestion } from "../shared/lib/importSigns";
 import {
   DEFAULT_LAYOUT,
@@ -163,7 +163,7 @@ import { SELECT_ALL_CAP } from "../features/transactions/transactionSelection";
 import { ImportInboxDialog } from "../features/imports/ImportInboxDialog";
 import { CommandPalette, ShortcutsDialog } from "./CommandPalette";
 import type { PaletteEntry } from "./paletteSearch";
-import { buildInbox, inboxButtonLabel, type InboxItem } from "../features/imports/importInbox";
+import { buildInbox, inboxButtonLabel, withoutUncategorizedOnly, type InboxItem } from "../features/imports/importInbox";
 import { monthReviewDue } from "../features/transactions/monthReview";
 import { loadPrivacyPrefs, savePrivacyPrefs, startPrivacyMask, type PrivacyPrefs } from "../shared/lib/privacy";
 // Each tab view is its own chunk, loaded only the first time its tab is
@@ -848,6 +848,11 @@ function App({
       } catch {
         // storage unavailable — show it every launch, harmless
       }
+      // Someone opening the phone app for the first time has nothing to compare "new" against.
+      if (lastSeen === null && isPhone() && localStorage.getItem(WELCOME_SEEN_STORAGE_KEY) === null) {
+        localStorage.setItem(LAST_SEEN_VERSION_KEY, current);
+        return;
+      }
       if (lastSeen !== current) setWhatsNewVersion(current);
     })();
   }, []);
@@ -871,6 +876,9 @@ function App({
     confirmingBulkFlip,
     undoToast,
     similarToast,
+    categoryUndo,
+    setCategoryUndo,
+    handleUndoCategory,
     bulkTagText,
     setNewTransactionOpen,
     setReviewIds,
@@ -1236,8 +1244,8 @@ function App({
   function askImportAccount(): Promise<number | "new" | null> {
     return new Promise((resolve) => setDialog({ kind: "importAccount", resolve }));
   }
-  function askConfirmInvert(accountName?: string, suggestion?: ImportSignSuggestion): Promise<boolean> {
-    return new Promise((resolve) => setDialog({ kind: "confirmInvert", resolve, accountName, suggestion }));
+  function askConfirmInvert(accountName?: string, suggestion?: ImportSignSuggestion, samples?: [string, string][]): Promise<boolean | null> {
+    return new Promise((resolve) => setDialog({ kind: "confirmInvert", resolve, accountName, suggestion, samples }));
   }
   function askColumnMap(inspection: ColumnInspection, accountName?: string, changing = false): Promise<ColumnMap | null> {
     return new Promise((resolve) => setDialog({ kind: "columnMapping", resolve, inspection, accountName, changing }));
@@ -1873,6 +1881,7 @@ function App({
   // loaded (null = nothing pending). `inbox`: the fixed list the open dialog
   // works through.
   const [inboxRequest, setInboxRequest] = useState<Set<number> | null>(null);
+  const skipUncategorized = useRef(false);
   const [inbox, setInbox] = useState<InboxItem[] | null>(null);
   // Watched-folder imports (VS-102): the queue of exports waiting for review and Folder activity.
   const folderImports = useFolderImports({ active: dataLoaded });
@@ -1884,7 +1893,11 @@ function App({
     setBusy,
     setStatus,
     refresh: async () => { await refresh(); },
-    onImported: (ids) => setInboxRequest(new Set(ids)),
+    onImported: (ids, leftUncategorized) => {
+      // Having just chosen "leave uncategorized", a phone shouldn't be asked the same thing again.
+      skipUncategorized.current = leftUncategorized && isPhone();
+      setInboxRequest(new Set(ids));
+    },
     onFolderChanged: () => void folderImports.refresh(),
   });
   const inboxCount = useMemo(() => buildInbox({ transactions, flags: anomalyFlags, scopeIds: null }).length, [transactions, anomalyFlags]);
@@ -1893,7 +1906,8 @@ function App({
     const loaded = new Set(transactions.map((t) => t.id));
     if (![...inboxRequest].every((id) => loaded.has(id))) return; // the import hasn't been read back yet
     setInboxRequest(null);
-    const items = buildInbox({ transactions, flags: anomalyFlags, scopeIds: inboxRequest });
+    let items = buildInbox({ transactions, flags: anomalyFlags, scopeIds: inboxRequest });
+    if (skipUncategorized.current) items = withoutUncategorizedOnly(items);
     if (items.length > 0) setInbox(items);
   }, [inboxRequest, transactions, anomalyFlags]);
 
@@ -2222,7 +2236,8 @@ function App({
       columnMap,
       columnHeaders: columnMap && columns ? columns.inspection.headers : null,
     }).catch(() => null);
-    const invertAmounts = await askConfirmInvert(account?.name, importSignSuggestion(account, counts));
+    const invertAmounts = await askConfirmInvert(account?.name, importSignSuggestion(account, counts), inspection ? sampleAmounts(inspection, columnMap) : []);
+    if (invertAmounts === null) return; // cancelled: nothing read, nothing saved
 
     await importReview.begin(path, invertAmounts, accountId, columnMap, columns);
   }
@@ -2464,6 +2479,14 @@ function App({
                   kind="info"
                   action={{ label: "Undo", onClick: handleUndoDismissTransferCandidates }}
                   onDismiss={() => setDismissUndoToast(null)}
+                />
+              )}
+              {categoryUndo && (
+                <StatusBanner
+                  text={categoryUndo.text}
+                  kind="info"
+                  action={{ label: "Undo", onClick: handleUndoCategory }}
+                  onDismiss={() => setCategoryUndo(null)}
                 />
               )}
               {similarToast && (
@@ -3372,6 +3395,11 @@ function App({
             <ConfirmInvertDialog
               accountName={dialog.accountName}
               suggestion={dialog.suggestion}
+              samples={dialog.samples}
+              onAbort={() => {
+                dialog.resolve(null);
+                setDialog(null);
+              }}
               onCancel={() => {
                 dialog.resolve(false);
                 setDialog(null);

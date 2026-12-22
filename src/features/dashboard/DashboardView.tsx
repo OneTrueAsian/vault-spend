@@ -852,7 +852,13 @@ export function DashboardView({
             )}
           </>
         ) : (
-          <p className="empty-state">No spending yet this month.</p>
+          <p className="empty-state">{spending.uncategorized > 0 ? "Nothing with a category yet this month." : "No spending yet this month."}</p>
+        )}
+        {spending.uncategorized > 0 && (
+          <p className="modal-message-secondary" data-spending-uncategorized>
+            {wholeDollars(spending.uncategorized)} more has no category yet, so it isn't counted here.{" "}
+            <button type="button" className="recent-see-all" onClick={onOpenUncategorized}>Choose categories</button>
+          </p>
         )}
         {selectedSpendCategory && <CategorySpendDialog category={selectedSpendCategory} year={new Date().getFullYear()} month={new Date().getMonth() + 1} onClose={() => setSelectedSpendCategory(null)} />}
       </div>

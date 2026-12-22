@@ -140,7 +140,7 @@ export function PhoneConnection({ onCopied }: { /** First run: the data comes ov
         </>
       ) : (
         <>
-          <p>On your computer, open Settings, then Mobile snapshots, and choose Pair the phone app. Scan the code it shows.</p>
+          <p>On your computer, open Settings, then Mobile snapshots, and choose Pair the phone app. Scan the code it shows. Keep the phone and computer on the same Wi-Fi.</p>
           <div className="settings-actions">
             <button disabled={busy || waiting} onClick={() => void run(scanCode)}>
               Scan the code

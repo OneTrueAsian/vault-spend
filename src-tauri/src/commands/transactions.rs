@@ -741,8 +741,31 @@ pub fn set_transaction_splits(
     state.store.set_transaction_splits(transaction_id, &splits).map_err(|e| e.to_string())
 }
 
+fn category_source_or_user(source: Option<&str>) -> CategorySource {
+    source.and_then(CategorySource::parse).unwrap_or(CategorySource::User)
+}
+
+#[cfg(test)]
+mod category_source_tests {
+    use super::*;
+
+    #[test]
+    fn an_undo_puts_back_who_set_the_category() {
+        assert_eq!(category_source_or_user(Some("rule")).as_str(), "rule");
+        assert_eq!(category_source_or_user(Some("classifier")).as_str(), "classifier");
+        assert_eq!(category_source_or_user(None).as_str(), "user");
+    }
+}
+
 #[tauri::command]
-pub fn correct_category(id: i64, category: String, state: tauri::State<AppStateHandle>) -> Result<(), String> {
+pub fn correct_category(
+    id: i64,
+    category: String,
+    // Given by Undo, to put back who had set the category before.
+    source: Option<String>,
+    confidence: Option<f64>,
+    state: tauri::State<AppStateHandle>,
+) -> Result<(), String> {
     let mut state = state.lock()?;
 
     if phone::recategorize(&state, &[id], &category)?.is_some() {
@@ -757,7 +780,7 @@ pub fn correct_category(id: i64, category: String, state: tauri::State<AppStateH
 
     state
         .store
-        .set_category(id, &category, CategorySource::User, None)
+        .set_category(id, &category, category_source_or_user(source.as_deref()), confidence)
         .map_err(|e| e.to_string())?;
 
     // teach the rule engine — and persist the rule so it survives a restart

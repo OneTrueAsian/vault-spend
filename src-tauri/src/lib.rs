@@ -54,6 +54,20 @@ pub extern "C" fn start_app() {
     }
 }
 
+/// iOS insets the web view's scrolling area for the clock and home indicator, which lays the page out
+/// short (a blank band at the bottom) and lets the whole app pan under the clock. The page already keeps
+/// clear of both with `env(safe-area-inset-*)`.
+#[cfg(target_os = "ios")]
+fn draw_edge_to_edge(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+    use objc2::{msg_send, runtime::AnyObject};
+    const NEVER: isize = 2; // UIScrollViewContentInsetAdjustmentNever
+    window.with_webview(|webview| unsafe {
+        let view: *mut AnyObject = webview.inner().cast();
+        let scroll: *mut AnyObject = msg_send![view, scrollView];
+        let _: () = msg_send![scroll, setContentInsetAdjustmentBehavior: NEVER];
+    })
+}
+
 #[cfg_attr(target_os = "android", tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -70,6 +84,10 @@ pub fn run() {
             app.handle().plugin(tauri_plugin_biometric::init())?;
             #[cfg(mobile)]
             app.handle().plugin(tauri_plugin_barcode_scanner::init())?;
+            #[cfg(target_os = "ios")]
+            if let Some(window) = app.get_webview_window("main") {
+                draw_edge_to_edge(&window)?;
+            }
             // This app's earlier names were Meadow, Pennywise and Penny Worth;
             // its current name is Vault Spend. Each rename changed the
             // identifier (tauri.conf.json) and the default database filename

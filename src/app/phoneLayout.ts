@@ -24,9 +24,19 @@ export function followKeyboard(viewport: VisualViewport | null = window.visualVi
     document.activeElement?.matches(
       "textarea, [contenteditable='true'], input:not([type='checkbox'], [type='radio'], [type='range'], [type='button'], [type='submit'])",
     ) ?? false;
+  // The window can shrink along with the visible area, so it is measured against the tallest it has
+  // been at this width.
+  const tallest = new Map<number, number>();
+  const fullHeight = () => {
+    const height = Math.max(window.innerHeight, tallest.get(window.innerWidth) ?? 0);
+    tallest.set(window.innerWidth, height);
+    return height;
+  };
+  fullHeight();
   const update = () => {
+    const full = fullHeight();
     // Less than this is a toolbar coming or going, not a keyboard.
-    if (!typing() || window.innerHeight - viewport.height < 100) {
+    if (!typing() || full - viewport.height < 100) {
       root.style.removeProperty("--visible-height");
       return;
     }

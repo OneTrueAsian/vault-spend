@@ -1,3 +1,4 @@
+import { isPhone } from "../../lib/isPhone";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 /** Why a calendar closed, which decides where focus goes: Escape and choosing a value return it to the
@@ -32,7 +33,8 @@ export function useCalendarPopover({ disabled, direction }: { disabled: boolean;
       openRef.current = false;
       setOpen(false);
       if (activeOwner?.id === id) activeOwner = null;
-      if (reason === "select") inputRef.current?.focus();
+      // Focusing the box on a phone pops the keyboard up over the form's Save button.
+      if (reason === "select") (isPhone() ? triggerRef : inputRef).current?.focus();
       else if (reason === "escape") (openedFrom.current === "input" ? inputRef : triggerRef).current?.focus();
     },
     [id],

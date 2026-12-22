@@ -2163,3 +2163,21 @@ describe("Pinned account and goal cards follow their target (VS-121)", () => {
   });
 });
 
+
+it("says how much spending is left out for having no category, and offers to fix it", async () => {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+  const onOpenUncategorized = vi.fn();
+  const uncategorized = {
+    id: 1, transfer_counterpart_id: null, date: today, description: "Shop", amount: "-112.00",
+    category: null, category_source: null, confidence: null, account_id: 1, account_name: "Everyday checking",
+    applied_to_debt: null, principal_amount: null, split_count: 0, tags: [], member_id: null, member_name: null,
+    notes: null, excluded_from_budget: false,
+  };
+  await render(props({ transactions: [uncategorized], onOpenUncategorized, layoutWidgets: WIDGET_CATALOG.map((w) => w.id) }));
+  const note = container.querySelector("[data-spending-uncategorized]")!;
+  expect(note.textContent).toContain("$112 more has no category yet");
+  expect(container.textContent).toContain("Nothing with a category yet this month.");
+  act(() => note.querySelector("button")!.click());
+  expect(onOpenUncategorized).toHaveBeenCalledTimes(1);
+});

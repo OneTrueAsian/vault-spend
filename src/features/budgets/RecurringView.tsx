@@ -1,3 +1,7 @@
+import { amountProblem, signedAmount, type Direction } from "../../shared/lib/transactionDirection";
+import { isPhone } from "../../shared/lib/isPhone";
+import { PhoneDirection, PhoneField } from "../../shared/ui/PhoneField";
+import { SignToggle } from "../../shared/ui/SignToggle";
 import { pickableAccounts } from "../../shared/lib/hiddenAccounts";
 import { FormEvent, RefObject, useLayoutEffect, useRef, useState } from "react";
 import type { Account, FamilyMember, Recurring, RecurringCandidate, RecurringMatch, RecurringTotals } from "../../shared/lib/types";
@@ -184,6 +188,9 @@ function NewRecurringForm({
 }) {
   const [merchant, setMerchant] = useState("");
   const [amount, setAmount] = useState("");
+  // A phone picks Money out / Money in; a computer types the minus. Bills are the usual case.
+  const [direction, setDirection] = useState<Direction>("out");
+  const signed = isPhone() ? signedAmount(amount, direction) : amount.trim();
   const [cadence, setCadence] = useState("monthly");
   const [anchorDate, setAnchorDate] = useState("");
   const [accountId, setAccountId] = useState("");
@@ -195,15 +202,15 @@ function NewRecurringForm({
     ? "Enter a name."
     : !amount.trim()
       ? "Enter an amount."
-      : amountTextProblem(amount) ?? (anchorDate === "" || !dateUsable ? "Enter the whole next due date." : null);
+      : amountTextProblem(amount) ?? (isPhone() && amountProblem(amount) !== null ? "Enter an amount like 12.50, without a minus sign." : null) ?? (anchorDate === "" || !dateUsable ? "Enter the whole next due date." : null);
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (missing !== null) return;
+    if (missing !== null || signed === null) return;
     onCreate(
       merchant.trim(),
       null,
-      amount.trim(),
+      signed,
       cadence,
       anchorDate,
       accountId ? Number(accountId) : null,
@@ -223,36 +230,48 @@ function NewRecurringForm({
 
   return (
     <form className="bucket-new-form" onSubmit={handleSubmit}>
-      <input
-        autoFocus
-        value={merchant}
-        onChange={(e) => setMerchant(e.target.value)}
-        placeholder='e.g. "Netflix"'
-      />
-      <input
-        value={amount}
-        onChange={(e) => setAmount(e.target.value)}
-        placeholder="Amount (negative = bill)"
-        aria-invalid={amountTextProblem(amount) !== null}
-      />
-      <MenuSelect
-        ariaLabel="Cadence"
-        value={cadence}
-        onChange={setCadence}
-        options={CADENCE_OPTIONS.map((c) => ({ value: c, label: cadenceLabel(c) }))}
-        fill
-      />
-      <DateField value={anchorDate} onChange={setAnchorDate} onValidityChange={setDateUsable} ariaLabel="Next due date" placeholder="Next due date" title="Next due date" required />
-      <MenuSelect
-        ariaLabel="Linked account"
-        value={accountId}
-        onChange={setAccountId}
-        options={[
-          { value: "", label: "No linked account" },
-          ...pickableAccounts(accounts, accountId).map((a) => ({ value: String(a.id), label: a.name })),
-        ]}
-        fill
-      />
+      <PhoneField label="Name">
+        <input
+          autoFocus
+          value={merchant}
+          onChange={(e) => setMerchant(e.target.value)}
+          placeholder='e.g. "Netflix"'
+        />
+      </PhoneField>
+      <PhoneDirection direction={direction} onChange={setDirection} labels={["Money out", "Money in"]} />
+      <PhoneField label="Amount">
+        <input
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          inputMode="decimal"
+          placeholder={isPhone() ? "0.00" : "Amount (negative = bill)"}
+          aria-invalid={amountTextProblem(amount) !== null}
+        />
+      </PhoneField>
+      <PhoneField label="How often">
+        <MenuSelect
+          ariaLabel="Cadence"
+          value={cadence}
+          onChange={setCadence}
+          options={CADENCE_OPTIONS.map((c) => ({ value: c, label: cadenceLabel(c) }))}
+          fill
+        />
+      </PhoneField>
+      <PhoneField label="Next due date">
+        <DateField value={anchorDate} onChange={setAnchorDate} onValidityChange={setDateUsable} ariaLabel="Next due date" placeholder="Next due date" title="Next due date" required />
+      </PhoneField>
+      <PhoneField label="Account">
+        <MenuSelect
+          ariaLabel="Linked account"
+          value={accountId}
+          onChange={setAccountId}
+          options={[
+            { value: "", label: "No linked account" },
+            ...pickableAccounts(accounts, accountId).map((a) => ({ value: String(a.id), label: a.name })),
+          ]}
+          fill
+        />
+      </PhoneField>
       {familyMembers.length > 0 && (
         <MenuSelect
           ariaLabel="Family member"
@@ -376,7 +395,8 @@ function EditRecurringRow({
         />
       </td>
       <td className="amount-col">
-        <input className="amount-edit-input" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <input inputMode="decimal" className="amount-edit-input" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <SignToggle value={amount} onChange={setAmount} />
       </td>
       <td className="account-col">—</td>
       <td className="actions-col">
@@ -636,6 +656,7 @@ export function RecurringView({
       {view === "list" && (
       <>
       {pinRow("upcoming_bills", "Upcoming bills")}
+      {isPhone() && <NewRecurringForm accounts={accounts} familyMembers={familyMembers} onCreate={onCreate} />}
       <div className="table-scroll">
       <table className="ledger recurring-table" data-recurring-table>
         <thead>
@@ -779,7 +800,7 @@ export function RecurringView({
         </>
       )}
 
-      <NewRecurringForm accounts={accounts} familyMembers={familyMembers} onCreate={onCreate} />
+      {!isPhone() && <NewRecurringForm accounts={accounts} familyMembers={familyMembers} onCreate={onCreate} />}
     </div>
   );
 }

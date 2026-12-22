@@ -1,3 +1,4 @@
+import { isPhone } from "../../shared/lib/isPhone";
 import "./BudgetAndGoals.css";
 import "./BudgetGroupCards.css";
 import { DragEvent, FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -857,15 +858,15 @@ export function BudgetView({
           )}
           {netSummary && netBreakdown ? (
             <p className="budget-summary-note" data-budget-summary-note>
-              Money left after income. Planned:{" "}
+              Money left after income. {isPhone() && <br />}Planned:{" "}
               <span className={netTone(parseFloat(netSummary.plannedNet), viewed) === "bad" ? "report-over-budget" : undefined} data-planned-net>
                 {formatAmount(netSummary.plannedNet)}
               </span>{" "}
-              ({netBreakdown.planned}). {actualLabel}:{" "}
+              ({netBreakdown.planned}). {isPhone() && <br />}{actualLabel}:{" "}
               <span className={netTone(parseFloat(netSummary.actualNet), viewed) === "bad" ? "report-over-budget" : undefined} data-actual-net>
                 {formatAmount(netSummary.actualNet)}
               </span>{" "}
-              ({netBreakdown.actual}). Not an account balance.
+              ({netBreakdown.actual}). {isPhone() && <br />}Not an account balance.
             </p>
           ) : (
             <p className="budget-summary-note">Money left after income: Loading…</p>

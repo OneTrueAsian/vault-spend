@@ -106,7 +106,7 @@ impl CategorySource {
         }
     }
 
-    fn parse(s: &str) -> Option<Self> {
+    pub fn parse(s: &str) -> Option<Self> {
         match s {
             "rule" => Some(CategorySource::Rule),
             "user" => Some(CategorySource::User),

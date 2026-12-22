@@ -3,12 +3,15 @@ import { EditableCombobox } from "../../shared/ui/EditableCombobox";
 import "./Transactions.css";
 import type * as React from "react";
 
-import { Fragment, useLayoutEffect, useRef } from "react";
+import { useState, Fragment, useLayoutEffect, useRef } from "react";
 
 import { TransferRow } from "./TransferRow";
 import { AppliedPaymentDetails } from "./AppliedPaymentDetails";
 
 import { RowFieldDropdown } from "./RowFieldDropdown";
+import { SignToggle } from "../../shared/ui/SignToggle";
+import { EditTransactionDialog } from "./EditTransactionDialog";
+import { isPhone } from "../../shared/lib/isPhone";
 import { RowMenu, type RowMenuItem } from "../../shared/ui/RowMenu";
 import { isTransferTransaction } from "../../shared/lib/transfers";
 import { transactionRowActions, type TransactionRowActionId } from "./transactionRowActions";
@@ -194,6 +197,7 @@ export function TransactionsTable({
   // Keyboard focus never falls to the page: when a row's delete confirm or tag field closes while
   // it held focus (Cancel, Enter, Escape, or the confirm timing out), focus goes back to that row's
   // ⋯. A blur to somewhere else is left alone, and a row that is gone (deleted) has nothing to take it.
+  const [editingRow, setEditingRow] = useState<Transaction | null>(null);
   const lastConfirmingId = useRef(confirmingDeleteId);
   const lastTaggingId = useRef(taggingId);
   // The empty-state button sits in the row that disappears once it works (Clear filters), so focus goes to the table.
@@ -230,6 +234,19 @@ export function TransactionsTable({
   }, [confirmingDeleteId]);
   return (
     <div className="ledger-table-scroll" ref={setTransactionsScrollEl} tabIndex={-1}>
+      {editingRow && (
+        <EditTransactionDialog
+          transaction={editingRow}
+          onCancel={() => setEditingRow(null)}
+          onSave={async ({ date, description, amount }) => {
+            const id = editingRow.id;
+            setEditingRow(null);
+            if (description !== undefined) await commitDescriptionEdit(id, description);
+            if (amount !== undefined) await commitAmountEdit(id, amount);
+            if (date !== undefined) await commitDateEdit(id, date);
+          }}
+        />
+      )}
       <table className={transactionDensity === "compact" ? "ledger ledger-compact" : "ledger"}>
         <colgroup>
           <col style={{ width: transactionsNarrow ? "6%" : "4%" }} />
@@ -377,6 +394,7 @@ export function TransactionsTable({
                   <input
                     className="debt-apply-amount"
                     value={principalDraft}
+                    inputMode="decimal"
                     onChange={(e) => setPrincipalDraft(e.target.value)}
                     aria-label={`Principal for "${t.description}"`}
                     title="How much of this transaction counts toward what's owed (e.g. just the principal on a mortgage payment)"
@@ -414,6 +432,7 @@ export function TransactionsTable({
                 <input
                   className="debt-apply-amount"
                   value={applyDebtForm.amount}
+                  inputMode="decimal"
                   onChange={(e) => setApplyDebtForm({ ...applyDebtForm, amount: e.target.value })}
                   aria-label={`Amount of "${t.description}" to apply`}
                   title="How much of this payment counts toward the debt (e.g. just the principal on a mortgage payment)"
@@ -428,6 +447,7 @@ export function TransactionsTable({
             ) : null;
             const notInBudget = appSettings.budget_exclusion_enabled && t.excluded_from_budget;
             const runAction: Record<TransactionRowActionId, () => void> = {
+              edit: () => setEditingRow(t),
               split: () => void toggleSplitEditor(t),
               principal: () => startEditingPrincipal(t),
               applyDebt: () => startApplyingDebtPayment(t),
@@ -446,6 +466,7 @@ export function TransactionsTable({
               hasAppliedDebt: t.applied_to_debt !== null,
               budgetExclusionEnabled: appSettings.budget_exclusion_enabled,
               isTransfer: isTransferTransaction(t),
+              phone: isPhone(),
             }).map((action) => ({ label: action.label, onSelect: runAction[action.id], danger: action.id === "delete" }));
             const closeTagging = () => {
               setTaggingId(null);
@@ -511,6 +532,7 @@ export function TransactionsTable({
                         </span>
                       )}
                     </span>
+                    {isPhone() && t.category && <div className="phone-row-category">{t.category}</div>}
                     <AppliedPaymentDetails transaction={t} />
                     {(anomalyFlagsByTransaction.get(t.id) ?? []).map((flag, i) => (
                       <InfoTip
@@ -585,8 +607,10 @@ export function TransactionsTable({
                   </td>
                   <td className="amount-col">
                     {editingAmount?.id === t.id ? (
+                      <>
                       <input
                         autoFocus
+                        inputMode="decimal"
                         className="amount-edit-input"
                         value={editingAmount.value}
                         onChange={(e) => setEditingAmount({ id: t.id, value: e.target.value })}
@@ -596,6 +620,8 @@ export function TransactionsTable({
                           if (e.key === "Escape") setEditingAmount(null);
                         }}
                       />
+                      <SignToggle value={editingAmount.value} onChange={(value) => setEditingAmount({ id: t.id, value })} />
+                      </>
                     ) : (
                       <span
                         className="amount-editable"
@@ -684,6 +710,7 @@ export function TransactionsTable({
                             <input
                               className="debt-apply-amount"
                               value={line.amount}
+                              inputMode="decimal"
                               onChange={(e) => updateSplitLine(i, { amount: e.target.value })}
                               placeholder="Amount"
                             />

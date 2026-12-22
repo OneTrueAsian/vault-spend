@@ -233,7 +233,7 @@ export function ProfilesSection({
               checked={protectNewProfile}
               onChange={(event) => setProtectNewProfile(event.target.checked)}
             />
-            Protect this profile with a password
+            {isPhone() ? "Protect the new profile with a password" : "Protect this profile with a password"}
           </label>
         )}
         {nameTouched && !newProfileName.trim() && (

@@ -1,4 +1,6 @@
+import { sinceFirstChange } from "./sinceFirstChange";
 import { accountTypeLabel, groupOf, owedAmount } from "../../shared/lib/accountGroups";
+import { SignToggle } from "../../shared/ui/SignToggle";
 import "./AccountsCards.css";
 import "./Transactions.css";
 import { Suspense, lazy, useCallback, useEffect, useId, useRef, useState } from "react";
@@ -228,7 +230,8 @@ export function AccountDetailView({
   }
 
   const difference = status && status.difference !== null ? parseFloat(status.difference) : null;
-  const balances = history.map((p) => parseFloat(p.balance));
+  // A new account has no year behind it, so a phone starts the chart at the first change.
+  const shownHistory = isPhone() ? sinceFirstChange(history) : history;
 
   // A finished statement: refresh the page, say what happened, and close the flow.
   const finished = statement.phase.kind === "done" ? statement.phase.finished : null;
@@ -304,10 +307,12 @@ export function AccountDetailView({
 
       <div className="card">
         <div className="card-head">
-          <span className="reports-section-title">{`${historyName} over the last year`}</span>
+          <span className="reports-section-title">
+            {shownHistory.length < history.length ? `${historyName} since ${shortMonthDay(shownHistory[0].date)}` : `${historyName} over the last year`}
+          </span>
         </div>
-        {balances.length >= 2 ? (
-          <LineChart points={history.map((p) => ({ label: shortMonthDay(p.date), value: parseFloat(p.balance) }))} height={160} maxLabels={6} caption={isCredit || isLoan ? `${historyName} over time` : "Account balance over time"} />
+        {shownHistory.length >= 2 ? (
+          <LineChart points={shownHistory.map((p) => ({ label: shortMonthDay(p.date), value: parseFloat(p.balance) }))} height={160} maxLabels={6} caption={isCredit || isLoan ? `${historyName} over time` : "Account balance over time"} />
         ) : (
           <p className="modal-message-secondary">Not enough history to draw a chart yet.</p>
         )}
@@ -359,12 +364,13 @@ export function AccountDetailView({
                   <label className="labeled-field">
                     <span className="labeled-field-label">{words.start}</span>
                     <input
-                      value={statementStart}
+                      value={statementStart} inputMode="decimal"
                       onChange={(e) => setStatementStart(e.target.value)}
                       placeholder="0.00"
                       aria-invalid={startProblem ? true : undefined}
                       data-statement-start-balance
                     />
+                    <SignToggle value={statementStart} onChange={setStatementStart} />
                   </label>
                 )}
                 <label className="labeled-field">
@@ -374,9 +380,11 @@ export function AccountDetailView({
                     value={statementBalance}
                     onChange={(e) => setStatementBalance(e.target.value)}
                     placeholder="0.00"
+                    inputMode="decimal"
                     aria-invalid={endProblem ? true : undefined}
                     data-statement-balance
                   />
+                  <SignToggle value={statementBalance} onChange={setStatementBalance} />
                 </label>
                 <button type="submit" disabled={!balanceValid} data-reconcile-start>
                   Start reconciling

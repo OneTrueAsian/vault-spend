@@ -93,7 +93,7 @@ export function DebtPayoffPlannerSection({
               <td className="amount-col">
                 <input
                   className="amount-edit-input"
-                  defaultValue={a.interest_rate ?? ""}
+                  defaultValue={a.interest_rate ?? ""} inputMode="decimal"
                   placeholder="0.00"
                   onBlur={(e) => onSetAccountInterestRate(a.id, e.target.value.trim() || null)}
                 />
@@ -101,7 +101,7 @@ export function DebtPayoffPlannerSection({
               <td className="amount-col">
                 <input
                   className="amount-edit-input"
-                  value={minimums[a.id] ?? ""}
+                  value={minimums[a.id] ?? ""} inputMode="decimal"
                   placeholder="0.00"
                   onChange={(e) => onChangeChoices({ minimums: { [a.id]: e.target.value } })}
                 />
@@ -123,7 +123,7 @@ export function DebtPayoffPlannerSection({
         </label>
         <label className="labeled-field">
           <span className="labeled-field-label">Extra monthly payment</span>
-          <input value={extraPayment} onChange={(e) => onChangeChoices({ extraPayment: e.target.value })} placeholder="0.00" />
+          <input value={extraPayment} inputMode="decimal" onChange={(e) => onChangeChoices({ extraPayment: e.target.value })} placeholder="0.00" />
         </label>
         <button type="submit" disabled={calculating} style={{ alignSelf: "flex-end" }}>
           {calculating ? "Calculating…" : "Calculate"}

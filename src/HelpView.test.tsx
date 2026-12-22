@@ -419,6 +419,7 @@ describe("HelpView sections per tab (s12)", () => {
     show();
     expect(topics().map((d) => d.querySelector("summary")?.textContent)).toEqual([
       "Getting started",
+      "Sync your phone and computer",
       "Importing transactions",
       "Bulk setup-data import/export",
       "Exporting your data",
@@ -682,5 +683,23 @@ describe("HelpView month-titled headings", () => {
     expect(text).not.toContain("(month)");
     expect(text).toContain("for example Spending in March 2026 so far");
     expect(text).toContain("for example March 2026 by person");
+  });
+});
+
+describe("HelpView on a phone", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("leaves out the questions about installing on Windows", () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    act(() => root.render(<HelpView />));
+    const questions = [...container.querySelectorAll(".help-faq-entry h3")].map((h) => h.textContent);
+    expect(questions.length).toBeGreaterThan(10);
+    expect(questions.filter((q) => q!.includes("Windows"))).toEqual([]);
+    expect(container.textContent).not.toContain("native Windows notification");
+    act(() => root.unmount());
+    container.remove();
   });
 });

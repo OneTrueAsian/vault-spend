@@ -92,3 +92,16 @@ export function columnLabel(headers: string[], index: number): string {
 export function needsMapping(inspection: ColumnInspection): boolean {
   return inspection.status === "needs_mapping" || (inspection.status === "saved" && inspection.map === null);
 }
+
+/** The first rows' descriptions and amounts, to show beside "Which way do the amounts go?". */
+export function sampleAmounts(inspection: ColumnInspection, map: ColumnMap | null): [string, string][] {
+  const description = map?.description ?? inspection.guess.description;
+  const single = map ? (map.amount.kind === "single" ? map.amount.column : null) : inspection.guess.amount;
+  const debit = map ? (map.amount.kind === "debit_credit" ? map.amount.debit : null) : inspection.guess.debit;
+  const column = single ?? debit;
+  if (description === null || column === null) return [];
+  return inspection.sample_rows
+    .map((row): [string, string] => [row[description] ?? "", row[column] ?? ""])
+    .filter(([, amount]) => amount.trim() !== "")
+    .slice(0, 3);
+}

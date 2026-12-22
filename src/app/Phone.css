@@ -85,7 +85,9 @@
 :root[data-phone] .app-shell.sidebar-expanded .sidebar {
   position: absolute;
   inset: 0 auto 0 0;
-  width: min(300px, 82%);
+  box-sizing: border-box;
+  width: calc(min(300px, 82%) + env(safe-area-inset-left));
+  padding-left: env(safe-area-inset-left);
   height: auto;
   cursor: auto;
   border-radius: 0;
@@ -118,6 +120,20 @@
   padding-top: 9px;
   padding-bottom: 9px;
   font-size: 18px;
+}
+
+/* Sideways there is room for only a few rows, so the whole menu scrolls, buttons at its foot included. */
+@media (max-height: 500px) {
+  :root[data-phone] .app-shell.sidebar-expanded .sidebar {
+    overflow-y: auto;
+  }
+  :root[data-phone] .app-shell.sidebar-expanded .sidebar-scroll {
+    flex: none;
+    overflow: visible;
+  }
+  :root[data-phone] .app-shell.sidebar-expanded .sidebar-foot {
+    flex: none;
+  }
 }
 
 /* Toast messages and their controls need room to read and tap on a phone. */
@@ -191,10 +207,10 @@
   overflow-y: auto;
 }
 
-/* The full screens (choose a profile, unlock, first run) scroll inside the space above the keyboard,
+/* The full screens (legal notice, choose a profile, unlock, a launch error) scroll inside the space above the keyboard,
  * or the box being typed in is hidden behind it. `margin: auto` centres the card without cutting off
  * its top when it is taller than that space. */
-:root[data-phone] :is(.launch-error, .profile-gate) {
+:root[data-phone] :is(.launch-error, .profile-gate, .legal-notice) {
   position: fixed;
   inset: 0 0 auto;
   box-sizing: border-box;
@@ -206,10 +222,18 @@
   padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
   overflow-y: auto;
 }
-:root[data-phone] :is(.launch-error, .profile-gate) > * {
+:root[data-phone] :is(.launch-error, .profile-gate, .legal-notice) > * {
   box-sizing: border-box;
   flex: none;
   margin: auto 0;
+}
+:root[data-phone] :is(.launch-error, .profile-gate, .legal-notice)::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 1;
+  height: env(safe-area-inset-top);
+  background: var(--bg);
 }
 
 /* Transactions: five columns left the description about 90px, so names broke mid-word. Each row is
@@ -652,11 +676,117 @@
   position: absolute;
   inset: 0 0 auto;
   height: env(safe-area-inset-top);
-  background: var(--sidebar-bg);
+  /* The page's own colour, so the clock stays readable. !important: the glass styles hide or repaint
+   * this same pseudo-element with a more specific rule. */
+  display: block !important;
+  background: var(--bg) !important;
+  filter: none !important;
   z-index: 41;
 }
 @media (prefers-reduced-motion: reduce) {
   :root[data-phone] .app-shell:not(.sidebar-expanded) .sidebar {
     transition: none;
   }
+}
+
+/* iOS only reports a press outside an open list or menu when it lands on something that looks
+ * clickable, so lists stayed open after a tap on plain page. */
+:root[data-phone] #root {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Under Details, the things you can change look like boxes you can tap. */
+:root[data-phone] .ledger-details .row-field-toggle {
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+:root[data-phone] .sign-toggle {
+  min-width: 56px;
+  min-height: 40px;
+}
+
+/* What a Save button is waiting for is guidance, not an error, until something typed is wrong. */
+:root[data-phone] form:not(:has([aria-invalid="true"])) small.field-problem,
+:root[data-phone] .modal-panel:not(:has([aria-invalid="true"])) small.field-problem {
+  color: var(--text-muted);
+}
+
+/* Settings pins its heading on a computer. A phone has no room for that, so the whole page scrolls. */
+:root[data-phone] .main:has(.page-settings) {
+  overflow: hidden auto;
+}
+:root[data-phone] .page.page-settings {
+  height: auto;
+  overflow: visible;
+}
+:root[data-phone] .page-settings > .settings-view,
+:root[data-phone] .page-settings :is(.settings-page, .settings-body) {
+  flex: none;
+  min-height: auto;
+}
+:root[data-phone] .page-settings .settings-content {
+  overflow: visible;
+}
+
+/* Every menu entry, Settings and Help included, fits without scrolling. */
+:root[data-phone] .app-shell.sidebar-expanded .nav-item {
+  min-height: 42px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+/* Import review: one scroll for the whole window, not a small box scrolling inside it. */
+:root[data-phone] .import-review-dialog,
+:root[data-phone] .import-review-dialog :is(.page-tab-panel, [role="tabpanel"], .dup-review-table-scroll, .import-category-list) {
+  max-height: none;
+  overflow: visible;
+}
+:root[data-phone] .import-sign-samples {
+  padding-left: 0;
+  list-style: none;
+}
+:root[data-phone] .import-sign-samples li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Review transactions: no keyboard to describe, and Close stays in reach. */
+:root[data-phone] .inbox-keys {
+  display: none;
+}
+:root[data-phone] .modal-panel:has(.inbox-list) .inbox-list {
+  max-height: none;
+  overflow: visible;
+}
+:root[data-phone] .modal-panel:has(.inbox-list) > .modal-actions {
+  position: sticky;
+  /* The dialog's own 24px bottom padding would otherwise leave rows showing under the button. */
+  bottom: -24px;
+  margin-bottom: -24px;
+  padding-block: 12px 24px;
+  background: var(--status-base, var(--surface));
+}
+
+/* The style pictures show the computer's layout, which a phone never looks like. */
+:root[data-phone] .style-preview-image {
+  display: none;
+}
+
+:root[data-phone] .page-ledger .phone-row-category {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+/* A +/− button under one field must not push the field beside it down. */
+:root[data-phone] .labeled-field-form {
+  align-items: flex-start;
+}
+
+:root[data-phone] .labeled-field-form + .stats {
+  margin-top: 1rem;
 }
