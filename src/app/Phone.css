@@ -426,7 +426,7 @@
 }
 
 /* Four compact square summaries in one row, whatever width each card was given on the computer. The
- * opened panel keeps the change details. */
+ * opened panel keeps the change details. Compact sizes override the more specific shared theme rules. */
 :root[data-phone] .dashboard-grid {
   column-gap: 0;
 }
@@ -439,8 +439,8 @@
   aspect-ratio: 1;
   flex: none;
   min-height: 0;
-  padding: 6px;
-  gap: 4px;
+  padding: 6px !important;
+  gap: 4px !important;
   border-radius: 12px;
   justify-content: center;
 }
@@ -451,8 +451,8 @@
   margin: 0;
 }
 :root[data-phone] .dashboard-grid > [data-widget-id^="stat_"] .mini-ico {
-  width: 20px;
-  height: 20px;
+  width: 20px !important;
+  height: 20px !important;
   border-radius: 6px;
 }
 :root[data-phone] .dashboard-grid > [data-widget-id^="stat_"] .mini-ico :is(svg, img) {
