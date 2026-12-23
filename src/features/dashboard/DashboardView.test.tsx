@@ -1193,6 +1193,18 @@ describe("Customize at a narrow window: the reorder list (VS-151)", () => {
     expect(status()!.textContent).toBe("Moved Runway to position 1 of 4.");
   });
 
+  it("offers Detail on the rows of cards that have it, and saves the choice (UAT P04)", async () => {
+    win = stubWindowWidth(500);
+    const p = props({ layoutWidgets: ["income_flow", "stat_cash"] });
+    await render(p);
+    chooseLayoutOption("Customize");
+    const row = (id: string) => container.querySelector<HTMLElement>(`[data-reorder-id="${id}"]`)!;
+    expect(row("stat_cash").querySelector("[data-card-detail]")).toBeNull();
+    act(() => row("income_flow").querySelector<HTMLButtonElement>("[data-card-detail] button")!.click());
+    act(() => [...container.querySelectorAll<HTMLButtonElement>("[role='menuitemradio'], [role='option']")].find((o) => o.textContent?.includes("Full detail"))!.click());
+    expect(p.onSetLayout).toHaveBeenCalledWith(["income_flow", "stat_cash"], expect.anything(), { income_flow: "full" });
+  });
+
   it("Remove on a row saves the layout without that card and says so (DASH-1)", async () => {
     win = stubWindowWidth(500);
     const p = props({ layoutWidgets: ORDER });
