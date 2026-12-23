@@ -72,3 +72,25 @@ it("formats billion/trillion chart values without an unreadable number of millio
  const {fmtMoneyShort}=await import("./charts");
  expect(fmtMoneyShort(-9_999_999_002.99)).toBe("-$10B");expect(fmtMoneyShort(999_950_000)).toBe("$1B");expect(fmtMoneyShort(999_949_999)).toBe("$999.9M");expect(fmtMoneyShort(999_950_000_000)).toBe("$1T");expect(fmtMoneyShort(1250)).toBe("$1.3k");
 });
+
+describe("BarChart with a negative figure", () => {
+  const mixed = [{ label: "Dec", values: [{ value: 3000, color: "var(--positive)" }, { value: -1000, color: "var(--accent)" }] }];
+  const draw = () => act(() => root.render(<BarChart data={mixed} />));
+  const num = (el: Element, name: string) => Number(el.getAttribute(name));
+
+  it("draws it downward from zero, and a positive one upward", () => {
+    draw();
+    const zero = num(host.querySelector("line[data-zero]")!, "y1");
+    const [up, down] = [...host.querySelectorAll("rect.chart-bar")];
+    expect(num(up, "y") + num(up, "height")).toBeCloseTo(zero);
+    expect(num(down, "y")).toBeCloseTo(zero);
+    expect(num(down, "height")).toBeCloseTo(num(up, "height") / 3);
+  });
+
+  it("labels the axis on both sides of zero", () => {
+    draw();
+    const labels = [...host.querySelectorAll("text.axis-label")].map((t) => t.textContent!);
+    expect(labels).toContain("$0");
+    expect(labels.some((l) => l.startsWith("-$"))).toBe(true);
+  });
+});

@@ -19,8 +19,8 @@ node tools/audit-dependencies.mjs x86_64-apple-darwin
 
 The tool writes JSON scan results, scanner versions, advisory database revision, the resolved
 target tree and the policy decision under `dependency-audit` (override with
-`VAULTSPEND_AUDIT_OUTPUT`). npm production **and development** findings block the gate, apart from the dated developer-only
-exceptions described below. Rust
+`VAULTSPEND_AUDIT_OUTPUT`). npm production **and development** findings block the gate, apart from the
+dated development-only exception below. Rust
 vulnerabilities and reachable unsoundness block it. Missing scanner, failed database refresh,
 invalid JSON or failed target inventory also block it. Maintenance notices remain visible in the
 artifact and console. Windows publication, macOS publication and macOS validation run the same
@@ -34,20 +34,12 @@ fixture executable is launched. Node 22 and the explicit yauzl development depen
 maintained fallback. Production application HTTPS checks remain separate compiled tests.
 
 `RUSTSEC-2026-0235` (`rkyv 0.7.46`, an optional resolution through rust_decimal) was waived by a dated
-exception until `rust_decimal` 1.43.0 removed it from Cargo.lock on 2026-10-12. No Rust advisory is
-waived now. A Rust exception in `tools/dependency-security-policy.mjs` must name the exact advisory, package,
+exception until `rust_decimal` 1.43.0 removed it from Cargo.lock on 2026-10-12. No advisory is waived
+now. An exception in `tools/dependency-security-policy.mjs` must name the exact advisory, package,
 version and target, carry an owner, rationale and expiry, and can never permit a reachable dependency
 or a later scan after expiry. glib's unsoundness notice
 is retained as a non-reachable platform finding; any reachable use blocks the gate. This does not
 extend support or acceptance to Linux.
-
-Ten npm advisories on `css-what` 6.2.2, `domutils` 3.2.2 and `parse5` 7.3.0 are excepted until
-2027-01-21. They sit under `cheerio` 1.2.0, a dependency of WebDriverIO, and are never shipped.
-WebDriverIO loads `cheerio` only in `getHTML`, which no spec calls. Overriding the three packages
-cleared the findings on 2026-12-22 but broke `cheerio`. Each exception in
-`tools/dependency-security-policy.mjs` names the advisory, package, version, owner, reason and expiry.
-It applies only to packages the lockfile marks as development-only; the production scan has no
-exceptions. Remove the list once a `cheerio` release accepts the fixed versions.
 
 glib 0.18.5 (RUSTSEC-2024-0429, GHSA-wrw7-89jp-8q8g, fixed in 0.20.0) comes only from Tauri's Linux GTK
 stack. On 2026-11-21 no upgrade was available: the newest tauri 2.12.7, wry 0.57.3, tao 0.37.3 and muda
@@ -65,6 +57,14 @@ The statement reader reads PDF text with `pdf_oxide` (MIT OR Apache-2.0, default
 compile against 0.1.12 or later; remove the pin once `pdf_oxide` catches up. The one maintenance notice it
 added is `ttf-parser` (RUSTSEC-2026-0192, unmaintained), reached through font handling; it stays visible in
 the audit output like the other maintenance notices and is not an exception.
+
+**npm exception, expires 2027-01-21.** Approved by the owner on 2026-12-22 for development tools only:
+six `domutils` 3.2.2 advisories and one `parse5` advisory (GHSA-wp8c-jm64-5g84, versions 7.3.0 and
+8.0.1), plus the findings that only depend on them. The fixed `domutils` 4 breaks `cheerio` 1.2.0, which
+WebDriverIO uses, and no `cheerio` release supports it yet. The exact list is `npmExceptions` in
+`tools/dependency-security-policy.mjs`. The production audit must still be clean, and a new advisory,
+another version, a package that ships or a scan after the expiry date blocks the gate. Before it expires,
+check for a compatible `cheerio` release and remove the exception.
 
 Sources verified on 2026-10-09:
 

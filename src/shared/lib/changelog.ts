@@ -24,6 +24,36 @@ export const changelogNotes = (entry: ChangelogEntry): string[] => changelogSect
  * here as part of cutting each release, condensed from that release's
  * GitHub notes — a version with no entry here just shows nothing. */
 export const CHANGELOG: Record<string, ChangelogEntry> = {
+  "1.3.7": {
+    "New features": [
+      "Put your reports on the Dashboard. Choose Customize in the Layout menu, then + Add widget, to add cards from Reports, Cash Flow, Investments, Budget, Recurring, Goals, Accounts, Transactions and Household. Many of these pages also have Pin to Dashboard buttons. Open full report on a card takes you to the page behind it, and Back to Dashboard brings you back. Where a card can show more, choose Summary or Full detail in Customize, on a computer or a phone.",
+      "Arrange the Dashboard your way. Most cards have a Size menu in Customize, and cards move up to fill the space under a shorter one. Cards that used to be combined are now separate, and your saved layouts carry over.",
+      "Vault Spend phone app for iPhone: keep a copy of your data on your phone and sync it over your home Wi-Fi. It locks with Face ID or your passcode and can remind you about bills. The phone can change your computer's data only if you allow it, and it asks you which to keep when both changed the same thing. It is not part of the Windows or Mac download. Help explains the steps under Sync your phone and computer.",
+      "Show values: a new button on some charts in Reports, Cash Flow, Investments and Household shows the numbers behind the chart as a table.",
+      "Log out, in the profile menu, closes your profile and returns you to the list of profiles.",
+    ],
+    Enhancements: [
+      "The legal notice appears once more, because it now explains what the phone app keeps and can change.",
+      "Vault Spend remembers the choices you make on report pages for each profile, such as the date range, forecast length, debt payoff figures and Growth calculator figures.",
+      "Add widget is grouped by where each report lives and has a search box.",
+      "Saved Dashboard layouts are safer: Vault Spend asks before you delete one, and the button reads Replace when a name is already used.",
+      "Importing: the question about which way your amounts go now shows a few rows from your file and has a Cancel import button. If you have only one account, it is already chosen for you.",
+      "The Dashboard's spending card now says how much has no category yet and offers Choose categories.",
+      "Setting up a phone's web browser for Mobile snapshots is easier to follow. Each step names where you are and what you should see on the other device.",
+    ],
+    "Bug fixes": [
+      "Account balances now stay right when you change a transaction's date or amount, or apply or remove a debt payment. A balance you typed yourself is left alone.",
+      "Hide amounts now covers the monthly amount a goal needs on the Goals page.",
+      "The Investments figure on the Dashboard now updates after you change your holdings.",
+      "A Dashboard you emptied now stays empty after a restart, instead of going back to the default cards.",
+      "Charts no longer appear narrow for a moment and then widen, and their date labels no longer run into each other in a narrow window.",
+      "On a Mac, choosing a category while reviewing transactions now applies it, and dropdowns in forms no longer reopen after you choose.",
+      "The first icon in the account and category icon rows no longer stays highlighted.",
+      "On a Mac, the password prompt no longer keeps coming back while phone access is on.",
+      "Charts now draw a negative month below zero. Before, Compared with last year showed it as a bar going up, the same as money left over.",
+      "A bill paid into a loan account now still shows as paid after the two sides are linked as a transfer.",
+    ],
+  },
   "1.3.6": {
     Enhancements: [
       "The Dashboard puts Get started first in a new profile and highlights the next step. Use it to add an account, import or add a transaction, and set up your budget. You can hide the checklist and pick up where you left off.",

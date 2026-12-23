@@ -77,7 +77,10 @@ export function InboxCategoryDropdown({ categories, value, placeholder, label, d
         if (next >= 0) { e.preventDefault(); e.stopPropagation(); buttons[next]?.focus(); }
       }}>
       {categories.map((category) => <button type="button" role="menuitemradio" aria-checked={value === category}
-        className="account-destination-option" key={category} onClick={() => { close(true); onChange(category); }}>
+        className="account-destination-option" key={category}
+        // WebKit can blur a mouse-clicked button before its click, closing the menu with nothing chosen.
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => { close(true); onChange(category); }}>
         <span>{category}</span><span aria-hidden="true">{value === category ? "✓" : ""}</span>
       </button>)}
     </div>}

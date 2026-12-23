@@ -1223,6 +1223,22 @@ export function DashboardView({
     else onSetLayout(widgets, widths);
   }
 
+  // Summary or Full detail, for a card that has both. Shown on the card and on its row in the narrow list.
+  function detailMenu(id: WidgetId) {
+    if (!CARDS_WITH_DETAIL.has(id as FixedWidgetId)) return null;
+    return (
+      <span className="dashboard-widget-size" data-card-detail>
+        <span aria-hidden="true">Detail</span>
+        <MenuSelect
+          ariaLabel={`Detail of ${labelOf(id)}`}
+          value={cardDetail(id, cardDetails ?? {})}
+          options={(Object.keys(DETAIL_LABELS) as CardDetail[]).map((d) => ({ value: d, label: DETAIL_LABELS[d] }))}
+          onChange={(next) => saveArrangement(layoutWidgets, cardWidths, cardDetailsFor(layoutWidgets, { ...cardDetails, [id]: next as CardDetail }))}
+        />
+      </span>
+    );
+  }
+
   // One card, with its drag handle and Customize controls. Its width only counts inside the grid, so the
   // card in the top row has no size menu.
   function renderCard(id: WidgetId, inGrid: boolean) {
@@ -1252,17 +1268,7 @@ export function DashboardView({
                     />
                   </span>
                 )}
-                {CARDS_WITH_DETAIL.has(id as FixedWidgetId) && (
-                  <span className="dashboard-widget-size" data-card-detail>
-                    <span aria-hidden="true">Detail</span>
-                    <MenuSelect
-                      ariaLabel={`Detail of ${labelOf(id)}`}
-                      value={cardDetail(id, cardDetails ?? {})}
-                      options={(Object.keys(DETAIL_LABELS) as CardDetail[]).map((d) => ({ value: d, label: DETAIL_LABELS[d] }))}
-                      onChange={(next) => saveArrangement(layoutWidgets, cardWidths, cardDetailsFor(layoutWidgets, { ...cardDetails, [id]: next as CardDetail }))}
-                    />
-                  </span>
-                )}
+                {detailMenu(id)}
                 <button
                   type="button"
                   className="modal-secondary"
@@ -1420,7 +1426,7 @@ export function DashboardView({
         </p>
       )}
 
-      {showReorderList && <ReorderList order={layoutWidgets} isHidden={isHiddenWidget} labelOf={labelOf} onCommit={commitMove} onRemove={removeWidgetFromList} />}
+      {showReorderList && <ReorderList order={layoutWidgets} isHidden={isHiddenWidget} labelOf={labelOf} onCommit={commitMove} onRemove={removeWidgetFromList} detailControl={detailMenu} />}
 
       {!showReorderList && layoutWidgets.length > 0 && (
         <div className="dashboard-grid" ref={packedGridRef}>{gridItems(heroSafe ? drawnOrder.filter((id) => id !== "safe_to_spend") : drawnOrder)}</div>

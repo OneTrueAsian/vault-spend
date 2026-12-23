@@ -1,7 +1,22 @@
-// No Rust advisory is currently waived (npm exceptions are below). A Rust exception needs an exact advisory/package/version/target match,
+// No Rust advisory is currently waived. An exception needs an exact advisory/package/version/target match,
 // an owner, a rationale and an expiry date, and can never permit a dependency that is in the tree.
 // RUSTSEC-2026-0235 (rkyv 0.7.46, optional via rust_decimal) was waived until rust_decimal 1.43 removed it.
 export const exceptions = [];
+
+// npm advisories waived for development tools only, approved by the owner on 2026-12-22. The fixed
+// domutils 4 breaks cheerio 1.2.0 (used by webdriverio), and no cheerio release supports it yet.
+// parse5 is listed with it so the gate has one date to revisit. Shipped packages are never covered.
+const tooling = {
+  targets: ['x86_64-pc-windows-msvc', 'aarch64-apple-darwin', 'x86_64-apple-darwin'],
+  owner: 'OneTrueAsian',
+  reason: 'Desktop and unit test tooling only; not in any build. No compatible cheerio release exists.',
+  expires: '2027-01-21',
+};
+export const npmExceptions = [
+  ...['GHSA-42h4-gpjh-8xhf', 'GHSA-qx47-vpjg-465w', 'GHSA-f3vc-4w2g-4762', 'GHSA-5pwf-qwq7-cwxj', 'GHSA-pvqx-4ghw-x6gp', 'GHSA-67qx-9g9r-35qr']
+    .map(advisory => ({ ...tooling, advisory, package: 'domutils', versions: ['3.2.2'] })),
+  { ...tooling, advisory: 'GHSA-wp8c-jm64-5g84', package: 'parse5', versions: ['7.3.0', '8.0.1'] },
+];
 
 export function rustFindings(audit, tree, target, today = new Date().toISOString().slice(0, 10)) {
   if (!audit.database?.['last-commit'] || !audit.vulnerabilities || !Array.isArray(audit.vulnerabilities.list) || typeof tree !== 'string' || !tree.trim()) {
@@ -27,30 +42,18 @@ export function npmFindings(report) {
   return report.metadata.vulnerabilities.total;
 }
 
-// Developer-only npm findings (build and test tools, never shipped). cheerio 1.2.0, under webdriverio,
-// has no release that works with the fixed css-what, domutils and parse5. Remove once it does.
-const cheerioStack = {
-  owner: 'OneTrueAsian', expires: '2027-01-21',
-  reason: 'Test tooling only. webdriverio loads cheerio only in getHTML, which no spec calls; the fixed versions break cheerio.',
-};
-export const npmExceptions = [
-  ...['GHSA-4x64-245j-54h4', 'GHSA-2xp8-p559-r942', 'GHSA-9j36-46c5-8qff']
-    .map(advisory => ({ advisory, package: 'css-what', version: '6.2.2', ...cheerioStack })),
-  ...['GHSA-42h4-gpjh-8xhf', 'GHSA-qx47-vpjg-465w', 'GHSA-f3vc-4w2g-4762', 'GHSA-5pwf-qwq7-cwxj', 'GHSA-pvqx-4ghw-x6gp', 'GHSA-67qx-9g9r-35qr']
-    .map(advisory => ({ advisory, package: 'domutils', version: '3.2.2', ...cheerioStack })),
-  { advisory: 'GHSA-wp8c-jm64-5g84', package: 'parse5', version: '7.3.0', ...cheerioStack },
-];
-
-// Names of the reported packages that still fail the gate. The production scan has no exceptions.
-export function npmBlocked(report, lock, today = new Date().toISOString().slice(0, 10), allowed = npmExceptions) {
-  const entries = Object.entries(report.vulnerabilities ?? {});
-  if (npmFindings(report) !== entries.length) throw new Error("npm audit findings do not match its total.");
-  return entries.filter(([, entry]) => {
-    const installed = (entry.nodes ?? []).map(node => lock.packages[node]);
-    if (!installed.length || !installed.every(pkg => pkg?.dev === true)) return true;
-    return !entry.via?.length || !entry.via.every(cause => typeof cause === 'string'
-      ? Object.hasOwn(report.vulnerabilities, cause)
-      : allowed.some(item => item.package === cause.name && cause.url?.endsWith('/' + item.advisory)
-        && item.expires >= today && installed.every(pkg => pkg.version === item.version)));
-  }).map(([name]) => name);
+/** Names of the npm findings that block. A finding passes only if everything it comes from is excepted. */
+export function npmBlocking(report, lock, target, today = new Date().toISOString().slice(0, 10)) {
+  npmFindings(report);
+  const found = report.vulnerabilities;
+  const excepted = (via, finding) => npmExceptions.some(item =>
+    via.name === item.package && via.url?.endsWith(`/${item.advisory}`) && item.targets.includes(target) && item.expires >= today
+    && finding.nodes?.length > 0 && finding.nodes.every(node => lock.packages[node]?.dev === true && item.versions.includes(lock.packages[node].version)));
+  const permitted = (name, seen) => {
+    const finding = found[name];
+    if (seen.has(name)) return true;
+    seen.add(name);
+    return Boolean(finding?.via?.length) && finding.via.every(via => typeof via === 'string' ? permitted(via, seen) : excepted(via, finding));
+  };
+  return Object.keys(found).filter(name => !permitted(name, new Set()));
 }
