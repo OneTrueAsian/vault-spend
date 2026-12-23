@@ -51,7 +51,7 @@ const NOT_RELEVANT: string[] = [
   "dismiss_folder_import", "review_folder_import_again", "clear_folder_import_watermark", "mark_folder_activity_seen",
   // The phone app. A sync or discard replaces the phone's copy and reloads the page, so nothing open survives it. Changes
   // arriving on the computer are announced by an event, covered below.
-  "phone_sync", "phone_discard_changes", "phone_copy_date", "phone_records_changes", "phone_allow_notifications",
+  "phone_sync", "phone_apply", "phone_discard_changes", "phone_copy_date", "phone_records_changes", "phone_allow_notifications",
   "phone_refresh_reminders", "mobile_set_write_access",
 ];
 

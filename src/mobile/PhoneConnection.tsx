@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { cancel, checkPermissions, Format, requestPermissions, scan } from "@tauri-apps/plugin-barcode-scanner";
-import { justSynced } from "./AutoSync";
+import { startAgain } from "./AutoSync";
 import { SyncReview, needsReview, type SyncResult } from "./SyncReview";
 import { errorMessage } from "../shared/lib/errorMessage";
 import { cardAttr } from "../shared/ui/SettingStar";
@@ -20,6 +20,7 @@ export function PhoneConnection({ onCopied }: { /** First run: the data comes ov
     [code, setCode] = useState(""),
     [label, setLabel] = useState("My phone"),
     [notice, setNotice] = useState(""),
+    [said, setSaid] = useState(""),
     [busy, setBusy] = useState(false),
     [scanning, setScanning] = useState(false),
     [asking, setAsking] = useState<SyncResult | null>(null);
@@ -58,6 +59,7 @@ export function PhoneConnection({ onCopied }: { /** First run: the data comes ov
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
     setNotice("");
+    setSaid("");
     try {
       await action();
     } catch (error) {
@@ -70,10 +72,10 @@ export function PhoneConnection({ onCopied }: { /** First run: the data comes ov
   const sync = async () => {
     const result = await invoke<SyncResult>("phone_sync", { automatic: false });
     if (needsReview(result)) setAsking(result);
+    setSaid(result.note ?? "");
     if (!result.replaced) return;
     onCopied?.();
-    justSynced();
-    window.location.reload();
+    startAgain();
   };
 
   const pair = async (text: string) => {
@@ -114,8 +116,8 @@ export function PhoneConnection({ onCopied }: { /** First run: the data comes ov
       {paired ? (
         <>
           <p role="status">Paired with your computer.</p>
-          <p>Keep your profile open on your computer, on the same Wi-Fi. This phone gets a copy of it, and checks for a newer one when you open the app.</p>
-          {copy && <p>Changes made here go to your computer when you sync. Some things still have to be changed there.</p>}
+          <p>Keep your profile open on your computer, on the same Wi-Fi. This phone gets a copy of it, and keeps it up to date while the app is open.</p>
+          {copy && <p>Changes made here go to your computer by themselves. Some things still have to be changed there.</p>}
           <div className="settings-actions">
             <button
               disabled={busy}
@@ -166,6 +168,7 @@ export function PhoneConnection({ onCopied }: { /** First run: the data comes ov
           {waiting && <p role="status">Approve this phone on your computer.</p>}
         </>
       )}
+      {said && <p role="status">{said}</p>}
       {notice && <p role="alert">{notice}</p>}
       {asking && <SyncReview initial={asking} onClose={() => setAsking(null)} />}
       {scanning &&

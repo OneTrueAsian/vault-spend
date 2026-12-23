@@ -2,9 +2,9 @@ import "./SyncReview.css";
 import { useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { ModalShell } from "../shared/ui/Modal";
+import { startAgain } from "./AutoSync";
 import { errorMessage } from "../shared/lib/errorMessage";
 import { formatAmount } from "../shared/lib/format";
-import { justSynced } from "./AutoSync";
 
 type Row = { label: string; phone: string; computer: string; money: boolean };
 type Conflict = {
@@ -21,10 +21,14 @@ type Item = {
 };
 export type SyncResult = {
   replaced: boolean;
+  /** A new copy has arrived and waits to be put in place. */
+  ready?: boolean;
   /** Changes held for a decision, and those waiting behind them. */
   waiting: Item[];
   /** Changes the computer can never take. */
   unsent: Array<{ title: string; rows: Row[] }>;
+  /** Something to tell the person who asked for this sync. */
+  note?: string | null;
 };
 type Keep = "phone" | "computer";
 
@@ -101,8 +105,7 @@ export function SyncReview({ initial, onClose }: { initial: SyncResult; onClose:
     try {
       const next = await (args ? invoke<SyncResult>(command, args) : invoke<SyncResult>(command));
       if (next.replaced) {
-        justSynced();
-        window.location.reload();
+        startAgain();
       } else if (needsReview(next)) {
         setResult(next);
         setPicked({});

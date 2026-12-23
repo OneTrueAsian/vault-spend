@@ -4,7 +4,7 @@ import { usePhoneCopy } from "../shared/lib/usePhoneCopy";
 import { notifyDataWrite } from "../askVault/common/dataWriteEvents";
 import { listen } from "@tauri-apps/api/event";
 import { ViewOnlyNotice } from "../mobile/ViewOnlyNotice";
-import { AutoSync } from "../mobile/AutoSync";
+import { AutoSync, clearResumeTab, takeResumeTab } from "../mobile/AutoSync";
 import { useAccountActions } from "../features/transactions/useAccountActions";
 import { useFamilyMemberActions } from "../features/household/useFamilyMemberActions";
 import { useCategoryActions } from "../features/transactions/useCategoryActions";
@@ -15,7 +15,7 @@ import { useRecurringActions } from "../features/budgets/useRecurringActions";
 import { useGoalActions } from "../features/budgets/useGoalActions";
 import { useBudgetActions } from "../features/budgets/useBudgetActions";
 import { useInvestmentActions } from "../features/investments/useInvestmentActions";
-import { rolloverMessage, contributionMessage } from "../shared/lib/maintenanceMessages";
+import { contributionMessage, maintenanceNotes } from "../shared/lib/maintenanceMessages";
 import { observeRead, publishRead } from "../shared/native/observeRead";
 import { useFinancialRead } from "../shared/hooks/useFinancialRead";
 import type { DashboardSnapshot, ReportSummarySnapshot } from "../shared/native/financialContracts";
@@ -292,10 +292,13 @@ const EMPTY_ICONS: CategoryIconEntry[] = [];
 function App({
   initialStatus,
   initialTab,
+  afterSync,
   onDataFileChanged,
 }: {
   initialStatus: string;
   initialTab: Tab;
+  /** The page restarted to show a new copy from the computer. */
+  afterSync: boolean;
   /** Called after `relocate_data_file`/`restore_backup` succeeds — the Rust
    * side has already hot-swapped its live connection to the new file (see
    * commands.rs), so all this needs to do is force every piece of frontend
@@ -1279,18 +1282,8 @@ function App({
   // the second time.
   const showMaintenanceSummary = useCallback(async () => {
     const summary = await invoke<MaintenanceSummary>("take_maintenance_summary");
-    if (summary.rolled.length > 0) {
-      const names = summary.rolled.map((r) => r.account_name);
-      setStatus(rolloverMessage(names), "success");
-    }
-    if (summary.contributions.length > 0) {
-      const names = summary.contributions.map((a) => a.bucket_name);
-      setStatus(contributionMessage(names), "success");
-    }
-    if (summary.warnings.length > 0) {
-      setStatus(summary.warnings.join(" "));
-    }
-  }, [invoke]);
+    for (const note of maintenanceNotes(summary, afterSync)) setStatus(note.message, note.kind);
+  }, [invoke, afterSync]);
 
   const refreshBuckets = useCallback(async () => {
     setBuckets(await invoke<Bucket[]>("list_buckets"));
@@ -2451,7 +2444,7 @@ function App({
 
           {!isPhone() && <UpdateBanner />}
           {isPhone() && <ViewOnlyNotice />}
-          {isPhone() && <AutoSync />}
+          {isPhone() && <AutoSync tab={activeTab} />}
           {/* Body level, like the dialogs: `position: fixed` inside `.page` is laid out
           against the whole page under the Transparent style's backdrop-filter. */}
           {createPortal(
@@ -3618,13 +3611,16 @@ function App({
 function VaultSpendApp() {
   const [reloadKey, setReloadKey] = useState(0);
   const [initialStatus, setInitialStatus] = useState("");
-  const [initialTab, setInitialTab] = useState<Tab>("dashboard");
+  const [afterSync] = useState(() => takeResumeTab() !== null);
+  const [initialTab, setInitialTab] = useState<Tab>(() => (takeResumeTab() as Tab | null) ?? "dashboard");
+  useEffect(clearResumeTab, []);
 
   return (
     <><MobilePairingPrompt /><App
       key={reloadKey}
       initialStatus={initialStatus}
       initialTab={initialTab}
+      afterSync={afterSync && reloadKey === 0}
       onDataFileChanged={(message, tab = "dashboard") => {
         setInitialStatus(message);
         setInitialTab(tab);

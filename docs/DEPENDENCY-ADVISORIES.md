@@ -2,8 +2,8 @@
 
 Use [Dependency security gates](DEPENDENCY-SECURITY.md) and
 `tools/audit-dependencies.mjs` for the current policy and scan procedure.
-Production and development npm findings block the gate; there is no standing
-exception for desktop test tooling. A passing historical scan does not establish
+Production and development npm findings block the gate. The one exception,
+for development tools only, expires 2027-01-21 and is described there. A passing historical scan does not establish
 the status of a later lockfile or advisory database.
 
 The October 2, 2026 review recorded ten high-severity development entries through

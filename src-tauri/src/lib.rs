@@ -158,6 +158,8 @@ pub fn run() {
             app.manage(mobile_access);
             #[cfg(mobile)]
             app.manage(phone_commands::phone(&default_dir));
+            #[cfg(mobile)]
+            app.manage(phone_commands::Syncing::default());
             app.manage::<AppStateHandle>(runtime::AppRuntime::no_profile_open());
             app.manage(config::AppPaths {
                 config_path: config_path.clone(),
@@ -575,6 +577,8 @@ pub fn run() {
             phone_commands::phone_forget,
             #[cfg(mobile)]
             phone_commands::phone_sync,
+            #[cfg(mobile)]
+            phone_commands::phone_apply,
             #[cfg(mobile)]
             phone_commands::phone_discard_changes,
             #[cfg(mobile)]
