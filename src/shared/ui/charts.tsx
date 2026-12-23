@@ -314,10 +314,20 @@ export function BarChart({
   const padB = 26;
   const innerH = height - padT - padB;
   let max = 0;
-  data.forEach((d) => d.values.forEach((v) => { max = Math.max(max, Math.abs(v.value)); }));
-  max = max === 0 ? 1 : max * 1.15;
-  const gridCount = 4;
-  const axisLabels = distinctAxisLabels(Array.from({ length: gridCount + 1 }, (_, i) => fmtMoneyShort(max - (max * i) / gridCount)));
+  let min = 0;
+  data.forEach((d) => d.values.forEach((v) => { max = Math.max(max, v.value); min = Math.min(min, v.value); }));
+  max *= 1.15;
+  min *= 1.15;
+  if (max === 0 && min === 0) max = 1;
+  // Four steps, stretched to whole ones on each side so that zero is always a gridline.
+  const step = (max - min) / 4;
+  const stepsAbove = Math.ceil(max / step);
+  const gridCount = stepsAbove + Math.ceil(-min / step);
+  const top = step * stepsAbove;
+  const range = step * gridCount;
+  const zeroY = padT + (innerH * stepsAbove) / gridCount;
+  const barHeight = (value: number) => (Math.abs(value) / range) * innerH;
+  const axisLabels = distinctAxisLabels(Array.from({ length: gridCount + 1 }, (_, i) => fmtMoneyShort(top - step * i)));
   const padL = axisGutter(axisLabels.map((l) => l ?? ""));
   const innerW = width - padL - padR;
   const groupW = innerW / (data.length || 1);
@@ -336,8 +346,8 @@ export function BarChart({
   if (hovered && hoveredIndex !== null) {
     const groupCenterX = padL + groupW * hoveredIndex + groupW / 2;
     tooltipX = Math.min(Math.max(groupCenterX - tooltipW / 2, padL), width - padR - tooltipW);
-    const maxBarH = Math.max(0, ...hovered.values.map((v) => (Math.abs(v.value) / max) * innerH));
-    tooltipY = Math.max(padT + innerH - maxBarH - tooltipH - 10, 2);
+    const maxBarH = Math.max(0, ...hovered.values.map((v) => (v.value > 0 ? barHeight(v.value) : 0)));
+    tooltipY = Math.max(zeroY - maxBarH - tooltipH - 10, 2);
   }
 
   return (
@@ -369,6 +379,7 @@ export function BarChart({
             </g>
           );
         })}
+        {min < 0 && <line data-zero x1={padL} y1={zeroY} x2={width - padR} y2={zeroY} stroke="var(--border-strong)" strokeWidth={1} />}
         {data.map((d, gi) => {
           const n = d.values.length || 1;
           const barGap = 6;
@@ -392,9 +403,9 @@ export function BarChart({
                 onClick={onBarClick ? () => onBarClick(gi) : undefined}
               />
               {d.values.map((v, vi) => {
-                const bh = (Math.abs(v.value) / max) * innerH;
+                const bh = barHeight(v.value);
                 const bx = groupX + vi * (barW + 2);
-                const by = padT + innerH - bh;
+                const by = v.value < 0 ? zeroY : zeroY - bh;
                 return (
                   <rect
                     key={vi}

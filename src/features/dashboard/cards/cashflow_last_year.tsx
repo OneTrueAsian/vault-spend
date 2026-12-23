@@ -3,8 +3,7 @@ import { ScrollRegion } from "../../../shared/ui/ScrollRegion";
 import { yearOverYearGroups } from "../../reports/cashFlowFigures";
 import type { CardModule } from "./types";
 
-/** The Cash Flow page's this year against last year, over its saved range. The bars draw a negative month the same way
- * as a positive one, so the card also writes each month's signed net. */
+/** The Cash Flow page's this year against last year, over its saved range. The card also writes each month's signed net. */
 export const cashflowLastYear: CardModule = {
   id: "cashflow_last_year",
   render: (ctx) => {
