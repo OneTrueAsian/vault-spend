@@ -9,6 +9,10 @@ import { formatAmount, formatDisplayDate, toLocalIsoDate } from "../../shared/li
 import { PinToDashboardButton } from "../../shared/ui/PinToDashboardButton";
 import { ReportPrintActions } from "./ReportPrintActions";
 import { savingsRateByMonth } from "./savingsRate";
+import { yearCaption } from "./yearCaption";
+import { heatmapRange } from "./dailySpend";
+import { inProgressNote, summaryFigures } from "./summaryFigures";
+import { spendingByTag } from "./tagBreakdown";
 import type { WidgetId } from "../../shared/lib/dashboardLayout";
 import { netWorthByMember, spendingByMember } from "../../shared/lib/memberBreakdowns";
 import {
@@ -18,6 +22,7 @@ import {
   monthHeading,
   monthKeys,
   monthStartDate,
+  periodLabel,
   PRESET_LABELS,
   presetRange,
   yearlySummary,
@@ -26,6 +31,7 @@ import {
 import { buildSankeyData, layoutSankey, sankeyRibbonPath, spreadLabelPositions, type SankeyNode } from "../../shared/lib/sankey";
 import { buildHeatmapWeeks, heatmapBucket, heatmapNeighbor, heatmapScaleMax, type DailyAmount } from "../../shared/ui/heatmap";
 import { ScrollRegion } from "../../shared/ui/ScrollRegion";
+import { ChartValues } from "../../shared/ui/ChartValues";
 import { PageTabs } from "../../shared/ui/PageTabs";
 import "./ReportsTabs.css";
 import { CATEGORY_COLORS } from "../../shared/ui/categoryPalette";
@@ -161,7 +167,7 @@ function sankeyNodeColor(node: SankeyNode, categoryOrder: string[]): string {
  * Accessibility/privacy: the SVG carries only a plain-language
  * `aria-label` (no dollar figures, so nothing to leak through the
  * accessibility tree while Privacy mode is on) plus `aria-hidden` on the
- * decorative shapes; the actual numbers live in a visually-hidden table
+ * decorative shapes; the actual numbers live in a table (hidden until Show values is pressed)
  * right below it, which is real DOM text `startPrivacyMask` can find and
  * mask like everywhere else. */
 function SankeySection({ income, categoryTotals, loading, onOpenTransactionSetup }: {
@@ -261,7 +267,7 @@ function SankeySection({ income, categoryTotals, loading, onOpenTransactionSetup
               </g>
             </svg>
           </ScrollRegion>
-          <div className="sr-only">
+          <ChartValues label="income and spending flow">
             <table>
               <caption>Income and spending flow, in full dollar figures</caption>
               <thead>
@@ -279,7 +285,7 @@ function SankeySection({ income, categoryTotals, loading, onOpenTransactionSetup
                 ))}
               </tbody>
             </table>
-          </div>
+          </ChartValues>
         </>
       )}
     </div>
@@ -299,7 +305,7 @@ const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
  * leaks through the accessibility tree under Privacy mode); the actual
  * total for the focused/hovered day is announced through a real, masked
  * text node in an `aria-live` status line, and every day's figure is also
- * listed in a visually-hidden table for a screen-reader user who'd rather
+ * listed in a table (hidden until Show values is pressed) for someone who'd rather
  * scan than tab through ~180 buttons one at a time. */
 function DailySpendHeatmapSection({ daily, from, to, loading, active }: { daily: DailyAmount[]; from: string; to: string; loading: boolean; active: boolean }) {
   const [focused, setFocused] = useState<{ date: string; amount: number } | null>(null);
@@ -392,7 +398,7 @@ function DailySpendHeatmapSection({ daily, from, to, loading, active }: { daily:
             ))}
             <span>More</span>
           </div>
-          <div className="sr-only">
+          <ChartValues label="daily spending">
             <table>
               <caption>Daily spending totals</caption>
               <thead>
@@ -410,7 +416,7 @@ function DailySpendHeatmapSection({ daily, from, to, loading, active }: { daily:
                 ))}
               </tbody>
             </table>
-          </div>
+          </ChartValues>
         </>
       )}
     </div>
@@ -419,7 +425,7 @@ function DailySpendHeatmapSection({ daily, from, to, loading, active }: { daily:
 
 export type ReportsTab = "income" | "categories" | "daily" | "people" | "savings" | "years" | "comparisons";
 
-const REPORT_TABS: { id: ReportsTab; label: string }[] = [
+export const REPORT_TABS: { id: ReportsTab; label: string }[] = [
   { id: "income", label: "Where income went" },
   { id: "categories", label: "Categories by month" },
   { id: "daily", label: "Daily spending" },
@@ -460,6 +466,8 @@ export function ReportsOverview({
   onPinWidget,
   initialTab = "income",
   initialPreset,
+  preset: savedPreset,
+  onSetPreset,
   onOpenTransactions,
   focusCategory,
   renderComparisons,
@@ -478,8 +486,11 @@ export function ReportsOverview({
   layoutWidgets: WidgetId[];
   onPinWidget: (id: WidgetId) => void;
   initialTab?: ReportsTab;
-  /** The range to open on (coming back from Transactions); left out, Last 6 months. */
+  /** The range to open on (coming back from Transactions), ahead of `preset` until another range is picked. */
   initialPreset?: RangePreset;
+  /** The saved range, and where a newly picked one goes. */
+  preset: RangePreset;
+  onSetPreset: (preset: RangePreset) => void;
   /** Makes each Categories by month row open that category's transactions; left out, the rows are plain text. */
   onOpenTransactions?: (drill: ReportDrill) => void;
   /** The category row to put focus on once the report shows (coming back from Transactions). */
@@ -487,7 +498,12 @@ export function ReportsOverview({
   /** The Comparisons tab's page; `active` is whether it is showing. */
   renderComparisons: (active: boolean) => ReactNode;
 }) {
-  const [preset, setPreset] = useState<RangePreset>(initialPreset ?? "last_6");
+  const [returnedTo, setReturnedTo] = useState(initialPreset);
+  const preset = returnedTo ?? savedPreset;
+  const setPreset = (next: RangePreset) => {
+    setReturnedTo(undefined);
+    onSetPreset(next);
+  };
   const [tab, setTab] = useState<ReportsTab>(initialTab);
   const [printing, setPrinting] = useState(false);
   const today = new Date();
@@ -497,10 +513,7 @@ export function ReportsOverview({
   const months = monthKeys(from, to);
   const rangeKey = `${months[0]}..${months[months.length - 1]}`;
   const rangeEnd = monthEndDate(to);
-  // The report queries whole months, including any entries dated later this month.
-  const periodNote = rangeEnd.slice(0, 7) === currentMonth
-    ? `${today.toLocaleDateString("en-US", { month: "long" })} is still in progress. Totals include entries dated through ${formatDisplayDate(rangeEnd, today)}.`
-    : null;
+  const periodNote = inProgressNote(rangeEnd, today);
 
   const reportRead = useFinancialRead<ReportSnapshot>();
   const loadReport = reportRead.refresh;
@@ -560,10 +573,7 @@ export function ReportsOverview({
     }
   }
 
-  const income = flow ? parseFloat(flow.total_income) : 0;
-  const spending = flow ? parseFloat(flow.total_expense) : 0;
-  const net = income - spending;
-  const savingsRate = income > 0 ? (net / income) * 100 : null;
+  const { income, spending, net, savingsRate } = flow ? summaryFigures(flow) : { income: 0, spending: 0, net: 0, savingsRate: null };
 
   const table = buildCategoryTable(cells, months);
   const showYear = from.year !== to.year;
@@ -572,18 +582,11 @@ export function ReportsOverview({
   // The heatmap only ever shows days that have actually happened — a range
   // whose "to" month is the current one (every preset but "last month")
   // would otherwise pad out the rest of this month with meaningless zeros.
-  const heatmapFrom = monthStartDate(from);
-  const heatmapTo = [rangeEnd, todayIso].sort()[0];
+  const { from: heatmapFrom, to: heatmapTo } = heatmapRange(from, to, todayIso);
 
   const inRange = transactions.filter((t) => inMonthRange(t.date, from, to));
   const memberRows = spendingByMember(inRange);
-  const tagTotals = new Map<string, number>();
-  for (const t of inRange) {
-    const amount = parseFloat(t.amount);
-    if (amount >= 0) continue;
-    for (const tag of t.tags) tagTotals.set(tag, (tagTotals.get(tag) ?? 0) + Math.abs(amount));
-  }
-  const tagRows = Array.from(tagTotals, ([name, amount]) => ({ name, amount }));
+  const tagRows = spendingByTag(transactions, { from, to }).map(({ tag, amount }) => ({ name: tag, amount }));
 
   const netWorthByMemberRows = netWorthByMember(accounts, assets);
 
@@ -741,21 +744,12 @@ export function ReportsOverview({
               </thead>
               <tbody>
                 {years.map((y) => {
-                  const startMonth = y.year === from.year ? from.month : 1;
-                  const endMonth = y.year === to.year ? to.month : 12;
-                  const partialYear = startMonth !== 1 || endMonth !== 12 || (periodNote !== null && y.year === to.year);
-                  const yearReference = new Date(y.year, 0, 1);
+                  const caption = yearCaption(y.year, from, to, periodNote !== null);
                   return (
                     <tr key={y.year} data-report-year={y.year}>
                       <td>
                         {y.year}
-                        {partialYear && (
-                          <div className="field-hint">
-                            {formatDisplayDate(monthStartDate({ year: y.year, month: startMonth }), yearReference)}
-                            {" – "}
-                            {formatDisplayDate(monthEndDate({ year: y.year, month: endMonth }), yearReference)}
-                          </div>
-                        )}
+                        {caption && <div className="field-hint">{caption}</div>}
                       </td>
                       <td className="amount-col">{formatAmount(y.income.toFixed(2))}</td>
                       <td className="amount-col">{formatAmount(y.expense.toFixed(2))}</td>
@@ -786,7 +780,7 @@ export function ReportsOverview({
         <div className="page-top">
           <div>
             <p className="view-sub" style={{ marginTop: 0 }}>
-              {PRESET_LABELS[preset]}: {monthHeading(months[0], true)} – {monthHeading(months[months.length - 1], true)}.
+              {periodLabel(preset, months)}.
             </p>
           </div>
           <ReportPrintActions

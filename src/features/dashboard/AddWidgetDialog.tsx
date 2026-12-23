@@ -2,7 +2,7 @@ import { useState } from "react";
 import { MenuSelect } from "../../shared/ui/MenuSelect";
 import { type WidgetId, WIDGET_CATALOG, accountWidgetId, bucketWidgetId, investmentWidgetId, watchWidgetId } from "../../shared/lib/dashboardLayout";
 import { type Account, type Bucket, type Holding } from "../../shared/lib/types";
-import type { SavedTransactionFilter } from "../../shared/native/appTypes";
+import { NAV_ITEMS, type SavedTransactionFilter } from "../../shared/native/appTypes";
 import { ModalShell } from "../../shared/ui/Modal";
 
 /** One "pick a specific account/bucket/investment account, then Add" row
@@ -91,9 +91,8 @@ function StoreWatchRow({ onAdd }: { onAdd: (name: string) => void }) {
   );
 }
 
-/** Two catalog groups — the 9 always-available core widgets, and the 4
- * report sections that can also be pinned here from their home tab (Cash
- * Flow, Investments, Reports) — plus a "Pin a specific item" picker for
+/** The fixed catalog, grouped by the page each report lives on (in sidebar
+ * order) and narrowed by a search on card or page name — plus a "Pin a specific item" picker for
  * one particular account/bucket/investment account, or a watch on a
  * category, tag, store or saved filter (VS-46), since those aren't a
  * bounded catalog. Adding a catalog widget here is the exact same action
@@ -125,10 +124,12 @@ export function AddWidgetDialog({
   onAdd: (id: WidgetId) => void;
   onCancel: () => void;
 }) {
-  const groups: { title: string; items: typeof WIDGET_CATALOG }[] = [
-    { title: "Core widgets", items: WIDGET_CATALOG.filter((w) => w.group === "core" && (safeToSpendEnabled || w.id !== "safe_to_spend")) },
-    { title: "Pinned reports", items: WIDGET_CATALOG.filter((w) => w.group === "report") },
-  ];
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
+  const matches = WIDGET_CATALOG.filter(
+    (w) => (safeToSpendEnabled || w.id !== "safe_to_spend") && (w.label.toLowerCase().includes(needle) || w.source.toLowerCase().includes(needle)),
+  );
+  const groups = NAV_ITEMS.map((page) => ({ title: page.label, items: matches.filter((w) => w.source === page.label) })).filter((g) => g.items.length > 0);
 
   const pinnableAccounts = accounts.filter((a) => !currentWidgets.includes(accountWidgetId(a.id)));
   const pinnableBuckets = buckets.filter((b) => !currentWidgets.includes(bucketWidgetId(b.id)));
@@ -138,6 +139,11 @@ export function AddWidgetDialog({
 
   return (
     <ModalShell title="Add widget" onCancel={onCancel} wide>
+      <label className="modal-field">
+        <span>Search widgets</span>
+        <input type="search" autoComplete="off" value={query} onChange={(e) => setQuery(e.target.value)} />
+      </label>
+      {groups.length === 0 && <p className="modal-message-secondary" role="status">No widgets match.</p>}
       {groups.map((g) => (
         <div key={g.title}>
           <p className="modal-message-secondary widget-group-title">{g.title}</p>

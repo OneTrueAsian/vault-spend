@@ -19,7 +19,9 @@ export function ChooseImportAccountDialog({
   onChoose: (accountId: number) => void;
   onNewAccount: () => void;
 }) {
-  const [chosen, setChosen] = useState("");
+  // One account leaves nothing to pick wrongly.
+  const only = pickableAccounts(accounts, "");
+  const [chosen, setChosen] = useState(() => (only.length === 1 ? String(only[0].id) : ""));
   return (
     <ModalShell title="Which account are these transactions from?" onCancel={onCancel}>
       <p className="modal-message">

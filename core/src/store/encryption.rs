@@ -99,10 +99,15 @@ impl Store {
         let store = Store {
             conn,
             activity_log_path,
+            strict_saved_balance_effects: std::cell::Cell::new(false),
+            saved_balance_review: std::cell::RefCell::new(None),
+            accepted_balance_reviews: std::cell::RefCell::new(Vec::new()),
+            failed_write_cleanup: std::cell::Cell::new(false),
             db_key,
             anomaly_cache: Box::new(std::cell::RefCell::new(None)),
         };
         store.init_schema().map_err(StoreOpenError::Sqlite)?;
+        store.enforce_view_only().map_err(StoreOpenError::Sqlite)?;
         Ok(store)
     }
 

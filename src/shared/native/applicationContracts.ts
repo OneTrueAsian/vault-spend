@@ -55,7 +55,24 @@ const recurring = object({
   member_name: nullable(string),
   status: (v) => v === "keep" || v === "reviewing" || v === "canceled",
 });
+const investmentAccumulation = object({
+  account_id: id,
+  months: array(object({ month: string, money_in: decimal, money_out: decimal })),
+  total_in: decimal,
+  total_out: decimal,
+  net: decimal,
+  first_deposit: nullable(date),
+  deposit_count: integer,
+  plan: object({
+    monthly_contribution: nullable(decimal),
+    annual_return_pct: decimal,
+    withdraw_month: nullable(string),
+    withdraw_years: nullable(integer),
+  }),
+});
 export const applicationChecks: Record<string, Check> = {
+  list_investment_accumulation: array(investmentAccumulation),
+  get_inflation_pct: decimal,
   list_assets: array(asset),
   list_holdings: array(holding),
   list_buckets: array(bucket),
@@ -126,6 +143,12 @@ export function validateApplicationResult<T>(command: string, value: unknown): T
       `The app received incomplete ${command.replace(/_/g, " ")} data. Retry loading it.`,
     );
   return value as T;
+}
+/** Reads only a Dashboard card shows: the card says so itself when one fails. */
+const cardOnlyReads = new Set(["list_investment_accumulation", "get_inflation_pct"]);
+/** The failures the page-wide "Related profile data" banner reports. */
+export function bannerErrors<T>(errors: Record<string, T>): T[] {
+  return Object.entries(errors).filter(([command]) => !cardOnlyReads.has(command)).map(([, error]) => error);
 }
 /** Explicit mutation domains; backup/UI bookkeeping does not invalidate financial views. */
 export const financialMutations = new Set([

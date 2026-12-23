@@ -217,7 +217,7 @@ pub fn registry_file_exists(config_path: &Path) -> bool {
 /// because `backups_dir_for` anchors off the live db's *parent* directory —
 /// flat siblings would merge two profiles' backup histories (and their
 /// 15-file prune caps) into one.
-fn profiles_dir(config_path: &Path) -> PathBuf {
+pub(crate) fn profiles_dir(config_path: &Path) -> PathBuf {
     config_path.parent().unwrap_or_else(|| Path::new(".")).join("profiles")
 }
 
@@ -354,6 +354,20 @@ fn entries_or_synthesize(config_path: &Path, live_db_path: &Path) -> Vec<Profile
         Some(r) => r.profiles,
         None => vec![default_entry(live_db_path)],
     }
+}
+
+/// Writes the profile list down if there isn't one yet. The chooser can only be shown from a saved list,
+/// and a new install with one profile has none until something changes it.
+pub fn ensure_registry(config_path: &Path, live_db_path: &Path) -> Result<(), String> {
+    if registry_file_exists(config_path) {
+        return Ok(());
+    }
+    write_registry(
+        config_path,
+        &Registry {
+            profiles: entries_or_synthesize(config_path, live_db_path),
+        },
+    )
 }
 
 fn sanitize_for_id(name: &str) -> String {

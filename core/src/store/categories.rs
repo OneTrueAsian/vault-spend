@@ -120,6 +120,15 @@ impl Store {
         Ok(())
     }
 
+    /// Clears the category and its classification metadata.
+    pub fn clear_transaction_category(&self, id: i64) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "UPDATE transactions SET category=NULL,category_source=NULL,confidence=NULL WHERE id=?1",
+            [id],
+        )?;
+        Ok(())
+    }
+
     /// Registers a category so it's selectable even before any transaction
     /// or budget uses it. A name that already exists is a harmless no-op —
     /// except for `icon_key`: a `Some` choice is applied whether the row is

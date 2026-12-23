@@ -120,7 +120,7 @@ impl Store {
     /// of the person's or be in `create_categories`; a guess never adds one. Every destination
     /// account must already exist; transaction imports never create accounts.
     pub fn commit_import_batch(&self, batch: &ImportBatch) -> Result<ImportBatchOutcome, ImportBatchError> {
-        let sql_tx = self.conn.unchecked_transaction()?;
+        let sql_tx = self.write_scope()?;
         let outcome = self.write_import_batch(batch)?;
         sql_tx.commit()?;
         Ok(outcome)

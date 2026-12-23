@@ -47,6 +47,8 @@ describe("TransactionsPageActions when narrow", () => {
       handleRecategorize={vi.fn(async () => undefined)}
       handleExportTransactionsCsv={vi.fn(async () => undefined)}
       openAccountMoveHistory={vi.fn()}
+      layoutWidgets={[]}
+      onPinWidget={vi.fn()}
       folderActivity={{ pendingCount: 2, onOpen: onOpenFolder }}
       reviewMenu={<span data-review-slot>review</span>}
     />

@@ -89,7 +89,7 @@ try {
       faqOpen: [...document.querySelectorAll("details.help-faq-entry")].map((d) => d.open),
     }));
   let folds = await foldState();
-  if (folds.topics.length !== 4 || folds.topics.some((t) => t.open) || folds.faqOpen.length < 10 || folds.faqOpen.some(Boolean)) {
+  if (folds.topics.length !== 5 || folds.topics.some((t) => t.open) || folds.faqOpen.length < 10 || folds.faqOpen.some(Boolean)) {
     throw new Error(`every topic and FAQ question should start closed: ${JSON.stringify(folds)}`);
   }
   const clickSummary = (selector, title) =>

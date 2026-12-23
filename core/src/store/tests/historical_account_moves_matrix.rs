@@ -648,14 +648,15 @@ fn g09_an_edit_after_capture_that_changes_money_asks_for_confirmation_but_a_note
 }
 
 #[test]
-fn g09b_a_principal_edit_on_a_loan_after_capture_asks_for_confirmation() {
+fn g09b_a_principal_edit_on_a_loan_after_capture_keeps_the_saved_balance_right_so_a_move_needs_no_confirmation() {
     let store = Store::open_in_memory().unwrap();
     let la = acct(&store, "Loan A", AccountType::Loan, "1000.00");
     let lb = acct(&store, "Loan B", AccountType::Loan, "2000.00");
     let pay = add(&store, la, "2026-10-20", "Payment", "40.00");
     store.roll_forward_monthly_balances(day(T)).unwrap();
     store.update_transaction_principal_amount(pay, Some(d("30.00"))).unwrap();
-    assert_eq!(preview_at(&store, &[pay], lb, &[], T).status, "needs_balance_confirmation");
+    // The edit corrected the saved balance, so the record still matches the row and the move is automatic.
+    assert_eq!(preview_at(&store, &[pay], lb, &[], T).status, "ready");
 }
 
 #[test]
@@ -1737,7 +1738,7 @@ fn every_place_that_writes_a_saved_balance_is_known_so_a_new_writer_cannot_bypas
                 if path.file_name().unwrap() != "tests" {
                     walk(&path, out);
                 }
-            } else if path.extension().is_some_and(|e| e == "rs") {
+            } else if path.extension().is_some_and(|e| e == "rs") && !path.file_name().unwrap().to_string_lossy().ends_with("tests.rs") {
                 let text = std::fs::read_to_string(&path).unwrap();
                 if [
                     "INSERT INTO balance_resets",

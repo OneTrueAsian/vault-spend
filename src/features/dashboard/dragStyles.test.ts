@@ -73,6 +73,7 @@ describe("Dashboard drag styles (VS-151)", () => {
   it("makes every control in the narrow-window reorder list at least 44px tall", () => {
     const sized = rules(cards).filter(([sel, body]) => /\.dashboard-reorder-actions/.test(sel) && /min-height:\s*44px/.test(body)).map(([sel]) => sel).join(",");
     expect(sized).toMatch(/\.dashboard-reorder-actions button/);
-    expect(sized).toMatch(/\.dashboard-reorder-actions \.menu-select-toggle/);
+    // The shared 36px field rule counts as (0,3,1) through .account-filter-toggle, so the menu rule needs a fourth class to win.
+    expect(sized).toMatch(/\.dashboard-reorder-list \.dashboard-reorder-actions \.menu-select-toggle\.account-filter-toggle/);
   });
 });

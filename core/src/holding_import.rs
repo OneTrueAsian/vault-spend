@@ -46,7 +46,7 @@ pub struct Mapping {
     pub asset_class: Option<usize>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct HoldingInput {
     pub symbol: String,
     pub name: String,

@@ -3,6 +3,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useTransactionBulkActions } from "./useTransactionBulkActions";
+const invoke=vi.hoisted(()=>vi.fn());
+vi.mock("@tauri-apps/api/core",()=>({invoke}));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host:HTMLDivElement,root:ReturnType<typeof createRoot>,owner:ReturnType<typeof useTransactionBulkActions>;
 const call=vi.fn(),refresh=vi.fn(),onStatus=vi.fn();
@@ -43,4 +45,11 @@ it("bulk include does not mention transfers when none were selected",async()=>{
  mount([1,2,3]);call.mockResolvedValueOnce(1);onStatus.mockClear();
  await act(async()=>owner.handleBulkSetExcludedFromBudget(false));
  expect(onStatus).not.toHaveBeenCalled();
+});
+it("on a phone that sends changes, categorizing says the computer will do it",async()=>{
+ const agent=vi.spyOn(navigator,"userAgent","get").mockReturnValue("iPhone");invoke.mockResolvedValue(true);
+ mount([]);call.mockResolvedValueOnce([]);await act(async()=>owner.handleRecategorize());
+ expect(invoke).toHaveBeenCalledWith("phone_records_changes");
+ expect(onStatus).toHaveBeenLastCalledWith("Your computer will categorize these when you sync.","info");
+ agent.mockRestore();
 });

@@ -1,0 +1,792 @@
+/* Phones only (see phoneLayout.ts). The sidebar becomes a top bar with a menu button, which slides the
+ * whole menu out over the page. Desktop windows never carry data-phone. */
+
+/* Draw edge to edge, keeping controls inside the safe area.
+ * Viewport-height units overshoot at a reduced scale. */
+:root[data-phone] .app-shell {
+  position: fixed;
+  inset: 0 0 auto;
+  flex-direction: column;
+  height: var(--visible-height, 100%);
+  gap: 0;
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+:root[data-phone] .app-shell .main {
+  margin: 0;
+  min-height: 0;
+  width: 100%;
+}
+:root[data-phone] .app-shell .sidebar::before,
+:root[data-phone] .app-shell .nav-item::after {
+  display: none;
+}
+:root[data-phone] .app-shell .sidebar-expand {
+  display: flex;
+  flex: none;
+  width: 48px;
+  max-width: none;
+  height: 44px;
+  margin: 0;
+  font-size: 25px;
+}
+
+/* Menu closed: just the button and the app's name. */
+:root[data-phone] .app-shell:not(.sidebar-expanded) .sidebar {
+  position: static;
+  flex: none;
+  width: 100%;
+  height: auto;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--sidebar-border);
+  border-radius: 0;
+}
+:root[data-phone] .app-shell:not(.sidebar-expanded) .sidebar-scroll {
+  position: relative;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  overflow: visible;
+}
+:root[data-phone] .app-shell:not(.sidebar-expanded) .sidebar-scroll > :not(.sidebar-expand, .brand),
+:root[data-phone] .app-shell:not(.sidebar-expanded) .sidebar-foot {
+  display: none;
+}
+:root[data-phone] .app-shell:not(.sidebar-expanded) .brand {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0;
+}
+:root[data-phone] .app-shell:not(.sidebar-expanded) .sidebar-expand {
+  font-size: 36px;
+}
+:root[data-phone] .app-shell:not(.sidebar-expanded) .brand-mark {
+  width: 30px;
+  height: 30px;
+}
+:root[data-phone] .app-shell:not(.sidebar-expanded) .brand-word {
+  display: inline;
+}
+
+/* Menu open: a drawer over the dimmed page. Tapping outside it closes it; iOS only reports that tap
+ * on an element that looks clickable, hence the cursor. */
+:root[data-phone] .app-shell.sidebar-expanded {
+  cursor: pointer;
+  background: rgba(10, 22, 36, 0.45);
+}
+:root[data-phone] .app-shell.sidebar-expanded .main {
+  margin: 0;
+  opacity: 0.4;
+  pointer-events: none;
+}
+:root[data-phone] .app-shell.sidebar-expanded .sidebar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  box-sizing: border-box;
+  width: calc(min(300px, 82%) + env(safe-area-inset-left));
+  padding-left: env(safe-area-inset-left);
+  height: auto;
+  cursor: auto;
+  border-radius: 0;
+}
+:root[data-phone] .app-shell.sidebar-expanded .sidebar-expand {
+  align-self: flex-start;
+}
+/* The open drawer reaches the screen edges; keep its controls inside the safe area. */
+:root[data-phone] .app-shell.sidebar-expanded .sidebar-scroll {
+  padding-top: calc(8px + env(safe-area-inset-top));
+  padding-bottom: calc(8px + env(safe-area-inset-bottom));
+}
+:root[data-phone] .app-shell.sidebar-expanded .brand,
+:root[data-phone] .app-shell.sidebar-expanded .nav-group-label,
+:root[data-phone] .app-shell.sidebar-expanded .sidebar-version {
+  display: none;
+}
+:root[data-phone] .app-shell.sidebar-expanded .profile-switcher {
+  margin-bottom: 6px;
+}
+:root[data-phone] .app-shell.sidebar-expanded :is(.profile-switcher-toggle, .profile-switcher-option) {
+  min-height: 46px;
+  font-size: 18px;
+}
+:root[data-phone] .app-shell.sidebar-expanded .nav-group {
+  margin: 0;
+}
+:root[data-phone] .app-shell.sidebar-expanded .nav-item {
+  min-height: 46px;
+  padding-top: 9px;
+  padding-bottom: 9px;
+  font-size: 18px;
+}
+
+/* Sideways there is room for only a few rows, so the whole menu scrolls, buttons at its foot included. */
+@media (max-height: 500px) {
+  :root[data-phone] .app-shell.sidebar-expanded .sidebar {
+    overflow-y: auto;
+  }
+  :root[data-phone] .app-shell.sidebar-expanded .sidebar-scroll {
+    flex: none;
+    overflow: visible;
+  }
+  :root[data-phone] .app-shell.sidebar-expanded .sidebar-foot {
+    flex: none;
+  }
+}
+
+/* Toast messages and their controls need room to read and tap on a phone. */
+:root[data-phone] .toast-stack .status {
+  font-size: 16px;
+}
+:root[data-phone] .toast-stack .status-dismiss {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 28px;
+}
+:root[data-phone] .toast-stack .status-action {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+/* Settings groups use a menu button on phones. */
+:root[data-phone] .settings-select .menu-select-toggle {
+  justify-content: flex-start;
+  gap: 12px;
+  min-height: 48px;
+  font-size: 16px;
+}
+:root[data-phone] .settings-select .menu-select-toggle::before {
+  content: "☰";
+  font-size: 28px;
+  line-height: 1;
+}
+:root[data-phone] .settings-select .account-filter-caret {
+  display: none;
+}
+:root[data-phone] .settings-select .menu-select-panel [role="menuitemradio"] {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+/* Pages */
+:root[data-phone] .app-shell .page {
+  margin: 0;
+  border-radius: 0;
+  /* Keep the last controls clear of the home indicator without clipping scrolling content. */
+  padding: 14px 12px calc(28px + env(safe-area-inset-bottom));
+}
+:root[data-phone] .page-top {
+  gap: 10px;
+  margin-bottom: 14px;
+}
+:root[data-phone] .page-top h1 {
+  font-size: 26px;
+}
+:root[data-phone] .page-top > :not(:first-child),
+:root[data-phone] .page-top .page-actions {
+  justify-content: flex-start;
+  margin-left: 0;
+}
+:root[data-phone] .card {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* Dialogs fit the screen, or the space above the keyboard, and scroll inside it. */
+:root[data-phone] .modal-overlay {
+  box-sizing: border-box;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  bottom: auto;
+  height: var(--visible-height, 100%);
+}
+:root[data-phone] .modal-panel {
+  width: 100%;
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+}
+
+/* The full screens (legal notice, choose a profile, unlock, a launch error) scroll inside the space above the keyboard,
+ * or the box being typed in is hidden behind it. `margin: auto` centres the card without cutting off
+ * its top when it is taller than that space. */
+:root[data-phone] :is(.launch-error, .profile-gate, .legal-notice) {
+  position: fixed;
+  inset: 0 0 auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: var(--visible-height, 100%);
+  min-height: 0;
+  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+  overflow-y: auto;
+}
+:root[data-phone] :is(.launch-error, .profile-gate, .legal-notice) > * {
+  box-sizing: border-box;
+  flex: none;
+  margin: auto 0;
+}
+:root[data-phone] :is(.launch-error, .profile-gate, .legal-notice)::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 1;
+  height: env(safe-area-inset-top);
+  background: var(--bg);
+}
+
+/* Transactions: five columns left the description about 90px, so names broke mid-word. Each row is
+ * stacked instead: description and amount on top, date and the row's buttons underneath. */
+:root[data-phone] .page-ledger .ledger-table-scroll > .ledger {
+  display: block;
+  min-width: 0;
+}
+:root[data-phone] .page-ledger .ledger colgroup {
+  display: none;
+}
+:root[data-phone] .page-ledger .ledger :is(thead, tbody, thead tr, tbody tr, tbody td) {
+  display: block;
+}
+/* Sorting has its own control above the list, so only "select all" is left of the headings. */
+:root[data-phone] .page-ledger .ledger thead th:not(.select-col) {
+  display: none;
+}
+:root[data-phone] .page-ledger .ledger thead th.select-col {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: auto;
+}
+:root[data-phone] .page-ledger .ledger thead th.select-col::after {
+  content: "Select all";
+}
+:root[data-phone] .page-ledger .ledger tbody tr[data-payment-row] {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "select what amount"
+    "select date actions";
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 6px;
+  padding: 10px;
+  border-bottom: 1px solid var(--border);
+}
+:root[data-phone] .page-ledger .ledger tbody tr[data-payment-row] > td {
+  width: auto;
+  padding: 0;
+  border: 0;
+}
+:root[data-phone] .page-ledger .ledger tr[data-payment-row] > td.select-col { grid-area: select; }
+:root[data-phone] .page-ledger .ledger tr[data-payment-row] > td.date-col { grid-area: date; color: var(--text-muted); }
+:root[data-phone] .page-ledger .ledger tr[data-payment-row] > td:nth-child(3) { grid-area: what; overflow-wrap: break-word; font-size: 16px; }
+:root[data-phone] .page-ledger .ledger tr[data-payment-row] > td.amount-col { grid-area: amount; align-self: start; white-space: nowrap; font-size: 16px; }
+:root[data-phone] .page-ledger .ledger tr[data-payment-row] > td.actions-col {
+  grid-area: actions;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+:root[data-phone] .page-ledger .ledger td.actions-col > button.modal-secondary {
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+/* Themes shade cells one by one, which leaves patches between stacked cells. */
+:root[data-phone] .page-ledger .ledger tbody tr[data-payment-row] > td {
+  background: transparent !important;
+}
+:root[data-phone] .page-ledger .ledger tbody tr[data-payment-row].ledger-row-selected {
+  background: var(--accent-soft);
+}
+
+/* The "copy from your computer" badge; tapping it opens the explanation. */
+:root[data-phone] .copy-notice {
+  margin-bottom: 10px;
+}
+:root[data-phone] .copy-notice summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+  font-size: 13px;
+  list-style: none;
+}
+:root[data-phone] .copy-notice summary::-webkit-details-marker {
+  display: none;
+}
+:root[data-phone] .copy-notice summary::after {
+  content: "ⓘ";
+  margin-left: 6px;
+}
+
+/* Wide tables (marked by phoneTables.ts): each row is a block, one "heading ... value" line per cell. */
+:root[data-phone] table.phone-stacked,
+:root[data-phone] table.phone-stacked :is(thead, tbody, tfoot, tr, tbody th, tfoot th) {
+  display: block;
+  width: auto;
+  min-width: 0;
+}
+:root[data-phone] table.phone-stacked colgroup,
+:root[data-phone] table.phone-stacked thead:not(:has(input)),
+:root[data-phone] table.phone-stacked thead th:not(:has(input)) {
+  display: none;
+}
+:root[data-phone] table.phone-stacked :is(tbody, tfoot) tr {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+:root[data-phone] table.phone-stacked :is(tbody, tfoot) :is(td, th) {
+  display: flow-root;
+  width: auto !important;
+  min-width: 0;
+  padding: 3px 0;
+  border: 0;
+  background: transparent !important;
+  text-align: right;
+  white-space: normal;
+}
+:root[data-phone] table.phone-stacked td[data-label]::before {
+  content: attr(data-label);
+  float: left;
+  margin-right: 12px;
+  color: var(--text-muted);
+  font-family: var(--font-body);
+  font-weight: 400;
+}
+/* The first column names the row, so it reads as its title. */
+:root[data-phone] table.phone-stacked :is(tbody, tfoot) :is(td, th):first-child {
+  text-align: left;
+  font-weight: 600;
+}
+:root[data-phone] table.phone-stacked :is(tbody, tfoot) td:first-child::before {
+  content: none;
+}
+:root[data-phone] table.phone-stacked td:empty {
+  display: none;
+}
+
+/* Possible transfers: date and amount share a line, the account names get the width under them. */
+:root[data-phone] .transfer-review-row {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  row-gap: 4px;
+}
+:root[data-phone] .transfer-review-row > .transfer-review-what {
+  grid-column: 2 / -1;
+  grid-row: 2;
+}
+:root[data-phone] .transfer-review-row > .transfer-review-note {
+  grid-column: 2 / -1;
+  grid-row: 3;
+}
+
+/* Goals: space between the icon row and its buttons, and between a form's buttons. */
+:root[data-phone] .bucket-card-header,
+:root[data-phone] .bucket-new-form-actions {
+  gap: 8px;
+}
+
+/* Room around a box when it is scrolled into view above the keyboard. */
+:root[data-phone] :is(input, textarea) {
+  scroll-margin-block: 28px;
+}
+
+/* At natural phone scale, desktop rows must wrap instead of squeezing their labels. */
+:root[data-phone] :is(.page, .modal-panel) {
+  overflow-wrap: break-word;
+}
+:root[data-phone] :is(.page, .modal-panel) :is(button, input, select, textarea) {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+:root[data-phone] :is(.page, .modal-panel) button {
+  white-space: normal;
+}
+:root[data-phone] :is(.category-create-form, .bucket-card-header, .buckets-overview-row-head) {
+  flex-wrap: wrap;
+}
+:root[data-phone] .category-create-form > input:not([type="checkbox"]):not([type="radio"]) {
+  min-width: 0;
+  flex: 1 1 200px;
+}
+:root[data-phone] :is(.stats, .buckets-grid, .report-pair, .grid-2) > * {
+  min-width: 0;
+}
+:root[data-phone] :is(.stats, .buckets-grid, .report-pair, .grid-2) {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+:root[data-phone] :is(.stat-top, .stat-label, .stat-sub, .dashboard-goal-amount) {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+:root[data-phone] .stat-top {
+  flex-wrap: wrap;
+}
+:root[data-phone] .forecast-events li {
+  grid-template-columns: minmax(0, 1fr);
+}
+:root[data-phone] .category-manage-list.widget-catalog-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+:root[data-phone] .widget-catalog-list .category-manage-name {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+:root[data-phone] .account-card .account-card-end {
+  min-width: 0;
+  max-width: 100%;
+  flex-shrink: 1;
+}
+:root[data-phone] .account-card .bal {
+  white-space: normal;
+  overflow-wrap: break-word;
+  max-width: 100%;
+}
+
+/* Four compact square summaries in one row, whatever width each card was given on the computer. The
+ * opened panel keeps the change details. Compact sizes override the more specific shared theme rules. */
+:root[data-phone] .dashboard-grid {
+  column-gap: 0;
+}
+:root[data-phone] .dashboard-grid > [data-widget-id^="stat_"] {
+  grid-column: span 3 !important;
+  container-type: inline-size;
+  padding: 0 3px;
+}
+:root[data-phone] .dashboard-grid > [data-widget-id^="stat_"] .stat-clickable {
+  aspect-ratio: 1;
+  flex: none;
+  min-height: 0;
+  padding: 6px !important;
+  gap: 4px !important;
+  border-radius: 12px;
+  justify-content: center;
+}
+:root[data-phone] .dashboard-grid > [data-widget-id^="stat_"] .stat-top {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  margin: 0;
+}
+:root[data-phone] .dashboard-grid > [data-widget-id^="stat_"] .mini-ico {
+  width: 20px !important;
+  height: 20px !important;
+  border-radius: 6px;
+}
+:root[data-phone] .dashboard-grid > [data-widget-id^="stat_"] .mini-ico :is(svg, img) {
+  width: 14px;
+  height: 14px;
+}
+:root[data-phone] .dashboard-grid > [data-widget-id^="stat_"] .stat-label {
+  font-size: clamp(7px, 10cqi, 10px);
+  letter-spacing: 0;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+:root[data-phone] .dashboard-grid > [data-widget-id^="stat_"] .stat-value {
+  font-size: clamp(11px, 17cqi, 16px);
+  line-height: 1.15;
+  white-space: nowrap;
+}
+:root[data-phone] .dashboard-grid > [data-widget-id^="stat_"] :is(.stat-delta, .stat-spark-fluid) {
+  display: none;
+}
+
+/* Mirrored clicks should activate navigation, never select the menu's text. */
+:root[data-phone] .sidebar :is(.nav-item, .sidebar-expand, .profile-switcher-toggle, .profile-switcher-option, .profile-switcher-manage) {
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+/* Where income went: the diagram's labels fall off a phone's screen, so its table of figures is shown instead. */
+:root[data-phone] [data-report-sankey] .table-scroll {
+  display: none;
+}
+:root[data-phone] [data-report-sankey] .sr-only {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0;
+  overflow: visible;
+  clip: auto;
+  clip-path: none;
+  white-space: normal;
+}
+:root[data-phone] [data-report-sankey] .sr-only table {
+  width: 100%;
+  border-collapse: collapse;
+}
+:root[data-phone] [data-report-sankey] .sr-only :is(caption, thead) {
+  display: none;
+}
+:root[data-phone] [data-report-sankey] .sr-only td {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--border);
+}
+:root[data-phone] [data-report-sankey] .sr-only td:last-child {
+  text-align: right;
+  font-family: var(--font-mono);
+}
+
+/* Recurring calendar: seven columns cannot hold a bill's name, so a phone lists the days with bills. */
+:root[data-phone] .cal-grid {
+  display: flex;
+  flex-direction: column;
+}
+:root[data-phone] .cal-weekday,
+:root[data-phone] .cal-day-empty {
+  display: none;
+}
+:root[data-phone] .cal-day:not(:has(.cal-item)):not(.cal-day-today) {
+  display: none;
+}
+:root[data-phone] .cal-day {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-content: start;
+  min-height: 0;
+  padding: 8px 10px;
+  column-gap: 8px;
+}
+:root[data-phone] .cal-day-num {
+  grid-column: 1;
+  grid-row: 1 / span 8;
+  font-size: 16px;
+}
+:root[data-phone] .cal-item {
+  grid-column: 2;
+  flex-direction: row;
+  justify-content: space-between;
+  gap: 10px;
+}
+:root[data-phone] .cal-item-merchant {
+  min-width: 0;
+  white-space: normal;
+  font-size: 14px;
+}
+:root[data-phone] .cal-item-amount {
+  flex: none;
+  font-size: 14px;
+}
+
+/* Accounts: name and balance on the first line, the row's actions on their own line under the name. */
+:root[data-phone] .accounts-view .account-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "icon info end"
+    ". bar bar"
+    ". links menu";
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 4px;
+}
+:root[data-phone] .accounts-view .account-card > .icon-toggle-anchor { grid-area: icon; align-self: start; }
+:root[data-phone] .accounts-view .account-card > .info { grid-area: info; }
+:root[data-phone] .accounts-view .account-card > .account-card-end { grid-area: end; align-self: start; }
+:root[data-phone] .accounts-view .account-card > .credit-availability { grid-area: bar; margin: 0; }
+:root[data-phone] .accounts-view .account-card > .account-row-links { grid-area: links; gap: 22px; }
+:root[data-phone] .accounts-view .account-card > .row-menu-toggle { grid-area: menu; justify-self: end; min-width: 44px; }
+:root[data-phone] .accounts-view .account-row-links button { min-height: 36px; font-size: 14px; }
+
+/* No alternating row fills: they are square blocks edge to edge. A divider separates rows instead;
+ * a selected row keeps its highlight. */
+:root[data-phone] :is(.suggested-row, .cat-row, .recent-transaction, .dashboard-goal, .settings-quick-entry),
+:root[data-phone] .settings-view .feature-toggle-list > *,
+:root[data-phone] .page .breakdown-list li,
+:root[data-phone] .category-bars tr,
+:root[data-phone] .ledger tbody tr:not(.ledger-row-selected),
+:root[data-phone] .ledger tbody tr:not(.ledger-row-selected) > :is(th, td) {
+  background: transparent !important;
+}
+
+/* The calendar's list of days: the same plain rows, without the boxed grid behind them. */
+:root[data-phone] .cal-grid {
+  gap: 0;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+}
+:root[data-phone] .cal-day {
+  background: transparent !important;
+  border-bottom: 1px solid var(--border);
+}
+
+/* The category bars (Budget, spending): cell borders and fills drew boxes inside boxes. One line per row. */
+:root[data-phone] table.category-bars {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+:root[data-phone] .category-bars :is(th, td) {
+  border: 0 !important;
+  background: transparent !important;
+}
+:root[data-phone] .category-bars tr {
+  border-bottom: 1px solid var(--border);
+}
+
+/* Bars by person or month: name and total on one line, the bar full width and tall enough to tap. */
+:root[data-phone] .page .stacked-rows-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "label total" "track track";
+  row-gap: 6px;
+}
+:root[data-phone] .stacked-rows-label { grid-area: label; }
+:root[data-phone] .stacked-rows-total { grid-area: total; }
+:root[data-phone] .page .stacked-rows-row > .stacked-rows-track { grid-area: track; width: 100%; height: 40px; min-height: 40px; }
+:root[data-phone] .page .stacked-rows-track.chart-details-track > .stacked-rows-seg { height: 32px; }
+/* The panel's hint is about clicking and arrow keys. */
+:root[data-phone] .chart-details small { display: none; }
+:root[data-phone] .chart-details-close { min-width: 44px; min-height: 44px; }
+/* The larger close button gets the title's line to itself, clear of the figures below. */
+:root[data-phone] .chart-details[data-pinned="true"] h3 {
+  min-height: 44px;
+  padding-right: 52px;
+}
+
+/* The top bar lies over the page rather than above it, so sliding it away (phoneHeader.ts) moves
+ * nothing underneath. */
+:root[data-phone] .app-shell .main {
+  padding-top: 53px;
+}
+:root[data-phone] .app-shell:not(.sidebar-expanded) .sidebar {
+  position: absolute;
+  top: env(safe-area-inset-top);
+  left: env(safe-area-inset-left);
+  right: env(safe-area-inset-right);
+  width: auto;
+  height: 53px;
+  z-index: 40;
+  transition: transform 0.2s ease;
+}
+:root[data-phone][data-header-hidden] .app-shell:not(.sidebar-expanded) .sidebar {
+  transform: translateY(-100%);
+}
+/* Keeps the clock and battery on their own ground while the bar slides up behind them. */
+:root[data-phone] .app-shell::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top);
+  /* The page's own colour, so the clock stays readable. !important: the glass styles hide or repaint
+   * this same pseudo-element with a more specific rule. */
+  display: block !important;
+  background: var(--bg) !important;
+  filter: none !important;
+  z-index: 41;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-phone] .app-shell:not(.sidebar-expanded) .sidebar {
+    transition: none;
+  }
+}
+
+/* iOS only reports a press outside an open list or menu when it lands on something that looks
+ * clickable, so lists stayed open after a tap on plain page. */
+:root[data-phone] #root {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Under Details, the things you can change look like boxes you can tap. */
+:root[data-phone] .ledger-details .row-field-toggle {
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+:root[data-phone] .sign-toggle {
+  min-width: 56px;
+  min-height: 40px;
+}
+
+/* What a Save button is waiting for is guidance, not an error, until something typed is wrong. */
+:root[data-phone] form:not(:has([aria-invalid="true"])) small.field-problem,
+:root[data-phone] .modal-panel:not(:has([aria-invalid="true"])) small.field-problem {
+  color: var(--text-muted);
+}
+
+/* Settings pins its heading on a computer. A phone has no room for that, so the whole page scrolls. */
+:root[data-phone] .main:has(.page-settings) {
+  overflow: hidden auto;
+}
+:root[data-phone] .page.page-settings {
+  height: auto;
+  overflow: visible;
+}
+:root[data-phone] .page-settings > .settings-view,
+:root[data-phone] .page-settings :is(.settings-page, .settings-body) {
+  flex: none;
+  min-height: auto;
+}
+:root[data-phone] .page-settings .settings-content {
+  overflow: visible;
+}
+
+/* Every menu entry, Settings and Help included, fits without scrolling. */
+:root[data-phone] .app-shell.sidebar-expanded .nav-item {
+  min-height: 42px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+/* Import review: one scroll for the whole window, not a small box scrolling inside it. */
+:root[data-phone] .import-review-dialog,
+:root[data-phone] .import-review-dialog :is(.page-tab-panel, [role="tabpanel"], .dup-review-table-scroll, .import-category-list) {
+  max-height: none;
+  overflow: visible;
+}
+:root[data-phone] .import-sign-samples {
+  padding-left: 0;
+  list-style: none;
+}
+:root[data-phone] .import-sign-samples li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Review transactions: no keyboard to describe, and Close stays in reach. */
+:root[data-phone] .inbox-keys {
+  display: none;
+}
+:root[data-phone] .modal-panel:has(.inbox-list) .inbox-list {
+  max-height: none;
+  overflow: visible;
+}
+:root[data-phone] .modal-panel:has(.inbox-list) > .modal-actions {
+  position: sticky;
+  /* The dialog's own 24px bottom padding would otherwise leave rows showing under the button. */
+  bottom: -24px;
+  margin-bottom: -24px;
+  padding-block: 12px 24px;
+  background: var(--status-base, var(--surface));
+}
+
+/* The style pictures show the computer's layout, which a phone never looks like. */
+:root[data-phone] .style-preview-image {
+  display: none;
+}
+
+:root[data-phone] .page-ledger .phone-row-category {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+/* A +/− button under one field must not push the field beside it down. */
+:root[data-phone] .labeled-field-form {
+  align-items: flex-start;
+}
+
+:root[data-phone] .labeled-field-form + .stats {
+  margin-top: 1rem;
+}

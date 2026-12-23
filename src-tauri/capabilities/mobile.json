@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "mobile",
+  "description": "Phone app only: Face ID for the app lock, and the camera for scanning a pairing code",
+  "platforms": ["iOS", "android"],
+  "windows": ["main"],
+  "permissions": ["biometric:default", "barcode-scanner:default"]
+}

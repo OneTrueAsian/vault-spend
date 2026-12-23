@@ -15,7 +15,7 @@ let props: ComponentProps<typeof AccountsView>;
 beforeEach(() => {
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   open = vi.fn<(id: number) => void>(); const noop = () => {};
-  props = { accounts: [account], manualAssetsTotal: 0, netWorthHistory: [], accountContributionDeltas: [], onSetStartingBalance: noop, onSetBalanceOverride: noop, onUpdateAccountType: noop, onDeleteAccount: noop, onSetAccountDetails: noop, familyMembers: [], onSetAccountMember: noop, onSetAccountIcon: noop, onSetAccountHidden: noop, onAddAccount: noop, onOpenAccountDetail: open, assets: [], onCreateAsset: noop, onUpdateAssetValue: noop, onSetAssetMember: noop, onDeleteAsset: noop };
+  props = { accounts: [account], manualAssetsTotal: 0, netWorthHistory: [], accountContributionDeltas: [], onSetStartingBalance: noop, onSetBalanceOverride: noop, onUpdateAccountType: noop, onDeleteAccount: noop, onSetAccountDetails: noop, familyMembers: [], onSetAccountMember: noop, onSetAccountIcon: noop, onSetAccountHidden: noop, onAddAccount: noop, onOpenAccountDetail: open, assets: [], onCreateAsset: noop, onUpdateAssetValue: noop, onSetAssetMember: noop, onDeleteAsset: noop, layoutWidgets: [], onPinWidget: noop };
   act(() => root.render(<AccountsView {...props} />));
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
@@ -47,6 +47,17 @@ describe("account rows", () => {
     act(() => card().querySelector<HTMLButtonElement>("[data-row-menu]")!.click());
     const labels = [...document.querySelectorAll(".row-menu-panel [role=menuitem]")].map(i => i.textContent);
     expect(labels).toEqual(["Details", "Edit", "Hide", "Delete"]);
+  });
+  it("offers no statement reconciliation on a phone", () => {
+    const labels = () => [...document.querySelectorAll(".row-menu-panel [role=menuitem]")].map(i => i.textContent);
+    act(() => card().querySelector<HTMLButtonElement>("[data-row-menu]")!.click());
+    expect(labels()).toContain("Reconcile with a statement");
+    act(() => root.unmount()); root = createRoot(host);
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X)");
+    act(() => root.render(<AccountsView {...props} />));
+    act(() => card().querySelector<HTMLButtonElement>("[data-row-menu]")!.click());
+    expect(labels()).toEqual(["Details", "Edit", "Hide", "Delete"]);
+    vi.restoreAllMocks();
   });
   it("Delete asks first, in the account dialog, before deleting", () => {
     const onDeleteAccount = vi.fn();
@@ -404,5 +415,23 @@ describe("What you own and owe (VS-31 stream A)", () => {
     show(everything);
     act(() => host.querySelectorAll<HTMLElement>(".stats .stat")[1].click());
     expect(host.textContent).toContain("Car Loan");
+  });
+});
+
+describe("Pin to Dashboard (VS-121)", () => {
+  it.each([
+    ["own_and_owe", "[data-own-owe]", "What you own and owe"],
+    ["property_valuables", "[data-property-assets]", "Property and valuables"],
+  ])("pins %s from the section it shows, naming the card, then says Pinned", (id, scope, name) => {
+    const onPinWidget = vi.fn();
+    act(() => root.render(<AccountsView {...props} onPinWidget={onPinWidget} />));
+    const section = () => host.querySelector(`${scope} [data-pin-row="${id}"]`)!;
+    expect(section().querySelector(".account-col")!.textContent).toBe(name);
+    const button = [...section().querySelectorAll("button")].find((b) => b.textContent === "Pin to Dashboard")!;
+    expect(button.closest(".no-print")).not.toBeNull();
+    act(() => button.click());
+    expect(onPinWidget).toHaveBeenCalledWith(id);
+    act(() => root.render(<AccountsView {...props} layoutWidgets={[id as "own_and_owe"]} />));
+    expect(section().textContent).toContain("Pinned ✓");
   });
 });

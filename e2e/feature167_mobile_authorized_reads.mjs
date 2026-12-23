@@ -46,7 +46,7 @@ try {
   await ipc(app,"mobile_revoke_device",{id:otherDevice.id});
   assert.equal((await request("/api/status",{cookie:otherCookie})).status,401);
   const registryPath=path.join(app.testDbDir,"mobile-devices.protected");const original=await readFile(registryPath);const damaged=Buffer.from(original);damaged[Math.floor(damaged.length/2)]^=1;await writeFile(registryPath,damaged);
-  assert.equal((await request("/api/status",{cookie})).status,401,"Corrupt protected device storage must fail closed");
+  assert.equal((await request("/api/status",{cookie})).status,503,"Corrupt protected device storage must fail closed, without telling the phone it is unknown");
   await assert.rejects(ipc(app,"mobile_begin_pairing"));
   await writeFile(registryPath,original);assert.equal((await request("/api/status",{cookie})).status,200);
   assert.equal((await request("/api/status",{cookie:cookie+"; "+cookie})).status,401,"Duplicate credentials are ambiguous and must be denied");

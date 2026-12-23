@@ -9,9 +9,33 @@ pub trait SecretStore: Send + Sync {
     fn read(&self) -> Result<Option<Zeroizing<Vec<u8>>>, String>;
     fn write(&self, bytes: &[u8]) -> Result<(), String>;
 }
+/// Holds what the system store last gave. macOS can ask for the login password on every Keychain
+/// read, and these keys are read on every phone request and status check, so one answer per run is kept.
+#[cfg(any(target_os = "macos", test))]
+type Answer = Result<Option<Zeroizing<Vec<u8>>>, String>;
+#[cfg(any(target_os = "macos", test))]
+#[derive(Default)]
+struct Remembered(std::sync::Mutex<Option<Answer>>);
+#[cfg(any(target_os = "macos", test))]
+impl Remembered {
+    /// A refusal is kept too, so that saying no is not followed by the same question again.
+    fn read(&self, load: impl FnOnce() -> Result<Option<Zeroizing<Vec<u8>>>, String>) -> Result<Option<Zeroizing<Vec<u8>>>, String> {
+        self.0.lock().unwrap_or_else(|p| p.into_inner()).get_or_insert_with(load).clone()
+    }
+    fn write(&self, bytes: &[u8], save: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+        let mut kept = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        let saved = save();
+        // After a failed save the system may hold either value, so it is asked again.
+        *kept = saved.is_ok().then(|| Ok(Some(Zeroizing::new(bytes.to_vec()))));
+        saved
+    }
+}
+
 #[derive(Clone)]
 pub struct OsSecrets {
     path: PathBuf,
+    #[cfg(target_os = "macos")]
+    remembered: std::sync::Arc<Remembered>,
     lock: std::sync::Arc<std::sync::Mutex<()>>,
 }
 impl OsSecrets {
@@ -27,10 +51,20 @@ impl OsSecrets {
     pub fn new(path: PathBuf) -> Self {
         Self {
             path,
+            #[cfg(target_os = "macos")]
+            remembered: Default::default(),
             lock: std::sync::Arc::new(std::sync::Mutex::new(())),
         }
     }
 }
+/// The phone app's own saved pairing, in the iPhone Keychain and never copied to another device.
+#[cfg(target_os = "ios")]
+fn keychain_account(path: &std::path::Path) -> String {
+    // The app's folder moves between installs, so only the file name identifies the item.
+    path.file_name().unwrap_or_default().to_string_lossy().into_owned()
+}
+#[cfg(target_os = "ios")]
+const KEYCHAIN_SERVICE: &str = "com.joeyf.vaultspend.phone";
 const FAILURE: &str = "Mobile certificate protection is unavailable. Saved keys were not replaced; mobile access remains stopped.";
 
 #[cfg(windows)]
@@ -96,25 +130,37 @@ impl SecretStore for OsSecrets {
         }
         #[cfg(target_os = "macos")]
         {
-            use sha2::{Digest, Sha256};
-            let name = format!("{:x}", Sha256::digest(self.path.to_string_lossy().as_bytes()));
-            let entry = keyring::Entry::new("com.joeyf.vaultspend.mobile", &name).map_err(|_| FAILURE)?;
-            match entry.get_secret() {
-                Ok(bytes) if bytes.len() <= 65536 => {
-                    self.mark_created()?;
-                    Ok(Some(Zeroizing::new(bytes)))
-                }
-                Err(keyring::Error::NoEntry) => {
-                    if self.marker().exists() {
-                        Err(FAILURE.into())
-                    } else {
-                        Ok(None)
+            self.remembered.read(|| {
+                use sha2::{Digest, Sha256};
+                let name = format!("{:x}", Sha256::digest(self.path.to_string_lossy().as_bytes()));
+                let entry = keyring::Entry::new("com.joeyf.vaultspend.mobile", &name).map_err(|_| FAILURE)?;
+                match entry.get_secret() {
+                    Ok(bytes) if bytes.len() <= 65536 => {
+                        self.mark_created()?;
+                        Ok(Some(Zeroizing::new(bytes)))
                     }
+                    Err(keyring::Error::NoEntry) => {
+                        if self.marker().exists() {
+                            Err(FAILURE.into())
+                        } else {
+                            Ok(None)
+                        }
+                    }
+                    _ => Err(FAILURE.into()),
                 }
+            })
+        }
+        #[cfg(target_os = "ios")]
+        {
+            use security_framework::passwords::get_generic_password;
+            // errSecItemNotFound
+            match get_generic_password(KEYCHAIN_SERVICE, &keychain_account(&self.path)) {
+                Ok(bytes) if bytes.len() <= 65536 => Ok(Some(Zeroizing::new(bytes))),
+                Err(error) if error.code() == -25300 => Ok(None),
                 _ => Err(FAILURE.into()),
             }
         }
-        #[cfg(not(any(windows, target_os = "macos")))]
+        #[cfg(not(any(windows, target_os = "macos", target_os = "ios")))]
         {
             let _ = &self.path;
             Err(FAILURE.into())
@@ -135,11 +181,32 @@ impl SecretStore for OsSecrets {
             use sha2::{Digest, Sha256};
             let name = format!("{:x}", Sha256::digest(self.path.to_string_lossy().as_bytes()));
             self.mark_created()?;
-            keyring::Entry::new("com.joeyf.vaultspend.mobile", &name)
-                .and_then(|entry| entry.set_secret(bytes))
-                .map_err(|_| FAILURE.to_string())
+            self.remembered.write(bytes, || {
+                keyring::Entry::new("com.joeyf.vaultspend.mobile", &name)
+                    .and_then(|entry| entry.set_secret(bytes))
+                    .map_err(|_| FAILURE.to_string())
+            })
         }
-        #[cfg(not(any(windows, target_os = "macos")))]
+        #[cfg(target_os = "ios")]
+        {
+            use security_framework::{
+                access_control::{ProtectionMode, SecAccessControl},
+                passwords::{delete_generic_password, set_generic_password_options},
+                passwords_options::PasswordOptions,
+            };
+            let account = keychain_account(&self.path);
+            // Replace rather than update, so the protection class below always applies.
+            match delete_generic_password(KEYCHAIN_SERVICE, &account) {
+                Err(error) if error.code() != -25300 => return Err(FAILURE.into()),
+                _ => {}
+            }
+            let mut options = PasswordOptions::new_generic_password(KEYCHAIN_SERVICE, &account);
+            let access =
+                SecAccessControl::create_with_protection(Some(ProtectionMode::AccessibleWhenUnlockedThisDeviceOnly), 0).map_err(|_| FAILURE)?;
+            options.set_access_control(access);
+            set_generic_password_options(bytes, options).map_err(|_| FAILURE.to_string())
+        }
+        #[cfg(not(any(windows, target_os = "macos", target_os = "ios")))]
         {
             Err(FAILURE.into())
         }
@@ -158,5 +225,59 @@ mod tests {
         let mut corrupt = protected.to_vec();
         corrupt[20] ^= 1;
         assert!(dpapi(&corrupt, false).is_err());
+    }
+}
+
+#[cfg(test)]
+mod remembered_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    fn kept(bytes: &[u8]) -> Result<Option<Zeroizing<Vec<u8>>>, String> {
+        Ok(Some(Zeroizing::new(bytes.to_vec())))
+    }
+
+    #[test]
+    fn the_system_is_asked_only_once_for_a_saved_key() {
+        let asked = Cell::new(0);
+        let memory = Remembered::default();
+        for _ in 0..3 {
+            let value = memory.read(|| {
+                asked.set(asked.get() + 1);
+                kept(b"key")
+            });
+            assert_eq!(value, kept(b"key"));
+        }
+        assert_eq!(asked.get(), 1);
+    }
+
+    #[test]
+    fn a_refusal_is_not_asked_about_again_until_the_app_restarts() {
+        let asked = Cell::new(0);
+        let memory = Remembered::default();
+        for _ in 0..3 {
+            let value = memory.read(|| {
+                asked.set(asked.get() + 1);
+                Err("refused".into())
+            });
+            assert_eq!(value, Err("refused".to_string()));
+        }
+        assert_eq!(asked.get(), 1);
+    }
+
+    #[test]
+    fn a_saved_change_is_what_is_read_next() {
+        let memory = Remembered::default();
+        assert_eq!(memory.read(|| kept(b"old")), kept(b"old"));
+        memory.write(b"new", || Ok(())).unwrap();
+        assert_eq!(memory.read(|| panic!("already known")), kept(b"new"));
+    }
+
+    #[test]
+    fn a_failed_save_is_checked_against_the_system_again() {
+        let memory = Remembered::default();
+        assert_eq!(memory.read(|| kept(b"old")), kept(b"old"));
+        assert!(memory.write(b"new", || Err("full".into())).is_err());
+        assert_eq!(memory.read(|| kept(b"old, still")), kept(b"old, still"));
     }
 }

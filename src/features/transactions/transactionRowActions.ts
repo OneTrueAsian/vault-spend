@@ -1,6 +1,6 @@
 import type { Transaction } from "../../shared/lib/types";
 
-export type TransactionRowActionId = "split" | "principal" | "applyDebt" | "note" | "tag" | "budget" | "delete";
+export type TransactionRowActionId = "edit" | "split" | "principal" | "applyDebt" | "note" | "tag" | "budget" | "delete";
 
 export interface TransactionRowActionContext {
   /** Settings > "Split purchases" is on. */
@@ -19,6 +19,8 @@ export interface TransactionRowActionContext {
   budgetExclusionEnabled: boolean;
   /** The row is a transfer, which is already left out of the budget. */
   isTransfer: boolean;
+  /** A phone also offers Edit, since tappable text is easy to miss there. */
+  phone?: boolean;
 }
 
 /** Which items a ledger row's `⋯` menu offers, in order. Pure, so the rules are tested on their own. */
@@ -27,6 +29,7 @@ export function transactionRowActions(
   ctx: TransactionRowActionContext,
 ): { id: TransactionRowActionId; label: string }[] {
   const actions: { id: TransactionRowActionId; label: string }[] = [];
+  if (ctx.phone) actions.push({ id: "edit", label: "Edit" });
   if (ctx.splitEnabled) actions.push({ id: "split", label: t.split_count > 0 ? "Edit splits" : "Split" });
   if (ctx.isLoanAccount) {
     if (ctx.debtEnabled && !ctx.hasPrincipalOverride) actions.push({ id: "principal", label: "Split principal" });

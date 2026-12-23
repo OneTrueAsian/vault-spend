@@ -234,7 +234,7 @@ fn an_unknown_stored_account_type_is_an_error_not_a_cash_account() {
 }
 
 #[test]
-fn finishing_while_the_caller_holds_a_transaction_fails_and_writes_nothing() {
+fn finishing_inside_a_parent_transaction_rolls_back_with_its_parent() {
     let store = Store::open_in_memory().unwrap();
     let (acct, [deposit, _, _]) = checking(&store);
     store.set_transactions_cleared(&[deposit], true).unwrap();
@@ -252,7 +252,8 @@ fn finishing_while_the_caller_holds_a_transaction_fails_and_writes_nothing() {
         test_now(),
     );
 
-    assert!(result.is_err(), "a nested transaction is refused, not silently run");
+    assert!(result.unwrap().is_some());
+    assert!(!store.conn.is_autocommit());
     drop(_held);
     let recorded: i64 = store.conn.query_row("SELECT COUNT(*) FROM reconciliations", [], |r| r.get(0)).unwrap();
     assert_eq!(recorded, 0);
@@ -903,7 +904,7 @@ fn a_later_statement_picks_up_from_the_last_one_and_ignores_a_typed_start() {
 }
 
 #[test]
-fn a_statement_finish_while_the_caller_holds_a_transaction_fails_and_writes_nothing() {
+fn a_statement_finish_inside_a_parent_transaction_rolls_back_with_its_parent() {
     let store = Store::open_in_memory().unwrap();
     let (acct, [_, coffee, _]) = checking(&store);
     {
@@ -912,7 +913,8 @@ fn a_statement_finish_while_the_caller_holds_a_transaction_fails_and_writes_noth
             &finish_cash(acct, vec![coffee], vec![tx("2026-08-20", "Bank fee", "-5.00")], "1200.00", "1145.00"),
             test_now(),
         );
-        assert!(matches!(result, Err(StatementFinishError::Db(_))));
+        assert!(result.is_ok());
+        assert!(!store.conn.is_autocommit());
     }
     assert_nothing_written(&store, 3);
 }

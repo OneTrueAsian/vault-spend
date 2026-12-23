@@ -1,0 +1,38 @@
+.sync-change + .sync-change {
+  border-top: 1px solid var(--border);
+  margin-top: 16px;
+  padding-top: 16px;
+}
+.sync-values {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.sync-values th,
+.sync-values td {
+  text-align: left;
+  vertical-align: top;
+  padding: 6px 8px 6px 0;
+  overflow-wrap: anywhere;
+}
+.sync-change .settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.sync-paused {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+  font-size: 14px;
+}
+.sync-paused button {
+  flex: none;
+}

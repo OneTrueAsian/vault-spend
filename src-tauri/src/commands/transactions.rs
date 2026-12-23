@@ -1,6 +1,8 @@
 //! Commands: the ledger — listing, editing, splitting, tagging, transfers, bulk changes and review flags.
 
+use super::phone_record::{self as phone, on};
 use super::*;
+use budget_core::store::sync::{FieldChange, PlanAction, PlanOp, PlanRole, TransactionPatch};
 
 #[derive(Serialize)]
 pub struct TransactionDto {
@@ -59,6 +61,10 @@ pub struct Stats {
 #[tauri::command]
 pub fn recategorize_uncategorized(state: tauri::State<AppStateHandle>) -> Result<Vec<i64>, String> {
     let mut state = state.lock()?;
+    // On a phone the computer does the guessing, at sync.
+    if phone::plan(&state, PlanAction::new(PlanOp::Categorize))?.is_some() {
+        return Ok(Vec::new());
+    }
     categorize_uncategorized(&mut state)
 }
 
@@ -73,6 +79,9 @@ pub struct FlipSignsDto {
 #[tauri::command]
 pub fn flip_transaction_signs(ids: Vec<i64>, state: tauri::State<AppStateHandle>) -> Result<FlipSignsDto, String> {
     let state = state.lock()?;
+    if let Some((flipped, account_ids)) = phone::flip_signs(&state, &ids)? {
+        return Ok(FlipSignsDto { flipped, account_ids });
+    }
     let summary = state.store.flip_transaction_signs(&ids).map_err(|e| e.to_string())?;
     Ok(FlipSignsDto {
         flipped: summary.flipped,
@@ -193,15 +202,102 @@ pub fn move_transactions_to_account(
     balances: Option<Vec<MoveBalanceInputDto>>,
     state: tauri::State<AppStateHandle>,
 ) -> Result<MoveResultDto, String> {
+    let today = chrono::Local::now().date_naive();
+    let balances = balance_inputs(balances);
+    {
+        let guard = state.lock()?;
+        if phone::records(&guard)? {
+            return record_account_move(
+                &guard,
+                &ids,
+                destination_account_id,
+                &expected_preview_token,
+                today,
+                &operation_id,
+                &balances,
+                phone::account_move,
+            );
+        }
+    }
     commit_account_move(
         &state,
         &ids,
         destination_account_id,
         &expected_preview_token,
-        chrono::Local::now().date_naive(),
+        today,
         &operation_id,
-        &balance_inputs(balances),
+        &balances,
     )
+}
+
+type RecordMove = fn(&AppState, &[i64], i64, &str, &[budget_core::store::BalanceInput]) -> Result<Option<()>, String>;
+
+/// `commit_account_move` for a phone: the same answers, with the move recorded for the computer.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn record_account_move(
+    state: &AppState,
+    ids: &[i64],
+    destination: i64,
+    expected_token: &str,
+    today: chrono::NaiveDate,
+    operation_id: &str,
+    balances: &[budget_core::store::BalanceInput],
+    record: RecordMove,
+) -> Result<MoveResultDto, String> {
+    let not_applied = |e: String| format!("MOVE_NOT_APPLIED: {e}");
+    let revision = || {
+        let (local, external) = state.store.read_revision().unwrap_or((0, 0));
+        MoveRevisionDto { local, external }
+    };
+    let done = |status: &'static str, already: usize, blockers| MoveResultDto {
+        contract_version: 2,
+        status,
+        moved_ids: Vec::new(),
+        moved_count: 0,
+        already_there_ids: Vec::new(),
+        already_there_count: already,
+        affected_account_ids: Vec::new(),
+        blockers,
+        mode: "automatic",
+        operation_id: None,
+        replayed: false,
+        corrected_checkpoints: 0,
+        confirmed_account_ids: Vec::new(),
+        revision: revision(),
+    };
+    let moved = |replayed: bool| -> Result<Option<MoveResultDto>, String> {
+        let record = state.store.get_account_move(operation_id).map_err(|e| e.to_string())?;
+        Ok(record.map(|record| MoveResultDto {
+            moved_count: record.moved_ids.len(),
+            moved_ids: record.moved_ids,
+            affected_account_ids: record.affected_account_ids,
+            mode: record.mode,
+            operation_id: Some(record.operation_id),
+            replayed,
+            corrected_checkpoints: record.corrected_checkpoints,
+            confirmed_account_ids: record.confirmed_account_ids,
+            ..done("moved", 0, Vec::new())
+        }))
+    };
+    // Asked again after a lost reply.
+    if let Some(first) = moved(true)? {
+        return Ok(first);
+    }
+    let preview = state
+        .store
+        .preview_account_move_with(ids, destination, today, balances)
+        .map_err(|e| not_applied(e.to_string()))?;
+    if preview.token != expected_token {
+        return Ok(done("stale_preview", 0, Vec::new()));
+    }
+    if preview.effective_count == 0 {
+        return Ok(done("nothing_to_move", preview.already_there_count, Vec::new()));
+    }
+    if !preview.can_commit {
+        return Ok(done("blocked", 0, preview.blockers));
+    }
+    record(state, ids, destination, operation_id, balances).map_err(not_applied)?;
+    moved(false)?.ok_or_else(|| "The move was saved but couldn't be read back.".to_string())
 }
 
 pub(crate) fn commit_account_move(
@@ -332,6 +428,18 @@ pub fn create_manual_transaction(
         amount,
         category,
     };
+    if let Some(id) = phone::create_transaction(
+        &state,
+        account_id,
+        tx.date,
+        &tx.description,
+        tx.amount,
+        tx.category.clone(),
+        member_id,
+        notes.clone(),
+    )? {
+        return Ok(id);
+    }
     let id = state
         .store
         .create_transaction(account_id, &tx, notes.as_deref())
@@ -435,6 +543,13 @@ pub fn list_auto_linked_transfers(state: tauri::State<AppStateHandle>) -> Result
 #[tauri::command]
 pub fn mark_auto_links_reviewed(out_ids: Vec<i64>, state: tauri::State<AppStateHandle>) -> Result<usize, String> {
     let state = state.lock()?;
+    let mut change = PlanAction::new(PlanOp::TransferReviewed);
+    for &out in &out_ids {
+        change = change.with(PlanRole::Transaction, out);
+    }
+    if phone::plan(&state, change)?.is_some() {
+        return Ok(out_ids.len());
+    }
     state.store.mark_transfer_links_reviewed(&out_ids).map_err(|e| e.to_string())
 }
 
@@ -465,6 +580,13 @@ pub fn dismiss_transfer_candidates(
 ) -> Result<Vec<TransferCandidateDto>, String> {
     let state = state.lock()?;
     let pairs: Vec<(i64, i64)> = pairs.into_iter().map(|p| (p.out_id, p.in_id)).collect();
+    let mut change = PlanAction::new(PlanOp::TransferDismiss);
+    for &(out, into) in &pairs {
+        change = change.with(PlanRole::Transaction, out).with(PlanRole::Second, into);
+    }
+    if phone::plan(&state, change)?.is_some() {
+        return Ok(pairs.into_iter().map(|(out_id, in_id)| TransferCandidateDto { out_id, in_id }).collect());
+    }
     let newly = state.store.dismiss_transfer_candidates(&pairs).map_err(|e| e.to_string())?;
     Ok(newly
         .into_iter()
@@ -480,6 +602,13 @@ pub fn dismiss_transfer_candidates(
 pub fn restore_transfer_candidates(pairs: Vec<TransferCandidateDto>, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
     let pairs: Vec<(i64, i64)> = pairs.into_iter().map(|p| (p.out_id, p.in_id)).collect();
+    let mut change = PlanAction::new(PlanOp::TransferRestore);
+    for &(out, into) in &pairs {
+        change = change.with(PlanRole::Transaction, out).with(PlanRole::Second, into);
+    }
+    if phone::plan(&state, change)?.is_some() {
+        return Ok(());
+    }
     state.store.restore_transfer_candidates(&pairs).map_err(|e| e.to_string())
 }
 
@@ -488,6 +617,9 @@ pub fn restore_transfer_candidates(pairs: Vec<TransferCandidateDto>, state: taur
 #[tauri::command]
 pub fn link_transfer(a: i64, b: i64, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::plan(&state, on(PlanOp::TransferLink, PlanRole::Transaction, a).with(PlanRole::Second, b))?.is_some() {
+        return Ok(());
+    }
     if state.store.link_transfer(a, b).map_err(|e| e.to_string())? {
         Ok(())
     } else {
@@ -500,18 +632,27 @@ pub fn link_transfer(a: i64, b: i64, state: tauri::State<AppStateHandle>) -> Res
 #[tauri::command]
 pub fn unlink_transfer(transaction_id: i64, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::plan(&state, on(PlanOp::TransferUnlink, PlanRole::Transaction, transaction_id))?.is_some() {
+        return Ok(());
+    }
     state.store.unlink_transfer(transaction_id).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn add_tag(transaction_id: i64, tag: String, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::tag(&state, transaction_id, &tag, true)?.is_some() {
+        return Ok(());
+    }
     state.store.add_tag(transaction_id, &tag).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn remove_tag(transaction_id: i64, tag: String, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::tag(&state, transaction_id, &tag, false)?.is_some() {
+        return Ok(());
+    }
     state.store.remove_tag(transaction_id, &tag).map_err(|e| e.to_string())
 }
 
@@ -524,12 +665,28 @@ pub fn list_all_tags(state: tauri::State<AppStateHandle>) -> Result<Vec<String>,
 #[tauri::command]
 pub fn set_transaction_member(id: i64, member_id: Option<i64>, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::edit(&state, &[id], || TransactionPatch {
+        member: FieldChange::Set(member_id),
+        ..Default::default()
+    })?
+    .is_some()
+    {
+        return Ok(());
+    }
     state.store.set_transaction_member(id, member_id).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn bulk_set_transaction_member(ids: Vec<i64>, member_id: Option<i64>, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::edit(&state, &ids, || TransactionPatch {
+        member: FieldChange::Set(member_id),
+        ..Default::default()
+    })?
+    .is_some()
+    {
+        return Ok(());
+    }
     state.store.bulk_set_transaction_member(&ids, member_id).map_err(|e| e.to_string())
 }
 
@@ -538,6 +695,14 @@ pub fn bulk_set_transaction_member(ids: Vec<i64>, member_id: Option<i64>, state:
 #[tauri::command]
 pub fn set_transactions_excluded_from_budget(ids: Vec<i64>, excluded: bool, state: tauri::State<AppStateHandle>) -> Result<usize, String> {
     let state = state.lock()?;
+    if phone::edit(&state, &ids, || TransactionPatch {
+        excluded_from_budget: Some(excluded),
+        ..Default::default()
+    })?
+    .is_some()
+    {
+        return Ok(ids.len());
+    }
     state
         .store
         .set_transactions_excluded_from_budget(&ids, excluded)
@@ -570,13 +735,43 @@ pub fn set_transaction_splits(
         .into_iter()
         .map(|(category, amount, note)| Ok((category, parse_amount(&amount)?, note)))
         .collect::<Result<Vec<_>, String>>()?;
+    if phone::edit(&state, &[transaction_id], || phone::splits(&splits))?.is_some() {
+        return Ok(());
+    }
     state.store.set_transaction_splits(transaction_id, &splits).map_err(|e| e.to_string())
 }
 
+fn category_source_or_user(source: Option<&str>) -> CategorySource {
+    source.and_then(CategorySource::parse).unwrap_or(CategorySource::User)
+}
+
+#[cfg(test)]
+mod category_source_tests {
+    use super::*;
+
+    #[test]
+    fn an_undo_puts_back_who_set_the_category() {
+        assert_eq!(category_source_or_user(Some("rule")).as_str(), "rule");
+        assert_eq!(category_source_or_user(Some("classifier")).as_str(), "classifier");
+        assert_eq!(category_source_or_user(None).as_str(), "user");
+    }
+}
+
 #[tauri::command]
-pub fn correct_category(id: i64, category: String, state: tauri::State<AppStateHandle>) -> Result<(), String> {
+pub fn correct_category(
+    id: i64,
+    category: String,
+    // Given by Undo, to put back who had set the category before.
+    source: Option<String>,
+    confidence: Option<f64>,
+    state: tauri::State<AppStateHandle>,
+) -> Result<(), String> {
     let mut state = state.lock()?;
 
+    if phone::recategorize(&state, &[id], &category)?.is_some() {
+        state.rules = state.store.load_rules().map_err(|e| e.to_string())?;
+        return Ok(());
+    }
     let description = state
         .store
         .transaction_description(id)
@@ -585,7 +780,7 @@ pub fn correct_category(id: i64, category: String, state: tauri::State<AppStateH
 
     state
         .store
-        .set_category(id, &category, CategorySource::User, None)
+        .set_category(id, &category, category_source_or_user(source.as_deref()), confidence)
         .map_err(|e| e.to_string())?;
 
     // teach the rule engine — and persist the rule so it survives a restart
@@ -605,6 +800,10 @@ pub fn correct_category(id: i64, category: String, state: tauri::State<AppStateH
 pub fn bulk_correct_category(ids: Vec<i64>, category: String, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let mut state = state.lock()?;
 
+    if phone::recategorize(&state, &ids, &category)?.is_some() {
+        state.rules = state.store.load_rules().map_err(|e| e.to_string())?;
+        return Ok(());
+    }
     for id in ids {
         let Some(description) = state.store.transaction_description(id).map_err(|e| e.to_string())? else {
             continue;
@@ -629,6 +828,9 @@ pub fn bulk_correct_category(ids: Vec<i64>, category: String, state: tauri::Stat
 #[tauri::command]
 pub fn bulk_delete_transactions(ids: Vec<i64>, state: tauri::State<AppStateHandle>) -> Result<Vec<i64>, String> {
     let state = state.lock()?;
+    if phone::delete(&state, &ids)?.is_some() {
+        return Ok(ids);
+    }
     let now = chrono::Local::now().naive_local();
     for &id in &ids {
         state.store.delete_transaction(id, now).map_err(|e| e.to_string())?;
@@ -662,17 +864,26 @@ pub fn bulk_create_recurring_from_transactions(
         let Some(t) = transactions.iter().find(|t| t.id == id) else {
             continue;
         };
-        state
-            .store
-            .create_recurring(
-                &t.transaction.description,
-                t.transaction.category.as_deref(),
-                t.transaction.amount,
-                &cadence,
-                t.transaction.date,
-                Some(t.account_id),
-            )
-            .map_err(|e| e.to_string())?;
+        let change = PlanAction::new(PlanOp::BillCreate)
+            .with(PlanRole::Account, t.account_id)
+            .set("merchant", &t.transaction.description)
+            .maybe("category", t.transaction.category.as_deref())
+            .set("amount", t.transaction.amount)
+            .set("cadence", &cadence)
+            .set("anchor", t.transaction.date);
+        if phone::plan(&state, change)?.is_none() {
+            state
+                .store
+                .create_recurring(
+                    &t.transaction.description,
+                    t.transaction.category.as_deref(),
+                    t.transaction.amount,
+                    &cadence,
+                    t.transaction.date,
+                    Some(t.account_id),
+                )
+                .map_err(|e| e.to_string())?;
+        }
         refresh_open_reminders(&state.store, &paths, &device);
         created += 1;
     }
@@ -683,6 +894,14 @@ pub fn bulk_create_recurring_from_transactions(
 pub fn update_transaction_amount(id: i64, amount: String, state: tauri::State<AppStateHandle>) -> Result<bool, String> {
     let state = state.lock()?;
     let amount = parse_amount(&amount)?;
+    if phone::edit(&state, &[id], || TransactionPatch {
+        amount: Some(amount.to_string()),
+        ..Default::default()
+    })?
+    .is_some()
+    {
+        return Ok(false);
+    }
     state.store.update_transaction_amount(id, amount).map_err(|e| e.to_string())
 }
 
@@ -690,6 +909,14 @@ pub fn update_transaction_amount(id: i64, amount: String, state: tauri::State<Ap
 pub fn update_transaction_principal_amount(id: i64, principal_amount: Option<String>, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
     let principal_amount = principal_amount.map(|a| parse_amount(&a)).transpose()?;
+    if phone::edit(&state, &[id], || TransactionPatch {
+        principal: FieldChange::Set(principal_amount.map(|a| a.to_string())),
+        ..Default::default()
+    })?
+    .is_some()
+    {
+        return Ok(());
+    }
     state
         .store
         .update_transaction_principal_amount(id, principal_amount)
@@ -703,6 +930,14 @@ pub fn update_transaction_principal_amount(id: i64, principal_amount: Option<Str
 #[tauri::command]
 pub fn update_transaction_notes(transaction_id: i64, notes: Option<String>, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::edit(&state, &[transaction_id], || TransactionPatch {
+        notes: FieldChange::Set(notes.clone()),
+        ..Default::default()
+    })?
+    .is_some()
+    {
+        return Ok(());
+    }
     state
         .store
         .update_transaction_notes(transaction_id, notes.as_deref())
@@ -715,6 +950,14 @@ pub fn update_transaction_account(id: i64, account_id: i64, state: tauri::State<
     if state.store.transaction_is_settled(id).map_err(|e| e.to_string())? {
         return Err("This transaction was already counted when you reconciled its account, so it can't be moved to another account.".into());
     }
+    if phone::edit(&state, &[id], || TransactionPatch {
+        account: Some(account_id),
+        ..Default::default()
+    })?
+    .is_some()
+    {
+        return Ok(());
+    }
     state.store.update_transaction_account(id, account_id).map_err(|e| e.to_string())
 }
 
@@ -722,6 +965,14 @@ pub fn update_transaction_account(id: i64, account_id: i64, state: tauri::State<
 pub fn update_transaction_date(id: i64, date: String, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
     let date = parse_date(&date)?;
+    if phone::edit(&state, &[id], || TransactionPatch {
+        date: Some(date.to_string()),
+        ..Default::default()
+    })?
+    .is_some()
+    {
+        return Ok(());
+    }
     state.store.update_transaction_date(id, date).map_err(|e| e.to_string())
 }
 
@@ -730,6 +981,14 @@ pub fn update_transaction_description(id: i64, description: String, state: tauri
     let state = state.lock()?;
     if description.trim().is_empty() {
         return Err("Description can't be empty.".to_string());
+    }
+    if phone::edit(&state, &[id], || TransactionPatch {
+        description: Some(description.trim().to_string()),
+        ..Default::default()
+    })?
+    .is_some()
+    {
+        return Ok(());
     }
     state
         .store
@@ -740,6 +999,9 @@ pub fn update_transaction_description(id: i64, description: String, state: tauri
 #[tauri::command]
 pub fn delete_transaction(id: i64, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::delete(&state, &[id])?.is_some() {
+        return Ok(());
+    }
     let now = chrono::Local::now().naive_local();
     state.store.delete_transaction(id, now).map_err(|e| e.to_string())
 }
@@ -750,6 +1012,9 @@ pub fn delete_transaction(id: i64, state: tauri::State<AppStateHandle>) -> Resul
 #[tauri::command]
 pub fn restore_transactions(ids: Vec<i64>, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::restore(&state, &ids)?.is_some() {
+        return Ok(());
+    }
     state.store.restore_transactions(&ids).map_err(|e| e.to_string())
 }
 
@@ -764,6 +1029,17 @@ pub fn apply_debt_payment(
     let state = state.lock()?;
     let amount = parse_amount(&amount)?;
     let date = parse_date(&date)?;
+    if phone::plan(
+        &state,
+        on(PlanOp::DebtApply, PlanRole::Transaction, source_transaction_id)
+            .with(PlanRole::DebtAccount, debt_account_id)
+            .set("amount", amount)
+            .set("date", date),
+    )?
+    .is_some()
+    {
+        return Ok(());
+    }
     state
         .store
         .apply_debt_payment(source_transaction_id, debt_account_id, amount, date)
@@ -773,6 +1049,9 @@ pub fn apply_debt_payment(
 #[tauri::command]
 pub fn unapply_debt_payment(source_transaction_id: i64, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    if phone::plan(&state, on(PlanOp::DebtUnapply, PlanRole::Transaction, source_transaction_id))?.is_some() {
+        return Ok(());
+    }
     state.store.unapply_debt_payment(source_transaction_id).map_err(|e| e.to_string())
 }
 
@@ -787,6 +1066,10 @@ pub struct AnomalyFlagDto {
 #[tauri::command]
 pub fn dismiss_anomaly_flag(transaction_id: i64, kind: String, state: tauri::State<AppStateHandle>) -> Result<(), String> {
     let state = state.lock()?;
+    let change = on(PlanOp::AnomalyDismiss, PlanRole::Transaction, transaction_id).set("kind", &kind);
+    if phone::plan(&state, change)?.is_some() {
+        return Ok(());
+    }
     state.store.dismiss_anomaly(transaction_id, &kind).map_err(|e| e.to_string())
 }
 

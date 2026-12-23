@@ -51,8 +51,9 @@ import { DashboardView } from "./DashboardView";
 import { installDragStubs, stubCardRects, stubWindowWidth } from "../../testSupport/dragJsdomStubs";
 import { startPrivacyMask } from "../../shared/lib/privacy";
 import * as vendor from "../../askVault/common/vendor";
-import { DEFAULT_LAYOUT, type WidgetId } from "../../shared/lib/dashboardLayout";
-import type { Account, Transaction } from "../../shared/lib/types";
+import { DEFAULT_LAYOUT, LAYOUT_PRESETS, WIDGET_CATALOG, type WidgetId } from "../../shared/lib/dashboardLayout";
+import type { Account, Recurring, Transaction } from "../../shared/lib/types";
+import { formatAmount, formatDisplayDate } from "../../shared/lib/format";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -78,6 +79,13 @@ function account(over: Partial<Account>): Account {
 
 type Props = ComponentProps<typeof DashboardView>;
 
+function investmentData(holdings: Props["holdings"]): NonNullable<Props["investmentCards"]> {
+  return {
+    holdings, history: [], targets: [], goal: { startingBalance: null, monthlyContribution: "0", annualReturnPct: "7", years: 20 },
+    livePrices: null, moneyPutIn: null, moneyPutInFailed: false,
+  };
+}
+
 function props(over: Partial<Props> = {}): Props {
   return {
     accounts: [account({})],
@@ -87,6 +95,7 @@ function props(over: Partial<Props> = {}): Props {
     report: null,
     recurring: [],
     recurringMatches: [],
+    recurringTotals: { monthly_expense: "0.00", monthly_income: "0.00", annual_expense: "0.00", annual_income: "0.00" },
     monthReviewOffer: { year: 2026, month: 8, label: "August 2026" },
     onOpenMonthReview: vi.fn(),
     transactions: [],
@@ -100,16 +109,14 @@ function props(over: Partial<Props> = {}): Props {
     buckets: [],
     categories: [],
     categoryIconMap: {},
-    topCategoriesData: null,
     layoutWidgets: [...DEFAULT_LAYOUT],
+    cardWidths: {},
+    onSetLayout: vi.fn(),
     onSetLayoutWidgets: vi.fn(),
     onOpenAddWidget: vi.fn(),
     onOpenTransactions: vi.fn(),
     onOpenRecurring: vi.fn(),
     onOpenBudget: vi.fn(),
-    onOpenCashFlow: vi.fn(),
-    onOpenInvestments: vi.fn(),
-    onOpenReports: vi.fn(),
     onOpenAccounts: vi.fn(),
     onOpenBuckets: vi.fn(),
     onOpenUncategorized: vi.fn(),
@@ -222,9 +229,9 @@ it("editing current property value changes the net-worth headline without rewrit
     { month_label: "Sep 2026", as_of: "2026-09-30", value: "1000.00", cash: "1000.00", debt: "0.00", investments: "0.00" },
     { month_label: "Oct 2026", as_of: "2026-10-27", value: "1100.00", cash: "1100.00", debt: "0.00", investments: "0.00" },
   ];
-  const base = props({ netWorthHistory: history, assetsTotal: 100, layoutWidgets: ["stat_net_worth", "trend_spending"] });
+  const base = props({ netWorthHistory: history, assetsTotal: 100, layoutWidgets: ["stat_net_worth", "net_worth_trend"] });
   await render(base);
-  const axes = () => [...container.querySelectorAll('[data-widget-id="trend_spending"] .axis-label')].map(e => e.textContent);
+  const axes = () => [...container.querySelectorAll('[data-widget-id="net_worth_trend"] .axis-label')].map(e => e.textContent);
   const before = axes();
   expect(before.length).toBeGreaterThan(0);
   expect(container.querySelector('[data-widget-id="stat_net_worth"] .stat-value')?.textContent).toBe("$1,200.00");
@@ -265,9 +272,22 @@ it("hides the whole tile figure, thousands groups and cents included, while Hide
 
 // VS-34: with no net-worth history yet, the Net worth trend card drew an empty chart whose axis read "$NaN".
 it("says the net worth trend fills in over time when there is no history yet, never $NaN", async () => {
-  await render(props({ netWorthHistory: [], layoutWidgets: ["stat_net_worth", "trend_spending"] }));
-  const card = container.querySelector('[data-widget-id="trend_spending"] .card')!;
+  await render(props({ netWorthHistory: [], layoutWidgets: ["stat_net_worth", "net_worth_trend"] }));
+  const card = container.querySelector('[data-widget-id="net_worth_trend"] .card')!;
   expect(card.textContent).not.toMatch(/NaN/);
+  expect(card.textContent).toContain("Your net worth trend fills in as the months go by.");
+  expect(card.textContent).not.toContain("over this period");
+  expect(card.querySelector("svg")).toBeNull();
+});
+
+// VS-113: a new profile gets a history of zeros, not an empty one, and drew a flat $0 line with "▲ $0".
+it.each([
+  ["every month is zero", [account({})], ["0.00", "0.00"]],
+  ["there are no accounts", [], ["10.00", "20.00"]],
+])("treats the net worth trend as empty when %s", async (_case, accounts, values) => {
+  const netWorthHistory = values.map((value, i) => ({ month_label: `M${i}`, as_of: "2026-10-27", value, cash: value, debt: "0.00", investments: "0.00" }));
+  await render(props({ accounts, netWorthHistory, layoutWidgets: ["net_worth_trend"] }));
+  const card = container.querySelector('[data-widget-id="net_worth_trend"] .card')!;
   expect(card.textContent).toContain("Your net worth trend fills in as the months go by.");
   expect(card.textContent).not.toContain("over this period");
   expect(card.querySelector("svg")).toBeNull();
@@ -365,7 +385,7 @@ describe("Safe to spend beside Ask the Vault (VS-149, owner decision: follow the
     expect(row.querySelector(".ledger-qa-card")).not.toBeNull();
     // Safe to spend comes first in reading order, Ask the Vault beside it, then the stat tiles below.
     expect(row.firstElementChild!.getAttribute("data-widget-id")).toBe("safe_to_spend");
-    expect(row.compareDocumentPosition(container.querySelector(".dashboard-stat-row")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(row.compareDocumentPosition(container.querySelector(".dashboard-grid")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Ask the Vault is no longer a separate card under the title row, and Safe to spend is not drawn twice.
     expect(container.querySelector(".page-top")!.nextElementSibling).not.toBe(container.querySelector(".ledger-qa-card"));
     expect(container.querySelectorAll('[data-widget-id="safe_to_spend"]')).toHaveLength(1);
@@ -506,8 +526,25 @@ describe("Layout menu", () => {
 
     chooseLayoutOption("Bills Focus");
 
-    expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
-    expect((p.onSetLayoutWidgets as ReturnType<typeof vi.fn>).mock.calls[0][0][4]).toBe("safe_to_spend");
+    expect(p.onSetLayout).toHaveBeenCalledTimes(1);
+    expect(p.onSetLayout).toHaveBeenCalledWith(LAYOUT_PRESETS.bills_focus, {});
+  });
+
+  it("says how to add cards back when the layout has none", async () => {
+    await render(props({ layoutWidgets: [] }));
+
+    expect(container.querySelector("[data-empty-dashboard]")?.textContent).toBe("Your Dashboard has no cards. Open the Layout menu and choose Customize, then + Add widget, or choose Default.");
+    await render(props());
+    expect(container.querySelector("[data-empty-dashboard]")).toBeNull();
+  });
+
+  it("Investor Focus comes with a half-width Net worth trend, beside Spending", async () => {
+    const p = props();
+    await render(p);
+
+    chooseLayoutOption("Investor Focus");
+
+    expect(p.onSetLayout).toHaveBeenCalledWith(LAYOUT_PRESETS.investor_focus, { net_worth_trend: 6 });
   });
 
   it("keeps Custom (unsaved) and + Save as for an edited layout", async () => {
@@ -534,11 +571,10 @@ describe("Dashboard order and tiles", () => {
     expect(todo.compareDocumentPosition(runway) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("lays the stat tiles out in the Dashboard's full-width row", async () => {
+  it("lays the stat tiles out in the Dashboard's grid, a quarter each", async () => {
     await render(props());
 
-    const row = container.querySelector(".stats.dashboard-stat-row")!;
-    expect(row.querySelectorAll(".stat-hero")).toHaveLength(4);
+    expect(container.querySelectorAll('.dashboard-grid > [data-card-width="3"] > .stat-hero')).toHaveLength(4);
   });
 
   it("gives the Savings goals card its own place at the end of the default layout (VS-31 F6)", async () => {
@@ -618,7 +654,7 @@ describe("To do rows say what to do next", () => {
 });
 
 describe("Customize layout: drag handle, drop marker and spoken moves", () => {
-  const ORDER: WidgetId[] = ["stat_net_worth", "stat_cash", "runway", "trend_spending"];
+  const ORDER: WidgetId[] = ["stat_net_worth", "stat_cash", "runway", "net_worth_trend"];
   const item = (id: string) => container.querySelector<HTMLElement>(`[data-widget-id="${id}"]`)!;
   const status = () => container.querySelector<HTMLElement>("[data-layout-announcer]");
   const gripsIn = (el: Element) => el.querySelectorAll(".dashboard-widget-grip");
@@ -653,7 +689,7 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
     const down = item("stat_cash").querySelector<HTMLButtonElement>('button[aria-label="Move down"]')!;
     act(() => down.click());
     expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
-    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_net_worth", "runway", "stat_cash", "trend_spending"]);
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_net_worth", "runway", "stat_cash", "net_worth_trend"]);
     expect(status()!.textContent).toBe("Moved Cash to position 3 of 4.");
   });
 
@@ -679,14 +715,14 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
   });
 
   it("(d) with Safe to spend off, the spoken position leaves it out of both numbers", async () => {
-    const layout: WidgetId[] = ["stat_net_worth", "safe_to_spend", "runway", "trend_spending"];
+    const layout: WidgetId[] = ["stat_net_worth", "safe_to_spend", "runway", "net_worth_trend"];
     const p = props({ layoutWidgets: layout, safeToSpendEnabled: false });
     await render(p);
     chooseLayoutOption("Customize");
-    const up = item("trend_spending").querySelector<HTMLButtonElement>('button[aria-label="Move up"]')!;
+    const up = item("net_worth_trend").querySelector<HTMLButtonElement>('button[aria-label="Move up"]')!;
     act(() => up.click());
-    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_net_worth", "safe_to_spend", "trend_spending", "runway"]);
-    expect(status()!.textContent).toBe("Moved Trend & spending to position 2 of 3.");
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_net_worth", "safe_to_spend", "net_worth_trend", "runway"]);
+    expect(status()!.textContent).toBe("Moved Net worth trend to position 2 of 3.");
     expect(item("safe_to_spend")).toBeNull();
   });
 
@@ -695,9 +731,9 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
     await render(p);
     chooseLayoutOption("Customize");
     act(() => item("runway").querySelector<HTMLButtonElement>('button[aria-label="Remove widget"]')!.click());
-    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_net_worth", "stat_cash", "trend_spending"]);
-    await render({ ...p, layoutWidgets: ["stat_net_worth", "stat_cash", "trend_spending"] });
-    expect(widgetOrder()).toEqual(["stat_net_worth", "stat_cash", "trend_spending"]);
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_net_worth", "stat_cash", "net_worth_trend"]);
+    await render({ ...p, layoutWidgets: ["stat_net_worth", "stat_cash", "net_worth_trend"] });
+    expect(widgetOrder()).toEqual(["stat_net_worth", "stat_cash", "net_worth_trend"]);
     expect(container.querySelectorAll(".dashboard-widget-grip")).toHaveLength(3);
     expect(container.querySelector(".dashboard-widget-dragging")).toBeNull();
   });
@@ -810,29 +846,29 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
       chooseLayoutOption("Customize");
       await settle();
       await pickUp("stat_net_worth");
-      await hoverOver("trend_spending");
-      expect(widgetOrder()).toEqual(["stat_cash", "runway", "trend_spending", "stat_net_worth"]);
+      await hoverOver("net_worth_trend");
+      expect(widgetOrder()).toEqual(["stat_cash", "runway", "net_worth_trend", "stat_net_worth"]);
       expect(p.onSetLayoutWidgets).not.toHaveBeenCalled();
       expect(status()!.textContent).toBe("");
       await letGo(false);
       expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
-      expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_cash", "runway", "trend_spending", "stat_net_worth"]);
+      expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_cash", "runway", "net_worth_trend", "stat_net_worth"]);
       expect(status()!.textContent).toBe("Moved Net Worth to position 4 of 4.");
       expect(live()).toBe(liveBefore + 1); // the Dashboard's own announcer, and nothing from the library
     });
 
     it("(h) with Safe to spend off, the drop keeps its slot and the spoken position counts visible cards only", async () => {
-      const layout: WidgetId[] = ["stat_net_worth", "safe_to_spend", "runway", "trend_spending"];
+      const layout: WidgetId[] = ["stat_net_worth", "safe_to_spend", "runway", "net_worth_trend"];
       const p = props({ layoutWidgets: layout, safeToSpendEnabled: false });
       await render(p);
       chooseLayoutOption("Customize");
       await settle();
-      await pickUp("trend_spending");
+      await pickUp("net_worth_trend");
       await hoverOver("stat_net_worth");
       await letGo(false);
       expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
-      expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["trend_spending", "safe_to_spend", "stat_net_worth", "runway"]);
-      expect(status()!.textContent).toBe("Moved Trend & spending to position 1 of 3.");
+      expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["net_worth_trend", "safe_to_spend", "stat_net_worth", "runway"]);
+      expect(status()!.textContent).toBe("Moved Net worth trend to position 1 of 3.");
     });
 
     it("(i) Esc / cancel puts the cards back, saves nothing and says nothing", async () => {
@@ -841,7 +877,7 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
       chooseLayoutOption("Customize");
       await settle();
       await pickUp("stat_net_worth");
-      await hoverOver("trend_spending");
+      await hoverOver("net_worth_trend");
       expect(widgetOrder()).not.toEqual(ORDER);
       await letGo(true);
       expect(widgetOrder()).toEqual(ORDER);
@@ -855,7 +891,7 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
       chooseLayoutOption("Customize");
       await settle();
       await pickUp("stat_net_worth");
-      await hoverOver("trend_spending");
+      await hoverOver("net_worth_trend");
       chooseLayoutOption("Done customizing");
       await settle();
       expect(p.onSetLayoutWidgets).not.toHaveBeenCalled();
@@ -883,7 +919,7 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
         const net = await previewOf("stat_net_worth");
         expect(net.html).toBe('<div class="dashboard-drag-preview">Net Worth</div>');
         const pinned = await previewOf("account:1");
-        expect(pinned.html).toBe('<div class="dashboard-drag-preview">Pinned card</div>');
+        expect(pinned.html).toBe('<div class="dashboard-drag-preview">Everyday checking</div>');
       });
       it("shows the title only, with no figure, with Hide amounts on", async () => {
         document.documentElement.setAttribute("data-privacy", "on");
@@ -920,7 +956,7 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
           dragManager.current!.actions.start({ source: "stat_net_worth", coordinates: point });
         });
         await settle();
-        await hoverOver("trend_spending");
+        await hoverOver("net_worth_trend");
       }
       const BOXES = { ".dashboard-card-rows": [0, 0, 100, 100], ".page-top": [250, 250, 350, 350], ".dashboard-toolbar": [250, 400, 350, 450], ".reports-view": [0, 0, 1000, 1000] } as Record<string, [number, number, number, number]>;
 
@@ -963,7 +999,7 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
         await dragFrom({ x: 50, y: 50 });
         await letGo(false);
         expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
-        expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_cash", "runway", "trend_spending", "stat_net_worth"]);
+        expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_cash", "runway", "net_worth_trend", "stat_net_worth"]);
       });
     });
 
@@ -971,7 +1007,7 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
     // so the screen follows the held card in and out of the hero slot and the saved result is what the screen showed.
     describe("with Safe to spend as the hero card (D-013)", () => {
       const forecast = { uses_recurring: false, start_balance: "1000.00", points: [], events: [], daily_baseline: "0", enough_history: true };
-      const HERO: WidgetId[] = ["safe_to_spend", "stat_net_worth", "runway", "trend_spending"];
+      const HERO: WidgetId[] = ["safe_to_spend", "stat_net_worth", "runway", "net_worth_trend"];
       const hero = () => container.querySelector<HTMLElement>(".dashboard-hero-row");
       const heroProps = () => props({ layoutWidgets: HERO, safeToSpendEnabled: true, safeToSpendForecast: forecast });
       async function customize(p: Props) {
@@ -985,12 +1021,12 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
         await customize(p);
         expect(hero()).not.toBeNull();
         await pickUp("safe_to_spend");
-        await hoverOver("trend_spending");
-        expect(widgetOrder()).toEqual(["stat_net_worth", "runway", "trend_spending", "safe_to_spend"]);
+        await hoverOver("net_worth_trend");
+        expect(widgetOrder()).toEqual(["stat_net_worth", "runway", "net_worth_trend", "safe_to_spend"]);
         expect(hero()).toBeNull();
         await hoverOver("runway");
         const shown = widgetOrder();
-        expect(shown).toEqual(["stat_net_worth", "safe_to_spend", "runway", "trend_spending"]);
+        expect(shown).toEqual(["stat_net_worth", "safe_to_spend", "runway", "net_worth_trend"]);
         expect(hero()).toBeNull();
         await letGo(false);
         expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
@@ -1003,7 +1039,7 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
         await pickUp("safe_to_spend");
         await hoverOver("runway");
         const shown = widgetOrder();
-        expect(shown).toEqual(["stat_net_worth", "runway", "safe_to_spend", "trend_spending"]);
+        expect(shown).toEqual(["stat_net_worth", "runway", "safe_to_spend", "net_worth_trend"]);
         expect(hero()).toBeNull();
         await letGo(false);
         expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
@@ -1017,13 +1053,13 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
         expect(hero()!.querySelector('[data-widget-id="safe_to_spend"]')).not.toBeNull();
         await hoverOver("safe_to_spend");
         const shown = widgetOrder();
-        expect(shown).toEqual(["runway", "safe_to_spend", "stat_net_worth", "trend_spending"]);
+        expect(shown).toEqual(["runway", "safe_to_spend", "stat_net_worth", "net_worth_trend"]);
         // Safe to spend is no longer first: the hero row is gone and Ask the Vault is back under the title.
         expect(hero()).toBeNull();
         expect(container.querySelector(".dashboard-toolbar")!.previousElementSibling!.classList.contains("ledger-qa-card")).toBe(true);
         await hoverOver("stat_net_worth");
         // Runway leaves the first slot again: Safe to spend is the hero card again, as it was and will be saved.
-        expect(widgetOrder()).toEqual(["safe_to_spend", "stat_net_worth", "runway", "trend_spending"]);
+        expect(widgetOrder()).toEqual(["safe_to_spend", "stat_net_worth", "runway", "net_worth_trend"]);
         expect(hero()!.querySelector('[data-widget-id="safe_to_spend"]')).not.toBeNull();
         await hoverOver("safe_to_spend");
         expect(hero()).toBeNull();
@@ -1091,7 +1127,7 @@ describe("Customize layout: drag handle, drop marker and spoken moves", () => {
 // VS-151 Task 5: at phone width, Customize shows a title-only list of Up / Down / To top / Move before... in place of the
 // cards. Not proven here: how it looks (spacing, 44px targets, wrapping) or a real window being resized; those need a screenshot.
 describe("Customize at a narrow window: the reorder list (VS-151)", () => {
-  const ORDER: WidgetId[] = ["stat_net_worth", "stat_cash", "runway", "trend_spending"];
+  const ORDER: WidgetId[] = ["stat_net_worth", "stat_cash", "runway", "net_worth_trend"];
   const status = () => container.querySelector<HTMLElement>("[data-layout-announcer]");
   const listIds = () => [...container.querySelectorAll<HTMLElement>("[data-reorder-id]")].map((el) => el.dataset.reorderId);
   const cardIds = () => [...container.querySelectorAll<HTMLElement>("[data-widget-id]")].map((el) => el.dataset.widgetId);
@@ -1135,7 +1171,7 @@ describe("Customize at a narrow window: the reorder list (VS-151)", () => {
     expect(container.querySelectorAll(".dashboard-widget-grip")).toHaveLength(0);
     const list = container.querySelector<HTMLElement>(".dashboard-reorder-list")!;
     expect(list.textContent).not.toMatch(/[$0-9]/);
-    expect([...list.querySelectorAll(".dashboard-reorder-title")].map((t) => t.textContent)).toEqual(["Net Worth", "Cash", "Runway", "Trend & spending"]);
+    expect([...list.querySelectorAll(".dashboard-reorder-title")].map((t) => t.textContent)).toEqual(["Net Worth", "Cash", "Runway", "Net worth trend"]);
   });
 
   it("an action saves once and speaks through the one live region with the arrows' wording", async () => {
@@ -1148,13 +1184,25 @@ describe("Customize at a narrow window: the reorder list (VS-151)", () => {
     await settle();
     act(() => named("Move Net Worth down").click());
     expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
-    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_cash", "stat_net_worth", "runway", "trend_spending"]);
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_cash", "stat_net_worth", "runway", "net_worth_trend"]);
     expect(status()!.textContent).toBe("Moved Net Worth to position 2 of 4.");
     expect(document.body.querySelectorAll("[data-layout-announcer]")).toHaveLength(1);
     expect(live()).toBe(liveBefore + 1);
     act(() => named("Move Runway to top").click());
     expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(2);
     expect(status()!.textContent).toBe("Moved Runway to position 1 of 4.");
+  });
+
+  it("offers Detail on the rows of cards that have it, and saves the choice (UAT P04)", async () => {
+    win = stubWindowWidth(500);
+    const p = props({ layoutWidgets: ["income_flow", "stat_cash"] });
+    await render(p);
+    chooseLayoutOption("Customize");
+    const row = (id: string) => container.querySelector<HTMLElement>(`[data-reorder-id="${id}"]`)!;
+    expect(row("stat_cash").querySelector("[data-card-detail]")).toBeNull();
+    act(() => row("income_flow").querySelector<HTMLButtonElement>("[data-card-detail] button")!.click());
+    act(() => [...container.querySelectorAll<HTMLButtonElement>("[role='menuitemradio'], [role='option']")].find((o) => o.textContent?.includes("Full detail"))!.click());
+    expect(p.onSetLayout).toHaveBeenCalledWith(["income_flow", "stat_cash"], expect.anything(), { income_flow: "full" });
   });
 
   it("Remove on a row saves the layout without that card and says so (DASH-1)", async () => {
@@ -1165,26 +1213,26 @@ describe("Customize at a narrow window: the reorder list (VS-151)", () => {
     await settle();
     act(() => named("Remove Runway").click());
     expect(p.onSetLayoutWidgets).toHaveBeenCalledTimes(1);
-    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_net_worth", "stat_cash", "trend_spending"]);
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["stat_net_worth", "stat_cash", "net_worth_trend"]);
     expect(status()!.textContent).toBe("Removed Runway.");
   });
 
   it("with Safe to spend off, it is not listed and the spoken position leaves it out", async () => {
     win = stubWindowWidth(500);
-    const layout: WidgetId[] = ["stat_net_worth", "safe_to_spend", "runway", "trend_spending"];
+    const layout: WidgetId[] = ["stat_net_worth", "safe_to_spend", "runway", "net_worth_trend"];
     const p = props({ layoutWidgets: layout, safeToSpendEnabled: false });
     await render(p);
     chooseLayoutOption("Customize");
-    expect(listIds()).toEqual(["stat_net_worth", "runway", "trend_spending"]);
-    act(() => named("Move Trend & spending to top").click());
-    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["trend_spending", "stat_net_worth", "safe_to_spend", "runway"]);
-    expect(status()!.textContent).toBe("Moved Trend & spending to position 1 of 3.");
+    expect(listIds()).toEqual(["stat_net_worth", "runway", "net_worth_trend"]);
+    act(() => named("Move Net worth trend to top").click());
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["net_worth_trend", "stat_net_worth", "safe_to_spend", "runway"]);
+    expect(status()!.textContent).toBe("Moved Net worth trend to position 1 of 3.");
   });
 
   // D-020: Move before... onto the card right after the moved one (or the next visible one past a hidden card) is a no-op.
   it("Move before... that changes nothing saves nothing and speaks nothing (D-020)", async () => {
     win = stubWindowWidth(500);
-    const layout: WidgetId[] = ["stat_net_worth", "safe_to_spend", "runway", "trend_spending"];
+    const layout: WidgetId[] = ["stat_net_worth", "safe_to_spend", "runway", "net_worth_trend"];
     const p = props({ layoutWidgets: layout, safeToSpendEnabled: false });
     await render(p);
     chooseLayoutOption("Customize");
@@ -1196,7 +1244,7 @@ describe("Customize at a narrow window: the reorder list (VS-151)", () => {
     await pickFirstOption("stat_net_worth");
     expect(p.onSetLayoutWidgets).not.toHaveBeenCalled();
     expect(status()!.textContent).toBe("");
-    expect(listIds()).toEqual(["stat_net_worth", "runway", "trend_spending"]);
+    expect(listIds()).toEqual(["stat_net_worth", "runway", "net_worth_trend"]);
   });
 
   // Review Focus 5: resizing across the breakpoint mid-Customize, or mid-drag, loses and duplicates nothing.
@@ -1222,7 +1270,7 @@ describe("Customize at a narrow window: the reorder list (VS-151)", () => {
     await settle();
     await act(async () => { dragManager.current!.actions.start({ source: "stat_net_worth", coordinates: { x: 4, y: 4 } }); });
     await settle();
-    await act(async () => { void dragManager.current!.actions.setDropTarget("trend_spending"); });
+    await act(async () => { void dragManager.current!.actions.setDropTarget("net_worth_trend"); });
     await settle();
     expect(cardIds()).not.toEqual(ORDER);
     await resize(500);
@@ -1342,9 +1390,11 @@ describe("Runway with under two weeks of history", () => {
     expect(container.querySelector(".runway-headline")?.textContent).toContain("months of expenses covered");
   });
 
-  it("shows no runway card, as before, when there is history but no spending at all", async () => {
+  it("says why there is no figure when there is history but no spending at all (VS-114: empty cards show a message)", async () => {
     await render(props({ avgMonthlySpend: "0", enoughHistory: true }));
-    expect(container.querySelector(".runway-card")).toBeNull();
+    const card = container.querySelector(".runway-card")!;
+    expect(card.textContent).toBe("No spending in the last 90 days, so there is no cash runway to show yet.");
+    expect(card.querySelector("svg")).toBeNull();
   });
 
   it("defaults to enough history, so callers that do not know are unchanged", async () => {
@@ -1371,12 +1421,12 @@ describe("Hidden accounts note under the money tiles", () => {
 
   it("sits with the stat tiles and the totals still count the hidden account", async () => {
     await render(props({ accounts: [account({ current_balance: "100.00" }), account({ id: 2, name: "Old Savings", current_balance: "12.00", hidden: true })] }));
-    expect(container.querySelector(".stats.dashboard-stat-row")!.parentElement!.contains(note())).toBe(true);
+    expect(container.querySelector('[data-widget-id="stat_investments"]')!.nextElementSibling).toBe(note());
     expect(container.querySelector('[data-widget-id="stat_cash"]')!.textContent).toContain("$112.00");
   });
 });
 
-describe('Pinned Net worth by member table', () => {
+describe('Pinned Net worth by person table', () => {
   it('lets a long unbroken member name wrap inside the card', async () => {
     const name = 'QA' + 'Unbroken'.repeat(10);
     await render(props({ layoutWidgets: ['net_worth_by_member'], familyMembers: [{ id: 1, name }], accounts: [account({ id: 1, member_id: 1, member_name: name })] }));
@@ -1417,45 +1467,100 @@ describe("v9 recent transactions", () => {
   });
 });
 
+describe("Recent transactions detail (VS-121)", () => {
+  // Ids run upwards and dates repeat in pairs, so the newest-date then highest-id order is exercised.
+  const ledger = (count: number) => Array.from({ length: count }, (_, i) => ({
+    id: i + 1, date: `2026-11-${String(Math.floor(i / 2) + 1).padStart(2, "0")}`, description: `Payee ${i + 1}`, amount: "-1.00", category: null,
+    account_id: 1, account_name: "Everyday checking", tags: [], split_count: 0, transfer_counterpart_id: null, category_source: "user" as const, confidence: null, applied_to_debt: null, principal_amount: null, member_id: null, member_name: null, notes: null, excluded_from_budget: false,
+  }));
+  const card = () => container.querySelector('[data-widget-id="recent_transactions"]')!;
+  const names = () => [...card().querySelectorAll(".recent-transaction-info > span:first-child")].map((n) => n.textContent);
+  const show = (count: number, full: boolean, onOpenReport = vi.fn()) => render(props({
+    layoutWidgets: ["recent_transactions"], transactions: ledger(count), onOpenReport,
+    cardDetails: full ? { recent_transactions: "full" } : {},
+  }));
+
+  it("shows 8 rows in Summary and 20 in Full detail, newest first in the same order", async () => {
+    await show(25, false);
+    const summary = names();
+    expect(summary).toEqual([25, 24, 23, 22, 21, 20, 19, 18].map((n) => `Payee ${n}`));
+    await show(25, true);
+    expect(names()).toHaveLength(20);
+    expect(names().slice(0, 8)).toEqual(summary);
+    expect(names()[19]).toBe("Payee 6");
+  });
+
+  it("shows every transaction in Full detail when there are fewer than 20", async () => {
+    await show(12, true);
+    expect(names()).toHaveLength(12);
+  });
+
+  it.each([["Summary", false], ["Full detail", true]])("opens the Transactions report from %s and keeps See all", async (_, full) => {
+    const onOpenReport = vi.fn();
+    await show(3, full as boolean, onOpenReport);
+    act(() => card().querySelector<HTMLElement>(".open-full-report")!.click());
+    expect(onOpenReport).toHaveBeenCalledWith({ page: "transactions" });
+    expect([...card().querySelectorAll("button")].some((b) => b.textContent === "See all")).toBe(true);
+  });
+});
+
 describe("Links into pages with tabs (VS-31 step 3)", () => {
   const link = (label: string) =>
     [...container.querySelectorAll<HTMLElement>(".clickable-row")].find(el => el.textContent?.includes(label))!;
   const click = async (el: HTMLElement) => { await act(async () => { el.click(); }); };
 
-  it('"View Cash Flow →" on Top merchants opens Cash Flow on Look at one month', async () => {
-    const p = props({ layoutWidgets: ["top_merchants"] });
-    await render(p);
-    await click(link("View Cash Flow"));
-    expect(p.onOpenCashFlow).toHaveBeenCalledWith("one-month");
+  it('"Open full report →" on Top merchants opens Cash Flow on Look at one month', async () => {
+    const onOpenReport = vi.fn();
+    await render(props({ layoutWidgets: ["top_merchants"], onOpenReport }));
+    expect(container.textContent).not.toContain("View Cash Flow");
+    await click(link("Open full report"));
+    expect(onOpenReport).toHaveBeenCalledWith({ page: "cashflow", tab: "one-month" });
   });
 
-  it('"Open payoff planner →" opens Cash Flow on Debt payoff', async () => {
-    const p = props({ layoutWidgets: ["debt_payoff"] });
-    await render(p);
-    await click(link("Open payoff planner"));
-    expect(p.onOpenCashFlow).toHaveBeenCalledWith("debt");
+  it('"Open full report →" on Debt payoff opens Cash Flow on Debt payoff', async () => {
+    const onOpenReport = vi.fn();
+    await render(props({ layoutWidgets: ["debt_payoff"], onOpenReport }));
+    expect(container.textContent).not.toContain("Open payoff planner");
+    await click(link("Open full report"));
+    expect(onOpenReport).toHaveBeenCalledWith({ page: "cashflow", tab: "debt" });
   });
 
-  it('"View Reports →" on Net worth by member opens Reports on Tags and people', async () => {
-    const p = props({ layoutWidgets: ["net_worth_by_member"] });
+  it('"Open full report →" on Net worth by person opens Reports on Tags and people', async () => {
+    const p = props({ layoutWidgets: ["net_worth_by_member"], onOpenReport: vi.fn() });
     await render(p);
-    await click(link("View Reports"));
-    expect(p.onOpenReports).toHaveBeenCalledWith("people");
+    await click(link("Open full report"));
+    expect(p.onOpenReport).toHaveBeenCalledWith({ page: "reports", tab: "people" });
   });
 
-  it('"View Investments →" on Allocation opens Investments on Mix and targets', async () => {
-    const p = props({ layoutWidgets: ["allocation"] });
+  it('"Open full report →" on Allocation opens Investments on Mix and targets', async () => {
+    const p = props({ layoutWidgets: ["allocation"], onOpenReport: vi.fn() });
     await render(p);
-    await click(link("View Investments"));
-    expect(p.onOpenInvestments).toHaveBeenCalledWith("mix");
+    await click(link("Open full report"));
+    expect(p.onOpenReport).toHaveBeenCalledWith({ page: "investments", tab: "mix" });
+    expect(document.body.textContent).not.toContain("View Investments");
   });
 
-  it("the pinned investment account widget still opens Investments on its first tab", async () => {
+  it("keeps the pinned Allocation donut as it was, with no Show values button (VS-160)", async () => {
     const holding = { id: 1, account_id: 9, account_name: "Brokerage", symbol: "VTI", name: "Total market", shares: "1", price: "100.00", cost_basis: "90.00", asset_class: "US Stocks", value: "100.00", gain_loss: "10.00", prev_close: null, day_gain_loss: null };
-    const p = props({ layoutWidgets: ["investment:Brokerage" as WidgetId], holdings: [holding] });
+    await render(props({ layoutWidgets: ["allocation"], investmentCards: investmentData([holding]) }));
+    expect(document.querySelector(".donut-with-legend circle")).not.toBeNull();
+    expect(document.body.textContent).not.toContain("Show values");
+    expect(document.querySelector(".donut-values")).toBeNull();
+  });
+
+  it("the pinned investment account widget opens that account on Holdings, by click or keyboard (VS-120)", async () => {
+    const holding = { id: 1, account_id: 9, account_name: 'Joe\'s "Roth" [IRA]', symbol: "VTI", name: "Total market", shares: "1", price: "100.00", cost_basis: "90.00", asset_class: "US Stocks", value: "100.00", gain_loss: "10.00", prev_close: null, day_gain_loss: null };
+    const p = props({ layoutWidgets: [`investment:${holding.account_name}` as WidgetId], holdings: [holding], onOpenReport: vi.fn() });
     await render(p);
+    const target = { page: "investments", tab: "holdings", account: holding.account_name };
     await click(link("View in Investments"));
-    expect(p.onOpenInvestments).toHaveBeenCalledWith();
+    expect(p.onOpenReport).toHaveBeenLastCalledWith(target);
+    const row = link("View in Investments").closest<HTMLElement>('[role="link"]')!;
+    expect(row.tabIndex).toBe(0);
+    expect(row.title).toBe("Open this account on Investments");
+    for (const key of ["Enter", " "]) await act(async () => { row.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); });
+    expect(p.onOpenReport).toHaveBeenCalledTimes(3);
+    expect(p.onOpenReport).toHaveBeenLastCalledWith(target);
   });
 });
 
@@ -1565,4 +1670,526 @@ describe("Moving Safe to spend out of the first slot (DASH-5)", () => {
     act(() => down.click());
     expect(document.activeElement).toBe(arrow("safe_to_spend", "Move down"));
   });
+});
+
+// Four cards across a phone leave each too narrow for a full figure, so it wrapped awkwardly.
+it("shortens the card figure on a phone and keeps the full one in the opened panel", async () => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
+  const history = [{ month_label: "Oct 2026", as_of: "2026-10-27", value: "304678.17", cash: "45213.88", debt: "0.00", investments: "0.00" }];
+  await render(props({ netWorthHistory: history, layoutWidgets: ["stat_net_worth"] }));
+  const card = container.querySelector<HTMLButtonElement>('[data-widget-id="stat_net_worth"] button.stat')!;
+  expect(card.querySelector(".stat-value")?.textContent).toBe("$304.7k");
+  act(() => card.click());
+  expect(container.querySelector(".stat-detail-panel")?.textContent).toContain("$304,678.17");
+});
+
+// VS-114: each part of the old combined cards is a card of its own.
+describe("split cards", () => {
+  const item = (id: string) => container.querySelector<HTMLElement>(`[data-widget-id="${id}"]`)!;
+  const headings = (el: Element) => [...el.querySelectorAll(".card .reports-section-title")].map((t) => t.textContent);
+
+  it("draws only its own card for each new id", async () => {
+    const expected: [WidgetId, RegExp][] = [
+      ["net_worth_trend", /^Net worth trend$/],
+      ["spending_this_month", /^Spending in .+ so far$/],
+      ["month_budget", /^This month's budget$/],
+      ["upcoming_bills", /^Upcoming bills$/],
+      ["insights", /^Insights$/],
+      ["needs_a_look", /^To do$/],
+    ];
+    for (const [id, heading] of expected) {
+      await render(props({ layoutWidgets: [id], monthReviewOffer: null }));
+      expect(item(id).querySelectorAll(".card")).toHaveLength(1);
+      expect(headings(item(id))).toEqual([expect.stringMatching(heading)]);
+    }
+  });
+
+  it("This month's budget has an Open full report link to the Budget page (VS-121)", async () => {
+    const onOpenReport = vi.fn();
+    await render(props({ layoutWidgets: ["month_budget"], onOpenReport }));
+    const link = item("month_budget").querySelector<HTMLElement>(".open-full-report")!;
+    expect(link.textContent).toBe("Open full report →");
+    act(() => link.click());
+    expect(onOpenReport).toHaveBeenCalledWith({ page: "budget" });
+  });
+
+  it("removing This month's budget leaves Upcoming bills where it was", async () => {
+    const p = props({ layoutWidgets: ["month_budget", "upcoming_bills"] });
+    await render(p);
+    chooseLayoutOption("Customize");
+    act(() => item("month_budget").querySelector<HTMLButtonElement>('button[aria-label="Remove widget"]')!.click());
+    expect(p.onSetLayoutWidgets).toHaveBeenCalledWith(["upcoming_bills"]);
+    await render({ ...p, layoutWidgets: ["upcoming_bills"] });
+    expect(item("upcoming_bills").textContent).toContain("Nothing due soon.");
+  });
+
+  it("every card says something on a profile with nothing in it", async () => {
+    const ids = WIDGET_CATALOG.map((w) => w.id).filter((id) => id !== "safe_to_spend");
+    for (const enoughHistory of [false, true]) {
+      await render(props({ accounts: [], monthReviewOffer: null, avgMonthlySpend: "0", enoughHistory, layoutWidgets: ids, investmentCards: investmentData([]) }));
+      for (const id of ids) expect([id, item(id)?.textContent?.trim() ?? ""]).not.toEqual([id, ""]);
+      expect(item("needs_a_look").textContent).toContain("Nothing to do right now.");
+      expect(item("insights").textContent).toContain("No insights yet.");
+    }
+    expect(item("runway").textContent).toContain("No spending in the last 90 days");
+  });
+
+  it("keeps insights off the To do card, and says nothing to do only without to-do items or budget alerts", async () => {
+    const insights = [{ kind: "pace", severity: "warning" as const, message: "Dining is up this month." } as Props["insights"][number]];
+    const budgetAlerts = [{ category: "Dining", budgeted: "100.00", actual: "150.00" } as Props["budgetAlerts"][number]];
+    const p = props({ monthReviewOffer: null, accounts: [], layoutWidgets: ["needs_a_look", "insights"], insights, budgetAlerts });
+    await render(p);
+    expect(item("insights").textContent).toContain("Dining is up this month.");
+    expect(item("needs_a_look").textContent).not.toContain("Dining is up this month.");
+    expect(item("needs_a_look").textContent).not.toContain("Nothing to do right now.");
+    act(() => item("needs_a_look").querySelector<HTMLButtonElement>(".budget-alert-banner")!.click());
+    expect(item("needs_a_look").textContent).toContain("this month's budget alerts");
+
+    await render({ ...p, budgetAlerts: [], monthReviewOffer: { year: 2026, month: 8, label: "August 2026" } });
+    expect(item("needs_a_look").querySelector(".todo-list")).not.toBeNull();
+    expect(item("needs_a_look").textContent).not.toContain("Nothing to do right now.");
+  });
+
+  it("hides the amounts on every split card with Hide amounts on", async () => {
+    const layout: WidgetId[] = ["net_worth_trend", "spending_this_month", "month_budget", "upcoming_bills", "insights"];
+    await render(props({
+      layoutWidgets: layout,
+      netWorthHistory: [
+        { month_label: "Sep 2026", as_of: "2026-09-30", value: "1000.00", cash: "1000.00", debt: "0.00", investments: "0.00" },
+        { month_label: "Oct 2026", as_of: "2026-10-27", value: "2500.00", cash: "2500.00", debt: "0.00", investments: "0.00" },
+      ],
+      spendingThisMonth: [{ category: "Dining", amount: "321.00" }],
+      report: { total_saved: "0", income_total: "0", month_label: "October 2026", budget_actuals: [{ category: "Dining", budget_group: "flexible", budgeted: "400.00", actual: "321.00", cap_enabled: false, rollover: "0", rollover_enabled: false }] },
+      recurring: [{ id: 1, merchant: "Power Co", amount: "-90.00", category: null, next_date: "2026-11-01" } as never],
+      insights: [{ severity: "info", message: "Dining is $321.00 so far." } as Props["insights"][number]],
+    }));
+    const stop = startPrivacyMask(container);
+    try {
+      for (const id of layout) {
+        expect([id, /\$\s?\d/.test(item(id).textContent ?? "")]).toEqual([id, false]);
+        expect([id, item(id).textContent?.includes("••••")]).toEqual([id, true]);
+      }
+    } finally {
+      stop();
+    }
+  });
+});
+
+describe("naming pinned cards (VS-114)", () => {
+  const item = (id: string) => container.querySelector<HTMLElement>(`[data-widget-id="${id}"]`)!;
+  const status = () => container.querySelector<HTMLElement>("[data-layout-announcer]")!;
+
+  it("announces a moved pinned card by the account, goal, investment account or watched name", async () => {
+    const pinned: [WidgetId, string][] = [
+      ["account:1", "Everyday checking"],
+      ["bucket:4", "Holiday"],
+      ["investment:Brokerage", "Brokerage"],
+      ["watch:tag:treat", "treat"],
+    ];
+    const p = props({
+      layoutWidgets: [...pinned.map(([id]) => id), "runway"],
+      buckets: [{ id: 4, name: "Holiday", saved_amount: "10.00", target_amount: null, target_date: null, color: null, icon_key: null } as never],
+      holdings: [{ account_name: "Brokerage", value: "10.00", gain_loss: "0.00", asset_class: null } as never],
+    });
+    await render(p);
+    chooseLayoutOption("Customize");
+    for (const [index, [id, name]] of pinned.entries()) {
+      act(() => item(id).querySelector<HTMLButtonElement>('button[aria-label="Move down"]')!.click());
+      expect(status().textContent).toBe(`Moved ${name} to position ${index + 2} of 5.`);
+    }
+  });
+});
+
+describe("saved layouts and card widths (VS-116)", () => {
+  const stored = (presets: unknown) =>
+    invokeMock.mockImplementation((async (cmd: string, args?: { key?: string }) => {
+      if (cmd === "get_current_generation") return 1;
+      return args?.key === "dashboard_custom_layouts" && cmd === "get_profile_ui_state" ? JSON.stringify(presets) : null;
+    }) as never);
+  afterEach(() => stored([]));
+
+  it("applying a saved layout brings back its widths", async () => {
+    stored([{ name: "Wide", version: 2, widgets: ["runway", "insights"], widths: { runway: 12 } }]);
+    const p = props();
+    await render(p);
+    chooseLayoutOption("Wide");
+    expect(p.onSetLayout).toHaveBeenCalledWith(["runway", "insights"], { runway: 12 });
+  });
+
+  it("names the saved layout only while the widths match too", async () => {
+    stored([{ name: "Wide", version: 2, widgets: ["runway"], widths: { runway: 12 } }]);
+    await render(props({ layoutWidgets: ["runway"], cardWidths: { runway: 12 } }));
+    expect(layoutTrigger().textContent).toContain("Wide");
+    await render(props({ layoutWidgets: ["runway"], cardWidths: {} }));
+    expect(layoutTrigger().textContent).toContain("Custom (unsaved)");
+  });
+
+  it("applying a saved layout brings back its details, and one without details passes none", async () => {
+    stored([
+      { name: "Deep", version: 2, widgets: ["daily_spending"], details: { daily_spending: "full" } },
+      { name: "Plain", version: 2, widgets: ["runway"] },
+    ]);
+    const p = props();
+    await render(p);
+    chooseLayoutOption("Deep");
+    expect(p.onSetLayout).toHaveBeenLastCalledWith(["daily_spending"], {}, { daily_spending: "full" });
+    chooseLayoutOption("Plain");
+    expect(p.onSetLayout).toHaveBeenLastCalledWith(["runway"], {});
+  });
+
+  it("names the saved layout only while the details match too", async () => {
+    stored([{ name: "Deep", version: 2, widgets: ["daily_spending"], details: { daily_spending: "full" } }]);
+    await render(props({ layoutWidgets: ["daily_spending"], cardDetails: { daily_spending: "full" } }));
+    expect(layoutTrigger().textContent).toContain("Deep");
+    await render(props({ layoutWidgets: ["daily_spending"], cardDetails: {} }));
+    expect(layoutTrigger().textContent).toContain("Custom (unsaved)");
+  });
+
+  it("saves the current details with a new layout", async () => {
+    stored([]);
+    await render(props({ layoutWidgets: ["daily_spending"], cardDetails: { daily_spending: "full" } }));
+    act(() => [...container.querySelectorAll("button")].find((b) => b.textContent === "+ Save as")!.click());
+    const input = container.querySelector<HTMLInputElement>(".saved-filter-form input")!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Mine");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => container.querySelector<HTMLFormElement>(".saved-filter-form")!.requestSubmit());
+    expect(invokeMock).toHaveBeenCalledWith("set_profile_ui_state", {
+      key: "dashboard_custom_layouts",
+      value: JSON.stringify([{ name: "Mine", widgets: ["daily_spending"], widths: {}, details: { daily_spending: "full" }, version: 2 }]),
+      expectedGeneration: 1,
+    });
+  });
+
+  it("saves the current widths with a new layout", async () => {
+    stored([]);
+    await render(props({ layoutWidgets: ["runway"], cardWidths: { runway: 6 } }));
+    act(() => [...container.querySelectorAll("button")].find((b) => b.textContent === "+ Save as")!.click());
+    const input = container.querySelector<HTMLInputElement>(".saved-filter-form input")!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Mine");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => container.querySelector<HTMLFormElement>(".saved-filter-form")!.requestSubmit());
+    expect(invokeMock).toHaveBeenCalledWith("set_profile_ui_state", {
+      key: "dashboard_custom_layouts",
+      value: JSON.stringify([{ name: "Mine", widgets: ["runway"], widths: { runway: 6 }, version: 2 }]),
+      expectedGeneration: 1,
+    });
+  });
+
+  describe("warnings before replacing or deleting a saved layout", () => {
+    const button = (text: string) => [...container.querySelectorAll("button")].find((b) => b.textContent === text);
+    /** Every value written to the saved-layouts key so far (loading may already write once or twice). */
+    const savedWrites = () =>
+      (invokeMock.mock.calls as unknown as [string, { key?: string; value?: string } | undefined][])
+        .filter(([cmd, args]) => cmd === "set_profile_ui_state" && args?.key === "dashboard_custom_layouts")
+        .map(([, args]) => args!.value!);
+    const wide = { name: "Wide", version: 2, widgets: ["runway"], widths: { runway: 12 } };
+    const typeName = (name: string) => {
+      const input = container.querySelector<HTMLInputElement>(".saved-filter-form input")!;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, name);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+    async function openSaveAs() {
+      stored([wide]);
+      await render(props({ layoutWidgets: ["runway", "insights"], cardWidths: {} }));
+      act(() => button("+ Save as")!.click());
+    }
+
+    it("says a name is already in use, and the button then says Replace", async () => {
+      await openSaveAs();
+      typeName("Mine");
+      expect(container.querySelector("[data-layout-name-taken]")).toBeNull();
+      expect(button("Save")).toBeDefined();
+      typeName("Wide");
+      expect(container.querySelector("[data-layout-name-taken]")!.textContent).toBe('A saved layout is already called "Wide". Saving will replace it.');
+      expect(button("Replace")).toBeDefined();
+      expect(button("Save")).toBeUndefined();
+    });
+
+    it("still replaces the old layout when the person chooses Replace", async () => {
+      await openSaveAs();
+      typeName("Wide");
+      await act(async () => container.querySelector<HTMLFormElement>(".saved-filter-form")!.requestSubmit());
+      expect(JSON.parse(savedWrites().at(-1)!)).toEqual([{ name: "Wide", widgets: ["runway", "insights"], widths: {}, version: 2 }]);
+    });
+
+    it("asks before deleting, and keeps the layout on Cancel", async () => {
+      stored([wide]);
+      await render(props({ layoutWidgets: ["runway"], cardWidths: { runway: 12 } }));
+      const writesBefore = savedWrites().length;
+      act(() => button("Delete")!.click());
+      expect(container.querySelector("[data-delete-layout-confirm]")!.textContent).toContain('Delete "Wide"?');
+      expect(savedWrites()).toHaveLength(writesBefore);
+      act(() => button("Cancel")!.click());
+      expect(container.querySelector("[data-delete-layout-confirm]")).toBeNull();
+      expect(button("Delete")).toBeDefined();
+      expect(savedWrites()).toHaveLength(writesBefore);
+    });
+
+    it("deletes the layout only after the second click", async () => {
+      stored([wide]);
+      await render(props({ layoutWidgets: ["runway"], cardWidths: { runway: 12 } }));
+      const writesBefore = savedWrites().length;
+      act(() => button("Delete")!.click());
+      expect(savedWrites()).toHaveLength(writesBefore);
+      await act(async () => button("Delete")!.click());
+      expect(savedWrites()).toHaveLength(writesBefore + 1);
+      expect(savedWrites().at(-1)).toBe("[]");
+    });
+  });
+});
+
+describe("12-column grid and card sizes (VS-115)", () => {
+  const grid = () => container.querySelector<HTMLElement>(".dashboard-grid")!;
+  const card = (id: string) => container.querySelector<HTMLElement>(`[data-widget-id="${id}"]`)!;
+  const sizeToggle = (id: string) => card(id).querySelector<HTMLButtonElement>(".dashboard-widget-size .menu-select-toggle");
+  /** The grid's own children in order: a card by its id, the note and the detail panel by name. */
+  const gridItems = () => [...grid().children].map((el) => (el as HTMLElement).dataset.widgetId ?? (el.matches(".stat-detail-panel") ? "panel" : el.matches(".hidden-accounts-note") ? "note" : "?"));
+  async function customize(p: Props) {
+    await render(p);
+    chooseLayoutOption("Customize");
+  }
+  function sizeOptions(id: string): string[] {
+    act(() => sizeToggle(id)!.click());
+    const labels = [...card(id).querySelectorAll("[role='menuitemradio']")].map((b) => b.textContent!.replace("✓", "").trim());
+    act(() => sizeToggle(id)!.click());
+    return labels;
+  }
+
+  it("draws every card as a child of one grid, carrying its width", async () => {
+    await render(props({ layoutWidgets: ["stat_cash", "needs_a_look", "net_worth_trend", "account:1", "runway"], cardWidths: { needs_a_look: 8, stat_cash: 12 } }));
+    expect(container.querySelectorAll(".dashboard-grid")).toHaveLength(1);
+    expect([...grid().children].map((el) => [(el as HTMLElement).dataset.widgetId, (el as HTMLElement).dataset.cardWidth])).toEqual([
+      // A width the card does not allow reads as its default.
+      ["stat_cash", "3"], ["needs_a_look", "8"], ["net_worth_trend", "8"], ["account:1", "4"], ["runway", "4"],
+    ]);
+    expect(sizeToggle("runway")).toBeNull();
+  });
+
+  it("offers each card only the widths it allows, under the card's name", async () => {
+    await customize(props({ layoutWidgets: ["stat_cash", "runway", "net_worth_trend", "debt_payoff", "account:1", "insights"] }));
+    expect(sizeToggle("stat_cash")!.getAttribute("aria-label")).toBe("Size of Cash: Quarter width");
+    expect(sizeToggle("account:1")!.getAttribute("aria-label")).toBe("Size of Everyday checking: One third width");
+    expect(card("stat_cash").querySelector(".dashboard-widget-size")!.firstElementChild!.textContent).toBe("Size");
+    const small = ["Quarter width", "One third width", "Half width"];
+    expect(sizeOptions("stat_cash")).toEqual(small);
+    expect(sizeOptions("account:1")).toEqual(small);
+    expect(sizeOptions("runway")).toEqual(["One third width", "Half width", "Full width"]);
+    expect(sizeOptions("net_worth_trend")).toEqual(["Half width", "Two thirds width", "Full width"]);
+    expect(sizeOptions("debt_payoff")).toEqual(["Half width", "Two thirds width", "Full width"]);
+    expect(sizeOptions("insights")).toEqual(["One third width", "Half width", "Two thirds width", "Full width"]);
+  });
+
+  it("saves a chosen size with the order unchanged, and drops it again at the default", async () => {
+    const order: WidgetId[] = ["stat_cash", "insights", "runway"];
+    const p = props({ layoutWidgets: order, cardWidths: { runway: 12 } });
+    await customize(p);
+    const choose = (id: string, label: string) => {
+      act(() => sizeToggle(id)!.click());
+      act(() => [...card(id).querySelectorAll<HTMLButtonElement>("[role='menuitemradio']")].find((b) => b.textContent!.replace("✓", "").trim() === label)!.click());
+    };
+    choose("insights", "Full width");
+    expect(p.onSetLayout).toHaveBeenLastCalledWith(order, { runway: 12, insights: 12 });
+    choose("runway", "One third width");
+    expect(p.onSetLayout).toHaveBeenLastCalledWith(order, {});
+    expect(p.onSetLayoutWidgets).not.toHaveBeenCalled();
+  });
+
+  it("has no size menu on Safe to spend in the top row, where a width does nothing", async () => {
+    const forecast = { uses_recurring: false, start_balance: "1000.00", points: [], events: [], daily_baseline: "0", enough_history: true };
+    await customize(props({ layoutWidgets: ["safe_to_spend", "insights"], safeToSpendEnabled: true, safeToSpendForecast: forecast }));
+    expect(sizeToggle("safe_to_spend")).toBeNull();
+    expect(sizeToggle("insights")).not.toBeNull();
+    await render(props({ layoutWidgets: ["insights", "safe_to_spend"], safeToSpendEnabled: true, safeToSpendForecast: forecast }));
+    expect(sizeToggle("safe_to_spend")!.getAttribute("aria-label")).toBe("Size of Safe to spend: Full width");
+  });
+
+  it("has no size menu in the narrow-window reorder list", async () => {
+    stubWindowWidth(500);
+    try {
+      await customize(props({ layoutWidgets: ["stat_cash", "insights"] }));
+      expect(container.querySelector(".dashboard-reorder-list")).not.toBeNull();
+      expect(container.querySelector(".dashboard-widget-size")).toBeNull();
+      expect(container.querySelector(".dashboard-grid")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  describe("Summary or Full detail (VS-118)", () => {
+    const detailToggle = (id: string) => card(id).querySelector<HTMLButtonElement>('[data-card-detail] .menu-select-toggle');
+    const chooseDetail = (id: string, label: string) => {
+      act(() => detailToggle(id)!.click());
+      act(() => [...card(id).querySelectorAll<HTMLButtonElement>("[role='menuitemradio']")].find((b) => b.textContent!.replace("✓", "").trim() === label)!.click());
+    };
+
+    it("offers a Detail menu only on cards that have a detail setting, beside Size", async () => {
+      await customize(props({ layoutWidgets: ["stat_net_worth", "daily_spending"], cardDetails: {} }));
+      expect(detailToggle("stat_net_worth")).toBeNull();
+      expect(detailToggle("daily_spending")!.getAttribute("aria-label")).toBe("Detail of Daily spending: Summary");
+      expect(sizeToggle("daily_spending")).not.toBeNull();
+      act(() => detailToggle("daily_spending")!.click());
+      expect([...card("daily_spending").querySelectorAll("[role='menuitemradio']")].map((b) => b.textContent!.replace("✓", "").trim())).toEqual(["Summary", "Full detail"]);
+    });
+
+    it("shows a card saved at full detail as Full detail", async () => {
+      await customize(props({ layoutWidgets: ["daily_spending"], cardDetails: { daily_spending: "full" } }));
+      expect(detailToggle("daily_spending")!.getAttribute("aria-label")).toBe("Detail of Daily spending: Full detail");
+    });
+
+    it("saves a chosen detail with the order and sizes unchanged, and drops it again at Summary", async () => {
+      const order: WidgetId[] = ["stat_cash", "daily_spending"];
+      const p = props({ layoutWidgets: order, cardWidths: { daily_spending: 12 }, cardDetails: {} });
+      await customize(p);
+      chooseDetail("daily_spending", "Full detail");
+      expect(p.onSetLayout).toHaveBeenLastCalledWith(order, { daily_spending: 12 }, { daily_spending: "full" });
+      await render({ ...p, cardDetails: { daily_spending: "full" } });
+      chooseDetail("daily_spending", "Summary");
+      expect(p.onSetLayout).toHaveBeenLastCalledWith(order, { daily_spending: 12 }, {});
+      expect(p.onSetLayoutWidgets).not.toHaveBeenCalled();
+    });
+
+    it("keeps the details when a size is chosen", async () => {
+      const order: WidgetId[] = ["stat_cash", "daily_spending"];
+      const p = props({ layoutWidgets: order, cardDetails: { daily_spending: "full" } });
+      await customize(p);
+      act(() => sizeToggle("stat_cash")!.click());
+      act(() => [...card("stat_cash").querySelectorAll<HTMLButtonElement>("[role='menuitemradio']")].find((b) => b.textContent!.replace("✓", "").trim() === "Half width")!.click());
+      expect(p.onSetLayout).toHaveBeenLastCalledWith(order, { stat_cash: 6 }, { daily_spending: "full" });
+    });
+  });
+
+  it("opens the detail panel after the last tile of the run that holds the clicked tile", async () => {
+    await render(props({ layoutWidgets: ["stat_net_worth", "stat_cash", "runway", "stat_debt", "stat_investments"] }));
+    act(() => card("stat_net_worth").querySelector("button")!.click());
+    expect(gridItems()).toEqual(["stat_net_worth", "stat_cash", "panel", "runway", "stat_debt", "stat_investments"]);
+  });
+
+  it("keeps pinned tiles in the run, with the hidden-accounts note and then the panel after it", async () => {
+    await render(props({
+      accounts: [account({}), account({ id: 2, name: "Old Savings", hidden: true })],
+      // Safe to spend is switched off, so it does not split the run.
+      layoutWidgets: ["stat_cash", "safe_to_spend", "account:1", "insights"],
+    }));
+    act(() => card("stat_cash").querySelector("button")!.click());
+    expect(gridItems()).toEqual(["stat_cash", "account:1", "note", "panel", "insights"]);
+  });
+});
+
+describe("Upcoming bills card (VS-121)", () => {
+  const card = () => container.querySelector<HTMLElement>('[data-widget-id="upcoming_bills"] .card')!;
+  const item = (id: number, merchant: string, amount: string, next_date: string): Recurring => ({
+    id, merchant, category: null, amount, cadence: "monthly", anchor_date: next_date, next_date,
+    account_id: null, account_name: null, member_id: null, member_name: null, status: "keep",
+  });
+  const bill = item(1, "Landlord", "-1500.00", "2026-12-01");
+  // Out of order, and one more than the card lists.
+  const incomes = [6, 1, 5, 2, 4, 3].map((n) => item(10 + n, `Pay ${n}`, `${n}00.00`, `2026-12-0${n}`));
+  const rows = () => [...card().querySelectorAll("[data-coming-in] .suggested-row .account-name-cell")].map((e) => e.textContent);
+  const full = (recurring: Recurring[], over: Partial<Props> = {}) =>
+    render(props({ layoutWidgets: ["upcoming_bills"], cardDetails: { upcoming_bills: "full" }, recurring, ...over }));
+
+  it("keeps the Summary as it was, with the link at the foot", async () => {
+    const onOpenReport = vi.fn();
+    await render(props({ layoutWidgets: ["upcoming_bills"], recurring: [bill, ...incomes], onOpenReport }));
+    expect(card().querySelectorAll(".suggested-row")).toHaveLength(1);
+    expect(card().querySelector("[data-coming-in]")).toBeNull();
+    expect(card().textContent).toBe(`Upcoming billsLandlord${formatDisplayDate(bill.next_date)}${formatAmount(bill.amount)}Open full report →`);
+    act(() => card().querySelector<HTMLElement>(".open-full-report")!.click());
+    expect(onOpenReport).toHaveBeenCalledWith({ page: "recurring" });
+  });
+
+  it("adds the next 5 income items under Coming in at Full detail", async () => {
+    const onOpenRecurring = vi.fn();
+    await full([bill, ...incomes], { onOpenRecurring });
+    expect(card().querySelector("[data-coming-in]")!.textContent).toContain("Coming in");
+    expect(rows()).toEqual(["Pay 1", "Pay 2", "Pay 3", "Pay 4", "Pay 5"]);
+    expect(card().querySelector("[data-coming-in]")!.textContent).toContain(formatAmount("100.00"));
+    expect(card().querySelectorAll(".reports-section-title")).toHaveLength(1);
+    act(() => card().querySelector<HTMLElement>("[data-coming-in] .suggested-row")!.click());
+    expect(onOpenRecurring).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves cancelled income out of Coming in, and keeps cancelled bills in the list", async () => {
+    await full([{ ...bill, status: "canceled" }, { ...incomes[1], status: "canceled" }, incomes[4]]);
+    expect(rows()).toEqual(["Pay 4"]);
+    expect(card().textContent).toContain("Landlord");
+  });
+
+  it("leaves Coming in out when there is no income", async () => {
+    await full([bill]);
+    expect(card().querySelector("[data-coming-in]")).toBeNull();
+    expect(card().textContent).not.toContain("Coming in");
+  });
+
+  it("still lists income when there are no bills", async () => {
+    await full([incomes[0]]);
+    expect(card().textContent).toContain("Nothing due soon.");
+    expect(rows()).toEqual(["Pay 6"]);
+  });
+
+  it("hides the Coming in amounts with the rest", async () => {
+    await full([bill, ...incomes]);
+    const stop = startPrivacyMask(container);
+    try {
+      expect(card().textContent).not.toMatch(/\$\s?\d/);
+    } finally {
+      stop();
+    }
+  });
+});
+
+// VS-121 report inventory row 36: these cards were already there; this records how they follow their target.
+describe("Pinned account and goal cards follow their target (VS-121)", () => {
+  const item = (id: string) => container.querySelector<HTMLElement>(`[data-widget-id="${id}"]`);
+  const goal = { id: 4, name: "Holiday", saved_amount: "10.00", target_amount: null, target_date: null, color: null, icon_key: null } as never;
+  const layoutWidgets: WidgetId[] = ["account:1", "bucket:4", "runway"];
+
+  it("shows the new name after a rename", async () => {
+    await render(props({ layoutWidgets, buckets: [goal] }));
+    expect(item("account:1")!.textContent).toContain("Everyday checking");
+    expect(item("bucket:4")!.textContent).toContain("Holiday");
+    await render(props({ layoutWidgets, accounts: [account({ name: "Bills account" })], buckets: [{ ...(goal as object), name: "Japan trip" } as never] }));
+    expect(item("account:1")!.textContent).toContain("Bills account");
+    expect(item("account:1")!.textContent).not.toContain("Everyday checking");
+    expect(item("bucket:4")!.textContent).toContain("Japan trip");
+    expect(item("bucket:4")!.textContent).not.toContain("Holiday");
+  });
+
+  // Goals have no hidden setting.
+  it("still shows a hidden account", async () => {
+    await render(props({ layoutWidgets, accounts: [account({ hidden: true })] }));
+    expect(item("account:1")!.textContent).toContain("Everyday checking");
+    expect(item("account:1")!.textContent).toContain("$4,000");
+  });
+
+  it("draws no card once the account or goal is deleted", async () => {
+    await render(props({ layoutWidgets, accounts: [], buckets: [] }));
+    for (const id of ["account:1", "bucket:4"]) expect([id, item(id)?.querySelector(".stat, .card") ?? null]).toEqual([id, null]);
+    expect(item("runway")).not.toBeNull();
+  });
+});
+
+
+it("says how much spending is left out for having no category, and offers to fix it", async () => {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+  const onOpenUncategorized = vi.fn();
+  const uncategorized = {
+    id: 1, transfer_counterpart_id: null, date: today, description: "Shop", amount: "-112.00",
+    category: null, category_source: null, confidence: null, account_id: 1, account_name: "Everyday checking",
+    applied_to_debt: null, principal_amount: null, split_count: 0, tags: [], member_id: null, member_name: null,
+    notes: null, excluded_from_budget: false,
+  };
+  await render(props({ transactions: [uncategorized], onOpenUncategorized, layoutWidgets: WIDGET_CATALOG.map((w) => w.id) }));
+  const note = container.querySelector("[data-spending-uncategorized]")!;
+  expect(note.textContent).toContain("$112 more has no category yet");
+  expect(container.textContent).toContain("Nothing with a category yet this month.");
+  act(() => note.querySelector("button")!.click());
+  expect(onOpenUncategorized).toHaveBeenCalledTimes(1);
 });

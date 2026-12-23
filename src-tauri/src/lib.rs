@@ -20,6 +20,8 @@ mod mobile;
 mod mobile_commands;
 mod open_timing;
 mod perf_log;
+#[cfg(mobile)]
+mod phone_commands;
 mod profiles;
 mod protection;
 mod protection_commands;
@@ -29,6 +31,8 @@ mod retirement_stage_trace;
 mod runtime;
 mod startup;
 mod statement_review;
+#[cfg(any(mobile, test))]
+mod sync_actions;
 mod system_session;
 pub mod updater;
 mod window_state;
@@ -37,7 +41,34 @@ use commands::AppStateHandle;
 use std::sync::Mutex;
 use tauri::Manager;
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
+// Use Tauri's generated entry point on Android. iOS keeps the same panic boundary below,
+// without the stdout-to-os_log redirector that can deadlock with Xcode's log redirection.
+// Upstream: https://github.com/tauri-apps/tauri/issues/16482
+#[cfg(target_os = "ios")]
+#[unsafe(no_mangle)]
+#[inline(never)]
+pub extern "C" fn start_app() {
+    if let Err(error) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
+        eprintln!("attempt to unwind out of Rust: {error:?}");
+        std::process::abort();
+    }
+}
+
+/// iOS insets the web view's scrolling area for the clock and home indicator, which lays the page out
+/// short (a blank band at the bottom) and lets the whole app pan under the clock. The page already keeps
+/// clear of both with `env(safe-area-inset-*)`.
+#[cfg(target_os = "ios")]
+fn draw_edge_to_edge(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+    use objc2::{msg_send, runtime::AnyObject};
+    const NEVER: isize = 2; // UIScrollViewContentInsetAdjustmentNever
+    window.with_webview(|webview| unsafe {
+        let view: *mut AnyObject = webview.inner().cast();
+        let scroll: *mut AnyObject = msg_send![view, scrollView];
+        let _: () = msg_send![scroll, setContentInsetAdjustmentBehavior: NEVER];
+    })
+}
+
+#[cfg_attr(target_os = "android", tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(command_thread::CommandQueue::start())
@@ -49,6 +80,14 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .on_window_event(background::handle_window_event)
         .setup(|app| {
+            #[cfg(mobile)]
+            app.handle().plugin(tauri_plugin_biometric::init())?;
+            #[cfg(mobile)]
+            app.handle().plugin(tauri_plugin_barcode_scanner::init())?;
+            #[cfg(target_os = "ios")]
+            if let Some(window) = app.get_webview_window("main") {
+                draw_edge_to_edge(&window)?;
+            }
             // This app's earlier names were Meadow, Pennywise and Penny Worth;
             // its current name is Vault Spend. Each rename changed the
             // identifier (tauri.conf.json) and the default database filename
@@ -88,7 +127,8 @@ pub fn run() {
             let is_real_installation = std::env::var_os("VAULTSPEND_DB_DIR").is_none() && !cfg!(debug_assertions);
             let default_dir = match std::env::var_os("VAULTSPEND_DB_DIR") {
                 Some(dir) => std::path::PathBuf::from(dir),
-                None if cfg!(debug_assertions) => std::env::temp_dir().join("vaultspend-dev-data"),
+                // A phone's temporary folder can be emptied by the system, so debug builds there use app data.
+                None if cfg!(debug_assertions) && cfg!(desktop) => std::env::temp_dir().join("vaultspend-dev-data"),
                 None => app.path().app_data_dir()?,
             };
             std::fs::create_dir_all(&default_dir)?;
@@ -116,6 +156,10 @@ pub fn run() {
             let mobile_access = mobile::api::MobileAccess::new(default_dir.clone());
             let mobile = mobile::server::MobileService::new(default_dir.clone(), mobile_access.devices.clone());
             app.manage(mobile_access);
+            #[cfg(mobile)]
+            app.manage(phone_commands::phone(&default_dir));
+            #[cfg(mobile)]
+            app.manage(phone_commands::Syncing::default());
             app.manage::<AppStateHandle>(runtime::AppRuntime::no_profile_open());
             app.manage(config::AppPaths {
                 config_path: config_path.clone(),
@@ -123,6 +167,17 @@ pub fn run() {
                 generation: std::sync::atomic::AtomicU64::new(0),
             });
             app.manage(startup::LaunchStatus::new(default_dir.clone()));
+            // Before anything opens the copy from the computer.
+            #[cfg(mobile)]
+            for repair in [
+                mobile::install::follow_data_folder,
+                mobile::install::recover,
+                mobile::install::keep_copy_private,
+            ] {
+                if let Err(error) = repair(&config_path) {
+                    eprintln!("{error}");
+                }
+            }
             app.manage(protection::session::Sessions::new());
             app.manage(auto_lock::AutoLockController::new());
             mobile.attach(app.handle().clone());
@@ -256,6 +311,7 @@ pub fn run() {
             protection_commands::unlock_profile,
             protection_commands::password_nudge,
             protection_commands::lock_current_profile,
+            protection_commands::log_out,
             protection_commands::get_auto_lock_settings,
             protection_commands::set_auto_lock_settings,
             auto_lock::record_trusted_activity,
@@ -510,6 +566,29 @@ pub fn run() {
             debug_commands::debug_seed_outdated_mobile_identity,
             mobile_commands::mobile_server_status,
             mobile_commands::mobile_begin_pairing,
+            mobile_commands::mobile_begin_app_pairing,
+            #[cfg(mobile)]
+            phone_commands::phone_pair_begin,
+            #[cfg(mobile)]
+            phone_commands::phone_pair_check,
+            #[cfg(mobile)]
+            phone_commands::phone_paired,
+            #[cfg(mobile)]
+            phone_commands::phone_forget,
+            #[cfg(mobile)]
+            phone_commands::phone_sync,
+            #[cfg(mobile)]
+            phone_commands::phone_apply,
+            #[cfg(mobile)]
+            phone_commands::phone_discard_changes,
+            #[cfg(mobile)]
+            phone_commands::phone_copy_date,
+            #[cfg(mobile)]
+            phone_commands::phone_records_changes,
+            #[cfg(mobile)]
+            phone_commands::phone_allow_notifications,
+            #[cfg(mobile)]
+            phone_commands::phone_refresh_reminders,
             mobile_commands::mobile_pending_pairings,
             mobile_commands::mobile_pairing_profiles,
             mobile_commands::mobile_decide_pairing,
@@ -517,6 +596,7 @@ pub fn run() {
             mobile_commands::mobile_list_devices,
             mobile_commands::mobile_revoke_device,
             mobile_commands::mobile_remove_grant,
+            mobile_commands::mobile_set_write_access,
             mobile_commands::mobile_network_interfaces,
             mobile_commands::mobile_configure,
             mobile_commands::mobile_configure_guided,

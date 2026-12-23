@@ -6,10 +6,12 @@ import { StatementLayoutsSection } from "../statements/StatementLayoutsSection";
 import { ProfileProtectionSection } from "../profiles/ProfileProtectionSection";
 import { ProtectionLeftovers } from "../profiles/ProtectionLeftovers";
 import { MobileSettings } from "../../mobile/MobileSettings";
+import { PhoneConnection, isPhone } from "../../mobile/PhoneConnection";
 import { type AppearancePrefs } from "../../shared/lib/themeBootstrap";
 import type { Theme } from "../../shared/native/appTypes";
 import { HelpLink } from "../../shared/ui/HelpLink";
 import { SettingsPage } from "./SettingsPage";
+import { usePhoneCopy } from "../../shared/lib/usePhoneCopy";
 import { CardFeedbackProvider } from "../../shared/ui/CardFeedback";
 import { AppearanceSection } from "./AppearanceSection";
 import { PrivacySection } from "./PrivacySection";
@@ -137,6 +139,7 @@ export function SettingsView({
   /** Settings → Data → Folder imports (VS-102), built by the app with the profile's accounts. */
   folderImportsCard?: React.ReactNode;
 }) {
+  const phoneCopy = usePhoneCopy();
   return (
     <div className="reports-view settings-view">
       <CardFeedbackProvider status={status}>
@@ -179,7 +182,7 @@ export function SettingsView({
                 onProtected={onProtected}
               />
               <ProfileProtectionSection profiles={profiles} onProtected={onProtected} />
-              <ProtectionLeftovers profiles={profiles} />
+              {!phoneCopy && <ProtectionLeftovers profiles={profiles} />}
             </>
           ),
           data: (
@@ -199,8 +202,8 @@ export function SettingsView({
                 onImportSetupData={onImportSetupData}
                 isProtected={profiles.find((profile) => profile.is_active)?.is_password_protected ?? false}
               />
-              {folderImportsCard}
-              <MobileSettings />
+              {!isPhone() && folderImportsCard}
+              {isPhone() ? <PhoneConnection /> : <MobileSettings />}
             </>
           ),
           features: (
@@ -224,12 +227,14 @@ export function SettingsView({
                 onSetShowBillNamesInReminders={onSetShowBillNamesInReminders}
               />
               <RulesManager categories={categories} onRulesApplied={onRulesApplied} onMessage={onMessage} />
-              <StatementLayoutsSection onMessage={onMessage} />
-              <LivePricesSection
-                settings={livePriceSettings}
-                onSetApiKey={onSetLivePriceApiKey}
-                onRefreshNow={onRefreshLivePrices}
-              />
+              {!isPhone() && <StatementLayoutsSection onMessage={onMessage} />}
+              {!phoneCopy && (
+                <LivePricesSection
+                  settings={livePriceSettings}
+                  onSetApiKey={onSetLivePriceApiKey}
+                  onRefreshNow={onRefreshLivePrices}
+                />
+              )}
             </>
           ),
           about: (

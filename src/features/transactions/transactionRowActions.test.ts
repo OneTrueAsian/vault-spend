@@ -43,3 +43,10 @@ describe("transactionRowActions", () => {
     expect(transactionRowActions(t(), { ...base, budgetExclusionEnabled: true, isTransfer: true }).some((a) => a.id === "budget")).toBe(false);
   });
 });
+
+describe("a phone", () => {
+  it("offers Edit first, since tappable text is easy to miss there", () => {
+    expect(transactionRowActions(t(), { ...base, phone: true })[0]).toEqual({ id: "edit", label: "Edit" });
+    expect(transactionRowActions(t(), base).some((a) => a.id === "edit")).toBe(false);
+  });
+});

@@ -1,3 +1,4 @@
+import { isPhone } from "../../shared/lib/isPhone";
 import { type ThemeStyle } from "../../shared/lib/types";
 import { type AppearancePrefs, DEFAULT_APPEARANCE_PREFS, type NeonAccent } from "../../shared/lib/themeBootstrap";
 import { type Theme } from "../../shared/native/appTypes";
@@ -160,7 +161,7 @@ export function AppearanceSection({
         <span className="feature-toggle-text">
           <span className="feature-toggle-label">Reduce motion</span>
           <span className="modal-message-secondary">
-            Turns off sliding and fading effects in every style. If your computer is set to reduce motion, that is
+            Turns off sliding and fading effects in every style. If your {isPhone() ? "phone" : "computer"} is set to reduce motion, that is
             always followed too.
           </span>
         </span>

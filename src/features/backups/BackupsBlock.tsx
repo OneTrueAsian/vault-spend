@@ -1,4 +1,5 @@
 import { useState, FormEvent, useEffect } from "react";
+import { isPhone } from "../../shared/lib/isPhone";
 import { cardAttr, SettingStar } from "../../shared/ui/SettingStar";
 import { type Backup } from "../../shared/lib/types";
 import { formatDisplayDateTime } from "../../shared/lib/format";
@@ -127,7 +128,7 @@ export function BackupsBlock({
           <Feedback text={feedback.text} kind={feedback.kind} />
         </div>
       </div>
-      <BackupCopySection copyDir={copyDir} onSetCopyDir={onSetCopyDir} onBrowse={onBrowseCopyDir} />
+      {!isPhone() && <BackupCopySection copyDir={copyDir} onSetCopyDir={onSetCopyDir} onBrowse={onBrowseCopyDir} />}
       </div>
       <div className="card" data-backups {...cardAttr("backup-history")}>
         <div className="card-head">

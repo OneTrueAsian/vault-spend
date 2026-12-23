@@ -77,6 +77,12 @@
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+
+  /* The Show values buttons are for the screen; paper has no one to press them. */
+  .reports-print-all .chart-values-toggle,
+  .reports-print-all .chart-values-detail {
+    display: none !important;
+  }
 }
 
 /* A category in the Categories by month table opens its transactions: a button that looks like the cell text. */

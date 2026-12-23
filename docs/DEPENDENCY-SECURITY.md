@@ -19,7 +19,8 @@ node tools/audit-dependencies.mjs x86_64-apple-darwin
 
 The tool writes JSON scan results, scanner versions, advisory database revision, the resolved
 target tree and the policy decision under `dependency-audit` (override with
-`VAULTSPEND_AUDIT_OUTPUT`). npm production **and development** findings block the gate. Rust
+`VAULTSPEND_AUDIT_OUTPUT`). npm production **and development** findings block the gate, apart from the
+dated development-only exception below. Rust
 vulnerabilities and reachable unsoundness block it. Missing scanner, failed database refresh,
 invalid JSON or failed target inventory also block it. Maintenance notices remain visible in the
 artifact and console. Windows publication, macOS publication and macOS validation run the same
@@ -56,6 +57,14 @@ The statement reader reads PDF text with `pdf_oxide` (MIT OR Apache-2.0, default
 compile against 0.1.12 or later; remove the pin once `pdf_oxide` catches up. The one maintenance notice it
 added is `ttf-parser` (RUSTSEC-2026-0192, unmaintained), reached through font handling; it stays visible in
 the audit output like the other maintenance notices and is not an exception.
+
+**npm exception, expires 2027-01-21.** Approved by the owner on 2026-12-22 for development tools only:
+six `domutils` 3.2.2 advisories and one `parse5` advisory (GHSA-wp8c-jm64-5g84, versions 7.3.0 and
+8.0.1), plus the findings that only depend on them. The fixed `domutils` 4 breaks `cheerio` 1.2.0, which
+WebDriverIO uses, and no `cheerio` release supports it yet. The exact list is `npmExceptions` in
+`tools/dependency-security-policy.mjs`. The production audit must still be clean, and a new advisory,
+another version, a package that ships or a scan after the expiry date blocks the gate. Before it expires,
+check for a compatible `cheerio` release and remove the exception.
 
 Sources verified on 2026-10-09:
 

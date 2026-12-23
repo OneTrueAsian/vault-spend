@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 
 import { QRCodeSVG } from "qrcode.react";
+import { SETUP_PHASE_LABEL } from "./mobileSetupPhases";
 
 import { MenuSelect } from "../shared/ui/MenuSelect";
 
@@ -43,6 +44,9 @@ interface Device {
   profiles: string[];
   lastSeen: number | null;
   expires: number;
+  /** Absent until editing on the phone is available. */
+  canAllowChanges?: boolean;
+  mayWrite?: boolean;
 }
 
 interface Profile {
@@ -66,6 +70,7 @@ export function MobileSettings() {
     [busy, setBusy] = useState(false),
     [pair, setPair] = useState<{ url: string; expires: number } | null>(null),
     [guideOpen, setGuideOpen] = useState(false),
+    [appPair, setAppPair] = useState<{ code: string; expires: number } | null>(null),
     [now, setNow] = useState(Date.now());
 
   const [confirm, setConfirm] = useState<{
@@ -124,6 +129,13 @@ export function MobileSettings() {
     }
   }, [pair, now]);
 
+  useEffect(() => {
+    if (appPair && now >= appPair.expires) {
+      setAppPair(null);
+      void invoke("mobile_cancel_pairing").catch(() => undefined);
+    }
+  }, [appPair, now]);
+
   const run = async (action: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(true);
@@ -180,8 +192,9 @@ export function MobileSettings() {
       </div>
 
       <p className="modal-message-secondary">
-        Take a saved, read-only snapshot with you. Refresh on your local Wi-Fi while Vault Spend is
-        open and the requested profile is active and unlocked. No cloud storage.
+        Take your data with you. A phone's browser saves a read-only snapshot. The phone app keeps a full copy, and can
+        make changes only if you allow it below. Refresh or sync on your local Wi-Fi while Vault Spend is open and the
+        requested profile is active and unlocked. No cloud storage.
       </p>
 
       <div className="mobile-desktop-status">
@@ -368,6 +381,7 @@ export function MobileSettings() {
               marginSize={4}
               title="One-time phone pairing link"
             />
+            <p>{SETUP_PHASE_LABEL.pair}. On your phone you should see: the secure viewer, where you scan or paste this code and request desktop approval.</p>
             {/* prettier-ignore */}
             <p>Scan after trusting the certificate. Expires in {Math.max(0,Math.ceil((pair.expires-now)/1000))} seconds.</p>
             <p className="mobile-desktop-code">{pair.url}</p>
@@ -376,6 +390,44 @@ export function MobileSettings() {
           </div>
         )}
       </details>
+
+      <h3>Phone app</h3>
+      <p>The Vault Spend app needs no certificate steps. Scan or paste this code in the app, then approve the phone here.</p>
+      {!status?.origin?.includes(".local:") && <p>Run Set up a phone once, up to "Enable your local connection", to turn this on.</p>}
+      <div className="settings-actions">
+        <button
+          disabled={busy || !status?.running || !status.origin?.includes(".local:")}
+          onClick={() =>
+            void run(async () => {
+              const code = await invoke<string>("mobile_begin_app_pairing");
+              setAppPair({ code, expires: Date.now() + 300000 });
+            })
+          }
+        >
+          Pair the phone app
+        </button>
+        {appPair && (
+          <button
+            className="modal-secondary"
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                await invoke("mobile_cancel_pairing");
+                setAppPair(null);
+              })
+            }
+          >
+            Cancel app pairing
+          </button>
+        )}
+      </div>
+      {appPair && (
+        <div className="mobile-desktop-pair" data-app-pairing>
+          <QRCodeSVG value={appPair.code} size={208} marginSize={4} title="One-time phone app pairing code" />
+          <p>Expires in {Math.max(0, Math.ceil((appPair.expires - now) / 1000))} seconds.</p>
+          <code className="mobile-desktop-code">{appPair.code}</code>
+        </div>
+      )}
 
       <h3>Approved phones</h3>
       <p>Revoke blocks future downloads. It cannot erase saved offline copies.</p>
@@ -408,6 +460,23 @@ export function MobileSettings() {
                 </button>
               </div>
             ))}
+            {device.canAllowChanges && (
+              <button
+                className="modal-secondary"
+                disabled={busy}
+                onClick={() =>
+                  setConfirm({
+                    title: device.mayWrite ? "Stop changes from this phone?" : "Allow changes from this phone?",
+                    copy: device.mayWrite
+                      ? `${device.label} can still get copies, but what is changed on it will no longer reach this computer.`
+                      : `Changes made on ${device.label} will be added to this computer when it syncs. A backup is made first.`,
+                    action: () => invoke("mobile_set_write_access", { id: device.id, allowed: !device.mayWrite }),
+                  })
+                }
+              >
+                {device.mayWrite ? "Stop changes from this phone" : "Allow changes from this phone"}
+              </button>
+            )}
             <button
               className="modal-secondary"
               disabled={busy}

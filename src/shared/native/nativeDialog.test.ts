@@ -33,6 +33,13 @@ describe("nativeDialog", () => {
     expect(invokeMock).toHaveBeenNthCalledWith(2, "note_native_dialog_state", { open: false });
   });
 
+  it("hands back a plain path when an iPhone answers with a file address", async () => {
+    const { open } = await import("./nativeDialog");
+    dialog.open.mockResolvedValue("file:///private/var/mobile/Inbox/My%20Bank%20%231.csv");
+
+    expect(await open({ multiple: false })).toBe("/private/var/mobile/Inbox/My Bank #1.csv");
+  });
+
   it("still marks the dialog closed when it's cancelled or rejects", async () => {
     const { save } = await import("./nativeDialog");
     dialog.save.mockRejectedValue(new Error("boom"));

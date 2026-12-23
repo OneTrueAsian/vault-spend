@@ -73,6 +73,11 @@ export function suggestCategory(
   return best ? { category: best.category, support: best.support } : null;
 }
 
+/** After a phone user has just chosen "leave uncategorized", that alone is no reason to ask again. */
+export function withoutUncategorizedOnly(items: InboxItem[]): InboxItem[] {
+  return items.filter((item) => item.reasons.some((r) => r.kind !== "uncategorized"));
+}
+
 const KIND_ORDER: InboxReasonKind[] = ["uncategorized", "low_confidence", "duplicate", "large"];
 
 /** Every transaction that needs a look, most pressing first: no category,

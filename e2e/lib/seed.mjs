@@ -41,7 +41,8 @@ ${pySnippet}
 con.commit()
 con.close()
 `;
-  execFileSync("python", ["-c", script], { stdio: "inherit" });
+  // Piped in, not passed with -c: the practice household script is longer than Windows allows on a command line (ENAMETOOLONG).
+  execFileSync("python", ["-"], { input: script, stdio: ["pipe", "inherit", "inherit"] });
 }
 
 /**

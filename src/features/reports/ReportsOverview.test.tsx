@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { monthKeys, presetRange, type RangePreset } from "../../shared/lib/reportRange";
+import { formatDisplayDate } from "../../shared/lib/format";
+import { PRIVACY_MASK, startPrivacyMask } from "../../shared/lib/privacy";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -15,6 +17,7 @@ vi.mock("../../shared/hooks/useFinancialRead", () => ({
 }));
 
 import { ReportsOverview, type ReportsTab } from "./ReportsOverview";
+import { useState, type ComponentProps } from "react";
 
 const TAB_LABELS = ["Where income went", "Categories by month", "Daily spending", "Tags and people", "Savings rate", "Year by year", "Comparisons"];
 // One heading per section, as drawn on the page.
@@ -48,6 +51,12 @@ function snapshotFor(today: Date, preset: RangePreset = "last_6") {
       daily: [{ date: `${last}-02`, amount: "1200.00" }, { date: `${last}-05`, amount: "300.00" }],
     },
   };
+}
+
+/** Holds the saved range the way App does. */
+function Overview({ saved = "last_6", onSave, ...props }: Omit<ComponentProps<typeof ReportsOverview>, "preset" | "onSetPreset"> & { saved?: RangePreset; onSave?: (preset: RangePreset) => void }) {
+  const [preset, setPreset] = useState<RangePreset>(saved);
+  return <ReportsOverview {...props} preset={preset} onSetPreset={(next) => { setPreset(next); onSave?.(next); }} />;
 }
 
 const people = [tx(1, "2026-11-02", "-1200.00", "Rent", { tags: ["holiday"], member_name: "Alex", member_id: 1 }), tx(2, "2026-11-01", "3000.00", "Income")];
@@ -84,7 +93,7 @@ describe("ReportsOverview tabs", () => {
     vi.useRealTimers();
   });
 
-  const show = (p: Partial<ReturnType<typeof props>> & { initialTab?: ReportsTab } = {}) => act(() => { root.render(<ReportsOverview {...props()} {...p} />); });
+  const show = (p: Partial<ReturnType<typeof props>> & { initialTab?: ReportsTab } = {}) => act(() => { root.render(<Overview {...props()} {...p} />); });
   const tab = (name: string) => [...container.querySelectorAll<HTMLButtonElement>("[role='tab']")].find((t) => t.textContent === name)!;
   const panelOf = (name: string) => container.querySelector<HTMLElement>(`[role='tabpanel'][aria-labelledby='${tab(name).id}']`)!;
   const open = (name: string) => act(() => tab(name).click());
@@ -339,14 +348,14 @@ describe("Print and Save as PDF include every section", () => {
   const press = (label: string) => act(() => { [...container.querySelectorAll("button")].find((b) => b.textContent === label)!.click(); });
 
   it("has no print block on screen until someone prints", () => {
-    act(() => { root.render(<ReportsOverview {...base} onPrint={vi.fn()} />); });
+    act(() => { root.render(<Overview {...base} onPrint={vi.fn()} />); });
     expect(printBlock()).toBeNull();
   });
 
   it("Print: every section is on the page when the printer is asked, though only the first tab was ever opened, then it goes away", () => {
     let seen: string[] = [];
     const onPrint = vi.fn(() => { seen = headingsIn(printBlock()!); });
-    act(() => { root.render(<ReportsOverview {...base} onPrint={onPrint} />); });
+    act(() => { root.render(<Overview {...base} onPrint={onPrint} />); });
     expect(container.querySelector("[data-report-heatmap]")).toBeNull();
     press("Print / Save as PDF");
     expect(onPrint).toHaveBeenCalledTimes(1);
@@ -358,7 +367,7 @@ describe("Print and Save as PDF include every section", () => {
     let seen: string[] = [];
     let finish: () => void = () => {};
     const onSavePdf = vi.fn(() => new Promise<void>((resolve) => { seen = headingsIn(printBlock()!); finish = resolve; }));
-    act(() => { root.render(<ReportsOverview {...base} onPrint={vi.fn()} onSavePdf={onSavePdf} />); });
+    act(() => { root.render(<Overview {...base} onPrint={vi.fn()} onSavePdf={onSavePdf} />); });
     press("Save as PDF");
     expect(seen).toEqual(ALL_HEADINGS);
     expect(printBlock()).not.toBeNull();
@@ -367,7 +376,7 @@ describe("Print and Save as PDF include every section", () => {
   });
 
   it("the system print shortcut (beforeprint) mounts the block too, and afterprint removes it", () => {
-    act(() => { root.render(<ReportsOverview {...base} onPrint={vi.fn()} />); });
+    act(() => { root.render(<Overview {...base} onPrint={vi.fn()} />); });
     act(() => { window.dispatchEvent(new Event("beforeprint")); });
     expect(headingsIn(printBlock()!)).toEqual(ALL_HEADINGS);
     act(() => { window.dispatchEvent(new Event("afterprint")); });
@@ -375,13 +384,13 @@ describe("Print and Save as PDF include every section", () => {
   });
 
   it("prints nothing extra while Comparisons is showing", () => {
-    act(() => { root.render(<ReportsOverview {...base} onPrint={vi.fn()} initialTab="comparisons" />); });
+    act(() => { root.render(<Overview {...base} onPrint={vi.fn()} initialTab="comparisons" />); });
     act(() => { window.dispatchEvent(new Event("beforeprint")); });
     expect(printBlock()).toBeNull();
   });
 
   it("keeps amounts out of every attribute in the print block", () => {
-    act(() => { root.render(<ReportsOverview {...base} onPrint={vi.fn()} />); });
+    act(() => { root.render(<Overview {...base} onPrint={vi.fn()} />); });
     act(() => { window.dispatchEvent(new Event("beforeprint")); });
     const bad = [...printBlock()!.querySelectorAll("*")].flatMap((el) => [...el.attributes].filter((a) => /\$\s?\d/.test(a.value)).map((a) => `${el.tagName}.${a.name}`));
     expect(bad).toEqual([]);
@@ -407,7 +416,7 @@ describe("report context (VS-98)", () => {
     vi.setSystemTime(new Date(y, m, d, 12));
     read.value = snapshotFor(new Date(y, m, d), preset);
   };
-  const show = (p: Record<string, unknown> = {}) => act(() => { root.render(<ReportsOverview {...props()} {...p} />); });
+  const show = (p: Record<string, unknown> = {}) => act(() => { root.render(<Overview {...props()} {...p} />); });
   const rangeOf = () => container.querySelector("[data-reports-hub]")!.getAttribute("data-report-range");
   const categoryButton = (name: string) => container.querySelector<HTMLButtonElement>(`button[data-report-category-open='${name}']`);
 
@@ -532,5 +541,142 @@ describe("report context (VS-98)", () => {
     expect(onPrint).toHaveBeenCalledTimes(1);
     expect(months).toBe(12);
     expect(buttons).toBe(0);
+  });
+});
+
+describe("Show values on the Sankey and the daily heatmap (VS-160)", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  let stopMask: (() => void) | null = null;
+  const p = () => ({
+    accounts: [account], transactions: people, assets: [], familyMembers: [{ id: 1, name: "Alex" }],
+    onExportCsv: vi.fn(), onPrint: vi.fn(), onSavePdf: vi.fn(), onOpenBudget: vi.fn(), layoutWidgets: [], onPinWidget: vi.fn(),
+    renderComparisons: (): ReactNode => null,
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 16, 12));
+    const snap = snapshotFor(new Date(2026, 10, 16));
+    const last = snap.value.cells[0].month;
+    snap.value.cells.push({ month: last, category: "Coffee", amount: "0.50" }); // a tiny share of the spending
+    read.value = snap;
+    read.refresh = vi.fn(() => Promise.resolve());
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    act(() => root.render(<Overview {...p()} />));
+  });
+  afterEach(() => {
+    stopMask?.();
+    stopMask = null;
+    act(() => root.unmount());
+    container.remove();
+    vi.useRealTimers();
+  });
+
+  const openTab = (name: string) => act(() => [...container.querySelectorAll<HTMLButtonElement>("[role='tab']")].find((t) => t.textContent === name)!.click());
+  const section = (attr: string) => container.querySelector<HTMLElement>(`[${attr}]`)!;
+  const toggle = (attr: string) => [...section(attr).querySelectorAll<HTMLButtonElement>("button")].find((b) => /^(Show|Hide) values/.test(b.textContent ?? ""))!;
+  const tableOf = (attr: string) => document.getElementById(toggle(attr).getAttribute("aria-controls")!)!;
+  const rowsOf = (attr: string) => [...tableOf(attr).querySelectorAll("tbody tr")].map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent));
+
+  it("gives the Sankey a Show values button that reveals the same table, tiny shares included", () => {
+    const before = rowsOf("data-report-sankey");
+    expect(toggle("data-report-sankey").getAttribute("aria-expanded")).toBe("false");
+    expect(tableOf("data-report-sankey").classList.contains("sr-only")).toBe(true);
+    act(() => toggle("data-report-sankey").click());
+    expect(toggle("data-report-sankey").getAttribute("aria-expanded")).toBe("true");
+    expect(tableOf("data-report-sankey").classList.contains("chart-values")).toBe(true);
+    expect(tableOf("data-report-sankey").querySelector("caption")?.textContent).toBe("Income and spending flow, in full dollar figures");
+    const rows = rowsOf("data-report-sankey");
+    expect(rows).toEqual(before);
+    expect(rows).toContainEqual(["Coffee", "$0.50"]);
+    expect(rows).toContainEqual(["Rent", "$1,200.00"]);
+  });
+
+  it("gives the heatmap a Show values button with a row for every day in range, spending or not", () => {
+    openTab("Daily spending");
+    act(() => toggle("data-report-heatmap").click());
+    expect(tableOf("data-report-heatmap").classList.contains("chart-values")).toBe(true);
+    expect(tableOf("data-report-heatmap").querySelector("caption")?.textContent).toBe("Daily spending totals");
+    const rows = rowsOf("data-report-heatmap");
+    const cells = section("data-report-heatmap").querySelectorAll("[data-heatmap-day]");
+    expect(rows.length).toBe(cells.length);
+    expect(rows.length).toBeGreaterThan(150);
+    expect(rows).toContainEqual([formatDisplayDate("2026-11-02"), "$1,200.00"]);
+    expect(rows).toContainEqual([formatDisplayDate("2026-11-03"), "$0.00"]); // no spending that day
+  });
+
+  it("masks every visible figure under Hide amounts and puts no figure in a button label", () => {
+    openTab("Daily spending");
+    stopMask = startPrivacyMask(document.body);
+    for (const attr of ["data-report-sankey", "data-report-heatmap"]) {
+      act(() => toggle(attr).click());
+      const cells = [...tableOf(attr).querySelectorAll("tbody tr td:last-child")];
+      expect(cells.length).toBeGreaterThan(0);
+      for (const c of cells) expect(c.textContent).toBe(PRIVACY_MASK);
+      expect(tableOf(attr).textContent).not.toMatch(/\$\d/);
+      const t = toggle(attr);
+      expect(t.textContent).not.toMatch(/\d/);
+      for (const el of [t, ...section(attr).querySelectorAll("[aria-label]")]) {
+        if (el.closest("[data-heatmap-day]") === null && !el.hasAttribute("data-heatmap-day")) expect(el.getAttribute("aria-label") ?? "").not.toMatch(/\$\d/);
+      }
+    }
+  });
+
+  it("keeps the heatmap's arrow keys and status line working with the values view open", () => {
+    openTab("Daily spending");
+    act(() => toggle("data-report-heatmap").click());
+    const days = [...section("data-report-heatmap").querySelectorAll<HTMLButtonElement>("[data-heatmap-day]")];
+    const status = () => section("data-report-heatmap").querySelector("[data-heatmap-status]")!.textContent;
+    expect(status()).toContain("Hover over a day");
+    const stopCell = days.find((d) => d.tabIndex === 0)!;
+    act(() => stopCell.focus());
+    expect(status()).toContain(formatDisplayDate(stopCell.getAttribute("data-heatmap-day")!));
+    act(() => { stopCell.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
+    const prev = days[days.indexOf(stopCell) - 1];
+    expect(document.activeElement).toBe(prev);
+    expect(status()).toContain(formatDisplayDate(prev.getAttribute("data-heatmap-day")!));
+  });
+});
+
+describe("ReportsOverview's saved range (VS-113)", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  const base = { accounts: [account], transactions: people, assets: [], familyMembers: [], onExportCsv: vi.fn(), onPrint: vi.fn(), onOpenBudget: vi.fn(), layoutWidgets: [], onPinWidget: vi.fn(), renderComparisons: (): ReactNode => null };
+  const pressed = () => container.querySelector("[data-range-preset].view-toggle-active")!.getAttribute("data-range-preset");
+  const click = (preset: RangePreset) => act(() => container.querySelector<HTMLButtonElement>(`[data-range-preset='${preset}']`)!.click());
+
+  beforeEach(() => {
+    read.value = null;
+    read.state = null;
+    read.refresh = vi.fn(() => Promise.resolve());
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it("opens on the saved range and reports a new one", () => {
+    const onSave = vi.fn();
+    act(() => root.render(<Overview {...base} saved="year_to_date" onSave={onSave} />));
+    expect(pressed()).toBe("year_to_date");
+    click("last_12");
+    expect(onSave).toHaveBeenCalledWith("last_12");
+    expect(pressed()).toBe("last_12");
+  });
+
+  it("opens a drill-down return on the range it was left on, until another is picked", () => {
+    const onSave = vi.fn();
+    act(() => root.render(<Overview {...base} saved="year_to_date" initialPreset="last_month" onSave={onSave} />));
+    expect(pressed()).toBe("last_month");
+    expect(onSave).not.toHaveBeenCalled();
+    click("current_month");
+    expect(pressed()).toBe("current_month");
+    expect(onSave).toHaveBeenCalledWith("current_month");
   });
 });

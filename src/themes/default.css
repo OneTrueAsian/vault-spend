@@ -38,8 +38,8 @@
 :root[data-palette="transparent"][data-theme="light"] .stat.tint-purple { background: var(--default-purple); }
 :root[data-palette="transparent"][data-theme="light"] .stat.tint-red { background: var(--negative-soft); }
 :root[data-palette="transparent"][data-theme="light"] .stat .stat-label { color: var(--text-muted); }
-:root[data-palette="transparent"][data-theme="light"] [data-widget-id="needs_a_look"] .card { overflow: hidden; }
-:root[data-palette="transparent"][data-theme="light"] [data-widget-id="needs_a_look"] .card-head { background: var(--default-blue); padding: 12px 18px; margin: -18px -18px 10px; }
+:root[data-palette="transparent"][data-theme="light"] :is([data-widget-id="needs_a_look"],[data-widget-id="insights"]) .card { overflow: hidden; }
+:root[data-palette="transparent"][data-theme="light"] :is([data-widget-id="needs_a_look"],[data-widget-id="insights"]) .card-head { background: var(--default-blue); padding: 12px 18px; margin: -18px -18px 10px; }
 :root[data-palette="transparent"][data-theme="light"] .ledger-qa-card,
 :root[data-palette="transparent"][data-theme="light"] [data-ask-vault] { background: var(--default-ask); }
 :root[data-palette="transparent"][data-theme="light"] .view-toggle .view-toggle-active { background: var(--default-blue); color: var(--accent-strong); }
@@ -62,19 +62,19 @@
 :root[data-palette="transparent"][data-theme="light"] .report-table tbody tr:hover > td:last-child { background: #d8e9ff; }
 :root[data-palette="transparent"][data-theme="light"] .ledger :is(input:not([type="checkbox"]):not([type="radio"]),select) { background: #f0f5fb; border-color: #b5c9df; border-radius: 7px; }
 :root[data-palette="transparent"][data-theme="light"] .ledger :is(input,select,button):focus-visible { outline: 2px solid #0867cf; outline-offset: 2px; background: #fff; }
-:root[data-palette="transparent"][data-theme="light"] .household-view [data-budget-by-person] th:nth-child(3n+3) { --person-color: #0867cf; }
-:root[data-palette="transparent"][data-theme="light"] .household-view [data-budget-by-person] th:nth-child(3n+4) { --person-color: #118576; }
-:root[data-palette="transparent"][data-theme="light"] .household-view [data-budget-by-person] th:nth-child(3n+5) { --person-color: #8253b5; }
-:root[data-palette="transparent"][data-theme="light"] .household-view [data-budget-by-person] th:nth-child(n+3)::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--person-color, #52647a); vertical-align: middle; }
+:root[data-palette="transparent"][data-theme="light"] :is(.household-view,[data-widget-id="household_budget"]) [data-budget-by-person] th:nth-child(3n+3) { --person-color: #0867cf; }
+:root[data-palette="transparent"][data-theme="light"] :is(.household-view,[data-widget-id="household_budget"]) [data-budget-by-person] th:nth-child(3n+4) { --person-color: #118576; }
+:root[data-palette="transparent"][data-theme="light"] :is(.household-view,[data-widget-id="household_budget"]) [data-budget-by-person] th:nth-child(3n+5) { --person-color: #8253b5; }
+:root[data-palette="transparent"][data-theme="light"] :is(.household-view,[data-widget-id="household_budget"]) [data-budget-by-person] th:nth-child(n+3)::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--person-color, #52647a); vertical-align: middle; }
 :root[data-palette="transparent"][data-theme="light"] .household-person-bar { border-radius: 4px; overflow: hidden; background: #e5edf7; }
 :root[data-palette="transparent"][data-theme="light"] .household-person-bar > span { border-radius: inherit; }
-:root[data-palette="transparent"][data-theme="light"] .household-view td:nth-child(3n+3) .household-person-bar > span { background: #0867cf; }
-:root[data-palette="transparent"][data-theme="light"] .household-view td:nth-child(3n+4) .household-person-bar > span { background: #118576; }
-:root[data-palette="transparent"][data-theme="light"] .household-view td:nth-child(3n+5) .household-person-bar > span { background: #8253b5; }
-:root[data-palette="transparent"][data-theme="light"] .household-view :is([data-month-by-person] tbody tr,.breakdown-list li,.household-people-list > li):nth-child(3n+1) { --person-color: #0867cf; }
-:root[data-palette="transparent"][data-theme="light"] .household-view :is([data-month-by-person] tbody tr,.breakdown-list li,.household-people-list > li):nth-child(3n+2) { --person-color: #118576; }
-:root[data-palette="transparent"][data-theme="light"] .household-view :is([data-month-by-person] tbody tr,.breakdown-list li,.household-people-list > li):nth-child(3n+3) { --person-color: #8253b5; }
-:root[data-palette="transparent"][data-theme="light"] .household-view :is([data-month-by-person] tbody td:first-child,.breakdown-list li > span:first-child,.household-people-list > li > span:first-child)::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--person-color); }
+:root[data-palette="transparent"][data-theme="light"] :is(.household-view,[data-widget-id="household_budget"]) td:nth-child(3n+3) .household-person-bar > span { background: #0867cf; }
+:root[data-palette="transparent"][data-theme="light"] :is(.household-view,[data-widget-id="household_budget"]) td:nth-child(3n+4) .household-person-bar > span { background: #118576; }
+:root[data-palette="transparent"][data-theme="light"] :is(.household-view,[data-widget-id="household_budget"]) td:nth-child(3n+5) .household-person-bar > span { background: #8253b5; }
+:root[data-palette="transparent"][data-theme="light"] :is(.household-view,[data-widget-id="household_spending"]) :is([data-month-by-person] tbody tr,.breakdown-list li,.household-people-list > li):nth-child(3n+1) { --person-color: #0867cf; }
+:root[data-palette="transparent"][data-theme="light"] :is(.household-view,[data-widget-id="household_spending"]) :is([data-month-by-person] tbody tr,.breakdown-list li,.household-people-list > li):nth-child(3n+2) { --person-color: #118576; }
+:root[data-palette="transparent"][data-theme="light"] :is(.household-view,[data-widget-id="household_spending"]) :is([data-month-by-person] tbody tr,.breakdown-list li,.household-people-list > li):nth-child(3n+3) { --person-color: #8253b5; }
+:root[data-palette="transparent"][data-theme="light"] :is(.household-view,[data-widget-id="household_spending"]) :is([data-month-by-person] tbody td:first-child,.breakdown-list li > span:first-child,.household-people-list > li > span:first-child)::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--person-color); }
 
 :root[data-palette="transparent"][data-theme="light"] .card:is([data-own-owe],[data-investments-mix],[data-cashflow-six-months],.budget-plan,:has(> .stacked-rows-wrap)) { background: #f9fbff; }
 :root[data-palette="transparent"][data-theme="light"] .card:is([data-own-owe],[data-investments-mix],[data-cashflow-six-months],.budget-plan,:has(> .stacked-rows-wrap)) > .card-head,
@@ -84,23 +84,23 @@
 }
 :root[data-palette="transparent"][data-theme="light"] .household-view > .card:has(.stacked-rows) { background: #f9fbff; }
 :root[data-palette="transparent"][data-theme="light"] :is([data-own-owe],[data-investments-mix]) .segment-bar,
-:root[data-palette="transparent"][data-theme="light"] :is([data-cashflow-six-months],.household-view) .stacked-rows {
+:root[data-palette="transparent"][data-theme="light"] :is([data-cashflow-six-months],.household-view,[data-widget-id="household_spending"]) .stacked-rows {
   padding: 12px; border: 1px solid #dce7f3; border-radius: 10px; background: #f0f5fb;
 }
 :root[data-palette="transparent"][data-theme="light"] :is([data-own-owe],[data-investments-mix]) .segment-bar-track {
   height: 32px; border-radius: 6px; background: #e3edf8;
 }
 :root[data-palette="transparent"][data-theme="light"] [data-investments-mix] .segment-bar-track { height: 38px; }
-:root[data-palette="transparent"][data-theme="light"] :is([data-cashflow-six-months],.household-view) .stacked-rows-row {
+:root[data-palette="transparent"][data-theme="light"] :is([data-cashflow-six-months],.household-view,[data-widget-id="household_spending"]) .stacked-rows-row {
   padding: 4px 0; border-bottom: 1px solid #dde7f2;
 }
-:root[data-palette="transparent"][data-theme="light"] :is([data-cashflow-six-months],.household-view) .stacked-rows-track {
+:root[data-palette="transparent"][data-theme="light"] :is([data-cashflow-six-months],.household-view,[data-widget-id="household_spending"]) .stacked-rows-track {
   border-radius: 4px; background: repeating-linear-gradient(to right, transparent 0, transparent calc(25% - 1px), #cfdeed calc(25% - 1px), #cfdeed 25%), #e3edf8;
 }
 :root[data-palette="transparent"][data-theme="light"] :is([data-own-owe],[data-investments-mix]) .chart-legend,
-:root[data-palette="transparent"][data-theme="light"] :is([data-cashflow-six-months],.household-view) .stacked-rows-legend { gap: 6px; }
+:root[data-palette="transparent"][data-theme="light"] :is([data-cashflow-six-months],.household-view,[data-widget-id="household_spending"]) .stacked-rows-legend { gap: 6px; }
 :root[data-palette="transparent"][data-theme="light"] :is([data-own-owe],[data-investments-mix]) .chart-legend-item,
-:root[data-palette="transparent"][data-theme="light"] :is([data-cashflow-six-months],.household-view) .stacked-rows-legend li {
+:root[data-palette="transparent"][data-theme="light"] :is([data-cashflow-six-months],.household-view,[data-widget-id="household_spending"]) .stacked-rows-legend li {
   background: #fff; border: 1px solid #d8e4f1; border-radius: 6px; padding: 5px 8px; color: #52647a;
 }
 :root[data-palette="transparent"][data-theme="light"] [data-own-owe-net] { background: #e8f1ff; border-radius: 7px; padding: 9px 12px; color: #284760; }
@@ -120,6 +120,9 @@
 :root[data-palette="transparent"][data-theme="light"] .page .card:has(> :is(.chart-fit,.ledger,.donut-with-legend,.cashflow-category-body,.recent-transactions,.dashboard-goal-list,.suggested-row,.insights-list,.safe-amount,.category-bars),.heatmap-grid,.sankey-svg) > .card-head {
  background: #d8e9ff; color: #284760; margin: -20px -20px 14px; padding: 12px 20px; border-bottom: 1px solid #bfd4eb; border-radius: 15px 15px 0 0; font-weight: 700;
 }
+/* Insights with nothing to list has no `.insights-list` for the rules above to find; it looks the same all the same. */
+:root[data-palette="transparent"][data-theme="light"] .page [data-widget-id="insights"] > .card { background: #f9fbff; }
+:root[data-palette="transparent"][data-theme="light"] .page [data-widget-id="insights"] > .card > .card-head { color: #284760; border-bottom: 1px solid #bfd4eb; font-weight: 700; }
 :root[data-palette="transparent"][data-theme="light"] .page .chart-fit { box-sizing: border-box; background: #f0f5fb; border: 1px solid #dce7f3; border-radius: 10px; padding: 10px 8px; }
 :root[data-palette="transparent"][data-theme="light"] .page .donut-with-legend { box-sizing: border-box; background: #f0f5fb; border: 1px solid #dce7f3; border-radius: 10px; padding: 16px; display: flex; align-items: center; justify-content: flex-start; gap: 18px; }
 :root[data-palette="transparent"][data-theme="light"] .page .donut-with-legend > .chart-legend { flex: 1; min-width: 160px; }
@@ -250,8 +253,8 @@
 :root[data-palette="transparent"][data-theme="dark"] .stat.tint-purple { background: var(--default-purple); }
 :root[data-palette="transparent"][data-theme="dark"] .stat.tint-red { background: var(--negative-soft); }
 :root[data-palette="transparent"][data-theme="dark"] .stat .stat-label { color: var(--text-muted); }
-:root[data-palette="transparent"][data-theme="dark"] [data-widget-id="needs_a_look"] .card { overflow: hidden; }
-:root[data-palette="transparent"][data-theme="dark"] [data-widget-id="needs_a_look"] .card-head { background: var(--default-blue); padding: 12px 18px; margin: -18px -18px 10px; }
+:root[data-palette="transparent"][data-theme="dark"] :is([data-widget-id="needs_a_look"],[data-widget-id="insights"]) .card { overflow: hidden; }
+:root[data-palette="transparent"][data-theme="dark"] :is([data-widget-id="needs_a_look"],[data-widget-id="insights"]) .card-head { background: var(--default-blue); padding: 12px 18px; margin: -18px -18px 10px; }
 :root[data-palette="transparent"][data-theme="dark"] .ledger-qa-card,
 :root[data-palette="transparent"][data-theme="dark"] [data-ask-vault] { background: var(--default-ask); }
 :root[data-palette="transparent"][data-theme="dark"] .view-toggle .view-toggle-active { background: var(--default-blue); color: var(--accent-strong); }
@@ -274,19 +277,19 @@
 :root[data-palette="transparent"][data-theme="dark"] .report-table tbody tr:hover > td:last-child { background: #203e60; }
 :root[data-palette="transparent"][data-theme="dark"] .ledger :is(input:not([type="checkbox"]):not([type="radio"]),select) { background: #1b2e43; border-color: #53708c; border-radius: 7px; }
 :root[data-palette="transparent"][data-theme="dark"] .ledger :is(input,select,button):focus-visible { outline: 2px solid #72b7ff; outline-offset: 2px; background: #18283b; }
-:root[data-palette="transparent"][data-theme="dark"] .household-view [data-budget-by-person] th:nth-child(3n+3) { --person-color: #72b7ff; }
-:root[data-palette="transparent"][data-theme="dark"] .household-view [data-budget-by-person] th:nth-child(3n+4) { --person-color: #67d5ad; }
-:root[data-palette="transparent"][data-theme="dark"] .household-view [data-budget-by-person] th:nth-child(3n+5) { --person-color: #c2a5ef; }
-:root[data-palette="transparent"][data-theme="dark"] .household-view [data-budget-by-person] th:nth-child(n+3)::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--person-color, #adbed2); vertical-align: middle; }
+:root[data-palette="transparent"][data-theme="dark"] :is(.household-view,[data-widget-id="household_budget"]) [data-budget-by-person] th:nth-child(3n+3) { --person-color: #72b7ff; }
+:root[data-palette="transparent"][data-theme="dark"] :is(.household-view,[data-widget-id="household_budget"]) [data-budget-by-person] th:nth-child(3n+4) { --person-color: #67d5ad; }
+:root[data-palette="transparent"][data-theme="dark"] :is(.household-view,[data-widget-id="household_budget"]) [data-budget-by-person] th:nth-child(3n+5) { --person-color: #c2a5ef; }
+:root[data-palette="transparent"][data-theme="dark"] :is(.household-view,[data-widget-id="household_budget"]) [data-budget-by-person] th:nth-child(n+3)::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--person-color, #adbed2); vertical-align: middle; }
 :root[data-palette="transparent"][data-theme="dark"] .household-person-bar { border-radius: 4px; overflow: hidden; background: #30455d; }
 :root[data-palette="transparent"][data-theme="dark"] .household-person-bar > span { border-radius: inherit; }
-:root[data-palette="transparent"][data-theme="dark"] .household-view td:nth-child(3n+3) .household-person-bar > span { background: #72b7ff; }
-:root[data-palette="transparent"][data-theme="dark"] .household-view td:nth-child(3n+4) .household-person-bar > span { background: #67d5ad; }
-:root[data-palette="transparent"][data-theme="dark"] .household-view td:nth-child(3n+5) .household-person-bar > span { background: #c2a5ef; }
-:root[data-palette="transparent"][data-theme="dark"] .household-view :is([data-month-by-person] tbody tr,.breakdown-list li,.household-people-list > li):nth-child(3n+1) { --person-color: #72b7ff; }
-:root[data-palette="transparent"][data-theme="dark"] .household-view :is([data-month-by-person] tbody tr,.breakdown-list li,.household-people-list > li):nth-child(3n+2) { --person-color: #67d5ad; }
-:root[data-palette="transparent"][data-theme="dark"] .household-view :is([data-month-by-person] tbody tr,.breakdown-list li,.household-people-list > li):nth-child(3n+3) { --person-color: #c2a5ef; }
-:root[data-palette="transparent"][data-theme="dark"] .household-view :is([data-month-by-person] tbody td:first-child,.breakdown-list li > span:first-child,.household-people-list > li > span:first-child)::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--person-color); }
+:root[data-palette="transparent"][data-theme="dark"] :is(.household-view,[data-widget-id="household_budget"]) td:nth-child(3n+3) .household-person-bar > span { background: #72b7ff; }
+:root[data-palette="transparent"][data-theme="dark"] :is(.household-view,[data-widget-id="household_budget"]) td:nth-child(3n+4) .household-person-bar > span { background: #67d5ad; }
+:root[data-palette="transparent"][data-theme="dark"] :is(.household-view,[data-widget-id="household_budget"]) td:nth-child(3n+5) .household-person-bar > span { background: #c2a5ef; }
+:root[data-palette="transparent"][data-theme="dark"] :is(.household-view,[data-widget-id="household_spending"]) :is([data-month-by-person] tbody tr,.breakdown-list li,.household-people-list > li):nth-child(3n+1) { --person-color: #72b7ff; }
+:root[data-palette="transparent"][data-theme="dark"] :is(.household-view,[data-widget-id="household_spending"]) :is([data-month-by-person] tbody tr,.breakdown-list li,.household-people-list > li):nth-child(3n+2) { --person-color: #67d5ad; }
+:root[data-palette="transparent"][data-theme="dark"] :is(.household-view,[data-widget-id="household_spending"]) :is([data-month-by-person] tbody tr,.breakdown-list li,.household-people-list > li):nth-child(3n+3) { --person-color: #c2a5ef; }
+:root[data-palette="transparent"][data-theme="dark"] :is(.household-view,[data-widget-id="household_spending"]) :is([data-month-by-person] tbody td:first-child,.breakdown-list li > span:first-child,.household-people-list > li > span:first-child)::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--person-color); }
 
 :root[data-palette="transparent"][data-theme="dark"] .card:is([data-own-owe],[data-investments-mix],[data-cashflow-six-months],.budget-plan,:has(> .stacked-rows-wrap)) { background: #18283b; }
 :root[data-palette="transparent"][data-theme="dark"] .card:is([data-own-owe],[data-investments-mix],[data-cashflow-six-months],.budget-plan,:has(> .stacked-rows-wrap)) > .card-head,
@@ -296,23 +299,23 @@
 }
 :root[data-palette="transparent"][data-theme="dark"] .household-view > .card:has(.stacked-rows) { background: #18283b; }
 :root[data-palette="transparent"][data-theme="dark"] :is([data-own-owe],[data-investments-mix]) .segment-bar,
-:root[data-palette="transparent"][data-theme="dark"] :is([data-cashflow-six-months],.household-view) .stacked-rows {
+:root[data-palette="transparent"][data-theme="dark"] :is([data-cashflow-six-months],.household-view,[data-widget-id="household_spending"]) .stacked-rows {
   padding: 12px; border: 1px solid #30455d; border-radius: 10px; background: #1b2e43;
 }
 :root[data-palette="transparent"][data-theme="dark"] :is([data-own-owe],[data-investments-mix]) .segment-bar-track {
   height: 32px; border-radius: 6px; background: #243b52;
 }
 :root[data-palette="transparent"][data-theme="dark"] [data-investments-mix] .segment-bar-track { height: 38px; }
-:root[data-palette="transparent"][data-theme="dark"] :is([data-cashflow-six-months],.household-view) .stacked-rows-row {
+:root[data-palette="transparent"][data-theme="dark"] :is([data-cashflow-six-months],.household-view,[data-widget-id="household_spending"]) .stacked-rows-row {
   padding: 4px 0; border-bottom: 1px solid #30455d;
 }
-:root[data-palette="transparent"][data-theme="dark"] :is([data-cashflow-six-months],.household-view) .stacked-rows-track {
+:root[data-palette="transparent"][data-theme="dark"] :is([data-cashflow-six-months],.household-view,[data-widget-id="household_spending"]) .stacked-rows-track {
   border-radius: 4px; background: repeating-linear-gradient(to right, transparent 0, transparent calc(25% - 1px), #38536e calc(25% - 1px), #38536e 25%), #243b52;
 }
 :root[data-palette="transparent"][data-theme="dark"] :is([data-own-owe],[data-investments-mix]) .chart-legend,
-:root[data-palette="transparent"][data-theme="dark"] :is([data-cashflow-six-months],.household-view) .stacked-rows-legend { gap: 6px; }
+:root[data-palette="transparent"][data-theme="dark"] :is([data-cashflow-six-months],.household-view,[data-widget-id="household_spending"]) .stacked-rows-legend { gap: 6px; }
 :root[data-palette="transparent"][data-theme="dark"] :is([data-own-owe],[data-investments-mix]) .chart-legend-item,
-:root[data-palette="transparent"][data-theme="dark"] :is([data-cashflow-six-months],.household-view) .stacked-rows-legend li {
+:root[data-palette="transparent"][data-theme="dark"] :is([data-cashflow-six-months],.household-view,[data-widget-id="household_spending"]) .stacked-rows-legend li {
   background: #18283b; border: 1px solid #38536e; border-radius: 6px; padding: 5px 8px; color: #adbed2;
 }
 :root[data-palette="transparent"][data-theme="dark"] [data-own-owe-net] { background: #203e60; border-radius: 7px; padding: 9px 12px; color: #d6e8fb; }
@@ -332,6 +335,8 @@
 :root[data-palette="transparent"][data-theme="dark"] .page .card:has(> :is(.chart-fit,.ledger,.donut-with-legend,.cashflow-category-body,.recent-transactions,.dashboard-goal-list,.suggested-row,.insights-list,.safe-amount,.category-bars),.heatmap-grid,.sankey-svg) > .card-head {
  background: #203e60; color: #d6e8fb; margin: -20px -20px 14px; padding: 12px 20px; border-bottom: 1px solid #38536e; border-radius: 15px 15px 0 0; font-weight: 700;
 }
+:root[data-palette="transparent"][data-theme="dark"] .page [data-widget-id="insights"] > .card { background: #18283b; }
+:root[data-palette="transparent"][data-theme="dark"] .page [data-widget-id="insights"] > .card > .card-head { color: #d6e8fb; border-bottom: 1px solid #38536e; font-weight: 700; }
 :root[data-palette="transparent"][data-theme="dark"] .page .chart-fit { box-sizing: border-box; background: #1b2e43; border: 1px solid #30455d; border-radius: 10px; padding: 10px 8px; }
 :root[data-palette="transparent"][data-theme="dark"] .page .donut-with-legend { box-sizing: border-box; background: #1b2e43; border: 1px solid #30455d; border-radius: 10px; padding: 16px; display: flex; align-items: center; justify-content: flex-start; gap: 18px; }
 :root[data-palette="transparent"][data-theme="dark"] .page .donut-with-legend > .chart-legend { flex: 1; min-width: 160px; }
@@ -409,7 +414,9 @@
 :root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) .cal-grid { grid-template-columns: repeat(7,minmax(0,1fr)); }
 :root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) :is(.cal-day,.cal-item) { min-width:0; }
 
-:root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) [data-widget-id="needs_a_look"] .card-head { margin:-20px -20px 14px; padding:12px 20px; border-radius:15px 15px 0 0; }
+:root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) :is([data-widget-id="needs_a_look"],[data-widget-id="insights"]) .card-head { margin:-20px -20px 14px; padding:12px 20px; border-radius:15px 15px 0 0; }
+/* To do and Insights sit side by side, so their bands are the same height with nothing to list too. */
+:root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) .page :is([data-widget-id="needs_a_look"],[data-widget-id="insights"]) > .card > .card-head { box-sizing:border-box; min-height:48px; padding-top:9px; padding-bottom:9px; display:flex; align-items:center; }
 :root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) .budget-view .budget-group-head { background:var(--default-blue); }
 :root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) .budget-view .budget-group .cat-list { margin-left:-12px; margin-right:-12px; }
 :root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) .budget-view :is(.cat-list-head,.cat-row) { padding-left:12px; padding-right:12px; }
@@ -417,8 +424,8 @@
 :root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) .ledger thead tr { height:48px; }
 :root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) .ledger thead th { padding-top:10px; padding-bottom:10px; vertical-align:middle; }
 
-:root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) .page :is(.card:has(> :is(.chart-fit,.ledger,.donut-with-legend,.cashflow-category-body,.recent-transactions,.dashboard-goal-list,.suggested-row,.insights-list,.safe-amount,.category-bars,.todo-list),.heatmap-grid,.sankey-svg,> div > .progress-track) > .card-head,[data-own-owe] > .card-head,[data-investments-mix] > .card-head,[data-cashflow-six-months] > .card-head,.budget-plan > .card-head,[data-target-allocation] > .card-head,.household-cards .card > h2,.household-view > .card:has(.stacked-rows) > h2) { box-sizing:border-box; min-height:48px; padding-top:9px; padding-bottom:9px; display:flex; align-items:center; }
-:root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) .page :is(.card:has(> :is(.chart-fit,.ledger,.donut-with-legend,.cashflow-category-body,.recent-transactions,.dashboard-goal-list,.suggested-row,.insights-list,.safe-amount,.category-bars,.todo-list),.heatmap-grid,.sankey-svg,> div > .progress-track) > .card-head,[data-own-owe] > .card-head,[data-investments-mix] > .card-head,[data-cashflow-six-months] > .card-head,.budget-plan > .card-head,[data-target-allocation] > .card-head) :is(button,select) { min-height:28px; padding-top:4px; padding-bottom:4px; line-height:18px; }
+:root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) .page :is(.card:has(> :is(.chart-fit,.ledger,.donut-with-legend,.cashflow-category-body,.recent-transactions,.dashboard-goal-list,.suggested-row,.insights-list,.safe-amount,.category-bars,.todo-list),.heatmap-grid,.sankey-svg,> div > .progress-track) > .card-head,[data-own-owe] > .card-head,[data-investments-mix] > .card-head,[data-cashflow-six-months] > .card-head,.budget-plan > .card-head,[data-target-allocation] > .card-head,[data-widget-id="income_summary"] > .card > .card-head,[data-widget-id="income_flow"] > .card > .card-head,[data-widget-id="categories_by_month"] > .card > .card-head,[data-widget-id="daily_spending"] > .card > .card-head,[data-widget-id="spending_by_member"] > .card > .card-head,[data-widget-id="spending_by_tag"] > .card > .card-head,[data-widget-id="savings_rate_trend"] > .card > .card-head,[data-widget-id="year_by_year"] > .card > .card-head,[data-widget-id="net_worth_by_member"] > .card > .card-head,[data-widget-id^="comparison_"] > .card > .card-head,[data-widget-id="six_months"] > .card > .card-head,[data-widget-id="target_allocation"] > .card > .card-head,[data-widget-id="portfolio_summary"] > .card > .card-head,[data-widget-id="portfolio_history"] > .card > .card-head,[data-widget-id="holdings"] > .card > .card-head,[data-widget-id="goal_projection"] > .card > .card-head,[data-widget-id="money_put_in"] > .card > .card-head,[data-widget-id="budget_plan"] > .card > .card-head,[data-widget-id="recurring_totals"] > .card > .card-head,[data-widget-id="bill_calendar"] > .card > .card-head,[data-widget-id="bill_audit"] > .card > .card-head,[data-widget-id="own_and_owe"] > .card > .card-head,[data-widget-id="property_valuables"] > .card > .card-head,[data-widget-id="household_spending"] > .card > .card-head,[data-widget-id="household_budget"] > .card > .card-head,.household-cards .card > h2,.household-view > .card:has(.stacked-rows) > h2) { box-sizing:border-box; min-height:48px; padding-top:9px; padding-bottom:9px; display:flex; align-items:center; }
+:root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) .page :is(.card:has(> :is(.chart-fit,.ledger,.donut-with-legend,.cashflow-category-body,.recent-transactions,.dashboard-goal-list,.suggested-row,.insights-list,.safe-amount,.category-bars,.todo-list),.heatmap-grid,.sankey-svg,> div > .progress-track) > .card-head,[data-own-owe] > .card-head,[data-investments-mix] > .card-head,[data-cashflow-six-months] > .card-head,.budget-plan > .card-head,[data-target-allocation] > .card-head,[data-widget-id="income_summary"] > .card > .card-head,[data-widget-id="income_flow"] > .card > .card-head,[data-widget-id="categories_by_month"] > .card > .card-head,[data-widget-id="daily_spending"] > .card > .card-head,[data-widget-id="spending_by_member"] > .card > .card-head,[data-widget-id="spending_by_tag"] > .card > .card-head,[data-widget-id="savings_rate_trend"] > .card > .card-head,[data-widget-id="year_by_year"] > .card > .card-head,[data-widget-id="net_worth_by_member"] > .card > .card-head,[data-widget-id^="comparison_"] > .card > .card-head,[data-widget-id="six_months"] > .card > .card-head) :is(button,select) { min-height:28px; padding-top:4px; padding-bottom:4px; line-height:18px; }
 :root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) .budget-group-head { box-sizing:border-box; min-height:48px; display:flex; align-items:center; padding-top:9px; padding-bottom:9px; }
 :root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) .budget-group-head-line { width:100%; }
 :root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) .account-group-head { box-sizing:border-box; min-height:48px; background:var(--default-blue); align-items:center; padding-top:9px; padding-bottom:9px; }
@@ -427,3 +434,12 @@
 /* Dashboard layout and spacing moved to features/dashboard/DashboardLayout.css (VS-122); it applies to every theme. */
 :root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) .budget-alert-banner:not(.budget-alert-banner-done):is(:hover,:active) { background:var(--warning-soft); color:var(--warning); border-color:var(--warning); }
 :root[data-palette="transparent"]:is([data-theme="light"],[data-theme="dark"]) .page:has(> .reports-view > .dashboard-toolbar) .dashboard-widget-customizing { border:0;padding:0;outline:1.5px dashed var(--border-strong);outline-offset:3px; }
+
+/* Reports cards: every one gets the tinted head band, whatever it holds. The rules above only find a card by a table or chart directly inside it, so a card of figures alone (or a table in a scroll frame) went without. */
+:root[data-palette="transparent"][data-theme="light"] .page :is([data-widget-id="income_summary"],[data-widget-id="income_flow"],[data-widget-id="categories_by_month"],[data-widget-id="daily_spending"],[data-widget-id="spending_by_member"],[data-widget-id="spending_by_tag"],[data-widget-id="savings_rate_trend"],[data-widget-id="year_by_year"],[data-widget-id="net_worth_by_member"],[data-widget-id="target_allocation"],[data-widget-id="portfolio_summary"],[data-widget-id="portfolio_history"],[data-widget-id="holdings"],[data-widget-id="goal_projection"],[data-widget-id="money_put_in"],[data-widget-id="budget_plan"],[data-widget-id="recurring_totals"],[data-widget-id="bill_calendar"],[data-widget-id="bill_audit"],[data-widget-id="own_and_owe"],[data-widget-id="property_valuables"],[data-widget-id="household_spending"],[data-widget-id="household_budget"],[data-widget-id^="comparison_"]) > .card { background: #f9fbff; }
+:root[data-palette="transparent"][data-theme="light"] .page :is([data-widget-id="income_summary"],[data-widget-id="income_flow"],[data-widget-id="categories_by_month"],[data-widget-id="daily_spending"],[data-widget-id="spending_by_member"],[data-widget-id="spending_by_tag"],[data-widget-id="savings_rate_trend"],[data-widget-id="year_by_year"],[data-widget-id="net_worth_by_member"],[data-widget-id="target_allocation"],[data-widget-id="portfolio_summary"],[data-widget-id="portfolio_history"],[data-widget-id="holdings"],[data-widget-id="goal_projection"],[data-widget-id="money_put_in"],[data-widget-id="budget_plan"],[data-widget-id="recurring_totals"],[data-widget-id="bill_calendar"],[data-widget-id="bill_audit"],[data-widget-id="own_and_owe"],[data-widget-id="property_valuables"],[data-widget-id="household_spending"],[data-widget-id="household_budget"],[data-widget-id^="comparison_"]) > .card > .card-head { background: #d8e9ff; color: #284760; margin: -20px -20px 14px; padding: 12px 20px; border-bottom: 1px solid #bfd4eb; border-radius: 15px 15px 0 0; font-weight: 700; }
+:root[data-palette="transparent"][data-theme="dark"] .page :is([data-widget-id="income_summary"],[data-widget-id="income_flow"],[data-widget-id="categories_by_month"],[data-widget-id="daily_spending"],[data-widget-id="spending_by_member"],[data-widget-id="spending_by_tag"],[data-widget-id="savings_rate_trend"],[data-widget-id="year_by_year"],[data-widget-id="net_worth_by_member"],[data-widget-id="target_allocation"],[data-widget-id="portfolio_summary"],[data-widget-id="portfolio_history"],[data-widget-id="holdings"],[data-widget-id="goal_projection"],[data-widget-id="money_put_in"],[data-widget-id="budget_plan"],[data-widget-id="recurring_totals"],[data-widget-id="bill_calendar"],[data-widget-id="bill_audit"],[data-widget-id="own_and_owe"],[data-widget-id="property_valuables"],[data-widget-id="household_spending"],[data-widget-id="household_budget"],[data-widget-id^="comparison_"]) > .card { background: #18283b; }
+:root[data-palette="transparent"][data-theme="dark"] .page :is([data-widget-id="income_summary"],[data-widget-id="income_flow"],[data-widget-id="categories_by_month"],[data-widget-id="daily_spending"],[data-widget-id="spending_by_member"],[data-widget-id="spending_by_tag"],[data-widget-id="savings_rate_trend"],[data-widget-id="year_by_year"],[data-widget-id="net_worth_by_member"],[data-widget-id="target_allocation"],[data-widget-id="portfolio_summary"],[data-widget-id="portfolio_history"],[data-widget-id="holdings"],[data-widget-id="goal_projection"],[data-widget-id="money_put_in"],[data-widget-id="budget_plan"],[data-widget-id="recurring_totals"],[data-widget-id="bill_calendar"],[data-widget-id="bill_audit"],[data-widget-id="own_and_owe"],[data-widget-id="property_valuables"],[data-widget-id="household_spending"],[data-widget-id="household_budget"],[data-widget-id^="comparison_"]) > .card > .card-head { background: #203e60; color: #d6e8fb; margin: -20px -20px 14px; padding: 12px 20px; border-bottom: 1px solid #38536e; border-radius: 15px 15px 0 0; font-weight: 700; }
+/* The colour a card's scrolling table keeps behind its pinned first and last columns (the card colour set above). */
+:root[data-palette="transparent"][data-theme="light"] .report-card-scroll { --sticky-bg: #f9fbff; }
+:root[data-palette="transparent"][data-theme="dark"] .report-card-scroll { --sticky-bg: #18283b; }

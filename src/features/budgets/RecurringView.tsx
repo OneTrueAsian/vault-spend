@@ -1,28 +1,24 @@
+import { amountProblem, signedAmount, type Direction } from "../../shared/lib/transactionDirection";
+import { isPhone } from "../../shared/lib/isPhone";
+import { PhoneDirection, PhoneField } from "../../shared/ui/PhoneField";
+import { SignToggle } from "../../shared/ui/SignToggle";
 import { pickableAccounts } from "../../shared/lib/hiddenAccounts";
 import { FormEvent, RefObject, useLayoutEffect, useRef, useState } from "react";
 import type { Account, FamilyMember, Recurring, RecurringCandidate, RecurringMatch, RecurringTotals } from "../../shared/lib/types";
 import { formatAmount, formatDisplayDate, toLocalIsoDate } from "../../shared/lib/format";
 import { amountTextProblem } from "../../shared/lib/amountProblem";
 import { DateField } from "../../shared/ui/DateField";
-import { fmtMoneyShort } from "../../shared/ui/charts";
 import { useAutoCancelDelete } from "../../shared/hooks/useAutoCancelDelete";
 import { CategoryIcon } from "../../shared/ui/icons";
 import { CADENCE_OPTIONS, cadenceLabel } from "../../shared/lib/cadence";
 import { MenuSelect } from "../../shared/ui/MenuSelect";
 import { HelpLink } from "../../shared/ui/HelpLink";
 import type { Tab } from "../../shared/native/appTypes";
-
-/** The date `months` calendar months after `anchor`, keeping the anchor's own
- * day-of-month and clamping it into range only for a short month (Jan 31 + 1
- * month -> Feb 28/29, + 2 months -> Mar 31, not Mar 28). Counting from the anchor
- * rather than from the previous result is what stops a clamped day from sticking.
- * Same reasoning as the backend's `add_one_month` (core/src/store.rs),
- * reimplemented here since cadence projection is deliberately client-side and
- * self-contained (see `projectOccurrencesInMonth`'s doc comment). */
-function addMonthsClamped(anchor: Date, months: number): Date {
-  const daysInTarget = new Date(anchor.getFullYear(), anchor.getMonth() + months + 1, 0).getDate();
-  return new Date(anchor.getFullYear(), anchor.getMonth() + months, Math.min(anchor.getDate(), daysInTarget));
-}
+import type { WidgetId } from "../../shared/lib/dashboardLayout";
+import { PinToDashboardButton } from "../../shared/ui/PinToDashboardButton";
+import { auditRows, calendarMonth as monthGrid, isDueSoon, normalizedMonthlyCost } from "./recurringFigures";
+import { CalendarGrid } from "./CalendarGrid";
+import { RecurringTotalTiles } from "./RecurringTotalTiles";
 
 /** The one-line "did the last one actually happen?" note under a due date. */
 function matchNote(item: Recurring, match: RecurringMatch | undefined): { text: string; state: string } | null {
@@ -35,66 +31,6 @@ function matchNote(item: Recurring, match: RecurringMatch | undefined): { text: 
     return { state: "pending", text: `Due ${formatDisplayDate(match.last_due)} — not posted yet` };
   }
   return { state: "missed", text: `No charge for ${formatDisplayDate(match.last_due)}` };
-}
-
-function nthOccurrence(anchor: Date, cadence: string, n: number): Date {
-  switch (cadence) {
-    case "weekly":
-      return new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() + 7 * n);
-    case "biweekly":
-      return new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() + 14 * n);
-    case "monthly":
-      return addMonthsClamped(anchor, n);
-    case "annual":
-      return addMonthsClamped(anchor, 12 * n);
-    default:
-      // Unrecognized cadence string (`Recurring.cadence` is plain
-      // `string`, not a literal union — see types.ts) — fall back to
-      // monthly rather than looping forever or crashing.
-      return addMonthsClamped(anchor, n);
-  }
-}
-
-/** A single item's cost normalized onto a common monthly footing, purely
- * for sorting/display in the Audit table below — mirrors
- * `Store::monthly_multiplier` (core/src/store.rs) exactly, but this one
- * row at a time is a trivial enough calculation that it doesn't need a
- * backend round-trip, same reasoning as `nthOccurrence`'s own cadence math
- * just above. The *aggregate* totals (the numbers that actually need to
- * add up correctly) come from the backend's `recurring_totals` instead —
- * see that method's doc comment for why summing this client-side used to
- * be a real, silent bug. */
-function normalizedMonthlyCost(item: { amount: string; cadence: string }): number {
-  const amount = parseFloat(item.amount);
-  const multiplier =
-    item.cadence === "weekly" ? 52 / 12 : item.cadence === "biweekly" ? 26 / 12 : item.cadence === "annual" ? 1 / 12 : 1;
-  return Math.abs(amount) * multiplier;
-}
-
-/** Every date `item` actually lands on within `year`/`month` (1-12),
- * walking forward from `anchor_date` by cadence step — pure and
- * self-contained (no backend round-trip) since `next_date` alone only
- * carries the *next single* occurrence, not every occurrence in an
- * arbitrary displayed month. Usually one date for monthly/annual items,
- * possibly several for weekly/biweekly ones. Capped at 2000 steps as a
- * safety net against a runaway loop; a real anchor/cadence pair never
- * comes close (a 10-year-old weekly item is ~520 steps to "now"). */
-export function projectOccurrencesInMonth(item: { anchor_date: string; cadence: string }, year: number, month: number): string[] {
-  const [ay, am, ad] = item.anchor_date.split("-").map(Number);
-  const anchor = new Date(ay, am - 1, ad);
-  let current = anchor;
-  const targetStart = new Date(year, month - 1, 1);
-  const targetEnd = new Date(year, month, 0);
-  if (current > targetEnd) return [];
-
-  const occurrences: string[] = [];
-  let steps = 0;
-  while (current <= targetEnd && steps < 2000) {
-    if (current >= targetStart) occurrences.push(toLocalIsoDate(current));
-    steps++;
-    current = nthOccurrence(anchor, item.cadence, steps);
-  }
-  return occurrences;
 }
 
 /** A recurring charge whose posted price differs from the amount on file. */
@@ -252,6 +188,9 @@ function NewRecurringForm({
 }) {
   const [merchant, setMerchant] = useState("");
   const [amount, setAmount] = useState("");
+  // A phone picks Money out / Money in; a computer types the minus. Bills are the usual case.
+  const [direction, setDirection] = useState<Direction>("out");
+  const signed = isPhone() ? signedAmount(amount, direction) : amount.trim();
   const [cadence, setCadence] = useState("monthly");
   const [anchorDate, setAnchorDate] = useState("");
   const [accountId, setAccountId] = useState("");
@@ -263,15 +202,15 @@ function NewRecurringForm({
     ? "Enter a name."
     : !amount.trim()
       ? "Enter an amount."
-      : amountTextProblem(amount) ?? (anchorDate === "" || !dateUsable ? "Enter the whole next due date." : null);
+      : amountTextProblem(amount) ?? (isPhone() && amountProblem(amount) !== null ? "Enter an amount like 12.50, without a minus sign." : null) ?? (anchorDate === "" || !dateUsable ? "Enter the whole next due date." : null);
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (missing !== null) return;
+    if (missing !== null || signed === null) return;
     onCreate(
       merchant.trim(),
       null,
-      amount.trim(),
+      signed,
       cadence,
       anchorDate,
       accountId ? Number(accountId) : null,
@@ -291,36 +230,48 @@ function NewRecurringForm({
 
   return (
     <form className="bucket-new-form" onSubmit={handleSubmit}>
-      <input
-        autoFocus
-        value={merchant}
-        onChange={(e) => setMerchant(e.target.value)}
-        placeholder='e.g. "Netflix"'
-      />
-      <input
-        value={amount}
-        onChange={(e) => setAmount(e.target.value)}
-        placeholder="Amount (negative = bill)"
-        aria-invalid={amountTextProblem(amount) !== null}
-      />
-      <MenuSelect
-        ariaLabel="Cadence"
-        value={cadence}
-        onChange={setCadence}
-        options={CADENCE_OPTIONS.map((c) => ({ value: c, label: cadenceLabel(c) }))}
-        fill
-      />
-      <DateField value={anchorDate} onChange={setAnchorDate} onValidityChange={setDateUsable} ariaLabel="Next due date" placeholder="Next due date" title="Next due date" required />
-      <MenuSelect
-        ariaLabel="Linked account"
-        value={accountId}
-        onChange={setAccountId}
-        options={[
-          { value: "", label: "No linked account" },
-          ...pickableAccounts(accounts, accountId).map((a) => ({ value: String(a.id), label: a.name })),
-        ]}
-        fill
-      />
+      <PhoneField label="Name">
+        <input
+          autoFocus
+          value={merchant}
+          onChange={(e) => setMerchant(e.target.value)}
+          placeholder='e.g. "Netflix"'
+        />
+      </PhoneField>
+      <PhoneDirection direction={direction} onChange={setDirection} labels={["Money out", "Money in"]} />
+      <PhoneField label="Amount">
+        <input
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          inputMode="decimal"
+          placeholder={isPhone() ? "0.00" : "Amount (negative = bill)"}
+          aria-invalid={amountTextProblem(amount) !== null}
+        />
+      </PhoneField>
+      <PhoneField label="How often">
+        <MenuSelect
+          ariaLabel="Cadence"
+          value={cadence}
+          onChange={setCadence}
+          options={CADENCE_OPTIONS.map((c) => ({ value: c, label: cadenceLabel(c) }))}
+          fill
+        />
+      </PhoneField>
+      <PhoneField label="Next due date">
+        <DateField value={anchorDate} onChange={setAnchorDate} onValidityChange={setDateUsable} ariaLabel="Next due date" placeholder="Next due date" title="Next due date" required />
+      </PhoneField>
+      <PhoneField label="Account">
+        <MenuSelect
+          ariaLabel="Linked account"
+          value={accountId}
+          onChange={setAccountId}
+          options={[
+            { value: "", label: "No linked account" },
+            ...pickableAccounts(accounts, accountId).map((a) => ({ value: String(a.id), label: a.name })),
+          ]}
+          fill
+        />
+      </PhoneField>
       {familyMembers.length > 0 && (
         <MenuSelect
           ariaLabel="Family member"
@@ -444,7 +395,8 @@ function EditRecurringRow({
         />
       </td>
       <td className="amount-col">
-        <input className="amount-edit-input" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <input inputMode="decimal" className="amount-edit-input" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <SignToggle value={amount} onChange={setAmount} />
       </td>
       <td className="account-col">—</td>
       <td className="actions-col">
@@ -508,6 +460,9 @@ export function RecurringView({
   onDismissCandidate,
   onIgnorePriceChange,
   onOpenHelp,
+  initialView,
+  layoutWidgets,
+  onPinWidget,
 }: {
   recurring: Recurring[];
   /** Each item lined up against the charges actually posted. */
@@ -545,6 +500,10 @@ export function RecurringView({
   onIgnorePriceChange: (id: number, from: string, to: string) => Promise<void>;
   /** Opens Help at this page's section (the ? beside the title). */
   onOpenHelp?: (tab: Tab) => void;
+  /** The view a Dashboard card's link opens the page on (VS-121). */
+  initialView?: "list" | "calendar" | "audit";
+  layoutWidgets: WidgetId[];
+  onPinWidget: (id: WidgetId) => void;
 }) {
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<number | null>(null);
   useAutoCancelDelete(confirmingDeleteId, () => setConfirmingDeleteId(null));
@@ -586,20 +545,11 @@ export function RecurringView({
   // `Store::list_recurring`'s own doc comment — so no client-side sort is
   // needed here, just the urgency indicator below.
 
-  // Same 3-day "due soon" window the native bill notification already
-  // uses (App.tsx) — reused rather than inventing a second threshold.
-  // `next_date` is always today-or-later (see `next_occurrence`'s doc
-  // comment — a cadence auto-rolls a lapsed anchor forward), so there's no
-  // "overdue" state to detect here, only "coming up soon."
   const todayIso = toLocalIsoDate();
-  function isDueSoon(nextDate: string): boolean {
-    const daysUntil = (new Date(nextDate).getTime() - new Date(todayIso).getTime()) / (1000 * 60 * 60 * 24);
-    return daysUntil <= 3;
-  }
 
   // Not persisted across sessions (unlike theme/nav-order) — not worth
   // remembering, matching the original design call.
-  const [view, setView] = useState<"list" | "calendar" | "audit">("list");
+  const [view, setView] = useState<"list" | "calendar" | "audit">(initialView ?? "list");
   const now = new Date();
   const [calendarYear, setCalendarYear] = useState(now.getFullYear());
   const [calendarMonth, setCalendarMonth] = useState(now.getMonth() + 1); // 1-12
@@ -625,22 +575,17 @@ export function RecurringView({
     }
   }
 
-  // date (ISO string) -> every recurring item landing on it this month.
-  const occurrencesByDate = new Map<string, Recurring[]>();
-  for (const item of recurring) {
-    for (const date of projectOccurrencesInMonth(item, calendarYear, calendarMonth)) {
-      const existing = occurrencesByDate.get(date);
-      if (existing) existing.push(item);
-      else occurrencesByDate.set(date, [item]);
-    }
-  }
+  const { cells: calendarCells, byDate: occurrencesByDate } = monthGrid(recurring, calendarYear, calendarMonth);
 
-  const firstOfMonth = new Date(calendarYear, calendarMonth - 1, 1);
-  const daysInCalendarMonth = new Date(calendarYear, calendarMonth, 0).getDate();
-  const calendarCells: (string | null)[] = [];
-  for (let i = 0; i < firstOfMonth.getDay(); i++) calendarCells.push(null);
-  for (let d = 1; d <= daysInCalendarMonth; d++) calendarCells.push(toLocalIsoDate(new Date(calendarYear, calendarMonth - 1, d)));
-  while (calendarCells.length % 7 !== 0) calendarCells.push(null);
+  // None of these sections has a heading of its own, so each button says which card it pins.
+  const pinRow = (widgetId: WidgetId, cardName: string) => (
+    <div className="no-print" data-pin-row={widgetId} style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+      <span className="no-print">
+        <span className="account-col" style={{ marginRight: 10 }}>{cardName}</span>
+        <PinToDashboardButton widgetId={widgetId} layoutWidgets={layoutWidgets} onPin={onPinWidget} />
+      </span>
+    </div>
+  );
 
   return (
     <div className="buckets-view">
@@ -661,23 +606,9 @@ export function RecurringView({
       {/* Two totals, each a month in large text with its year as small text underneath: the
           yearly figures stay on the page, just not as tiles of their own. */}
       <div className="stats" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
-        <div className="stat tint-neutral">
-          <span className="stat-label">Bills</span>
-          <span className="stat-value">
-            {formatAmount(totals.monthly_expense)}
-            <span className="stat-value-unit"> a month</span>
-          </span>
-          <span className="stat-sub">{formatAmount(totals.annual_expense)} a year</span>
-        </div>
-        <div className="stat tint-neutral">
-          <span className="stat-label">Income</span>
-          <span className="stat-value">
-            {formatAmount(totals.monthly_income)}
-            <span className="stat-value-unit"> a month</span>
-          </span>
-          <span className="stat-sub">{formatAmount(totals.annual_income)} a year · estimate</span>
-        </div>
+        <RecurringTotalTiles totals={totals} />
       </div>
+      {pinRow("recurring_totals", "Bills and income totals")}
 
       <SuggestedRecurringSection
         candidates={candidates}
@@ -705,6 +636,8 @@ export function RecurringView({
       </div>
 
       {view === "calendar" && (
+        <>
+        {pinRow("bill_calendar", "Bill calendar")}
         <div className="card">
           <div className="month-nav">
             <button type="button" className="modal-secondary" onClick={prevCalendarMonth} aria-label="Previous month">
@@ -715,41 +648,15 @@ export function RecurringView({
               ›
             </button>
           </div>
-          <div className="cal-grid">
-            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((label) => (
-              <div key={label} className="cal-weekday">
-                {label}
-              </div>
-            ))}
-            {calendarCells.map((date, i) => {
-              if (!date) return <div key={i} className="cal-day cal-day-empty" />;
-              const items = occurrencesByDate.get(date) ?? [];
-              return (
-                <div key={date} className={date === todayIso ? "cal-day cal-day-today" : "cal-day"}>
-                  <span className="cal-day-num">{Number(date.slice(-2))}</span>
-                  {items.map((item, j) => (
-                    <div
-                      key={`${item.id}-${j}`}
-                      // `isDueSoon` assumes today-or-later by construction
-                      // (see its own comment) — true for `r.next_date` in
-                      // the list view, but the calendar can show *past*
-                      // days in the current month too, which must never
-                      // read as "coming up soon."
-                      className={date >= todayIso && isDueSoon(date) ? "cal-item cal-item-due-soon" : "cal-item"}
-                      title={`${item.merchant} — ${formatAmount(item.amount)}`}
-                    >
-                      <span className="cal-item-merchant">{item.merchant}</span>
-                      <span className="cal-item-amount">{fmtMoneyShort(parseFloat(item.amount))}</span>
-                    </div>
-                  ))}
-                </div>
-              );
-            })}
-          </div>
+          <CalendarGrid cells={calendarCells} byDate={occurrencesByDate} todayIso={todayIso} withTitles />
         </div>
+        </>
       )}
 
       {view === "list" && (
+      <>
+      {pinRow("upcoming_bills", "Upcoming bills")}
+      {isPhone() && <NewRecurringForm accounts={accounts} familyMembers={familyMembers} onCreate={onCreate} />}
       <div className="table-scroll">
       <table className="ledger recurring-table" data-recurring-table>
         <thead>
@@ -796,7 +703,7 @@ export function RecurringView({
                 </td>
                 <td data-label="Next due">
                   {formatDisplayDate(r.next_date)}
-                  {isDueSoon(r.next_date) && <span className="budget-alert-badge budget-alert-warning">Due soon</span>}
+                  {isDueSoon(r.next_date, todayIso) && <span className="budget-alert-badge budget-alert-warning">Due soon</span>}
                   {(() => {
                     const note = matchNote(r, matchById.get(r.id));
                     return note ? (
@@ -844,9 +751,12 @@ export function RecurringView({
         </tbody>
       </table>
       </div>
+      </>
       )}
 
       {view === "audit" && (
+        <>
+        {pinRow("bill_audit", "Bill costs")}
         <div className="table-scroll">
         <table className="ledger">
           <thead>
@@ -858,9 +768,7 @@ export function RecurringView({
             </tr>
           </thead>
           <tbody>
-            {[...recurring]
-              .sort((a, b) => normalizedMonthlyCost(b) - normalizedMonthlyCost(a))
-              .map((r) => (
+            {auditRows(recurring).map((r) => (
                 <tr key={r.id} className={r.status === "canceled" ? "recurring-row-canceled" : undefined}>
                   <td>
                     <div className="cell-with-icon">
@@ -889,9 +797,10 @@ export function RecurringView({
           </tbody>
         </table>
         </div>
+        </>
       )}
 
-      <NewRecurringForm accounts={accounts} familyMembers={familyMembers} onCreate={onCreate} />
+      {!isPhone() && <NewRecurringForm accounts={accounts} familyMembers={familyMembers} onCreate={onCreate} />}
     </div>
   );
 }

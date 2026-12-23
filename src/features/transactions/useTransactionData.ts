@@ -11,7 +11,7 @@ export function useTransactionData() {
   const current = useRef<TransactionSnapshot | null>(null);
   const optimistic = useRef(false);
   const sequence = useRef(0);
-  const inFlight = useRef(new Set<number>());
+  const inFlight = useRef(new Map<number, Promise<void>>());
   const alive = useRef(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<TransactionError | null>(null);
@@ -32,7 +32,8 @@ export function useTransactionData() {
     const request = ++sequence.current;
     // A superseded partial reply must not leave its changed rows missing from a later patch.
     const complete = inFlight.current.size > 0;
-    inFlight.current.add(request);
+    let settled!: () => void;
+    inFlight.current.set(request, new Promise<void>((resolve) => { settled = resolve; }));
     setLoading(true);
     setError(null);
     try {
@@ -67,10 +68,16 @@ export function useTransactionData() {
       const error = transactionError(failure);
       if (alive.current && request === sequence.current) { setLoading(false); setError(error); }
       throw error;
-    } finally { inFlight.current.delete(request); }
+    } finally { inFlight.current.delete(request); settled(); }
   }, []);
   const refresh = useCallback(() => read(), [read]);
   const refreshRows = useCallback((ids: number[]) => read([...new Set(ids)]), [read]);
+  /** For background re-reads: waits until no read is in flight, so it never replaces one someone is awaiting. */
+  const refreshAfterPending = useCallback(async () => {
+    // Another read can start while this one waits, hence the loop.
+    while (inFlight.current.size > 0) await Promise.all(inFlight.current.values());
+    return read();
+  }, [read]);
   const setTransactions = useCallback((update: Transaction[] | ((previous: Transaction[]) => Transaction[])) => {
     const previous = current.current;
     if (!previous) return;
@@ -84,5 +91,5 @@ export function useTransactionData() {
     if (!client.current) return Promise.reject(new TransactionError("stale_profile", "This profile session has closed."));
     return client.current.call<T>(command, args);
   }, []);
-  return { snapshot, loading, error, refresh, refreshRows, setTransactions, call, revision };
+  return { snapshot, loading, error, refresh, refreshRows, refreshAfterPending, setTransactions, call, revision };
 }

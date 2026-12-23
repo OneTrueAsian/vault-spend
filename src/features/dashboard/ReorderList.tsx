@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { MenuSelect } from "../../shared/ui/MenuSelect";
 import type { WidgetId } from "../../shared/lib/dashboardLayout";
 import { moveBefore, moveByStep, moveToTop } from "./widgetOrder";
@@ -29,12 +29,13 @@ type Control = "up" | "down" | "top" | "menu";
 // When the control just used has nothing left to do (To top on a card that is now first), focus moves to the next one that has.
 const FOCUS_FALLBACK: Control[] = ["down", "up", "menu"];
 
-export function ReorderList({ order, isHidden, labelOf, onCommit, onRemove }: {
+export function ReorderList({ order, isHidden, labelOf, onCommit, onRemove, detailControl }: {
   order: WidgetId[];
   isHidden: (id: WidgetId) => boolean;
   labelOf: (id: WidgetId) => string;
   onCommit: (next: WidgetId[], movedId: WidgetId) => void;
   onRemove: (id: WidgetId) => void;
+  detailControl?: (id: WidgetId) => ReactNode;
 }) {
   const listRef = useRef<HTMLUListElement>(null);
   const pendingFocus = useRef<{ id: WidgetId; control: Control } | null>(null);
@@ -113,6 +114,7 @@ export function ReorderList({ order, isHidden, labelOf, onCommit, onRemove }: {
                 triggerClassName="dashboard-reorder-menu"
                 triggerAttrs={{ "data-reorder-control": "menu" }}
               />
+              {detailControl?.(id)}
               <button type="button" className="modal-secondary" data-reorder-control="remove" aria-label={`Remove ${title}`} onClick={() => remove(id)}>
                 Remove
               </button>

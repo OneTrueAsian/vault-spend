@@ -33,6 +33,21 @@ pub fn mobile_begin_pairing(app: tauri::AppHandle, service: State<'_, MobileServ
         .devices
         .begin(chrono::Utc::now().timestamp())
 }
+/// The one-time code the phone app scans or pastes. Approval still happens here afterwards.
+#[tauri::command]
+pub fn mobile_begin_app_pairing(app: tauri::AppHandle, service: State<'_, MobileService>) -> Result<String, String> {
+    let status = service.status();
+    let (Some(config), Some(fingerprint), true) = (service.saved_config()?, status.fingerprint, status.running) else {
+        return Err("Enable local HTTPS before pairing a phone.".into());
+    };
+    // Check the name before using up one of the few pending codes.
+    crate::mobile::server::app_pairing_text(&config, &fingerprint, "")?;
+    let code = app
+        .state::<crate::mobile::api::MobileAccess>()
+        .devices
+        .begin_app(chrono::Utc::now().timestamp())?;
+    crate::mobile::server::app_pairing_text(&config, &fingerprint, &code)
+}
 #[tauri::command]
 pub fn mobile_pending_pairings(app: tauri::AppHandle) -> Vec<crate::mobile::devices::Pending> {
     app.state::<crate::mobile::api::MobileAccess>()
@@ -64,11 +79,20 @@ pub fn mobile_cancel_pairing(app: tauri::AppHandle) {
 }
 #[tauri::command]
 pub fn mobile_list_devices(app: tauri::AppHandle) -> Result<Vec<serde_json::Value>, String> {
-    app.state::<crate::mobile::api::MobileAccess>().devices.list()
+    let mut devices = app.state::<crate::mobile::api::MobileAccess>().devices.list()?;
+    for device in &mut devices {
+        device["canAllowChanges"] = (device["fullCopy"] == true).into();
+    }
+    Ok(devices)
 }
 #[tauri::command]
 pub fn mobile_revoke_device(app: tauri::AppHandle, id: String) -> Result<(), String> {
     app.state::<crate::mobile::api::MobileAccess>().devices.revoke(&id)
+}
+/// A separate approval from taking a copy.
+#[tauri::command]
+pub fn mobile_set_write_access(app: tauri::AppHandle, id: String, allowed: bool) -> Result<(), String> {
+    app.state::<crate::mobile::api::MobileAccess>().devices.set_may_write(&id, allowed)
 }
 #[tauri::command]
 pub fn mobile_remove_grant(app: tauri::AppHandle, id: String, profile: String) -> Result<(), String> {

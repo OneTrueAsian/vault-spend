@@ -69,3 +69,19 @@ describe("ConfirmInvertDialog", () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("ConfirmInvertDialog leaving the import", () => {
+  it("can be cancelled, and shows rows from the file to judge by", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const onAbort = vi.fn();
+    act(() => root.render(<ConfirmInvertDialog onCancel={vi.fn()} onConfirm={vi.fn()} onAbort={onAbort} samples={[["Shell Gas", "-48.10"]]} />));
+    expect(document.body.textContent).toContain("Shell Gas");
+    expect(document.body.textContent).toContain("-48.10");
+    act(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Cancel import")!.click());
+    expect(onAbort).toHaveBeenCalled();
+    act(() => root.unmount());
+    host.remove();
+  });
+});

@@ -53,6 +53,24 @@ describe("HelpView", () => {
     expect(text).not.toContain("drag to reorder");
   });
 
+  it("explains the Reports cards on the Dashboard: adding them, Summary and Full detail, Open full report", () => {
+    const input = container.querySelector<HTMLInputElement>('input[type="search"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "put a report on the Dashboard");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const text = (container.textContent ?? "").replace(/\s+/g, " ");
+    expect(text).toContain("How do I put a report on the Dashboard?");
+    for (const label of ["Income, spending and savings rate", "Where income went", "Categories by month", "Daily spending", "Spending by person, over a period", "Spending by tag", "Savings rate", "Year by year", "Net worth by person", "Compare your income", "Compare your debt"]) {
+      expect(text, label).toContain(label);
+    }
+    expect(text).toContain("Full detail");
+    expect(text).toContain("Open full report");
+    expect(text).toContain("Back to Dashboard");
+    expect(text).toContain("Net worth by person opens Reports' Tags and people");
+    expect(text).not.toContain("Net worth by member");
+  });
+
   it("describes current property values without promising historical valuations", () => {
     const input = container.querySelector<HTMLInputElement>('input[type="search"]')!;
     act(() => {
@@ -401,6 +419,7 @@ describe("HelpView sections per tab (s12)", () => {
     show();
     expect(topics().map((d) => d.querySelector("summary")?.textContent)).toEqual([
       "Getting started",
+      "Sync your phone and computer",
       "Importing transactions",
       "Bulk setup-data import/export",
       "Exporting your data",
@@ -503,6 +522,85 @@ describe("HelpView sections per tab (s12)", () => {
     }
   });
 
+  it("says how to change a card's size, and that saved layouts keep sizes (VS-115)", () => {
+    show();
+    const text = container.textContent ?? "";
+    for (const words of ["How do I change how wide a card is?", "from narrow up to Half width", "Full width", "cards widen to fit", "keeps the card sizes"]) expect(text, words).toContain(words);
+    // No single card offers both Quarter width and Full width, and Savings goals is not beside Recent transactions.
+    expect(text).not.toContain("from Quarter width to Full width");
+    expect(text).not.toContain("Beside your Recent transactions");
+  });
+
+  it("explains the Cash Flow Dashboard cards and how to add them (VS-119)", () => {
+    show();
+    const text = container.textContent ?? "";
+    for (const words of [
+      "How do I put Cash Flow on the Dashboard?",
+      "Six months at a glance", "Cash forecast", "Income vs. expenses", "This year vs. last year", "Top categories", "Top merchants", "Debt payoff planner",
+      "+ Add widget and look under Cash Flow", "Pin to Dashboard", "Open full report",
+      "minimum payment", "Debt-free in", "Full detail", "Never at this payment level",
+    ]) expect(text, words).toContain(words);
+    // The two older cards' own links are gone.
+    expect(text).not.toContain("View Cash Flow");
+    expect(text).not.toContain("Open payoff planner");
+  });
+
+  it("explains the Investments Dashboard cards, their link and the pinned account's jump (VS-120)", () => {
+    show();
+    const text = container.textContent ?? "";
+    for (const words of [
+      "How do I put Investments on the Dashboard?",
+      "+ Add widget and look under Investments",
+      "Portfolio summary", "Portfolio value over time", "Holdings", "Allocation", "Target allocation", "Goal projection", "Accumulation & projection",
+      "priced today", "Live prices last tried", "Prices are entered by hand.", "Accounts without holdings aren't included.",
+      "five largest", "No targets set.", "Set your figures in the Growth calculator.", "today's dollars", "Full detail",
+      "View in Investments", "compares each kind's share now against the target", "Live prices haven't been tried yet.",
+    ]) expect(text, words).toContain(words);
+    // Allocation's own link is gone: it reads Open full report like the rest.
+    expect(text).not.toContain("View Investments");
+  });
+
+  it("explains the Budget, Recurring and Goals Dashboard cards and their Pin buttons (VS-121)", () => {
+    show();
+    const text = container.textContent ?? "";
+    for (const words of [
+      "How do I put Budget, Recurring and Goals on the Dashboard?",
+      "look under Budget, Recurring or Goals",
+      "This month's budget", "Spending against the plan", "Upcoming bills", "Bills and income totals", "Bill calendar", "Bill costs", "Savings goals",
+      "Pin to Dashboard", "List, Calendar and Audit", "Open full report", "Coming in", "needs a month", "days left",
+      "always show this month",
+    ]) expect(text, words).toContain(words);
+  });
+
+  it("explains the Accounts and Transactions Dashboard cards and their Pin buttons (VS-121)", () => {
+    show();
+    const text = container.textContent ?? "";
+    for (const words of [
+      "How do I put Accounts and Transactions on the Dashboard?",
+      "look under Accounts or Transactions",
+      "What you own and owe", "Property and valuables", "Recent transactions",
+      "at the foot of each of those sections",
+      "foot of the More menu",
+      "five most valuable", "20 rows",
+      "Budget, Recurring, Goals, Accounts, Transactions and Household cards",
+    ]) expect(text, words).toContain(words);
+  });
+
+  it("explains the Household Dashboard cards and their Pin buttons (VS-121)", () => {
+    show();
+    const text = container.textContent ?? "";
+    for (const words of [
+      "How do I put the Household report on the Dashboard?",
+      "look under Household",
+      "Spending by person, this month", "Budget by person",
+      "at the foot of its section",
+      "once the budget has loaded",
+      "scrolls sideways",
+      "always show this month",
+      "Open full report opens the Household page on this month",
+    ]) expect(text, words).toContain(words);
+  });
+
   it("no longer mentions the top bar, the header or typing a minus sign", () => {
     show();
     const text = container.textContent ?? "";
@@ -585,5 +683,23 @@ describe("HelpView month-titled headings", () => {
     expect(text).not.toContain("(month)");
     expect(text).toContain("for example Spending in March 2026 so far");
     expect(text).toContain("for example March 2026 by person");
+  });
+});
+
+describe("HelpView on a phone", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("leaves out the questions about installing on Windows", () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    act(() => root.render(<HelpView />));
+    const questions = [...container.querySelectorAll(".help-faq-entry h3")].map((h) => h.textContent);
+    expect(questions.length).toBeGreaterThan(10);
+    expect(questions.filter((q) => q!.includes("Windows"))).toEqual([]);
+    expect(container.textContent).not.toContain("native Windows notification");
+    act(() => root.unmount());
+    container.remove();
   });
 });

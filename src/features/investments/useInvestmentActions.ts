@@ -1,15 +1,24 @@
 import { type StatusKind } from "../../shared/native/appTypes";
 import { type LivePriceProviderId, type LivePriceRefreshSummary } from "../../shared/lib/types";
 import { errorMessage } from "../../shared/lib/errorMessage";
+import { publishRead } from "../../shared/native/observeRead";
 import { summarizeLivePriceRefresh } from "./livePriceStatus";
 
-export function useInvestmentActions({ invoke, refreshLivePriceSettings, setStatus, refreshHoldings, refreshAssets }: {
+export function useInvestmentActions({ invoke, refreshLivePriceSettings, setStatus, refreshHoldings, refreshAssets, rereadAccounts }: {
   invoke: <T>(command: string, args?: Record<string, unknown> | undefined) => Promise<T>;
   refreshLivePriceSettings: () => Promise<void>;
   setStatus: (text: string, kind?: StatusKind) => void;
   refreshHoldings: () => Promise<void>;
   refreshAssets: () => Promise<void>;
+  /** Reads the accounts again: an investment account's balance is the value of its holdings.
+   * Must not replace a read someone else is awaiting. */
+  rereadAccounts: () => Promise<unknown>;
 }) {
+  // A read that a newer one replaced is not a failure; the newer one brings the balances. Any other failure of this
+  // re-read is left to the read state's own banner: the write before it succeeded.
+  const refreshAccounts = () => publishRead(rereadAccounts, () => {}).catch(() => {});
+  const rereadHoldings = () => publishRead(refreshHoldings, () => {});
+
   async function handleSetLivePriceApiKey(provider: LivePriceProviderId, apiKey: string | null) {
     try {
       await invoke("set_live_price_settings", { provider, apiKey });
@@ -22,7 +31,7 @@ export function useInvestmentActions({ invoke, refreshLivePriceSettings, setStat
   async function handleRefreshLivePrices() {
     try {
       const summary = await invoke<LivePriceRefreshSummary>("refresh_live_prices");
-      await Promise.all([refreshHoldings(), refreshLivePriceSettings()]);
+      await Promise.all([refreshHoldings(), refreshAccounts(), refreshLivePriceSettings()]);
       const { text, kind } = summarizeLivePriceRefresh(summary);
       setStatus(text, kind);
     } catch (e) {
@@ -49,7 +58,7 @@ export function useInvestmentActions({ invoke, refreshLivePriceSettings, setStat
   ) {
     try {
       await invoke("create_holding", { accountId, symbol, name, shares, price, costBasis, assetClass });
-      await refreshHoldings();
+      await Promise.all([rereadHoldings(), refreshAccounts()]);
     } catch (e) {
       setStatus(errorMessage(e));
     }
@@ -58,7 +67,7 @@ export function useInvestmentActions({ invoke, refreshLivePriceSettings, setStat
   async function handleUpdateHoldingPrice(id: number, price: string) {
     try {
       await invoke("update_holding_price", { id, price });
-      await refreshHoldings();
+      await Promise.all([rereadHoldings(), refreshAccounts()]);
     } catch (e) {
       setStatus(errorMessage(e));
     }
@@ -79,7 +88,7 @@ export function useInvestmentActions({ invoke, refreshLivePriceSettings, setStat
   async function handleDeleteHolding(id: number) {
     try {
       await invoke("delete_holding", { id });
-      await refreshHoldings();
+      await Promise.all([rereadHoldings(), refreshAccounts()]);
     } catch (e) {
       setStatus(errorMessage(e));
     }

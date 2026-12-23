@@ -398,6 +398,22 @@ pub fn lock_profile(
     _reason: LockReason,
 ) -> Result<StartupState, String> {
     let _timer = crate::open_timing::begin("lock_profile");
+    let profile_id = close_profile(app, expected_profile_id, expected_generation)?;
+    Ok(announce(app, &profile_id))
+}
+
+/// Closes the open profile and goes back to the chooser, whether or not it has a password.
+pub fn log_out(app: &tauri::AppHandle, expected_profile_id: &str, expected_generation: u64) -> Result<StartupState, String> {
+    let paths = app.state::<AppPaths>();
+    let db_path = paths.db_path.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    profiles::ensure_registry(&paths.config_path, &db_path)?;
+    let profile_id = close_profile(app, expected_profile_id, expected_generation)?;
+    app.state::<AppStateHandle>().release_lock();
+    Ok(announce(app, &profile_id))
+}
+
+/// The final backup, then the database connection is dropped and the slot left locked.
+fn close_profile(app: &tauri::AppHandle, expected_profile_id: &str, expected_generation: u64) -> Result<String, String> {
     let paths = app.state::<AppPaths>();
     let runtime = app.state::<AppStateHandle>();
     let device = app.state::<DeviceSettingsStore>();
@@ -408,10 +424,17 @@ pub fn lock_profile(
     })?;
     crate::open_timing::mark("final_backup_and_swap");
     app.state::<AutoLockController>().disarm(&profile_id, expected_generation);
+    Ok(profile_id)
+}
+
+/// Tells the screen where things stand now.
+fn announce(app: &tauri::AppHandle, last_profile_id: &str) -> StartupState {
+    let paths = app.state::<AppPaths>();
+    let runtime = app.state::<AppStateHandle>();
     let status = app.state::<startup::LaunchStatus>();
-    let next = startup::startup_state_for_registry(&paths.config_path, &runtime, &status, Some(&profile_id));
+    let next = startup::startup_state_for_registry(&paths.config_path, &runtime, &status, Some(last_profile_id));
     startup::broadcast_state(app);
-    Ok(next)
+    next
 }
 
 fn current_window_lock_request(app: &tauri::AppHandle, trigger: WindowLockTrigger) -> Option<LockRequest> {
@@ -834,6 +857,23 @@ mod tests {
             Some(LockRequest::system("alpha", 23, LockReason::Suspending))
         );
         assert_eq!(controller.system_session_lock_request(SystemSessionEvent::Resumed), None);
+    }
+
+    #[test]
+    fn logging_out_ends_at_the_profile_chooser_even_before_any_second_profile() {
+        let (runtime, paths) = open_runtime_and_paths("log-out", 5);
+        let db_path = paths.db_path.lock().unwrap().clone();
+
+        crate::profiles::ensure_registry(&paths.config_path, &db_path).unwrap();
+        transition_runtime(&paths, &runtime, "default", 5, |_| Ok(())).unwrap();
+        runtime.release_lock();
+
+        let status = startup::LaunchStatus::new(paths.config_path.parent().unwrap().to_path_buf());
+        match startup::startup_state_for_registry(&paths.config_path, &runtime, &status, Some("default")) {
+            StartupState::Selector { profiles, .. } => assert_eq!(profiles.len(), 1),
+            _ => panic!("not at the chooser"),
+        }
+        assert!(runtime.lock().is_err(), "the database connection is gone");
     }
 
     #[test]

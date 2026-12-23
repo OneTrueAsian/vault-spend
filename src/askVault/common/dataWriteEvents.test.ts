@@ -27,12 +27,12 @@ const NOT_RELEVANT: string[] = [
   "list_assets", "list_auto_linked_transfers", "list_backups", "list_buckets", "list_categories", "list_categories_with_icons", "list_family_members",
   "list_holding_import_files", "list_holdings", "list_investment_accumulation", "list_profiles", "list_protection_leftovers", "list_recurring",
   "list_recurring_candidates", "list_reviewed_months", "list_rules", "list_statement_layouts", "list_transaction_account_moves", "list_transactions", "list_transactions_by_ids",
-  "list_transfer_candidates", "load_holding_import", "locate_data_file", "lock_current_profile", "mark_auto_links_reviewed", "mark_ui_state_migrated",
-  "mobile_begin_pairing", "mobile_begin_setup", "mobile_cancel_pairing", "mobile_cancel_setup", "mobile_configure", "mobile_configure_guided",
+  "list_transfer_candidates", "load_holding_import", "locate_data_file", "lock_current_profile", "log_out", "mark_auto_links_reviewed", "mark_ui_state_migrated",
+  "mobile_begin_app_pairing", "mobile_begin_pairing", "mobile_begin_setup", "mobile_cancel_pairing", "mobile_cancel_setup", "mobile_configure", "mobile_configure_guided",
   "mobile_decide_pairing", "mobile_disable", "mobile_export_certificate", "mobile_list_devices", "mobile_network_interfaces", "mobile_pairing_profiles",
   "mobile_pending_pairings", "mobile_public_certificate", "mobile_remove_grant", "mobile_reset_trust", "mobile_revoke_device", "mobile_saved_config",
   "mobile_server_status", "mobile_setup_status", "month_expense_detail", "month_review", "monthly_budget_actuals_by_member", "net_worth_history",
-  "open_profile_at_launch", "password_nudge", "path_looks_password_protected", "portfolio_history", "preview_holding_import", "preview_import", "preview_rule",
+  "open_profile_at_launch", "password_nudge", "path_looks_password_protected", "phone_forget", "phone_pair_begin", "phone_pair_check", "phone_paired", "portfolio_history", "preview_holding_import", "preview_import", "preview_rule",
   "preview_setup_import", "preview_transaction_account_move", "quit_app", "read_statement", "recategorize_uncategorized", "reconcile_candidates", "reconcile_status", "recurring_matches",
   "recurring_totals", "relocate_data_file", "remove_protection", "remove_tag", "rename_bucket", "rename_category", "rename_family_member", "rename_profile",
   "rename_statement_layout", "retry_startup", "review_statement", "save_comparison_setup", "save_rule", "select_profile", "send_test_reminder",
@@ -49,6 +49,10 @@ const NOT_RELEVANT: string[] = [
   "get_folder_imports", "set_folder_imports_enabled", "set_folder_import_folder", "save_folder_import_mapping", "delete_folder_import_mapping",
   "test_folder_import_names", "scan_folder_imports_now", "list_folder_import_activity", "inspect_folder_import_columns", "preview_folder_import",
   "dismiss_folder_import", "review_folder_import_again", "clear_folder_import_watermark", "mark_folder_activity_seen",
+  // The phone app. A sync or discard replaces the phone's copy and reloads the page, so nothing open survives it. Changes
+  // arriving on the computer are announced by an event, covered below.
+  "phone_sync", "phone_apply", "phone_discard_changes", "phone_copy_date", "phone_records_changes", "phone_allow_notifications",
+  "phone_refresh_reminders", "mobile_set_write_access",
 ];
 
 const registered = (): string[] => {
@@ -72,6 +76,15 @@ describe("M5 write notification: classification", () => {
   it.each(["set_investment_plan", "update_holding_price", "refresh_live_prices", "create_holding", "delete_holding", "commit_holding_import", "update_account_type", "set_account_details", "delete_account", "create_manual_transaction", "commit_import"])(
     "%s retires an open illustration", name => expect(RELEVANT_WRITE_COMMANDS.has(name)).toBe(true));
   it.each(["get_inflation_pct", "list_holdings", "get_ask_vault_retirement_context", "investment_accumulation", "set_profile_ui_state"])("%s does not", name => expect(RELEVANT_WRITE_COMMANDS.has(name)).toBe(false));
+});
+
+describe("M5 write notification: a phone's changes", () => {
+  it("retire an open illustration when they arrive on the computer", () => {
+    const app = readFileSync("src/app/App.tsx", "utf8");
+    const at = app.indexOf('listen("phone-changes-applied"');
+    const handler = app.slice(app.lastIndexOf("useEffect(", at), at);
+    expect(handler).toContain('notifyDataWrite("phone-changes-applied")');
+  });
 });
 
 describe("M5 write notification: the bus", () => {

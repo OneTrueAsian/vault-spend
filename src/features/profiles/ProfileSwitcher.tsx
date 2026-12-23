@@ -12,6 +12,7 @@ export function ProfileSwitcher({
   onSwitchProfile,
   onManageProfiles,
   onLock,
+  onLogOut,
 }: {
   profiles: Profile[];
   onSwitchProfile: (id: string) => void;
@@ -19,6 +20,8 @@ export function ProfileSwitcher({
   /** Omitted (no button shown) when nothing about locking makes sense yet — e.g. no profile is
    * password protected, so there is nothing for a lock action to guard. */
   onLock?: () => void;
+  /** Closes the open profile and goes back to the profile chooser. */
+  onLogOut?: () => void;
 }) {
   const { open, setOpen, rootRef, triggerRef } = usePopover();
 
@@ -80,6 +83,19 @@ export function ProfileSwitcher({
               }}
             >
               Lock profile
+            </button>
+          )}
+          {onLogOut && (
+            <button
+              type="button"
+              className="profile-switcher-manage"
+              data-profile-switcher-log-out
+              onClick={() => {
+                setOpen(false);
+                onLogOut();
+              }}
+            >
+              Log out
             </button>
           )}
         </div>

@@ -266,6 +266,7 @@ pub fn debug_set_main_window_visible(visible: bool, app: tauri::AppHandle) -> Re
         .ok_or_else(|| "The main window is unavailable.".to_string())?;
     if visible {
         window.show().map_err(|e| e.to_string())?;
+        #[cfg(desktop)]
         window.unminimize().map_err(|e| e.to_string())?;
         window.set_focus().map_err(|e| e.to_string())?;
     } else {

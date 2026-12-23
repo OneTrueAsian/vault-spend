@@ -2,10 +2,12 @@ import type { TransactionSnapshot } from "../../shared/native/transactionContrac
 import { type StatusKind } from "../../shared/native/appTypes";
 import { type Account, type DebtPayoffPlan } from "../../shared/lib/types";
 import { errorMessage } from "../../shared/lib/errorMessage";
+import { publishRead } from "../../shared/native/observeRead";
 
-export function useAccountActions({ invoke, refresh, setStatus, accounts }: {
+export function useAccountActions({ invoke, refresh, refreshHoldings, setStatus, accounts }: {
   invoke: <T>(command: string, args?: Record<string, unknown> | undefined) => Promise<T>;
   refresh: () => Promise<TransactionSnapshot>;
+  refreshHoldings: () => Promise<void>;
   setStatus: (text: string, kind?: StatusKind) => void;
   accounts: Account[];
 }) {
@@ -63,7 +65,8 @@ export function useAccountActions({ invoke, refresh, setStatus, accounts }: {
   async function handleDeleteAccount(accountId: number) {
     try {
       const removed = await invoke<number>("delete_account", { id: accountId });
-      await refresh();
+      // The account's holdings went with it.
+      await Promise.all([refresh(), publishRead(refreshHoldings, () => {})]);
       setStatus(`Deleted account and ${removed} transaction${removed === 1 ? "" : "s"}.`, "success");
     } catch (e) {
       setStatus(errorMessage(e));

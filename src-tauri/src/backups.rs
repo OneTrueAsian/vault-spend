@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 const BACKUP_PREFIX: &str = "vaultspend-";
 const BACKUP_SUFFIX: &str = ".db";
 const DEFAULT_KEEP: usize = 15;
+const KEEP_SYNC: usize = 5;
+const SYNC_MARK: &str = "_sync";
 const AUTO_BACKUP_INTERVAL_HOURS: i64 = 24;
 pub(crate) const BACKUP_NOT_SAVED: &str =
     "The backup couldn't be saved. Your data is unchanged. Make sure the drive with your data has free space, then try again.";
@@ -312,7 +314,8 @@ fn prune_to_disk(backups_dir: &Path, keep: usize) {
             return;
         }
     };
-    for filename in prune_backups(existing, keep) {
+    let (before_sync, others): (Vec<_>, Vec<_>) = existing.into_iter().partition(|name| name.contains(SYNC_MARK));
+    for filename in prune_backups(others, keep).into_iter().chain(prune_backups(before_sync, KEEP_SYNC)) {
         // Best-effort: a backup that fails to delete (e.g. briefly locked
         // by antivirus scanning) just means one extra file survives past
         // the retention target, not a functional failure worth surfacing.
@@ -510,7 +513,10 @@ pub fn create_backup_full(
 fn create_local_backup(store: &Store, source_db_path: &Path, backups_dir: &Path, now: NaiveDateTime) -> Result<String, String> {
     std::fs::create_dir_all(backups_dir)
         .map_err(|e| crate::error_detail::with_detail(BACKUP_NOT_SAVED, format_args!("couldn't create the backups folder: {e}")))?;
-    let final_path = unique_backup_path(backups_dir, now);
+    write_local_backup(store, source_db_path, backups_dir, unique_backup_path(backups_dir, now))
+}
+
+fn write_local_backup(store: &Store, source_db_path: &Path, backups_dir: &Path, final_path: PathBuf) -> Result<String, String> {
     let filename = final_path.file_name().expect("just built from a filename").to_string_lossy().to_string();
 
     // Build and verify the snapshot under a staging name no listing recognizes, and publish it only
@@ -575,6 +581,21 @@ fn create_local_backup(store: &Store, source_db_path: &Path, backups_dir: &Path,
     ))
 }
 
+/// The backup made before a phone's changes are applied. Kept apart from the others, so frequent
+/// syncing doesn't push out the daily ones. Not copied to the second folder.
+pub fn create_sync_backup(store: &Store, source_db_path: &Path, backups_dir: &Path, now: NaiveDateTime) -> Result<String, String> {
+    std::fs::create_dir_all(backups_dir)
+        .map_err(|e| crate::error_detail::with_detail(BACKUP_NOT_SAVED, format_args!("couldn't create the backups folder: {e}")))?;
+    let stamp = now.format("%Y%m%d-%H%M%S");
+    let mut path = backups_dir.join(format!("{BACKUP_PREFIX}{stamp}{SYNC_MARK}{BACKUP_SUFFIX}"));
+    let mut n = 2;
+    while name_is_taken(&path) {
+        path = backups_dir.join(format!("{BACKUP_PREFIX}{stamp}{SYNC_MARK}{n}{BACKUP_SUFFIX}"));
+        n += 1;
+    }
+    write_local_backup(store, source_db_path, backups_dir, path)
+}
+
 /// Whether the newest backup in `backups_dir` is old enough (or there is none) for a new one.
 fn backup_is_due(backups_dir: &Path, now: NaiveDateTime) -> Result<bool, String> {
     std::fs::create_dir_all(backups_dir)
@@ -582,7 +603,9 @@ fn backup_is_due(backups_dir: &Path, now: NaiveDateTime) -> Result<bool, String>
     let existing = list_backup_filenames(backups_dir)
         .map_err(|e| crate::error_detail::with_detail(BACKUP_LIST_FAILED, format_args!("couldn't read the backups folder: {e}")))?;
     crate::open_timing::mark("backup_list");
-    let due = should_create_backup(&existing, now, AUTO_BACKUP_INTERVAL_HOURS);
+    // A backup made for a sync doesn't stand in for the daily one: only a few of those are kept.
+    let regular: Vec<String> = existing.iter().filter(|name| !name.contains(SYNC_MARK)).cloned().collect();
+    let due = should_create_backup(&regular, now, AUTO_BACKUP_INTERVAL_HOURS);
     crate::open_timing::note_bool("backup_due", due);
     if let Some(newest) = existing.iter().filter_map(|f| parse_backup_timestamp(f)).max() {
         crate::open_timing::note_count("hours_since_newest_backup", (now - newest).num_hours().max(0) as u64);
@@ -1020,3 +1043,33 @@ impl Drop for MigrationRestoreSource {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod sync_backup_tests {
+    use super::*;
+
+    #[test]
+    fn backups_before_a_sync_do_not_push_out_the_others_or_replace_the_daily_one() {
+        let dir = std::env::temp_dir().join(format!("sync-backup-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (db, backups) = (dir.join("vaultspend.db"), dir.join("backups"));
+        let store = Store::open(&db).unwrap();
+        let start: NaiveDateTime = "2026-12-09T08:00:00".parse().unwrap();
+        let daily = create_backup(&store, &db, &backups, None, start).unwrap();
+        let made: Vec<String> = (0..7)
+            .map(|i| create_sync_backup(&store, &db, &backups, start + chrono::Duration::hours(20 + i / 2)).unwrap())
+            .collect();
+        let kept = list_backup_filenames(&backups).unwrap();
+        assert!(kept.contains(&daily));
+        assert_eq!(kept.len(), 1 + KEEP_SYNC);
+        assert!(made[2..].iter().all(|name| kept.contains(name)), "the newest are kept: {made:?} {kept:?}");
+        assert!(made
+            .iter()
+            .all(|name| is_our_backup_filename(name) && parse_backup_timestamp(name).is_some()));
+        assert!(
+            backup_is_due(&backups, start + chrono::Duration::hours(25)).unwrap(),
+            "the daily backup still runs"
+        );
+    }
+}

@@ -86,11 +86,13 @@ fn run_steps(
 /// The once-per-open housekeeping. Every step is idempotent for the calendar month (or day), so a
 /// second call — another unlock, a profile switched back to — reports nothing and changes nothing.
 pub fn run_open_profile_maintenance(store: &Store, today: NaiveDate) -> MaintenanceSummary {
-    run_steps(
-        || store.roll_forward_monthly_balances(today).map_err(|e| e.to_string()),
-        || store.apply_sinking_fund_contributions(today).map_err(|e| e.to_string()),
-        || store.record_portfolio_snapshot(today).map(|_| ()).map_err(|e| e.to_string()),
-    )
+    store.local_upkeep(|| {
+        run_steps(
+            || store.roll_forward_monthly_balances(today).map_err(|e| e.to_string()),
+            || store.apply_sinking_fund_contributions(today).map_err(|e| e.to_string()),
+            || store.record_portfolio_snapshot(today).map(|_| ()).map_err(|e| e.to_string()),
+        )
+    })
 }
 
 #[cfg(test)]

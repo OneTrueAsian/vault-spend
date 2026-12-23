@@ -1,21 +1,24 @@
 //! Only typed reads and narrow pairing/session operations; never a desktop IPC bridge.
 use crate::{
-    mobile::devices::{Devices, COOKIE, LIFETIME},
+    mobile::admission::Admission,
+    mobile::devices::{COOKIE, Devices, LIFETIME},
     mobile::secrets::OsSecrets,
+    mobile::sync::{self, Sender, Upload},
+    mobile::version::Versions,
 };
 use budget_core::store::{MobileSnapshotContext, MobileSnapshotRefreshGate, MobileSnapshotRefreshPermit};
 use http_body_util::BodyExt;
 use hyper::{
-    body::{Body, Bytes, Frame, Incoming, SizeHint},
     Method, Request, Response, StatusCode,
+    body::{Body, Bytes, Frame, Incoming, SizeHint},
 };
 use serde::Deserialize;
 use std::{
     path::PathBuf,
     pin::Pin,
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc,
+        atomic::{AtomicBool, Ordering},
     },
     task::{Context, Poll},
 };
@@ -60,6 +63,9 @@ pub async fn public_response(request: Request<Incoming>, host: &str, origin: &st
 #[derive(Clone)]
 pub struct MobileAccess {
     pub devices: Arc<Devices>,
+    pub admission: Arc<Admission>,
+    uploading: Arc<AtomicBool>,
+    versions: Arc<Versions>,
     gate: MobileSnapshotRefreshGate,
     #[cfg(debug_assertions)]
     pub race: Arc<std::sync::Mutex<Option<Arc<crate::mobile::race::Race>>>>,
@@ -68,6 +74,9 @@ impl MobileAccess {
     pub fn new(directory: PathBuf) -> Self {
         Self {
             devices: Arc::new(Devices::new(Arc::new(OsSecrets::new(directory.join("mobile-devices.protected"))))),
+            admission: Arc::new(Admission::new(directory.join("mobile-sync.json"))),
+            uploading: Arc::new(AtomicBool::new(false)),
+            versions: Arc::new(Versions::new()),
             gate: MobileSnapshotRefreshGate::default(),
             #[cfg(debug_assertions)]
             race: Arc::new(std::sync::Mutex::new(None)),
@@ -85,6 +94,17 @@ pub struct Delivery {
 struct SessionStamp {
     generation: u64,
     revision: u64,
+}
+impl Delivery {
+    /// A reply with no authorization re-check, for test servers.
+    #[cfg(test)]
+    pub fn plain(bytes: Bytes) -> Self {
+        Self {
+            bytes: Some(bytes),
+            check: None,
+            permit: None,
+        }
+    }
 }
 impl Body for Delivery {
     type Data = Bytes;
@@ -118,6 +138,14 @@ fn cookie(response: &mut Response<Delivery>, token: &str, age: i64) {
     if let Ok(value) = format!("{COOKIE}={token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={age}").parse() {
         response.headers_mut().insert("Set-Cookie", value);
     }
+}
+/// What a phone is told when its credential isn't accepted. A phone list the computer couldn't read
+/// just now isn't the phone being unknown: told that, a person pairs again and loses unsent changes.
+fn turned_away(code: &str) -> Response<Delivery> {
+    if code == "mobile_registry_unavailable" {
+        return error(StatusCode::SERVICE_UNAVAILABLE, code);
+    }
+    error(StatusCode::UNAUTHORIZED, "mobile_access_denied")
 }
 fn token(request: &Request<Incoming>) -> Option<String> {
     if request.headers().get_all("cookie").iter().count() != 1 {
@@ -168,7 +196,11 @@ pub async fn respond(
     if !route.starts_with("/api/") {
         return public_response(request, host, origin).await;
     }
-    if !matches!(route.as_str(), "/api/pair/redeem" | "/api/pair/complete" | "/api/status" | "/api/logout") && !route.starts_with("/api/snapshot/") {
+    if !matches!(route.as_str(), "/api/pair/redeem" | "/api/pair/complete" | "/api/status" | "/api/logout")
+        && !route.starts_with("/api/snapshot/")
+        && !route.starts_with("/api/copy/")
+        && !route.starts_with("/api/sync/")
+    {
         return error(StatusCode::NOT_FOUND, "not_found");
     }
     if request.headers().get_all("host").iter().count() != 1
@@ -189,7 +221,8 @@ pub async fn respond(
     let access = app.state::<MobileAccess>().inner().clone();
     let now = chrono::Utc::now().timestamp();
     if request.method() == Method::POST {
-        if !matches!(route.as_str(), "/api/pair/redeem" | "/api/pair/complete" | "/api/logout") {
+        let upload = route.strip_prefix("/api/sync/").map(str::to_owned);
+        if upload.is_none() && !matches!(route.as_str(), "/api/pair/redeem" | "/api/pair/complete" | "/api/logout") {
             return error(StatusCode::METHOD_NOT_ALLOWED, "read_only");
         }
         if request.headers().get("origin").and_then(|v| v.to_str().ok()) != Some(origin)
@@ -200,7 +233,7 @@ pub async fn respond(
             return error(StatusCode::BAD_REQUEST, "request_rejected");
         }
         let credential = token(&request);
-        if route == "/api/logout"
+        if (route == "/api/logout" || upload.is_some())
             && credential.as_ref().is_none_or(|token| {
                 request.headers().get_all("x-vault-csrf").iter().count() != 1
                     || request
@@ -212,10 +245,15 @@ pub async fn respond(
         {
             return error(StatusCode::FORBIDDEN, "request_rejected");
         }
-        let bytes = match http_body_util::Limited::new(request.into_body(), 4096).collect().await {
-            Ok(value) => value.to_bytes(),
-            Err(_) => return error(StatusCode::PAYLOAD_TOO_LARGE, "request_rejected"),
+        let limit = if upload.is_some() { sync::MAX_UPLOAD } else { 4096 };
+        let collect = http_body_util::Limited::new(request.into_body(), limit).collect();
+        let bytes = match tokio::time::timeout(std::time::Duration::from_secs(20), collect).await {
+            Ok(Ok(value)) => value.to_bytes(),
+            _ => return error(StatusCode::PAYLOAD_TOO_LARGE, "request_rejected"),
         };
+        if let Some(opaque) = upload {
+            return receive(app, access, credential.unwrap_or_default(), opaque, installation, &bytes, now).await;
+        }
         if route == "/api/pair/redeem" {
             let Ok(input) = serde_json::from_slice::<Redeem>(&bytes) else {
                 return error(StatusCode::BAD_REQUEST, "request_rejected");
@@ -277,9 +315,16 @@ pub async fn respond(
     let Some(credential) = token(&request) else {
         return error(StatusCode::UNAUTHORIZED, "mobile_access_denied");
     };
+    // The copy the phone has now, which stays usable until a new one arrives.
+    let held = request
+        .headers()
+        .get("x-vault-copy")
+        .and_then(|v| v.to_str().ok())
+        .filter(|v| v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit()))
+        .map(str::to_owned);
     let device = match access.devices.renew(&credential, &installation, now) {
         Ok(device) => device,
-        Err(_) => return error(StatusCode::UNAUTHORIZED, "mobile_access_denied"),
+        Err(code) => return turned_away(&code),
     };
     if route == "/api/status" {
         let profiles = match available_profiles(&app) {
@@ -294,8 +339,15 @@ pub async fn respond(
                 Ok(grant) => grant,
                 Err(_) => continue,
             };
-            approved
-                .push(serde_json::json!({"id":grant.opaque,"epoch":grant.epoch,"name":p.name,"icon":p.icon_key,"refreshable":p.is_active && open}));
+            let refreshable = p.is_active && open;
+            let may_write = access.devices.authorize_write(&credential, &grant.opaque, now).is_ok();
+            let version = refreshable
+                .then(|| data_version(&app, &access))
+                .flatten()
+                .map(|data| crate::mobile::version::for_phone(&data, may_write));
+            approved.push(
+                serde_json::json!({"id":grant.opaque,"epoch":grant.epoch,"name":p.name,"icon":p.icon_key,"refreshable":refreshable,"version":version}),
+            );
         }
         let granted = device.grants.clone();
         let devices = access.devices.clone();
@@ -312,12 +364,17 @@ pub async fn respond(
         cookie(&mut response, &credential, device.expires - now);
         return response;
     }
-    let Some(opaque) = route.strip_prefix("/api/snapshot/") else {
+    let full = route.starts_with("/api/copy/");
+    let Some(opaque) = route.strip_prefix("/api/snapshot/").or_else(|| route.strip_prefix("/api/copy/")) else {
         return error(StatusCode::NOT_FOUND, "not_found");
     };
-    let (internal, _) = match access.devices.authorize(&credential, opaque, now) {
-        Ok(result) => result,
-        Err(_) => return error(StatusCode::FORBIDDEN, "mobile_access_denied"),
+    let allowed = if full {
+        access.devices.authorize_copy(&credential, opaque, now)
+    } else {
+        access.devices.authorize(&credential, opaque, now).map(|(internal, _)| internal)
+    };
+    let Ok(internal) = allowed else {
+        return error(StatusCode::FORBIDDEN, "mobile_access_denied");
     };
     let permit = match access.gate.try_start(opaque) {
         Ok(permit) => permit,
@@ -349,6 +406,7 @@ pub async fn respond(
             &queued_installation,
             stamp,
             &cancelled,
+            full.then_some(held.as_deref()),
         );
         let _ = send.send((result, permit));
     }));
@@ -360,7 +418,12 @@ pub async fn respond(
     let opaque = opaque.to_string();
     let access = access.clone();
     let cookie_token = credential.clone();
-    let mut response = crate::mobile::server::reply(StatusCode::OK, b"", "application/json; charset=utf-8").map(|_| Delivery {
+    let kind = if full {
+        "application/octet-stream"
+    } else {
+        "application/json; charset=utf-8"
+    };
+    let mut response = crate::mobile::server::reply(StatusCode::OK, b"", kind).map(|_| Delivery {
         bytes: Some(Bytes::from(bytes)),
         permit: Some(permit),
         check: Some(Box::new(move || {
@@ -373,6 +436,97 @@ pub async fn respond(
     });
     cookie(&mut response, &cookie_token, device.expires - now);
     response
+}
+/// The marker for the open profile's data.
+fn data_version(app: &tauri::AppHandle, access: &MobileAccess) -> Option<String> {
+    let runtime = app.state::<crate::runtime::AppRuntime>();
+    let session = runtime.lock().ok()?;
+    let generation = app.state::<crate::config::AppPaths>().current_generation();
+    access.versions.mark(&session.store, generation, runtime.current_revision())
+}
+/// A phone's changes. Applied on the command thread while the profile is held, so nothing else
+/// writes and the profile can't be swapped between the backup and the last change.
+async fn receive(
+    app: tauri::AppHandle,
+    access: MobileAccess,
+    credential: String,
+    opaque: String,
+    installation: String,
+    bytes: &[u8],
+    now: i64,
+) -> Response<Delivery> {
+    if let Err(code) = access.devices.renew(&credential, &installation, now) {
+        return turned_away(&code);
+    }
+    if access.devices.authorize_write(&credential, &opaque, now).is_err() {
+        return error(StatusCode::FORBIDDEN, "sync_not_allowed");
+    }
+    let Ok(upload) = serde_json::from_slice::<Upload>(bytes) else {
+        return error(StatusCode::BAD_REQUEST, "sync_invalid");
+    };
+    if access.uploading.swap(true, Ordering::SeqCst) {
+        return error(StatusCode::TOO_MANY_REQUESTS, "mobile_refresh_limited");
+    }
+    let stamp = SessionStamp {
+        generation: app.state::<crate::config::AppPaths>().current_generation(),
+        revision: app.state::<crate::runtime::AppRuntime>().current_revision(),
+    };
+    let (send, receive) = tokio::sync::oneshot::channel();
+    let queued_app = app.clone();
+    struct Finished(Arc<AtomicBool>);
+    impl Drop for Finished {
+        fn drop(&mut self) {
+            self.0.store(false, Ordering::SeqCst);
+        }
+    }
+    let finished = Finished(access.uploading.clone());
+    app.state::<crate::command_thread::CommandQueue>().run(Box::new(move || {
+        let result = apply_upload(&queued_app, &credential, &opaque, stamp, &upload);
+        drop(finished);
+        let _ = send.send(result);
+    }));
+    // A phone that gives up here is answered from the saved receipts when it asks again.
+    match tokio::time::timeout(std::time::Duration::from_secs(60), receive).await {
+        Ok(Ok(Ok(reply))) => json(StatusCode::OK, serde_json::json!(reply)),
+        Ok(Ok(Err(code))) => error(StatusCode::CONFLICT, &code),
+        _ => error(StatusCode::SERVICE_UNAVAILABLE, "mobile_refresh_unavailable"),
+    }
+}
+fn apply_upload(app: &tauri::AppHandle, token: &str, opaque: &str, stamp: SessionStamp, upload: &Upload) -> Result<sync::Reply, String> {
+    let access = app.state::<MobileAccess>();
+    valid_session(app, &access, token, opaque, stamp)?;
+    let runtime = app.state::<crate::runtime::AppRuntime>();
+    let mut session = runtime.lock().map_err(|_| "mobile_profile_unavailable")?;
+    if app.state::<crate::config::AppPaths>().current_generation() != stamp.generation || runtime.current_revision() != stamp.revision {
+        return Err("mobile_profile_changed".into());
+    }
+    // Asked again now: the phone may have been revoked while this waited.
+    let (internal, device_id) = access.devices.authorize_write(token, opaque, chrono::Utc::now().timestamp())?;
+    let profile = available_profiles(app)?
+        .into_iter()
+        .find(|p| p.id == internal && p.is_active)
+        .ok_or("mobile_profile_unavailable")?;
+    let sender = Sender {
+        profile_id: &internal,
+        db_path: &profile.db_path,
+        device_id: &device_id,
+    };
+    let before = access.versions.count(&session.store);
+    let reply = sync::apply(&session.store, &access.admission, &sender, &upload.entries, &upload.choices, || {
+        let backups = crate::backups::backups_dir_for(&profile.db_path, session.store.is_encrypted());
+        crate::backups::create_sync_backup(&session.store, &profile.db_path, &backups, chrono::Local::now().naive_local()).map(|_| ())
+    })
+    .map_err(|refusal| refusal.code().to_string())?;
+    // The phone may have taught or removed rules.
+    let rules = session.store.load_rules().map_err(|_| "mobile_profile_unavailable")?;
+    session.rules = rules;
+    // A batch that was only held again changed nothing to show or to send to a phone.
+    if reply.changed_nothing() {
+        access.versions.ignore_since(&session.store, before);
+    } else {
+        let _ = app.emit("phone-changes-applied", ());
+    }
+    Ok(reply)
 }
 fn valid_session(app: &tauri::AppHandle, access: &MobileAccess, token: &str, opaque: &str, stamp: SessionStamp) -> Result<(), String> {
     let runtime = app.state::<crate::runtime::AppRuntime>();
@@ -391,6 +545,7 @@ fn valid_session(app: &tauri::AppHandle, access: &MobileAccess, token: &str, opa
     }
     Ok(())
 }
+#[allow(clippy::too_many_arguments)]
 fn project(
     app: &tauri::AppHandle,
     token: &str,
@@ -399,6 +554,8 @@ fn project(
     installation: &str,
     stamp: SessionStamp,
     cancelled: &AtomicBool,
+    // Present for a full copy, holding the copy the phone says it has.
+    full: Option<Option<&str>>,
 ) -> Result<Vec<u8>, String> {
     let access = app.state::<MobileAccess>();
     if cancelled.load(Ordering::SeqCst) {
@@ -418,6 +575,25 @@ fn project(
         .ok_or("mobile_profile_unavailable")?;
     #[cfg(debug_assertions)]
     crate::mobile::race::pause(app, "building")?;
+    if let Some(held) = full {
+        let before = access.versions.count(&session.store);
+        let identity = match access.devices.authorize_write(token, opaque, chrono::Utc::now().timestamp()) {
+            Ok((_, device_id)) => {
+                let sender = Sender {
+                    profile_id: internal,
+                    db_path: &profile.db_path,
+                    device_id: &device_id,
+                };
+                Some(sync::issue(&session.store, &access.admission, &sender, held).map_err(|_| "mobile_copy_unavailable")?)
+            }
+            _ => None,
+        };
+        let bytes = crate::mobile::copy::build(&session.store, &profile.name, &profile.db_path, identity).map_err(|_| "mobile_copy_unavailable")?;
+        access.versions.ignore_since(&session.store, before);
+        drop(session);
+        valid_session(app, &access, token, opaque, stamp)?;
+        return Ok(bytes);
+    }
     let (_, grant) = access.devices.next(token, opaque, installation, chrono::Utc::now().timestamp())?;
     let mut alias = [0u8; 32];
     for (i, pair) in grant.alias.as_bytes().as_chunks::<2>().0.iter().enumerate() {
@@ -461,6 +637,11 @@ mod tests {
         };
         allowed.store(false, Ordering::SeqCst);
         assert!(delivery.collect().await.is_err());
+    }
+    #[test]
+    fn a_phone_list_that_cannot_be_read_does_not_tell_the_phone_it_is_unknown() {
+        assert_eq!(turned_away("mobile_registry_unavailable").status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(turned_away("mobile_access_denied").status(), StatusCode::UNAUTHORIZED);
     }
     #[tokio::test]
     async fn a_frame_already_handed_to_http_cannot_be_recalled() {

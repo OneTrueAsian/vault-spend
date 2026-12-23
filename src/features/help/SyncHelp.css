@@ -1,0 +1,13 @@
+.sync-help-shot {
+  display: block;
+  max-width: min(100%, 520px);
+  height: auto;
+  margin: 8px 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+/* A phone screen is tall; keep it from filling a wide window. */
+.sync-help-shot[src*="phone-"] {
+  max-width: min(100%, 320px);
+}

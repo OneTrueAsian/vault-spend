@@ -1,10 +1,14 @@
 import { RowMenu } from "../../shared/ui/RowMenu";
+import { SignToggle } from "../../shared/ui/SignToggle";
 import "./AccountsCards.css";
 import { useState } from "react";
 import type { Account, AccountContributionDelta, Asset, FamilyMember, NetWorthPoint } from "../../shared/lib/types";
 import { PropertyAssetsSection } from "../investments/PropertyAssets";
 import { StatDetailPanel } from "../../shared/ui/StatDetailPanel";
-import { SegmentBar, type Segment } from "../../shared/ui/SegmentBar";
+import { SegmentBar } from "../../shared/ui/SegmentBar";
+import { PinToDashboardButton } from "../../shared/ui/PinToDashboardButton";
+import type { WidgetId } from "../../shared/lib/dashboardLayout";
+import { ownAndOwe } from "./ownOwe";
 import { formatAmount } from "../../shared/lib/format";
 import { accountTypeLabel, groupOf, isOverdrawn, netWorthContribution } from "../../shared/lib/accountGroups";
 import { AccountEditDialog } from "./AccountEditDialog";
@@ -13,6 +17,7 @@ import { HelpLink } from "../../shared/ui/HelpLink";
 import type { Tab } from "../../shared/native/appTypes";
 import { hiddenAccountCount } from "../../shared/lib/hiddenAccounts";
 import { STALE_ACCOUNT_DAYS } from "../dashboard/needsAttention";
+import { isPhone } from "../../shared/lib/isPhone";
 
 /** Lets a user override the type-guessed icon (`icons/accountIcons.tsx`)
  * with an explicit choice — floats below the type badge that opens it
@@ -51,9 +56,10 @@ function AccountIconPicker({
  * "balance". */
 type EditingBalance = { id: number; value: string; mode: "balance" | "limit" };
 
-/** The account types Account details can reconcile against a statement (AccountDetailView). */
+/** The account types Account details can reconcile against a statement (AccountDetailView). That is done
+ * on the computer, so a phone offers none. */
 function canReconcile(accountType: string): boolean {
-  return accountType === "checking" || accountType === "savings";
+  return !isPhone() && (accountType === "checking" || accountType === "savings");
 }
 
 /** Every stat on this page that can be clicked open to show what makes it
@@ -191,6 +197,7 @@ function AccountCard({
               autoFocus
               className="amount-edit-input"
               value={editing.value}
+              inputMode="decimal"
               onChange={(e) => setEditing({ id: a.id, value: e.target.value, mode: "balance" })}
               onBlur={() => commitEdit(a.id, editing.value)}
               onKeyDown={(e) => {
@@ -198,6 +205,7 @@ function AccountCard({
                 if (e.key === "Escape") setEditing(null);
               }}
             />
+            <SignToggle value={editing.value} onChange={(value) => setEditing({ id: a.id, value, mode: "balance" })} />
             <span className="field-hint">
               {isLiability
                 ? "Sets what's owed to exactly this amount — new transactions still change it from here."
@@ -227,6 +235,7 @@ function AccountCard({
               autoFocus
               className="amount-edit-input"
               value={editing.value}
+              inputMode="decimal"
               onChange={(e) => setEditing({ id: a.id, value: e.target.value, mode: "limit" })}
               onBlur={() => commitEdit(a.id, editing.value)}
               onKeyDown={(e) => {
@@ -290,7 +299,12 @@ export function AccountsView({
   idleDays = {},
   idleOnly = false,
   onShowAllAccounts,
+  layoutWidgets,
+  onPinWidget,
 }: {
+  /** The Dashboard's cards, so a pinned section says so. */
+  layoutWidgets: WidgetId[];
+  onPinWidget: (id: WidgetId) => void;
   /** Days since the last transaction, by account id, for accounts that have gone quiet. Each gets a chip. */
   idleDays?: Record<number, number>;
   /** Arrived from the To do item: list only the idle accounts, with a way back to all of them. */
@@ -348,21 +362,7 @@ export function AccountsView({
 
   const assetAccounts = accounts.filter((a) => groupOf(a.account_type) !== "credit" && groupOf(a.account_type) !== "loan");
   const liabilityAccounts = accounts.filter((a) => groupOf(a.account_type) === "credit" || groupOf(a.account_type) === "loan");
-  const assetsTotal = assetAccounts.reduce((s, a) => s + netWorthContribution(a), 0) + manualAssetsTotal;
-  const liabilities = liabilityAccounts.reduce((s, a) => s + netWorthContribution(a), 0);
-  const netWorth = assetsTotal + liabilities;
-
-  // "What you own and owe": the same figures the three tiles use, split by kind. Hidden accounts count here
-  // exactly as they do in the tiles. An overpaid card makes the owed figure negative: it keeps its real
-  // figure in the total, the key and the table, and the bar gives it no width.
-  const contributionOf = (groups: string[]) =>
-    accounts.filter((a) => groups.includes(groupOf(a.account_type))).reduce((s, a) => s + netWorthContribution(a), 0);
-  const ownKinds = [
-    { label: "Investments and other", amount: contributionOf(["investment", "other"]), color: "var(--cat-1)" },
-    { label: "Cash and savings", amount: contributionOf(["cash"]), color: "var(--cat-2)" },
-    { label: "Property and valuables", amount: manualAssetsTotal, color: "var(--cat-3)" },
-  ].filter((k) => k.amount !== 0);
-  const oweKind: Segment = { label: "Cards and loans", amount: -liabilities, color: "var(--cat-5)" };
+  const { assetsTotal, liabilities, netWorth, ownKinds, oweKind } = ownAndOwe(accounts, manualAssetsTotal);
 
   const manualAssetsRow = manualAssetsTotal !== 0 ? [{ name: "Property and valuables", amount: manualAssetsTotal }] : [];
   // Red only for a balance below zero (s4), not for what's owed on a card or loan.
@@ -535,6 +535,12 @@ export function AccountsView({
             </p>
           </>
         )}
+        <div className="no-print" data-pin-row="own_and_owe" style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", marginTop: 8 }}>
+          <span>
+            <span className="account-col" style={{ marginRight: 10 }}>What you own and owe</span>
+            <PinToDashboardButton widgetId="own_and_owe" layoutWidgets={layoutWidgets} onPin={onPinWidget} />
+          </span>
+        </div>
       </section>
 
       {idleOnly && (
@@ -593,6 +599,14 @@ export function AccountsView({
         onUpdateValue={onUpdateAssetValue}
         onSetMember={onSetAssetMember}
         onDelete={onDeleteAsset}
+        pin={
+          <div className="no-print" data-pin-row="property_valuables" style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", marginTop: 8 }}>
+            <span>
+              <span className="account-col" style={{ marginRight: 10 }}>Property and valuables</span>
+              <PinToDashboardButton widgetId="property_valuables" layoutWidgets={layoutWidgets} onPin={onPinWidget} />
+            </span>
+          </div>
+        }
       />}
       </div>)}
       </div>

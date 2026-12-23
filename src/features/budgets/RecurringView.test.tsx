@@ -9,7 +9,8 @@ import { createRoot, type Root } from "react-dom/client";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => null) }));
 
-import { RecurringView, projectOccurrencesInMonth } from "./RecurringView";
+import { RecurringView } from "./RecurringView";
+import { projectOccurrencesInMonth } from "./recurringFigures";
 import type { Recurring } from "../../shared/lib/types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -55,6 +56,8 @@ function render(over: Partial<ComponentProps<typeof RecurringView>> = {}) {
     accounts: [],
     familyMembers: [],
     categoryIconMap: {},
+    layoutWidgets: [],
+    onPinWidget: vi.fn(),
     onCreate: vi.fn(),
     onUpdate: vi.fn(),
     onDelete: vi.fn(),
@@ -69,6 +72,54 @@ function render(over: Partial<ComponentProps<typeof RecurringView>> = {}) {
 }
 
 const text = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
+
+describe("RecurringView starting view (VS-121)", () => {
+  const activeToggle = () => text(container.querySelector('[aria-label="List or calendar view"] .view-toggle-active'));
+
+  it.each([
+    [undefined, "List"],
+    ["list", "List"],
+    ["calendar", "Calendar"],
+    ["audit", "Audit"],
+  ] as const)("opens on %s as %s", (initialView, label) => {
+    render({ initialView, recurring: [item({})] });
+    expect(activeToggle()).toBe(label);
+  });
+});
+
+describe("RecurringView Pin to Dashboard buttons (VS-121)", () => {
+  const pins = [
+    ["recurring_totals", "Bills and income totals", "list"],
+    ["upcoming_bills", "Upcoming bills", "list"],
+    ["bill_audit", "Bill costs", "audit"],
+    ["bill_calendar", "Bill calendar", "calendar"],
+  ] as const;
+  const pin = (id: string) => container.querySelector<HTMLElement>(`[data-pin-row="${id}"]`);
+
+  it.each(pins)("pins %s from a button captioned %s", (id, caption, initialView) => {
+    const props = render({ initialView, recurring: [item({})] });
+    expect(pin(id)!.textContent).toBe(`${caption}Pin to Dashboard`);
+    expect(pin(id)!.classList.contains("no-print")).toBe(true);
+    act(() => pin(id)!.querySelector("button")!.click());
+    expect(props.onPinWidget).toHaveBeenCalledWith(id);
+  });
+
+  it.each(pins)("shows Pinned for %s once it is on the Dashboard", (id, caption, initialView) => {
+    render({ initialView, layoutWidgets: [id] });
+    expect(pin(id)!.textContent).toBe(`${caption}Pinned ✓`);
+  });
+
+  it("offers the List and Audit pins only on their own view", () => {
+    render({ initialView: "calendar" });
+    expect([pin("recurring_totals") !== null, pin("upcoming_bills"), pin("bill_audit")]).toEqual([true, null, null]);
+    for (const initialView of ["list", "audit"] as const) {
+      act(() => root.unmount());
+      root = createRoot(container);
+      render({ initialView });
+      expect(pin("bill_calendar")).toBeNull();
+    }
+  });
+});
 
 describe("RecurringView totals", () => {
   it("shows two neutral tiles, a month in large text and the year in small text", () => {
