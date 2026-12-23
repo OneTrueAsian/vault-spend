@@ -1105,3 +1105,29 @@ fn qa_recurring_calendar_paid_history_uses_the_same_original_anchor() {
     let dates: Vec<_> = forecast.events.iter().map(|e| e.date.to_string()).collect();
     assert_eq!(dates, vec!["2026-10-31", "2026-11-30"]);
 }
+
+/// A $310 payment leaving checking on the 22nd, linked to the matching money arriving in an account of `into`.
+fn linked_payment_bill_state(into: AccountType) -> String {
+    let store = Store::open_in_memory().unwrap();
+    let checking = store.get_or_create_account("Everyday Checking", AccountType::Checking).unwrap();
+    let other = store.get_or_create_account("Other", into).unwrap();
+    let id = store
+        .create_recurring("Nelnet", None, dec("-310.00"), "monthly", day("2026-09-22"), Some(checking))
+        .unwrap();
+    store.save_transactions(checking, &[tx("2026-09-22", "Nelnet Student Loan", "-310.00")]).unwrap();
+    store.save_transactions(other, &[tx("2026-09-22", "Payment received", "310.00")]).unwrap();
+    let out_id = id_of(&store, "Nelnet Student Loan", "2026-09-22");
+    let in_id = id_of(&store, "Payment received", "2026-09-22");
+    assert!(store.link_transfer(out_id, in_id).unwrap());
+    match_for(&store, "2026-09-23", id).state
+}
+
+#[test]
+fn a_loan_payment_still_pays_its_bill_once_linked_as_a_transfer() {
+    assert_eq!(linked_payment_bill_state(AccountType::Loan), "paid");
+}
+
+#[test]
+fn a_move_into_savings_still_does_not_pay_a_bill() {
+    assert_ne!(linked_payment_bill_state(AccountType::Savings), "paid");
+}

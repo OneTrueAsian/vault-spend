@@ -270,7 +270,8 @@ impl Store {
     /// weekly and biweekly items, so two due dates never share a charge).
     /// Each charge is used for at most one due date. The last 6 due dates
     /// are considered. Transfers, debt-payment bookkeeping rows and deleted
-    /// transactions never match.
+    /// transactions never match, except that the money leaving for a linked
+    /// loan account still pays its bill.
     ///
     /// The latest due date decides the state — see `RecurringMatch::state`.
     /// A price change needs the recent charges to have been steady: the
@@ -283,9 +284,11 @@ impl Store {
         let mut stmt = self.conn.prepare(&format!(
             "SELECT t.date, t.amount, t.description FROM transactions t
              WHERE t.deleted_at IS NULL AND t.date >= ?1 AND t.date <= ?2
-                   AND (t.category IS NULL OR t.category <> 'Transfer')
                    AND t.id NOT IN (SELECT generated_transaction_id FROM debt_payments)
-                   AND t.id NOT IN ({LIVE_TRANSFER_LEG_IDS_SQL})"
+                   AND (((t.category IS NULL OR t.category <> 'Transfer') AND t.id NOT IN ({LIVE_TRANSFER_LEG_IDS_SQL}))
+                        OR t.id IN (SELECT l.out_transaction_id FROM transfer_links l
+                                    JOIN transactions i ON i.id = l.in_transaction_id AND i.deleted_at IS NULL
+                                    JOIN accounts a ON a.id = i.account_id AND a.account_type = 'loan'))"
         ))?;
 
         let mut result = Vec::new();

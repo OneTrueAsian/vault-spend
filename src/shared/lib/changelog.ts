@@ -51,6 +51,7 @@ export const CHANGELOG: Record<string, ChangelogEntry> = {
       "The first icon in the account and category icon rows no longer stays highlighted.",
       "On a Mac, the password prompt no longer keeps coming back while phone access is on.",
       "Charts now draw a negative month below zero. Before, Compared with last year showed it as a bar going up, the same as money left over.",
+      "A bill paid into a loan account now still shows as paid after the two sides are linked as a transfer.",
     ],
   },
   "1.3.6": {
