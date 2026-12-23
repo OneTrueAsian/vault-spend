@@ -69,7 +69,7 @@
     "playwright": "1.63.0",
     "typescript": "~5.8.3",
     "typescript-eslint": "^8.71.0",
-    "vite": "^7.3.7",
+    "vite": "^7.3.8",
     "vitest": "^4.1.12",
     "webdriverio": "^9.32.0",
     "yauzl": "^3.4.0"
@@ -79,6 +79,7 @@
   },
   "overrides": {
     "picomatch": "$picomatch",
+    "css-what": "^8.1.0",
     "@wdio/utils": {
       "@puppeteer/browsers": "3.2.4"
     },
