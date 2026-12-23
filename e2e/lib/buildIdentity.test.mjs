@@ -87,14 +87,16 @@ describe("the exclusion only removes files the application really does not compi
     const everything = walk(path.join(repo, "src")).map(rel), sources = everything.filter(f => /\.(ts|tsx)$/.test(f));
     const testOnly = everything.filter(isTestOnlyFile), production = sources.filter(f => !isTestOnlyFile(f));
     expect(testOnly.length).toBeGreaterThan(50);
+    // from "./x", bare import "./x", import("./x") and require("./x"), with or without an extension or a ?query.
+    // Each needs "/name" in the text, so that is checked first: running every pattern over every file ran past the time limit.
+    const imports = testOnly.map(target => {
+      const base = path.posix.basename(target).replace(/\.(ts|tsx|json)$/, "");
+      return { target, needle: `/${base}`, pattern: new RegExp(`(?:from|import|require)\\s*\\(?\\s*["'][^"']*/${base}(?:\\.(?:tsx?|json))?(?:\\?[^"']*)?["']`) };
+    });
     const offenders = [];
     for (const file of production) {
       const text = fs.readFileSync(path.join(repo, file), "utf8");
-      for (const target of testOnly) {
-        const base = path.posix.basename(target).replace(/\.(ts|tsx|json)$/, "");
-        // from "./x", bare import "./x", import("./x") and require("./x"), with or without an extension or a ?query
-        if (new RegExp(`(?:from|import|require)\\s*\\(?\\s*["'][^"']*/${base}(?:\\.(?:tsx?|json))?(?:\\?[^"']*)?["']`).test(text)) offenders.push(`${file} imports ${target}`);
-      }
+      for (const { target, needle, pattern } of imports) if (text.includes(needle) && pattern.test(text)) offenders.push(`${file} imports ${target}`);
     }
     expect(offenders).toEqual([]);
   });
