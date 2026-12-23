@@ -1,4 +1,4 @@
-// No advisory is currently waived. An exception needs an exact advisory/package/version/target match,
+// No Rust advisory is currently waived (npm exceptions are below). A Rust exception needs an exact advisory/package/version/target match,
 // an owner, a rationale and an expiry date, and can never permit a dependency that is in the tree.
 // RUSTSEC-2026-0235 (rkyv 0.7.46, optional via rust_decimal) was waived until rust_decimal 1.43 removed it.
 export const exceptions = [];
@@ -25,4 +25,32 @@ export function npmFindings(report) {
     throw new Error("npm audit did not return a complete scan.");
   }
   return report.metadata.vulnerabilities.total;
+}
+
+// Developer-only npm findings (build and test tools, never shipped). cheerio 1.2.0, under webdriverio,
+// has no release that works with the fixed css-what, domutils and parse5. Remove once it does.
+const cheerioStack = {
+  owner: 'OneTrueAsian', expires: '2027-01-21',
+  reason: 'Test tooling only. webdriverio loads cheerio only in getHTML, which no spec calls; the fixed versions break cheerio.',
+};
+export const npmExceptions = [
+  ...['GHSA-4x64-245j-54h4', 'GHSA-2xp8-p559-r942', 'GHSA-9j36-46c5-8qff']
+    .map(advisory => ({ advisory, package: 'css-what', version: '6.2.2', ...cheerioStack })),
+  ...['GHSA-42h4-gpjh-8xhf', 'GHSA-qx47-vpjg-465w', 'GHSA-f3vc-4w2g-4762', 'GHSA-5pwf-qwq7-cwxj', 'GHSA-pvqx-4ghw-x6gp', 'GHSA-67qx-9g9r-35qr']
+    .map(advisory => ({ advisory, package: 'domutils', version: '3.2.2', ...cheerioStack })),
+  { advisory: 'GHSA-wp8c-jm64-5g84', package: 'parse5', version: '7.3.0', ...cheerioStack },
+];
+
+// Names of the reported packages that still fail the gate. The production scan has no exceptions.
+export function npmBlocked(report, lock, today = new Date().toISOString().slice(0, 10), allowed = npmExceptions) {
+  const entries = Object.entries(report.vulnerabilities ?? {});
+  if (npmFindings(report) !== entries.length) throw new Error("npm audit findings do not match its total.");
+  return entries.filter(([, entry]) => {
+    const installed = (entry.nodes ?? []).map(node => lock.packages[node]);
+    if (!installed.length || !installed.every(pkg => pkg?.dev === true)) return true;
+    return !entry.via?.length || !entry.via.every(cause => typeof cause === 'string'
+      ? Object.hasOwn(report.vulnerabilities, cause)
+      : allowed.some(item => item.package === cause.name && cause.url?.endsWith('/' + item.advisory)
+        && item.expires >= today && installed.every(pkg => pkg.version === item.version)));
+  }).map(([name]) => name);
 }
