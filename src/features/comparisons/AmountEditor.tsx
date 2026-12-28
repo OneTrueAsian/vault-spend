@@ -4,6 +4,7 @@ import { InfoTip } from "../../shared/ui/InfoTip";
 import { DateField } from "../../shared/ui/DateField";
 import { FIELD_TIPS } from "./fieldTips";
 import { parseMoneyText } from "./setupDraft";
+import { useReportValidity } from "./useReportValidity";
 import type { ManualAmount } from "./types";
 
 /** A figure the person types and vouches for: the amount, the date it was measured, and a short note
@@ -16,6 +17,7 @@ export function AmountEditor({
   hint,
   tip,
   onDateValidityChange,
+  onTextValidityChange,
 }: {
   label: string;
   value: ManualAmount | null;
@@ -25,9 +27,12 @@ export function AmountEditor({
   tip?: string;
   /** Told when the date box holds text that is not a usable date (the amount keeps the last good date until it is fixed). */
   onDateValidityChange?: (valid: boolean) => void;
+  /** Told when the amount box holds text that is not a usable amount (the amount keeps the last good value until it is fixed). */
+  onTextValidityChange?: (valid: boolean) => void;
 }) {
   const [text, setText] = useState(value?.value ?? "");
   const [error, setError] = useState<string | null>(null);
+  useReportValidity(error === null, onTextValidityChange);
   const errorId = useId();
   const inputId = useId();
   const tipId = useId();

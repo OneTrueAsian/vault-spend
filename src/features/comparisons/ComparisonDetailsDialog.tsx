@@ -1,4 +1,5 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { useState } from "react";
 import { ModalShell } from "../../shared/ui/Modal";
 import type { CardView, ExcludeReason } from "./types";
 import {
@@ -47,6 +48,7 @@ export function ComparisonDetailsDialog({
   onClose: () => void;
 }) {
   const { result, metric } = view;
+  const [sourceError, setSourceError] = useState(false);
   const title = metricTitle(result.metric);
   const ref = result.reference;
   const notice = cardNotice(result);
@@ -257,10 +259,19 @@ export function ComparisonDetailsDialog({
             {ref.reference.annotation && <p className="cmp-detail-note">{ref.reference.annotation}</p>}
             <p className="cmp-detail-note">
               Source: {sourceLabel(ref.reference.sourceId)} ({ref.reference.sourceLocator}).{" "}
-              <button type="button" className="cmp-link" onClick={() => void openUrl(ref.reference.sourceUrl)}>
+              <button type="button" className="cmp-link" onClick={() => {
+                  setSourceError(false);
+                  openUrl(ref.reference.sourceUrl).catch(() => setSourceError(true));
+                }}
+              >
                 Open the source
               </button>
             </p>
+            {sourceError && (
+              <p className="cmp-field-error" role="alert">
+                Couldn&apos;t open the source link. Check that this computer has a web browser set up, then try again.
+              </p>
+            )}
           </section>
         )}
 

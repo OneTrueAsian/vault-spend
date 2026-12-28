@@ -4,6 +4,7 @@ import { MenuSelect } from "../../shared/ui/MenuSelect";
 import { FIELD_TIPS } from "./fieldTips";
 import type { AgeInput } from "./types";
 import { parseAgeEntry, type AgeEntry } from "./setupDraft";
+import { useReportValidity } from "./useReportValidity";
 
 function initialEntry(value: AgeInput | null): AgeEntry {
   if (value?.kind === "band") return { kind: "band", min: String(value.min), max: value.max === null ? "" : String(value.max) };
@@ -12,18 +13,22 @@ function initialEntry(value: AgeInput | null): AgeEntry {
 
 /** Age as either a whole number or a band ("25–34", "65 and over"); both are equally supported.
  * Edits stay in the field until they are valid; `onChange` only ever receives a valid age (or null
- * when the field is cleared), so a half-typed number is never saved. */
+ * when the field is cleared), so a half-typed number is never saved. `onValidityChange` is told whether
+ * the boxes hold a usable age, so a Save that depends on this field can wait while they do not. */
 export function AgeField({
   label,
   value,
   onChange,
+  onValidityChange,
 }: {
   label: string;
   value: AgeInput | null;
   onChange: (age: AgeInput | null) => void;
+  onValidityChange?: (valid: boolean) => void;
 }) {
   const [entry, setEntry] = useState<AgeEntry>(() => initialEntry(value));
   const [error, setError] = useState<string | null>(null);
+  useReportValidity(error === null, onValidityChange);
   const errorId = useId();
   const tipId = useId();
   // Each age input points at the explanation (and at the error, when there is one).

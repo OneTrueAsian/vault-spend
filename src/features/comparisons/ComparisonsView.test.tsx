@@ -216,6 +216,15 @@ describe("ComparisonsView", () => {
     expect(document.querySelector("[data-cmp-setup]")).not.toBeNull();
   });
 
+  it("shows a failed load as readable words, not as an object", async () => {
+    api.getComparisons.mockRejectedValue({ message: "The data file is busy. Try again in a moment." });
+    api.getComparisonSetup.mockResolvedValue(setupResponse(null));
+    await mount();
+
+    expect(q("[data-cmp-error]")?.textContent).toContain("The data file is busy. Try again in a moment.");
+    expect(q("[data-cmp-error]")?.textContent).not.toContain("[object Object]");
+  });
+
   it("reports a failed load with a retry that does not show stale cards as new", async () => {
     api.getComparisons.mockRejectedValue("The active profile changed before this finished.");
     api.getComparisonSetup.mockResolvedValue(setupResponse(null));

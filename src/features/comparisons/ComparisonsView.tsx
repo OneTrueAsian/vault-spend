@@ -5,6 +5,7 @@ import { ComparisonDetailsDialog } from "./ComparisonDetailsDialog";
 import { ComparisonDetailsPanel } from "./ComparisonDetailsPanel";
 import { ComparisonSetupDialog } from "./ComparisonSetupDialog";
 import { getComparisonSetup, getComparisons, saveComparisonSetup, useGeneration } from "./api";
+import { errorMessage } from "../../shared/lib/errorMessage";
 import { setCohortChoice, setUniversePreference } from "./setupDraft";
 import type { ComparisonSetup, ComparisonsResponse, MetricId, Universe } from "./types";
 import "./Comparisons.css";
@@ -63,7 +64,7 @@ export function ComparisonsView({
         setLoaded({ response, setup: setup.setup, revision: setup.revision });
       })
       .catch((reason) => {
-        if (id === requestId.current) setError(String(reason));
+        if (id === requestId.current) setError(errorMessage(reason));
       });
     // The ledger props are refetch triggers: App replaces them after every relevant change.
   }, [generation, active, reload, accounts, transactions, assets, familyMembers, refresh]);
@@ -76,7 +77,7 @@ export function ComparisonsView({
       if (response.status === "conflict") setNotice("Your comparison settings changed somewhere else, so this page was refreshed. Try again.");
       if (response.status === "invalid") setNotice(response.problems.map((p) => p.message).join(" "));
     } catch (reason) {
-      setNotice(String(reason));
+      setNotice(errorMessage(reason));
     }
     refresh();
   }

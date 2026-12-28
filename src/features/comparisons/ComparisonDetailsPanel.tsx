@@ -5,6 +5,7 @@ import { formatDisplayDate, toLocalIsoDate } from "../../shared/lib/format";
 import type { Account, Asset, FamilyMember } from "../../shared/lib/types";
 import { AgeField } from "./AgeField";
 import { AmountEditor } from "./AmountEditor";
+import { useReportValidity } from "./useReportValidity";
 import { useFieldValidity } from "../../shared/ui/calendar/useFieldValidity";
 import { FIELD_TIPS } from "./fieldTips";
 import { getComparisonSetup, saveComparisonSetup, useGeneration } from "./api";
@@ -114,6 +115,11 @@ export function ComparisonDetailsPanel({
   const [reloadCount, setReloadCount] = useState(0);
   // A date box holding unfinished text keeps the last good date in the draft, so saving waits until it is fixed.
   const dates = useFieldValidity();
+  // Likewise a number box holding unfinished text keeps the last good number, so saving waits for that too.
+  const entries = useFieldValidity();
+  // Bumped whenever the draft is replaced wholesale (discard, reload) so the editors, which keep their own
+  // text, start again from what the draft now holds.
+  const [epoch, setEpoch] = useState(0);
   const today = toLocalIsoDate();
 
   useEffect(() => {
@@ -126,6 +132,7 @@ export function ComparisonDetailsPanel({
         setDraft(r.setup ? syncPeople(r.setup, familyMembers) : null);
         setRevision(r.revision);
         setRepairs(r.repairs);
+        setEpoch((n) => n + 1);
         setLoadError(null);
         setLoaded(true);
       })
@@ -148,7 +155,7 @@ export function ComparisonDetailsPanel({
   const members = familyMembers;
 
   useEffect(() => {
-    if (knownRevision !== undefined && loaded && knownRevision !== revision && !dirty) setReloadCount((n) => n + 1);
+    if (knownRevision !== undefined && loaded && knownRevision !== revision && !dirty && entries.valid && dates.valid) setReloadCount((n) => n + 1);
     // Only a new revision on the page should trigger this, not the panel's own state changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [knownRevision]);
@@ -291,9 +298,11 @@ export function ComparisonDetailsPanel({
               </span>
             )}
             <AgeField
+              key={epoch}
               label={`Age of ${personLabel(p.person, members)}`}
               value={p.age?.age ?? null}
               onChange={(age) => edit((s) => setAge(s, p.person, age, today))}
+              onValidityChange={entries.track(`age-${personKey(p.person)}`)}
             />
             {p.age && <span className="modal-message-secondary">Age confirmed {formatDisplayDate(p.age.confirmedOn)}.</span>}
           </div>
@@ -322,23 +331,25 @@ export function ComparisonDetailsPanel({
         </div>
         {draft.income.householdMethod === "total" ? (
           <AmountEditor
-            key="household-total"
+            key={`household-total-${epoch}`}
             label="Household income per year"
             value={draft.income.householdTotal}
             onChange={(a) => edit((s) => setHouseholdTotal(s, a))}
             onDateValidityChange={dates.track("household-total")}
+            onTextValidityChange={entries.track("household-total")}
             hint="What you enter for each person is kept if you switch methods."
             tip={FIELD_TIPS.income}
           />
         ) : (
           inHousehold.map((p) => (
             <AmountEditor
-              key={personKey(p.person)}
+              key={`${personKey(p.person)}-${epoch}`}
               label={`${personLabel(p.person, members)}: income per year`}
               tip={FIELD_TIPS.income}
               value={draft.income.perPerson.find((e) => personKey(e.person) === personKey(p.person))?.grossAnnual ?? null}
               onChange={(a) => edit((s) => setPersonIncome(s, p.person, a))}
               onDateValidityChange={dates.track(`income-${personKey(p.person)}`)}
+              onTextValidityChange={entries.track(`income-${personKey(p.person)}`)}
             />
           ))
         )}
@@ -378,10 +389,12 @@ export function ComparisonDetailsPanel({
           ))}
         </fieldset>
         <AmountEditor
+          key={`annual-spending-${epoch}`}
           label="Annual spending"
           value={draft.spending.manualAnnual}
           onChange={(a) => edit((s) => setManualAnnualSpending(s, a))}
           onDateValidityChange={dates.track("annual-spending")}
+          onTextValidityChange={entries.track("annual-spending")}
           hint="Use this when there are fewer than 12 completed months of history. Short history is never scaled up automatically."
           tip={FIELD_TIPS.annualSpending}
         />
@@ -485,11 +498,12 @@ export function ComparisonDetailsPanel({
                   const current = draft.allocations.find((a) => sameSource(a.source, source) && personKey(a.person) === personKey(p.person));
                   return (
                     <ShareInput
-                      key={personKey(p.person)}
+                      key={`${personKey(p.person)}-${epoch}`}
                       label={`${name}: share of ${personLabel(p.person, members)} (%)`}
                       person={personLabel(p.person, members)}
                       basisPoints={current?.basisPoints ?? 0}
                       onChange={(bp) => edit((s) => setAllocation(s, source, p.person, bp))}
+                      onValidityChange={entries.track(`share-${name}-${personKey(p.person)}`)}
                     />
                   );
                 })}
@@ -528,11 +542,12 @@ export function ComparisonDetailsPanel({
         {(["savings", "investments", "debt", "spending"] as const)
           .map((m) => (
             <AmountEditor
-              key={m}
+              key={`${m}-${epoch}`}
               label={`${metricTitle(m)}: your own total`}
               value={draft.manualOverrides.find((o) => o.metric === m)?.amount ?? null}
               onChange={(a) => edit((s) => setManualOverride(s, m, a))}
               onDateValidityChange={dates.track(`override-${m}`)}
+              onTextValidityChange={entries.track(`override-${m}`)}
               hint={MANUAL_HINT[m]}
               tip={FIELD_TIPS.manualTotal[m]}
             />
@@ -556,13 +571,18 @@ export function ComparisonDetailsPanel({
           {message}
         </p>
       )}
+      {!entries.valid && (
+        <p className="modal-message-secondary" role="alert" data-cmp-entry-problem>
+          One of the numbers above isn't complete yet, so these can't be saved. Finish or correct it first.
+        </p>
+      )}
       {!dates.valid && (
         <p className="modal-message-secondary" role="alert" data-cmp-date-problem>
           A date measured isn't a complete date yet, so these can't be saved. Finish or correct it first.
         </p>
       )}
       <div className="cmp-settings-actions">
-        <button type="button" onClick={save} disabled={!dirty || saving || !dates.valid} data-cmp-settings-save>
+        <button type="button" onClick={save} disabled={!dirty || saving || !dates.valid || !entries.valid} data-cmp-settings-save>
           Save
         </button>
         <button
@@ -573,6 +593,7 @@ export function ComparisonDetailsPanel({
           onClick={() => {
             setProblems([]);
             setMessage(null);
+            setEpoch((n) => n + 1);
             if (base) setDraft(syncPeople(base, familyMembers));
             else setDraft(null);
           }}
@@ -585,9 +606,22 @@ export function ComparisonDetailsPanel({
 }
 
 /** One person's percentage share. Blank or 0 removes the share; an invalid entry waits until fixed. */
-function ShareInput({ label, person, basisPoints, onChange }: { label: string; person: string; basisPoints: number; onChange: (bp: number) => void }) {
+function ShareInput({
+  label,
+  person,
+  basisPoints,
+  onChange,
+  onValidityChange,
+}: {
+  label: string;
+  person: string;
+  basisPoints: number;
+  onChange: (bp: number) => void;
+  onValidityChange?: (valid: boolean) => void;
+}) {
   const [text, setText] = useState(basisPoints > 0 ? basisPointsToPercent(basisPoints) : "");
   const [error, setError] = useState<string | null>(null);
+  useReportValidity(error === null, onValidityChange);
   return (
     <div className="cmp-settings-row cmp-share-row">
       <span className="cmp-row-label">{person}</span>

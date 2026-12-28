@@ -373,6 +373,81 @@ describe("ComparisonDetailsPanel", () => {
     expect(save().disabled).toBe(true);
   });
 
+  // CMPUI01: an invalid entry keeps the last good value in the draft, so Save has to wait until it is fixed.
+  it("blocks Save while an age that was valid is edited into something invalid", async () => {
+    api.getComparisonSetup.mockResolvedValue(response(stored()));
+    await mount();
+    type(input("Age of Me: age"), "43");
+    expect(save().disabled).toBe(false);
+    type(input("Age of Me: age"), "4x");
+    expect(save().disabled).toBe(true);
+    expect(q("[data-cmp-entry-problem]")).not.toBeNull();
+    type(input("Age of Me: age"), "44");
+    expect(save().disabled).toBe(false);
+    expect(q("[data-cmp-entry-problem]")).toBeNull();
+  });
+
+  it("blocks Save while a typed amount that was valid is edited into something invalid", async () => {
+    api.getComparisonSetup.mockResolvedValue(response(stored()));
+    await mount();
+    type(input("Household income per year"), "50000");
+    expect(save().disabled).toBe(false);
+    type(input("Household income per year"), "5o000");
+    expect(save().disabled).toBe(true);
+    type(input("Household income per year"), "");
+    expect(q("[data-cmp-entry-problem]")).toBeNull(); // cleared: nothing left to finish
+  });
+
+  it("blocks Save while a share that was valid is edited into something invalid", async () => {
+    api.getComparisonSetup.mockResolvedValue(response(stored()));
+    await mount();
+    type(input("Checking: share of Me (%)"), "60");
+    expect(save().disabled).toBe(false);
+    type(input("Checking: share of Me (%)"), "6x");
+    expect(save().disabled).toBe(true);
+  });
+
+  // CMPUI02: the editors keep their own text, so a discard or reload has to reset what is shown too.
+  it("shows the saved age again after Discard", async () => {
+    api.getComparisonSetup.mockResolvedValue(response(stored()));
+    await mount();
+    type(input("Age of Me: age"), "50");
+    act(() => (q("[data-cmp-settings-discard]") as HTMLButtonElement).click());
+    expect(input("Age of Me: age").value).toBe("42");
+  });
+
+  it("shows the saved amount and share again after Discard", async () => {
+    api.getComparisonSetup.mockResolvedValue(response(stored()));
+    await mount();
+    type(input("Household income per year"), "90000");
+    type(input("Checking: share of Me (%)"), "60");
+    act(() => (q("[data-cmp-settings-discard]") as HTMLButtonElement).click());
+    expect(input("Household income per year").value).toBe("");
+    expect(input("Checking: share of Me (%)").value).toBe("");
+  });
+
+  it("lets Save work again after Discard throws away an invalid entry", async () => {
+    api.getComparisonSetup.mockResolvedValue(response(stored()));
+    await mount();
+    type(input("Age of Me: age"), "43");
+    type(input("Age of Me: age"), "4x");
+    expect(save().disabled).toBe(true);
+    act(() => (q("[data-cmp-settings-discard]") as HTMLButtonElement).click());
+    expect(input("Age of Me: age").value).toBe("42");
+    type(input("Age of Me: age"), "44");
+    expect(save().disabled).toBe(false);
+  });
+
+  it("shows a newer saved age when the page reloads the settings", async () => {
+    api.getComparisonSetup.mockResolvedValueOnce(response(stored(), 2));
+    await mount();
+    const newer = setAge(stored(), { kind: "owner" }, { kind: "exact", age: 45 }, "2026-09-02");
+    api.getComparisonSetup.mockResolvedValueOnce(response(newer, 3));
+    act(() => root.render(<ComparisonDetailsPanel accounts={accounts} assets={assets} familyMembers={members} knownRevision={3} />));
+    await flush();
+    expect(input("Age of Me: age").value).toBe("45");
+  });
+
   it("lists saved details that point at deleted people or accounts", async () => {
     api.getComparisonSetup.mockResolvedValue({ ...response(stored()), repairs: [{ kind: "missing_person", field: "allocations[0].person", person: { kind: "member", id: 99 } }] });
     await mount();

@@ -20,6 +20,7 @@ describe("ComparisonDetailsDialog", () => {
 
   beforeEach(() => {
     opener.openUrl.mockReset();
+    opener.openUrl.mockResolvedValue(undefined); // the real opener returns a promise
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
@@ -54,6 +55,15 @@ describe("ComparisonDetailsDialog", () => {
     show(comparableIncome());
     act(() => (document.querySelector(".cmp-link") as HTMLButtonElement).click());
     expect(opener.openUrl).toHaveBeenCalledWith("https://example.gov/hinc02.xlsx");
+  });
+
+  it("says so when the source link cannot be opened", async () => {
+    opener.openUrl.mockRejectedValue(new Error("no handler"));
+    show(comparableIncome());
+    await act(async () => {
+      (document.querySelector(".cmp-link") as HTMLButtonElement).click();
+    });
+    expect(text()).toContain("Couldn't open the source link");
   });
 
   it("explains that the difference is a distance from a median, not a ranking", () => {
