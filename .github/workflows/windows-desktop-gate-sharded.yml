@@ -374,7 +374,7 @@ jobs:
           Write-Host 'Edge automatic updates disabled for this job'
       - name: Install desktop test drivers
         run: |
-          cargo install tauri-driver --locked
+          cargo install tauri-driver --version 2.2.0 --locked
           if ($LASTEXITCODE -ne 0) { throw 'tauri-driver installation failed' }
           $root = "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application"
           $runtime = Get-ChildItem $root -Directory | Where-Object { $_.Name -match '^\d+\.\d+\.\d+\.\d+$' } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1

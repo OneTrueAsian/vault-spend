@@ -37,6 +37,8 @@ For routine changes, preview the affected checks with `npm run verify:targeted -
 - **Isolated data.** Every spec launches the app with its own throwaway `VAULTSPEND_DB_DIR`; set it yourself when you launch a build for manual testing so it never touches your real profiles.
 - **Platforms.** The end-to-end suite uses Windows WebDriver (`tauri-driver` with Edge WebDriver) and runs on Windows only. macOS builds are compiled and unit-tested in CI (`.github/workflows/build-macos-check.yml`), and their behavior is checked by hand on a real Mac; there is no automated macOS UI test.
 
+- **CI pins.** Third-party GitHub Actions are pinned to a commit SHA with the release tag in a comment, and tools installed in CI use an exact version (`cargo-audit`, `tauri-driver`). The Windows jobs that sign and run the desktop specs use `windows-2022`. The `ubuntu-latest` and `macos-latest` images float on purpose: they only run checks and packaging, and a job that breaks on a new image fails visibly and is fixed. To change a pin, do it in its own commit and run the hosted gate before releasing.
+
 ## Keeping `target/` small
 
 `target\debug\incremental` only speeds up rebuilding this project's own crates and collects stale copies

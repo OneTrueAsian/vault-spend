@@ -11,7 +11,7 @@ compiled `.exe`, IPC included.
 
 ## One-time machine setup (already done on this machine)
 
-- `cargo install tauri-driver` — installed to `~/.cargo/bin/tauri-driver.exe`.
+- `cargo install tauri-driver --version 2.2.0 --locked` — installed to `~/.cargo/bin/tauri-driver.exe`.
 - Microsoft Edge WebDriver matching the installed WebView2 Runtime version
   (check installed version via the `EdgeWebView\Application` folder under
   `C:\Program Files (x86)\Microsoft\`). Download from
