@@ -1,7 +1,20 @@
-// No Rust advisory is currently waived. An exception needs an exact advisory/package/version/target match,
+// An exception needs an exact advisory/package/version/target match,
 // an owner, a rationale and an expiry date, and can never permit a dependency that is in the tree.
 // RUSTSEC-2026-0235 (rkyv 0.7.46, optional via rust_decimal) was waived until rust_decimal 1.43 removed it.
-export const exceptions = [];
+// RUSTSEC-2026-0724 (zbus 5.19.0) is waived on the owner's approval of 2026-12-28. zbus is a Linux-only
+// transitive dependency of the Tauri stack; it is not in the Windows or macOS dependency tree, and the fix
+// (zbus >= 6.9.0) needs a Tauri upgrade. The gate still rejects it if it ever appears in a release target's tree.
+export const exceptions = [
+  {
+    advisory: 'RUSTSEC-2026-0724',
+    package: 'zbus',
+    version: '5.19.0',
+    targets: ['x86_64-pc-windows-msvc', 'aarch64-apple-darwin', 'x86_64-apple-darwin'],
+    owner: 'OneTrueAsian',
+    reason: 'Linux-only transitive dependency; not in any shipped target. Fixed release needs a Tauri upgrade.',
+    expires: '2027-01-27',
+  },
+];
 
 // npm advisories waived for development tools only, approved by the owner on 2026-12-22. The fixed
 // domutils 4 breaks cheerio 1.2.0 (used by webdriverio), and no cheerio release supports it yet.
