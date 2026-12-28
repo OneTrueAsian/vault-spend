@@ -25,6 +25,17 @@ fn unsupported() -> std::io::Error {
     std::io::Error::new(std::io::ErrorKind::InvalidData, UNSUPPORTED_WORKBOOK)
 }
 
+/// What a file over the size limit gets, the same limit and words as a watched-folder export.
+const OVER_SIZE_LIMIT: &str = "This file is over 10 MB, so it isn't read. Export a shorter date range from your bank.";
+
+/// Refuses a file over `MAX_FILE_BYTES` before any of it is read, so a huge file never fills memory.
+fn refuse_oversize(path: &Path) -> std::io::Result<()> {
+    if std::fs::metadata(path)?.len() > crate::folder_import::MAX_FILE_BYTES {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, OVER_SIZE_LIMIT));
+    }
+    Ok(())
+}
+
 /// A workbook read whole, reading at most one byte past the size limit (the reader refuses it).
 fn read_workbook(path: &Path) -> std::io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
@@ -37,6 +48,7 @@ fn read_workbook(path: &Path) -> std::io::Result<Vec<u8>> {
 /// `map` only applies to CSV and workbook files; OFX/QFX/QIF have fixed fields and ignore it.
 pub fn load_transactions(path: impl AsRef<Path>, invert_amounts: bool, map: Option<&ColumnMap>) -> std::io::Result<LoadResult> {
     let path = path.as_ref();
+    refuse_oversize(path)?;
     let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     match extension.as_str() {
         "ofx" | "qfx" => ofx_loader::load_ofx(path, invert_amounts),
@@ -61,6 +73,7 @@ pub fn load_transactions_from_bytes(file_name: &str, bytes: &[u8], invert_amount
 /// file types with fixed fields.
 pub fn inspect_columns(path: impl AsRef<Path>) -> std::io::Result<Option<CsvInspection>> {
     let path = path.as_ref();
+    refuse_oversize(path)?;
     match extension_of(&path.to_string_lossy()).as_str() {
         "ofx" | "qfx" | "qif" => Ok(None),
         "xlsx" => xlsx_loader::inspect_xlsx_bytes(&read_workbook(path)?).map(Some),
@@ -147,5 +160,31 @@ mod tests {
         assert!(load_transactions_from_bytes("Bank_2026-08-05.ofx", b"", false, None).is_err());
         assert!(inspect_columns(write_temp("fixed.qif", "D08/05/2026\n")).unwrap().is_none());
         assert!(has_columns("a.XLSX") && has_columns("a.csv") && !has_columns("a.QFX"));
+    }
+
+    /// IMPORT03: a file picked by hand gets the same size limit as a watched-folder export, so a huge
+    /// file is refused in plain words before it is read into memory.
+    #[test]
+    fn a_file_over_the_size_limit_is_refused_before_it_is_read() {
+        let big = "a".repeat(crate::folder_import::MAX_FILE_BYTES as usize + 1);
+        for name in ["too_big.csv", "too_big.ofx", "too_big.qif"] {
+            let path = write_temp(name, &big);
+            let err = load_transactions(&path, false, None).unwrap_err();
+            assert_eq!(err.kind(), std::io::ErrorKind::InvalidData, "{name}");
+            assert!(err.to_string().contains("over 10 MB"), "{name}: {err}");
+        }
+    }
+
+    #[test]
+    fn a_file_at_the_size_limit_is_still_read() {
+        let header = "Date,Description,Amount\n";
+        let row = "2026-08-05,Store,-10.00\n";
+        let content = format!(
+            "{header}{}",
+            row.repeat((crate::folder_import::MAX_FILE_BYTES as usize - header.len()) / row.len())
+        );
+        assert!(content.len() as u64 <= crate::folder_import::MAX_FILE_BYTES);
+        let path = write_temp("at_limit.csv", &content);
+        assert!(load_transactions(&path, false, None).is_ok());
     }
 }

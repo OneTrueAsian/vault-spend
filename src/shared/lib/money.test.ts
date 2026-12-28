@@ -18,4 +18,17 @@ describe("sumMoney", () => {
     expect(sumMoney([])).toBe(0);
     expect(sumMoney(["", "abc", "4.50"])).toBe(4.5);
   });
+
+  // MONEY01: a decimal string is read exactly and a half cent rounds away from zero, the same for + and -.
+  it("rounds half cents away from zero, exactly as written", () => {
+    expect(sumMoney(["0.285"])).toBe(0.29);
+    expect(sumMoney(["2.675"])).toBe(2.68);
+    expect(sumMoney(["-0.285"])).toBe(-0.29);
+    expect(sumMoney([0.005])).toBe(0.01);
+    expect(sumMoney([-0.005])).toBe(-0.01);
+  });
+
+  it("keeps a large total exact to the cent", () => {
+    expect(sumMoney(["12345678901.23", "0.01"])).toBe(12345678901.24);
+  });
 });

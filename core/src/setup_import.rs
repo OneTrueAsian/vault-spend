@@ -174,8 +174,14 @@ fn parse_section(section: &str, body: &str, first_data_row_number: usize, result
         Err(_) => return, // an empty section (header-only or nothing at all) is fine
     };
 
+    // `first_data_row_number` is the file line of the body's second line (its first data line); a record's
+    // own line keeps the numbers true after a quoted cell that runs over several lines.
+    let file_row = |line: Option<u64>, fallback: usize| line.map_or(fallback, |l| first_data_row_number + (l as usize).saturating_sub(2));
     for (idx, record) in reader.records().enumerate() {
-        let row_number = first_data_row_number + idx;
+        let row_number = match &record {
+            Ok(r) => file_row(r.position().map(|p| p.line()), first_data_row_number + idx),
+            Err(e) => file_row(e.position().map(|p| p.line()), first_data_row_number + idx),
+        };
         let record = match record {
             Ok(r) => r,
             Err(e) => {
@@ -622,5 +628,22 @@ mod tests {
 
         assert!(result.errors.is_empty(), "unexpected errors: {:?}", result.errors);
         assert_eq!(result.holdings[0].symbol, "VTI");
+    }
+
+    /// IMPORT04: a row's number is its line in the file, even after a quoted cell that runs over several lines.
+    #[test]
+    fn error_row_numbers_count_file_lines_after_a_multiline_cell() {
+        let result = load_from_str(
+            "Accounts\n\
+             Name,Type,Starting Balance,Institution,Mask\n\
+             \"Line one\nLine two\",checking,1000.00,Ally,1234\n\
+             Bad Row,notatype,5.00,,\n",
+        );
+        assert_eq!(result.accounts.len(), 1);
+        assert_eq!(result.errors.len(), 1);
+        assert_eq!(
+            result.errors[0].row_number, 5,
+            "title line 1, header line 2, the two-line row on 3-4, the bad row on 5"
+        );
     }
 }
