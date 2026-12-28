@@ -1711,3 +1711,44 @@ fn spending_drilldown_reconciles_split_lines_to_the_category_chart() {
             .is_empty()
     );
 }
+
+/// STORE03: the category registry, budget table and rules match names
+/// case-insensitively, so a case-only rename used to take the "merge into
+/// an existing category" path and then delete the very rows it had just
+/// matched — the budget line, the registry row and its icon.
+#[test]
+fn case_only_rename_keeps_budget_line_registry_row_and_icon() {
+    let store = Store::open_in_memory().unwrap();
+    store.create_category("Dining Out", Some("utilities")).unwrap();
+    store.set_budget("Dining Out", "0000-01", "150.00".parse().unwrap(), "flexible").unwrap();
+    store.upsert_rule("coffee", "Dining Out").unwrap();
+
+    store.rename_category("Dining Out", "dining out").unwrap();
+
+    let budgets = store.list_budgets("0000-01").unwrap();
+    assert_eq!(budgets.len(), 1);
+    assert_eq!(budgets[0].category, "dining out");
+    assert_eq!(budgets[0].monthly_amount, "150.00".parse().unwrap());
+    let categories = store.list_categories_with_icons().unwrap();
+    let renamed = categories.iter().find(|c| c.name.eq_ignore_ascii_case("dining out")).unwrap();
+    assert_eq!(renamed.name, "dining out");
+    assert_eq!(renamed.icon_key, Some("utilities".to_string()));
+    assert_eq!(
+        store.load_rules().unwrap().categorize("Local Coffee Shop"),
+        Some("dining out".to_string())
+    );
+}
+
+#[test]
+fn renaming_a_category_to_its_exact_name_changes_nothing() {
+    let store = Store::open_in_memory().unwrap();
+    store.create_category("Dining Out", Some("utilities")).unwrap();
+    store.set_budget("Dining Out", "0000-01", "150.00".parse().unwrap(), "flexible").unwrap();
+
+    store.rename_category("Dining Out", "Dining Out").unwrap();
+
+    assert_eq!(store.list_budgets("0000-01").unwrap().len(), 1);
+    let categories = store.list_categories_with_icons().unwrap();
+    let kept = categories.iter().find(|c| c.name == "Dining Out").unwrap();
+    assert_eq!(kept.icon_key, Some("utilities".to_string()));
+}

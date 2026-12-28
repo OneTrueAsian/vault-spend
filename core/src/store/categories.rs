@@ -323,6 +323,16 @@ impl Store {
             .execute("UPDATE rules SET category = ?1 WHERE category = ?2", params![new, old])?;
         self.conn
             .execute("UPDATE import_category_mappings SET category = ?1 WHERE category = ?2", params![new, old])?;
+        // Category names compare case-insensitively (NOCASE), so a rename that
+        // only changes the letter case — or repeats the exact name — targets
+        // the same registry and budget rows. Re-label them in place; the merge
+        // path below would delete the rows it just matched.
+        if old.eq_ignore_ascii_case(new) {
+            self.conn
+                .execute("UPDATE budgets SET category = ?1 WHERE category = ?2", params![new, old])?;
+            self.conn.execute("UPDATE categories SET name = ?1 WHERE name = ?2", params![new, old])?;
+            return Ok(affected);
+        }
         self.conn.execute(
             "UPDATE budgets SET category = ?1
              WHERE category = ?2 AND NOT EXISTS (

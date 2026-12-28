@@ -53,11 +53,25 @@ const MAX_ABANDONED: usize = 3;
 /// rather than left running. A single page that never returns can't be stopped, so its thread is left
 /// to finish on its own (see `ABANDONED`). A panic inside the PDF library reads as an unreadable file.
 pub fn read_pdf_lines_within(bytes: Vec<u8>, limit: std::time::Duration) -> Result<Vec<StatementLine>, PdfTextError> {
+    read_within(&ABANDONED, bytes, limit, extract_lines)
+}
+
+/// `read_pdf_lines_within` with the abandoned-reader count and the reader passed in, so tests can
+/// exercise the bookkeeping without touching the shared count.
+fn read_within<F>(
+    abandoned: &'static std::sync::atomic::AtomicUsize,
+    bytes: Vec<u8>,
+    limit: std::time::Duration,
+    extract: F,
+) -> Result<Vec<StatementLine>, PdfTextError>
+where
+    F: FnOnce(Vec<u8>, std::time::Instant) -> Result<Vec<StatementLine>, PdfTextError> + Send + 'static,
+{
     use std::sync::atomic::Ordering;
     if bytes.len() > MAX_STATEMENT_BYTES {
         return Err(PdfTextError::TooLarge);
     }
-    if ABANDONED.load(Ordering::SeqCst) >= MAX_ABANDONED {
+    if abandoned.load(Ordering::SeqCst) >= MAX_ABANDONED {
         return Err(PdfTextError::TooSlow);
     }
     let deadline = std::time::Instant::now() + limit;
@@ -68,9 +82,11 @@ pub fn read_pdf_lines_within(bytes: Vec<u8>, limit: std::time::Duration) -> Resu
     std::thread::Builder::new()
         .name("statement-pdf".into())
         .spawn(move || {
-            let result = extract_lines(bytes, deadline);
+            // A panic must still reach the bookkeeping below, or an abandoned worker
+            // that panics would hold its slot in the stuck-reader count forever.
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| extract(bytes, deadline))).unwrap_or(Err(PdfTextError::Unreadable));
             if worker_state.swap(2, Ordering::SeqCst) == 1 {
-                ABANDONED.fetch_sub(1, Ordering::SeqCst);
+                abandoned.fetch_sub(1, Ordering::SeqCst);
             }
             let _ = sender.send(result);
         })
@@ -78,10 +94,10 @@ pub fn read_pdf_lines_within(bytes: Vec<u8>, limit: std::time::Duration) -> Resu
     match receiver.recv_timeout(limit) {
         Ok(result) => result,
         Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-            ABANDONED.fetch_add(1, Ordering::SeqCst);
+            abandoned.fetch_add(1, Ordering::SeqCst);
             if state.compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst).is_err() {
                 // The worker finished in the meantime; nothing is stuck.
-                ABANDONED.fetch_sub(1, Ordering::SeqCst);
+                abandoned.fetch_sub(1, Ordering::SeqCst);
             }
             Err(PdfTextError::TooSlow)
         }
@@ -268,6 +284,38 @@ mod tests {
             Err(PdfTextError::TooSlow)
         );
         assert!(PdfTextError::TooSlow.to_string().contains("took too long"));
+    }
+
+    /// STATEMENT01: a worker that panics after its wait timed out used to skip the
+    /// bookkeeping, leaving the abandoned count raised for good.
+    #[test]
+    fn a_worker_that_panics_after_its_time_is_up_still_releases_its_slot() {
+        static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let started = std::time::Duration::from_millis(30);
+        let result = read_within(&COUNT, Vec::new(), started, |_, _| {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            panic!("synthetic reader failure");
+        });
+        assert_eq!(result, Err(PdfTextError::TooSlow));
+        let give_up = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while COUNT.load(std::sync::atomic::Ordering::SeqCst) != 0 && std::time::Instant::now() < give_up {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(
+            COUNT.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "the stuck-reader count must return to zero"
+        );
+    }
+
+    #[test]
+    fn a_worker_that_panics_in_time_reads_as_an_unreadable_file() {
+        static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let result = read_within(&COUNT, Vec::new(), std::time::Duration::from_secs(5), |_, _| {
+            panic!("synthetic reader failure")
+        });
+        assert_eq!(result, Err(PdfTextError::Unreadable));
+        assert_eq!(COUNT.load(std::sync::atomic::Ordering::SeqCst), 0);
     }
 
     #[test]

@@ -218,7 +218,7 @@ pub fn validate_setup(setup: &ComparisonSetup, ctx: &SetupContext) -> Vec<SetupP
 
     // Allocations.
     let mut seen = BTreeSet::new();
-    let mut totals: BTreeMap<&SourceRef, u32> = BTreeMap::new();
+    let mut totals: BTreeMap<&SourceRef, u64> = BTreeMap::new();
     for (i, a) in setup.allocations.iter().enumerate() {
         let field = format!("allocations[{i}]");
         if a.basis_points == 0 || a.basis_points > 10_000 {
@@ -236,7 +236,7 @@ pub fn validate_setup(setup: &ComparisonSetup, ctx: &SetupContext) -> Vec<SetupP
             (a.source.clone(), a.person.clone()),
             "This person already has a share of this item.",
         );
-        *totals.entry(&a.source).or_default() += a.basis_points;
+        *totals.entry(&a.source).or_default() += u64::from(a.basis_points);
     }
     for (source, total) in totals {
         if total > 10_000 {

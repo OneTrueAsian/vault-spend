@@ -329,6 +329,18 @@ fn allocations_may_total_up_to_ten_thousand_basis_points_but_not_more() {
     f.assert_rejected(&over, "allocations");
 }
 
+/// COMPARE02: rejected values still joined the per-source total, so two
+/// extreme shares overflowed the u32 sum instead of producing field errors.
+#[test]
+fn extreme_allocation_values_are_rejected_without_overflowing_the_total() {
+    let f = Fixture::new();
+    let acct = SourceRef::Account { id: 1 };
+    let mut huge = base_setup();
+    huge.allocations = vec![alloc(acct.clone(), PersonRef::Owner, u32::MAX), alloc(acct, person(7), u32::MAX)];
+    f.assert_rejected(&huge, "allocations[0].basisPoints");
+    f.assert_rejected(&huge, "allocations[1].basisPoints");
+}
+
 #[test]
 fn allocation_entries_must_be_positive_unique_and_point_at_real_things() {
     let f = Fixture::new();

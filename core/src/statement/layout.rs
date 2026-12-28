@@ -268,7 +268,7 @@ pub fn is_safe_phrase(s: &str) -> bool {
     }
     let (mut run, mut total) = (0, 0);
     for c in t.chars() {
-        if c.is_ascii_digit() {
+        if c.is_numeric() {
             run += 1;
             total += 1;
             if run >= 4 {
@@ -441,6 +441,13 @@ mod tests {
         assert!(!is_safe_phrase("me@example.com"));
         assert!(!is_safe_phrase("Call 616-555-0100"), "a phone number");
         assert!(!is_safe_phrase(""));
+        // STATEMENT03: digits from other scripts count the same as ASCII digits.
+        assert!(!is_safe_phrase("Account ending \u{ff16}\u{ff17}\u{ff10}\u{ff10}"), "full-width digits");
+        assert!(!is_safe_phrase("Account \u{0666}\u{0667}\u{0660}\u{0660}"), "Arabic-Indic digits");
+        assert!(
+            !is_safe_phrase("Call \u{ff16}\u{ff11}\u{ff16}-\u{ff15}\u{ff15}-\u{ff10}\u{ff11}"),
+            "full-width phone number"
+        );
         let mut layout = built_in_layouts().into_iter().find(|l| l.id == GENERAL_ID).unwrap();
         layout.recognize = vec!["Card ending 61006".into()];
         assert!(layout.validate().is_err());
