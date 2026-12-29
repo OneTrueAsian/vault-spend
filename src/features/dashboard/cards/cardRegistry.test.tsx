@@ -307,5 +307,5 @@ describe("Dashboard card registry (VS-118)", () => {
       stop();
       vi.useRealTimers();
     }
-  });
+  }, 30000); // renders 36 cards; took 6 s on a loaded hosted runner against the 5 s default
 });
