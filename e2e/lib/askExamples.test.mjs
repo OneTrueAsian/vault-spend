@@ -70,6 +70,11 @@ describe("expected figures are hand-worked from the seed (fixed date 2026-10-22)
     ok("when is my next bill due", "Your next bill is Netflix for -$15.00 on Oct 25.");
     bad("when is my next bill due", "Your next bill is Gym for -$45.00 on Nov 1.");
   });
+  it("a next bill that falls in the following year names that year, as the app does (29 Dec 2026 -> Jan 1, 2027)", () => {
+    const lateWorld = x.buildWorld(new Date(2026, 11, 29, 12)), L = x.buildExpectations(lateWorld);
+    expect(L["when is my next bill due"].problems("Your next bill is Netflix for -$15.00 on Jan 1, 2027.")).toEqual([]);
+    expect(L["when is my next bill due"].problems("Your next bill is Netflix for -$15.00 on Jan 1.")).not.toEqual([]);
+  });
   it("runway is hand derived from 90-day spend ($2071.50 - $95 - $25) / 3 and checking $6928.50: 10.7 -> 8.1 months", () => {
     ok("what's my runway if rent goes up by $200", "Right now your runway is 10.7 months. If spending goes up by $200.00/mo, it'd drop to 8.1 months.");
     bad("what's my runway if rent goes up by $200", "Right now your runway is 6.0 months. If spending goes up by $200.00/mo, it'd drop to 5.0 months.");

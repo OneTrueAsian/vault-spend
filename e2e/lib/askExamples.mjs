@@ -46,7 +46,8 @@ export function buildWorld(now = new Date()) {
     checkingBalance: round2(6000 + rows.reduce((s, r) => s + r.amount, 0)) };
 }
 
-const shortDate = iso => { const [, m, d] = iso.split("-").map(Number); return `${MONTHS[m - 1].slice(0, 3)} ${d}`; };
+// Like the app: the year is named only when the date is not in the current year (a bill due on 1 Jan, asked in December).
+const shortDate = (iso, now) => { const [y, m, d] = iso.split("-").map(Number); const day = `${MONTHS[m - 1].slice(0, 3)} ${d}`; return y === now.getFullYear() ? day : `${day}, ${y}`; };
 const purchases = n => `${n} purchase${n === 1 ? "" : "s"}`;
 const compact = s => s.replace(/\s+/g, "");
 const has = (...needles) => text => needles.filter(n => !compact(text).includes(compact(n))).map(n => `missing "${n}"`);
@@ -83,7 +84,7 @@ export function buildExpectations(w) {
     "what's my total debt": answer(has(`You owe ${money(w.loan)} in total.`)),
     "how much do I owe on car loan": answer(has(`You owe ${money(w.loan)} on Car Loan.`)),
     "how much are my subscriptions": answer(has(`about ${money(60)}/mo, across 2 recurring bills`)),
-    "when is my next bill due": answer(has(`Your next bill is ${bill.merchant} for -${money(Math.abs(bill.amount))} on ${shortDate(bill.date)}.`)),
+    "when is my next bill due": answer(has(`Your next bill is ${bill.merchant} for -${money(Math.abs(bill.amount))} on ${shortDate(bill.date, w.now)}.`)),
     "how much have I saved toward vacation": answer(has(`Vacation Fund has ${money(w.vacation.saved)} saved of its ${money(w.vacation.target)} target (50%).`)),
     "what's my savings rate this month": answer(has(`Your savings rate for this month is ${rate}% (${money(income)} income, ${money(w.sum(thisMonthSpend))} spent).`)),
     "compare this month to last month": answer(has(`You spent ${money(w.sum(thisMonthSpend))} in ${w.label(w.thisMonth)} so far and ${money(w.sum(lastAll))} in ${w.label(w.lastMonth)}.`)),
