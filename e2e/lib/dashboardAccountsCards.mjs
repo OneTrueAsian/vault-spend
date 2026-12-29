@@ -220,6 +220,11 @@ async function cardsPart() {
   }
   await done();
   await checkFull("as chosen");
+  // The choice is saved in the background; closing the app before it lands loses it.
+  await until(async () => {
+    const saved = (await uiState("dashboard_card_settings")).cards;
+    return WITH_DETAIL.every((id) => saved[id]?.detail === "full");
+  }, "Full detail should be saved");
 
   await app.close();
   app = await launchApp({ dbDir });

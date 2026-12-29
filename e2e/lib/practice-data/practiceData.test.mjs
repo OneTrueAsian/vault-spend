@@ -218,6 +218,13 @@ describe.skipIf(!canBuild)("practice data covers every feature (COVERAGE.md)", (
     expect(count("SELECT 1 FROM transactions WHERE description = 'HULU 877-8244858' AND amount = '-17.99'")).toBe(1);
   });
 
+  it("Recurring: a free trial, one still to cancel, and a canceled one charged afterwards (VS-99)", () => {
+    const soon = "SELECT 1 FROM recurring_details d JOIN recurring r ON r.id = d.recurring_id WHERE";
+    expect(count(`${soon} r.merchant = 'Netflix' AND d.trial_ends_on > '${TODAY}' AND d.cancel_url LIKE 'https://%'`)).toBe(1);
+    expect(count(`${soon} r.status = 'cancelling' AND d.notice_days > 0`)).toBe(1);
+    expect(count(`${soon} r.status = 'canceled' AND r.merchant = 'Meal Kit Box' AND EXISTS (SELECT 1 FROM transactions t WHERE t.description = 'MEAL KIT BOX' AND t.date > d.cancel_confirmed_on)`)).toBe(1);
+  });
+
   it("Budget: rollover, caps, suggestions, month-end review", () => {
     expect(one(`SELECT rollover_enabled FROM budgets WHERE category = 'Household' AND period = '${thisMonth}'`)).toBe(1);
     expect(one("SELECT envelope_caps_enabled FROM app_settings WHERE id = 1")).toBe(1);

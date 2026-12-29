@@ -144,7 +144,7 @@ describe("recurring", () => {
       root.render(
         <RecurringView recurring={[]} matches={[]} totals={{ monthly_expense: "0", annual_expense: "0", monthly_income: "0", annual_income: "0" }}
           candidates={[]} accounts={ACCOUNTS} familyMembers={[]} categoryIconMap={{}} layoutWidgets={[]} onPinWidget={vi.fn()} onCreate={vi.fn()} onUpdate={vi.fn()} onDelete={vi.fn()}
-          onSetStatus={vi.fn()} onAddCandidate={vi.fn()} onDismissCandidate={vi.fn()} onIgnorePriceChange={vi.fn(async () => {})} />,
+          onSetStatus={vi.fn()} onSaveDetails={vi.fn(async () => true)} onAddCandidate={vi.fn()} onDismissCandidate={vi.fn()} onIgnorePriceChange={vi.fn(async () => {})} />,
       ),
     );
     const add = [...document.querySelectorAll("button")].find((b) => /^(\+ )?Add (a )?(recurring|bill)/i.test(b.textContent?.trim() ?? "") || /New recurring/i.test(b.textContent ?? ""));

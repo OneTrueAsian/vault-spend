@@ -39,6 +39,7 @@ pub enum PlanOp {
     BillUpdate,
     BillMember,
     BillStatus,
+    BillDetails,
     BillDelete,
     BillDismissPrice,
     BillDismissCandidate,
@@ -316,6 +317,15 @@ impl Store {
             ),
             Op::BillMember => item(PlanRole::Bill, PERSON.into()),
             Op::BillStatus => item(PlanRole::Bill, "status AS \"Status\"".into()),
+            Op::BillDetails => item(
+                PlanRole::Bill,
+                "(SELECT trial_ends_on FROM recurring_details WHERE recurring_id=recurring.id) AS \"Trial ends\",
+                 (SELECT notice_days FROM recurring_details WHERE recurring_id=recurring.id) AS \"Days of notice\",
+                 (SELECT remind_days FROM recurring_details WHERE recurring_id=recurring.id) AS \"Remind days before\",
+                 (SELECT cancel_url FROM recurring_details WHERE recurring_id=recurring.id) AS \"Web address\",
+                 (SELECT note FROM recurring_details WHERE recurring_id=recurring.id) AS \"Note\""
+                    .into(),
+            ),
             Op::BillDelete => item(
                 PlanRole::Bill,
                 "amount AS \"Amount\", cadence AS \"How often\", status AS \"Status\"".into(),
@@ -503,6 +513,16 @@ impl Store {
             )?,
             Op::BillMember => self.set_recurring_member(bill()?, member)?,
             Op::BillStatus => self.set_recurring_status(bill()?, name("status")?)?,
+            Op::BillDetails => self.set_recurring_details(
+                bill()?,
+                &crate::store::RecurringDetails {
+                    trial_ends_on: plan.parsed_optional("trial")?,
+                    notice_days: plan.parsed_optional("notice")?,
+                    remind_days: plan.parsed_optional("remind")?,
+                    cancel_url: plan.optional("url").map(str::to_string),
+                    note: plan.optional("note").map(str::to_string),
+                },
+            )?,
             Op::BillDelete => self.delete_recurring(bill()?)?,
             Op::BillDismissPrice => self.dismiss_recurring_price_change(bill()?, plan.parsed("from")?, plan.parsed("to")?)?,
             Op::BillDismissCandidate => self.dismiss_recurring_candidate(name("merchant")?, plan.parsed("amount")?, name("cadence")?)?,
@@ -648,7 +668,13 @@ fn kind_of(op: PlanOp) -> &'static str {
         Op::BudgetSet | Op::BudgetCap | Op::BudgetRollover | Op::BudgetDelete => "Budget",
         Op::MonthReviewed => "Month review",
         Op::CategoryCreate | Op::CategoryIcon | Op::CategoryRename | Op::CategoryDelete => "Category",
-        Op::BillCreate | Op::BillUpdate | Op::BillMember | Op::BillStatus | Op::BillDelete | Op::BillDismissPrice | Op::BillDismissCandidate => {
+        Op::BillCreate
+        | Op::BillUpdate
+        | Op::BillMember
+        | Op::BillStatus
+        | Op::BillDetails
+        | Op::BillDelete
+        | Op::BillDismissPrice | Op::BillDismissCandidate => {
             "Bill"
         }
         Op::TransferLink | Op::TransferUnlink | Op::TransferDismiss | Op::TransferRestore | Op::TransferReviewed => "Transfer",
@@ -694,6 +720,10 @@ fn label_of(op: PlanOp, key: &str) -> Option<&'static str> {
         "enabled" if op == Op::BudgetCap => "Cap",
         "enabled" => "Rollover",
         "status" => "Status",
+        "trial" => "Trial ends",
+        "notice" => "Days of notice",
+        "remind" => "Remind days before",
+        "url" => "Web address",
         "cadence" => "How often",
         "anchor" => "Next date",
         "category" => "Category",

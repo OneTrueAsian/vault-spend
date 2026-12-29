@@ -42,7 +42,7 @@ export function MobileTools({ snapshot: s, hidden }: {
             <Line label="Monthly expense" value={s.calculators.recurring.monthlyExpense} hidden={hidden}/>
             <Line label="Annual income" value={s.calculators.recurring.annualIncome} hidden={hidden}/>
             <Line label="Annual expense" value={s.calculators.recurring.annualExpense} hidden={hidden}/>
-            <p>Saved recurring totals may include canceled items. Forecasts use the active dated schedule.</p>
+            <p>Totals and forecasts leave out items marked Canceled.</p>
         </details>
     </>;
 }

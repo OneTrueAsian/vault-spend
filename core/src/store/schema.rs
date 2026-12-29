@@ -267,6 +267,23 @@ impl Store {
                 sent_on TEXT NOT NULL,
                 PRIMARY KEY (recurring_id, due_date)
             );
+            CREATE TABLE IF NOT EXISTS recurring_details (
+                recurring_id INTEGER PRIMARY KEY,
+                trial_ends_on TEXT,
+                notice_days INTEGER,
+                remind_days INTEGER,
+                cancel_url TEXT,
+                note TEXT,
+                cancel_confirmed_on TEXT
+            );
+            CREATE TRIGGER IF NOT EXISTS recurring_details_delete AFTER DELETE ON recurring BEGIN
+                DELETE FROM recurring_details WHERE recurring_id = OLD.id;
+            END;
+            CREATE TABLE IF NOT EXISTS alert_secret (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                salt TEXT NOT NULL
+            );
+            INSERT OR IGNORE INTO alert_secret VALUES (1, lower(hex(randomblob(16))));
             CREATE TABLE IF NOT EXISTS comparison_setup (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 format_version INTEGER NOT NULL,

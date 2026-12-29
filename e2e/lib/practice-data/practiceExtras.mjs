@@ -121,6 +121,19 @@ bill("Peak Climbing Gym", "Subscriptions", "-32.00", 20, "PEAK CLIMBING GYM", {1
 bill("CloudBox Storage", "Subscriptions", "-9.99", 1, "CLOUDBOX STORAGE 8005551234", {1: 9.99, 2: 9.99, 3: 9.99})
 bill("Trash & Recycling", "Utilities", "-41.20", 6, "CITY TRASH & RECYCLING", {0: 41.20, 1: 41.20, 2: 41.20, 3: 41.20})
 
+# Trials and renewals: a free trial about to end, a membership still to cancel (with notice), and one
+# confirmed canceled that was charged again afterwards.
+bill("Meal Kit Box", "Dining Out", "-24.00", 2, "MEAL KIT BOX", {0: 24.00, 1: 24.00, 2: 24.00})
+def renewal(merchant, status, trial=None, notice=None, remind=None, url=None, note=None, canceled_on=None):
+    cur.execute("UPDATE recurring SET status = ? WHERE merchant = ?", (status, merchant))
+    cur.execute("INSERT INTO recurring_details (recurring_id, trial_ends_on, notice_days, remind_days, cancel_url, note, cancel_confirmed_on)"
+                " SELECT id, ?, ?, ?, ?, ?, ? FROM recurring WHERE merchant = ?",
+                (trial, notice, remind, url, note, canceled_on, merchant))
+renewal("Netflix", "keep", trial=(today + datetime.timedelta(days=5)).isoformat(), remind=3,
+        url="https://www.netflix.com/cancelplan")
+renewal("Iron Works Gym", "cancelling", notice=10, remind=5, note="Cancel at the front desk, or by email.")
+renewal("Meal Kit Box", "canceled", canceled_on=(today - datetime.timedelta(days=20)).isoformat())
+
 # Budget: Household rolls its unspent money forward; Dining Out warns at 90% this month; Pet Care has spending but
 # no budget line (for suggested amounts); last month has two overspent categories and two uncategorized rows.
 cur.execute("UPDATE budgets SET rollover_enabled = 1 WHERE category = 'Household'")

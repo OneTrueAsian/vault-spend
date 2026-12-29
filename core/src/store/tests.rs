@@ -7,6 +7,7 @@ use crate::models::Transaction;
 
 use chrono::NaiveDate;
 mod accounts;
+mod alerts;
 mod ask_vault_m2;
 mod ask_vault_m6;
 mod ask_vault_retirement;
@@ -26,8 +27,10 @@ mod imports;
 mod insights;
 mod investments;
 mod office_zip_compatibility;
+mod payees;
 mod reconcile;
 mod recurring;
+mod recurring_details;
 mod reports;
 mod rules;
 mod schema;

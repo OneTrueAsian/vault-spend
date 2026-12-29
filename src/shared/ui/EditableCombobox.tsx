@@ -6,10 +6,12 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | 
   value: string;
   options: string[];
   onChange: (value: string) => void;
+  /** Called when a suggestion is chosen from the list, as opposed to typed. */
+  onChoose?: (value: string) => void;
 };
 
 /** Editable suggestions: choosing fills the field; a second Enter retains the caller's submit action. */
-export function EditableCombobox({ value, options, onChange, onKeyDown, onBlur, disabled, ...attrs }: Props) {
+export function EditableCombobox({ value, options, onChange, onChoose, onKeyDown, onBlur, disabled, ...attrs }: Props) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLSpanElement>(null);
@@ -27,7 +29,9 @@ export function EditableCombobox({ value, options, onChange, onKeyDown, onBlur, 
       if (!input.current) return;
       const rect = input.current.getBoundingClientRect();
       if (rect.bottom < 0 || rect.top > window.innerHeight) { setOpen(false); return; }
-      const below = window.innerHeight - rect.bottom - 12;
+      // A phone keyboard covers the page without changing window.innerHeight.
+      const visible = window.visualViewport ? window.visualViewport.offsetTop + window.visualViewport.height : window.innerHeight;
+      const below = visible - rect.bottom - 12;
       const above = rect.top - 12;
       const up = below < 280 && above > below;
       const height = Math.min(300, Math.max(0, up ? above : below));
@@ -43,6 +47,7 @@ export function EditableCombobox({ value, options, onChange, onKeyDown, onBlur, 
     document.addEventListener("scroll", scroll, true);
     document.addEventListener("pointerdown", outside, true);
     window.addEventListener("resize", place);
+    window.visualViewport?.addEventListener("resize", place);
     // Loaded fonts, theme changes and growing labels can resize an open list without a window
     // resize. Reposition it so an upward-opening panel cannot grow across its own input.
     const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(place);
@@ -52,10 +57,10 @@ export function EditableCombobox({ value, options, onChange, onKeyDown, onBlur, 
     // A theme can move the anchor while leaving the input's own width/height unchanged.
     const themeObserver = new MutationObserver(place);
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-palette", "data-theme", "style", "class"] });
-    return () => { observer?.disconnect(); themeObserver.disconnect(); list.hidePopover?.(); document.removeEventListener("scroll", scroll, true); document.removeEventListener("pointerdown", outside, true); window.removeEventListener("resize", place); };
+    return () => { observer?.disconnect(); themeObserver.disconnect(); list.hidePopover?.(); document.removeEventListener("scroll", scroll, true); document.removeEventListener("pointerdown", outside, true); window.removeEventListener("resize", place); window.visualViewport?.removeEventListener("resize", place); };
   }, [shown, value, matches.length]);
   useLayoutEffect(() => { panel.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest" }); }, [activeIndex]);
-  function choose(option: string) { onChange(option); setOpen(false); setActive(-1); input.current?.focus(); }
+  function choose(option: string) { onChange(option); onChoose?.(option); setOpen(false); setActive(-1); input.current?.focus(); }
   return <span className="editable-combobox" ref={root}>
     <input {...attrs} ref={input} value={value} disabled={disabled} role="combobox" aria-autocomplete="list"
       aria-expanded={shown} aria-controls={shown ? id : undefined}

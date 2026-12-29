@@ -279,8 +279,20 @@ export type Recurring = {
   account_name: string | null;
   member_id: number | null;
   member_name: string | null;
-  status: "keep" | "reviewing" | "canceled";
+  status: RecurringStatus;
+  trial_ends_on?: string | null;
+  notice_days?: number | null;
+  remind_days?: number | null;
+  cancel_url?: string | null;
+  note?: string | null;
+  /** The day it was marked Canceled; absent for one canceled before this was recorded. */
+  cancel_confirmed_on?: string | null;
+  /** The next day by which a decision is needed, when the details give one. */
+  decide_by?: string | null;
 };
+
+/** "cancelling" means the person intends to cancel and charges are still expected; "canceled" means confirmed. */
+export type RecurringStatus = "keep" | "reviewing" | "cancelling" | "canceled";
 
 /** How one recurring item lines up with the transactions actually posted —
  * `Store::recurring_matches`. */
@@ -294,6 +306,8 @@ export type RecurringMatch = {
   last_paid_amount: string | null;
   /** Signed like the item itself (a bill is negative). */
   price_change: { from: string; to: string } | null;
+  /** A charge posted after the item was confirmed canceled. */
+  charged_after_cancel?: boolean;
 };
 
 export type RecurringTotals = {

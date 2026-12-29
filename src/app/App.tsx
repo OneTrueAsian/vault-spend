@@ -1472,6 +1472,11 @@ function App({
     };
   }, [invoke, activeTab, appSettingsLoaded, appSettings.safe_to_spend_enabled, layoutWidgets, transactions, recurring, accounts]);
 
+  // After an entry, import or sync changes the figures, see whether any switched-on alert now applies.
+  useEffect(() => {
+    void invoke("check_alerts")?.catch(() => {});
+  }, [invoke, transactions, recurring]);
+
   // The Dashboard's Cash Flow cards wait for the saved choices, so none is read for a default that is then replaced.
   const cardsReady = activeTab === "dashboard" && savedChoices !== "loading";
   useEffect(() => {
@@ -2155,7 +2160,7 @@ function App({
     }
   }
 
-  const { handleCreateRecurring, handleUpdateRecurring, handleDeleteRecurring, handleSetRecurringStatus, handleAddRecurringCandidate, handleDismissRecurringCandidate, handleIgnoreRecurringPriceChange } = useRecurringActions({ invoke, refreshRecurring, refreshRecurringTotals, setStatus, refreshRecurringCandidates, refreshRecurringMatches });
+  const { handleCreateRecurring, handleUpdateRecurring, handleDeleteRecurring, handleSetRecurringStatus, handleSaveRecurringDetails, handleAddRecurringCandidate, handleDismissRecurringCandidate, handleIgnoreRecurringPriceChange } = useRecurringActions({ invoke, refreshRecurring, refreshRecurringTotals, setStatus, refreshRecurringCandidates, refreshRecurringMatches });
 
   const { handleCreateBucket, handleUpdateBucketDetails, handleAddContribution, handleDeleteBucket, handleSaveProjectionAsGoal } = useGoalActions({ invoke, refreshBuckets, checkSinkingFundContributions, setStatus });
 
@@ -3093,6 +3098,7 @@ function App({
                 onUpdate={handleUpdateRecurring}
                 onDelete={handleDeleteRecurring}
                 onSetStatus={handleSetRecurringStatus}
+                onSaveDetails={handleSaveRecurringDetails}
                 onAddCandidate={handleAddRecurringCandidate}
                 onDismissCandidate={handleDismissRecurringCandidate}
                 onIgnorePriceChange={handleIgnoreRecurringPriceChange}

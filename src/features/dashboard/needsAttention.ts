@@ -2,7 +2,7 @@ import type { Account, Recurring, RecurringMatch, Transaction } from "../../shar
 import { isTransferTransaction } from "../../shared/lib/transfers";
 import { formatAmount } from "../../shared/lib/format";
 
-export type AttentionKind = "month_review" | "uncategorized" | "bills_missed" | "price_changes" | "bills_due" | "stale_accounts";
+export type AttentionKind = "month_review" | "uncategorized" | "bills_missed" | "price_changes" | "charged_after_cancel" | "bills_due" | "decide_by" | "stale_accounts";
 
 export type AttentionItem = {
   kind: AttentionKind;
@@ -20,12 +20,16 @@ export const ATTENTION_ACTION: Record<AttentionKind, string> = {
   bills_missed: "Check bills",
   price_changes: "Review prices",
   bills_due: "See bills",
+  decide_by: "See bills",
+  charged_after_cancel: "Check bills",
   stale_accounts: "Check accounts",
 };
 
 /** Same window App.tsx's native bill notification uses — a bill counts as
  * "due soon" from today through this many days out. */
 export const DUE_SOON_DAYS = 3;
+/** A trial or renewal decision shows on the list from this many days ahead. */
+const DECIDE_SOON_DAYS = 7;
 /** Days without a single transaction before an everyday account looks like
  * it's missing an import. */
 export const STALE_ACCOUNT_DAYS = 30;
@@ -148,6 +152,30 @@ export function attentionItems({
           return `${r.merchant} ${formatAmount(Math.abs(parseFloat(change.from)))} → ${formatAmount(Math.abs(parseFloat(change.to)))}`;
         }),
       ),
+    });
+  }
+
+  const chargedAgain = recurring.filter((r) => r.status === "canceled" && matchByItem.get(r.id)?.charged_after_cancel);
+  if (chargedAgain.length > 0) {
+    items.push({
+      kind: "charged_after_cancel",
+      count: chargedAgain.length,
+      label: `${chargedAgain.length} canceled ${plural(chargedAgain.length, "item")} ${chargedAgain.length === 1 ? "was" : "were"} charged again`,
+      detail: summarizeNames(chargedAgain.map((r) => r.merchant)),
+    });
+  }
+
+  const deciding = recurring.filter((r) => {
+    if (r.status === "canceled" || !r.decide_by) return false;
+    const days = daysBetween(todayMidnight, parseLocalDate(r.decide_by));
+    return days >= 0 && days <= DECIDE_SOON_DAYS;
+  });
+  if (deciding.length > 0) {
+    items.push({
+      kind: "decide_by",
+      count: deciding.length,
+      label: `${deciding.length} ${plural(deciding.length, "trial or renewal", "trials or renewals")} to decide on this week`,
+      detail: summarizeNames(deciding.map((r) => r.merchant)),
     });
   }
 

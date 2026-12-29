@@ -18,6 +18,14 @@ pub struct RecurringDto {
     pub member_id: Option<i64>,
     pub member_name: Option<String>,
     pub status: String,
+    pub trial_ends_on: Option<String>,
+    pub notice_days: Option<u32>,
+    pub remind_days: Option<u32>,
+    pub cancel_url: Option<String>,
+    pub note: Option<String>,
+    pub cancel_confirmed_on: Option<String>,
+    /// The next day by which a decision is needed, when the details give one.
+    pub decide_by: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -83,6 +91,13 @@ pub fn list_recurring(state: tauri::State<AppStateHandle>) -> Result<Vec<Recurri
     Ok(items
         .into_iter()
         .map(|r| RecurringDto {
+            decide_by: budget_core::store::decide_by(&r, today).map(|d| d.to_string()),
+            trial_ends_on: r.details.trial_ends_on.map(|d| d.to_string()),
+            notice_days: r.details.notice_days,
+            remind_days: r.details.remind_days,
+            cancel_url: r.details.cancel_url,
+            note: r.details.note,
+            cancel_confirmed_on: r.cancel_confirmed_on.map(|d| d.to_string()),
             id: r.id,
             merchant: r.merchant,
             category: r.category,
@@ -112,6 +127,47 @@ pub fn delete_recurring(
         return Ok(());
     }
     state.store.delete_recurring(id).map_err(|e| e.to_string())?;
+    refresh_open_reminders(&state.store, &paths, &device);
+    Ok(())
+}
+
+/// Trial, notice, reminder and cancel-page details, kept apart from the ordinary edit so it can't clear them.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // the details plus managed runtime/cache state
+pub fn set_recurring_details(
+    id: i64,
+    trial_ends_on: Option<String>,
+    notice_days: Option<u32>,
+    remind_days: Option<u32>,
+    cancel_url: Option<String>,
+    note: Option<String>,
+    state: tauri::State<AppStateHandle>,
+    paths: tauri::State<crate::config::AppPaths>,
+    device: tauri::State<crate::device_settings::DeviceSettingsStore>,
+) -> Result<(), String> {
+    let text = |value: Option<String>| value.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+    let details = budget_core::store::RecurringDetails {
+        trial_ends_on: text(trial_ends_on).map(|d| parse_date(&d)).transpose()?,
+        notice_days,
+        remind_days,
+        cancel_url: text(cancel_url),
+        note: text(note),
+    };
+    let state = state.lock()?;
+    let change = on(PlanOp::BillDetails, PlanRole::Bill, id)
+        .maybe("trial", details.trial_ends_on)
+        .maybe("notice", details.notice_days)
+        .maybe("remind", details.remind_days)
+        .maybe("url", details.cancel_url.as_deref())
+        .maybe("note", details.note.as_deref());
+    if phone::plan(&state, change)?.is_some() {
+        refresh_open_reminders(&state.store, &paths, &device);
+        return Ok(());
+    }
+    state.store.set_recurring_details(id, &details).map_err(|e| match e {
+        budget_core::store::StoreError::InvalidParameterName(message) => message,
+        other => other.to_string(),
+    })?;
     refresh_open_reminders(&state.store, &paths, &device);
     Ok(())
 }
@@ -148,6 +204,7 @@ pub struct RecurringMatchDto {
     pub last_paid_date: Option<String>,
     pub last_paid_amount: Option<String>,
     pub price_change: Option<PriceChangeDto>,
+    pub charged_after_cancel: bool,
 }
 
 /// How every recurring item lines up with the charges actually posted — see
@@ -169,6 +226,7 @@ pub fn recurring_matches(state: tauri::State<AppStateHandle>) -> Result<Vec<Recu
                 from: c.from.to_string(),
                 to: c.to.to_string(),
             }),
+            charged_after_cancel: m.charged_after_cancel,
         })
         .collect())
 }

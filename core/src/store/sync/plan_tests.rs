@@ -70,6 +70,7 @@ fn data(s: &Store) -> Vec<String> {
         "SELECT * FROM categories ORDER BY name",
         "SELECT * FROM recurring ORDER BY id",
         "SELECT * FROM recurring_dismissals ORDER BY merchant",
+        "SELECT * FROM recurring_details ORDER BY recurring_id",
         "SELECT * FROM recurring_price_dismissals ORDER BY recurring_id",
         "SELECT id,account_id,date,description,amount,category,deleted_at IS NOT NULL FROM transactions ORDER BY id",
         "SELECT out_transaction_id,in_transaction_id,auto,reviewed FROM transfer_links ORDER BY 1",
@@ -206,6 +207,16 @@ fn every_planning_change_replays_to_the_same_data() {
         ("bill-member", plan(Op::BillMember).with(Role::Bill, i.bill).with(Role::Member, i.member)),
         ("bill-status", plan(Op::BillStatus).with(Role::Bill, i.bill).set("status", "paused")),
         (
+            "bill-details",
+            plan(Op::BillDetails)
+                .with(Role::Bill, i.bill)
+                .set("trial", "2026-12-20")
+                .set("notice", "3")
+                .set("remind", "2")
+                .set("url", "https://example.com/cancel")
+                .set("note", "Ask for a refund"),
+        ),
+        (
             "bill-price",
             plan(Op::BillDismissPrice).with(Role::Bill, i.bill).set("from", "-42").set("to", "-45"),
         ),
@@ -245,7 +256,7 @@ fn every_planning_change_replays_to_the_same_data() {
         ("account-delete", plan(Op::AccountDelete).with(Role::Account, i.savings)),
     ];
     let ops: std::collections::BTreeSet<_> = steps.iter().map(|(_, p)| p.op).collect();
-    assert_eq!(ops.len(), 41, "every operation is exercised");
+    assert_eq!(ops.len(), 42, "every operation is exercised");
     let before = data(&mac);
     let mut entries = Vec::new();
     for (name, step) in steps {

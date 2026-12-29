@@ -2013,6 +2013,25 @@ table.ledger.recurring-table td[data-label="Status"] {
   white-space: nowrap;
 }
 
+/* VS-99: four statuses and up to four row buttons sit two to a line, so the table keeps to its box. */
+table.ledger.recurring-table .status-pill-group {
+  display: inline-grid;
+  grid-template-columns: auto auto;
+}
+
+table.ledger.recurring-table .actions-col .row-delete-confirm {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 8rem;
+}
+
+/* Trial, renewal and note lines wrap under the due date instead of widening the table. */
+table.ledger.recurring-table .match-note {
+  max-width: 8rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* A cadence pill ("Every 2 weeks") or "Due soon" badge never breaks across two lines; where the
    next-due column is narrow, the whole badge drops under the date instead. */
 table.ledger.recurring-table .confidence-badge,
@@ -2093,6 +2112,10 @@ table.ledger.recurring-table .actions-col {
     white-space: normal;
   }
 
+  /* A card has the whole line for these, so the table's two-to-a-line widths don't apply. */
+  table.ledger.recurring-table .match-note { max-width: none; }
+  table.ledger.recurring-table .actions-col .row-delete-confirm { max-width: none; }
+
   table.ledger.recurring-table td[data-label="Merchant"] { grid-area: name; min-width: 0; }
   table.ledger.recurring-table td[data-label="Amount"] { grid-area: amount; text-align: right; }
   table.ledger.recurring-table td[data-label="Account"] { grid-area: account; color: var(--text-muted); }
@@ -2108,6 +2131,18 @@ table.ledger.recurring-table .actions-col {
 
   table.ledger.recurring-table .status-pill-group {
     flex-wrap: wrap;
+  }
+}
+
+/* A phone-width card has no room for the status choices beside the row's buttons: each takes its own line. */
+@media (max-width: 600px) {
+  table.ledger.recurring-table tr {
+    grid-template-areas:
+      "name amount"
+      "account cadence"
+      "due due"
+      "status status"
+      "actions actions";
   }
 }
 

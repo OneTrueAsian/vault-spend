@@ -109,7 +109,8 @@ try {
   assert.deepEqual(await b.execute(() => [...document.querySelectorAll('.household-cards .breakdown-list li')].map(el => el.textContent)), worth, "net worth uses today's values regardless of selected month");
   await b.$('button=Add person').click();
   await b.$('[role="dialog"]').waitForExist({timeout: 5000});
-  assert.ok((await b.$('[role="dialog"]').getText()).includes("Manage family members"), "Add person opens the existing dialog");
+  // The dialog fades in, and WebDriver reads no text from it until it is visible.
+  await waitUntilOrDiagnose(b, async () => (await b.$('[role="dialog"]').getText()).includes("Manage family members"), {timeout: 20000, timeoutMsg: "Add person opens the existing dialog"});
   console.log("Household actions: People rename, cancel, remove, retained assets, existing Add dialog and cross-year month picker");
 
   console.log('FEATURE 333 PASSED: Household refund, split, transfer, unassigned and viewed-month semantics match hand calculations.');

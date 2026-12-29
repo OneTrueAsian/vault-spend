@@ -682,9 +682,11 @@ fn app_server_with(made_at: i64, certificate_only: bool, routes: Arc<dyn crate::
     } else {
         bundle.tls_config().unwrap()
     };
-    // A server started with an old identity would renew it at once; the stored copy is discarded so it cannot.
+    // A server started with an old identity would renew it at once, or stop if it could not. Telling it the
+    // certificate is not due keeps it serving the old one.
+    let mut bundle = bundle;
     if made_at < chrono::Utc::now().timestamp() - 90 * 86400 {
-        store.fail.store(true, std::sync::atomic::Ordering::SeqCst);
+        bundle.leaf_expires = i64::MAX;
     }
     let status = Arc::new(Mutex::new(MobileStatus::default()));
     let running = start_listener_with_app(listener, config, false, store, bundle, tls, status, Some(routes)).unwrap();

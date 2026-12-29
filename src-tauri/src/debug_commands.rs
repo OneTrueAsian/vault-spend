@@ -154,6 +154,23 @@ pub fn debug_check_reminders(today: String, app: tauri::AppHandle) -> Result<Vec
 }
 #[cfg(debug_assertions)]
 #[tauri::command]
+pub fn debug_check_alerts(today: String, app: tauri::AppHandle) -> Result<Vec<String>, String> {
+    let today = today.parse::<chrono::NaiveDate>().map_err(|_| "Invalid reminder date.".to_string())?;
+    let mut sent = Vec::new();
+    crate::alerts::run_alert_check(
+        &app.state::<crate::commands::AppStateHandle>(),
+        &app.state::<crate::config::AppPaths>(),
+        &app.state::<crate::device_settings::DeviceSettingsStore>(),
+        today,
+        |title, body| {
+            sent.push(format!("{title}: {body}"));
+            Ok(())
+        },
+    )?;
+    Ok(sent)
+}
+#[cfg(debug_assertions)]
+#[tauri::command]
 pub fn debug_process_id() -> u32 {
     std::process::id()
 }

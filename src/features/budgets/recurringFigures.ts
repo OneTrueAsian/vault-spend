@@ -84,10 +84,18 @@ export function projectOccurrencesInMonth(item: { anchor_date: string; cadence: 
 }
 
 /** A month as the calendar shows it: whole weeks of ISO dates (null outside the month), and what lands on each date. */
-export function calendarMonth(recurring: Recurring[], year: number, month: number): { cells: (string | null)[]; byDate: Map<string, Recurring[]> } {
+export function calendarMonth(
+  recurring: Recurring[],
+  year: number,
+  month: number,
+  todayIso = toLocalIsoDate(),
+): { cells: (string | null)[]; byDate: Map<string, Recurring[]> } {
   const byDate = new Map<string, Recurring[]>();
   for (const item of recurring) {
+    // A canceled item stays on the days before it was confirmed, and nothing after.
+    const until = item.status === "canceled" ? (item.cancel_confirmed_on ?? todayIso) : null;
     for (const date of projectOccurrencesInMonth(item, year, month)) {
+      if (until !== null && date >= until) continue;
       const existing = byDate.get(date);
       if (existing) existing.push(item);
       else byDate.set(date, [item]);

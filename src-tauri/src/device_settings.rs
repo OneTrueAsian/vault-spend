@@ -68,6 +68,16 @@ pub struct DeviceSettings {
     /// this computer only: a profile restored or copied elsewhere asks for its folder again.
     #[serde(default)]
     pub folder_import_dirs: BTreeMap<String, String>,
+    /// The optional alerts, each off until switched on, apart from the bill reminders' switch.
+    #[serde(default)]
+    pub alert_budgets: bool,
+    #[serde(default)]
+    pub alert_low_balance: bool,
+    #[serde(default)]
+    pub alert_large_charges: bool,
+    /// What this device has already been told, per profile: a salted hash and the day it was shown.
+    #[serde(default)]
+    pub alert_markers: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 /// Whether the e2e suite has asked to start past the legal notice. Honoured only alongside
@@ -122,6 +132,7 @@ impl DeviceSettings {
 
     pub fn remove_profile_reminders(&mut self, profile: &str) {
         self.reminder_index.remove(profile);
+        self.alert_markers.remove(profile);
     }
 
     pub fn folder_import_dir(&self, profile_id: &str) -> Option<&str> {

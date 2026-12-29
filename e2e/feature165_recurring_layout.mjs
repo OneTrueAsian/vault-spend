@@ -24,6 +24,9 @@ cur.execute("INSERT INTO accounts (name, account_type, starting_balance) VALUES 
 acct = cur.lastrowid
 for merchant, amount, cadence in [("Comcast Internet", "-79.99", "monthly"), ("Verizon Wireless", "-142.00", "monthly"), ("RIVERSIDE HOSPITAL PAYROLL", "1650.00", "biweekly"), ("Spotify Family", "-16.99", "monthly"), ("Iron Works Gym", "-45.00", "annual")]:
     cur.execute("INSERT INTO recurring (merchant, amount, cadence, anchor_date, account_id) VALUES (?, ?, ?, ?, ?)", (merchant, amount, cadence, today, acct))
+# VS-99: one row has a note, a cancel page (a fourth button) and is still to cancel: the widest a row gets.
+cur.execute("UPDATE recurring SET status = 'cancelling' WHERE merchant = 'Iron Works Gym'")
+cur.execute("INSERT INTO recurring_details (recurring_id, trial_ends_on, notice_days, cancel_url, note) SELECT id, ?, 10, 'https://example.com/cancel', 'Cancel at the front desk, or write to the address on the last statement.' FROM recurring WHERE merchant = 'Iron Works Gym'", (today,))
 `);
 
 const app = await launchApp({ dbDir });

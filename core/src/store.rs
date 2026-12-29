@@ -61,6 +61,12 @@ mod transfers;
 pub use self::transfers::TransferCandidate;
 mod recurring;
 pub use self::recurring::{PriceChange, RecurringCandidate, RecurringMatch, RecurringTotals};
+mod alerts;
+pub use self::alerts::{AlertCandidate, AlertSwitches};
+mod payees;
+pub use self::payees::PayeeSuggestion;
+mod recurring_details;
+pub use self::recurring_details::{DeadlineReminder, RecurringDetails, decide_by};
 mod investments;
 pub use self::investments::{AccountContributions, ContributionMonth, InvestmentPlan, PlanError, StoredHolding};
 mod settings;
@@ -218,6 +224,9 @@ pub struct StoredRecurring {
     pub member_id: Option<i64>,
     pub member_name: Option<String>,
     pub status: String,
+    pub details: RecurringDetails,
+    /// The day the item was marked canceled; `None` for one canceled before this was recorded.
+    pub cancel_confirmed_on: Option<NaiveDate>,
 }
 
 /// Global per-profile feature toggles, shown as switches under Settings.

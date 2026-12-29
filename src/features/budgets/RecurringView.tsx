@@ -4,7 +4,10 @@ import { PhoneDirection, PhoneField } from "../../shared/ui/PhoneField";
 import { SignToggle } from "../../shared/ui/SignToggle";
 import { pickableAccounts } from "../../shared/lib/hiddenAccounts";
 import { FormEvent, RefObject, useLayoutEffect, useRef, useState } from "react";
-import type { Account, FamilyMember, Recurring, RecurringCandidate, RecurringMatch, RecurringTotals } from "../../shared/lib/types";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import type { Account, FamilyMember, Recurring, RecurringCandidate, RecurringMatch, RecurringStatus, RecurringTotals } from "../../shared/lib/types";
+import { isWebAddress } from "../../shared/lib/webAddress";
+import { RecurringDetailsDialog, type RecurringDetails } from "./RecurringDetailsDialog";
 import { formatAmount, formatDisplayDate, toLocalIsoDate } from "../../shared/lib/format";
 import { amountTextProblem } from "../../shared/lib/amountProblem";
 import { DateField } from "../../shared/ui/DateField";
@@ -414,19 +417,39 @@ function EditRecurringRow({
   );
 }
 
-const STATUS_OPTIONS: { value: "keep" | "reviewing" | "canceled"; label: string }[] = [
+const STATUS_OPTIONS: { value: RecurringStatus; label: string }[] = [
   { value: "keep", label: "Keep" },
   { value: "reviewing", label: "Reviewing" },
+  { value: "cancelling", label: "To cancel" },
   { value: "canceled", label: "Canceled" },
 ];
 
-/** A compact 3-way toggle for one item's audit status — a click-to-set
+/** When to decide, when a trial ends, and anything that needs looking into. */
+function RenewalNotes({ item, match, todayIso }: { item: Recurring; match: RecurringMatch | undefined; todayIso: string }) {
+  const trialAhead = item.status !== "canceled" && item.trial_ends_on && item.trial_ends_on >= todayIso;
+  return (
+    <>
+      {item.decide_by && item.status !== "canceled" && <div className="match-note">Decide by {formatDisplayDate(item.decide_by)}</div>}
+      {trialAhead && <div className="match-note">Trial ends {formatDisplayDate(item.trial_ends_on!)}</div>}
+      {item.status === "cancelling" && <div className="match-note">Still expected until you mark it Canceled</div>}
+      {item.status === "canceled" && match?.charged_after_cancel && (
+        <div className="match-note match-note-missed" role="status">
+          Charged after you canceled it
+          {match.last_paid_date && match.last_paid_amount
+            ? `: ${formatAmount(Math.abs(parseFloat(match.last_paid_amount)).toFixed(2))} on ${formatDisplayDate(match.last_paid_date)}`
+            : ""}
+        </div>
+      )}
+      {item.note && <div className="match-note account-col">{item.note}</div>}
+    </>
+  );
+}
+
+/** A compact one-click toggle for one item's audit status — a click-to-set
  * pill row rather than a `<select>`, so triaging a long list during an
  * audit session is a single click per item instead of an open-then-pick.
- * Purely a label (see `Store::set_recurring_status`'s doc comment) —
- * marking something "Canceled" here never removes it from forecasts or
- * reminders, only from an ordinary glance at this list feeling honest
- * about what's actually still being charged. */
+ * "Canceled" means confirmed: it leaves the forecast, reminders and totals.
+ * "To cancel" changes nothing yet (see `Store::set_recurring_status`). */
 function StatusPill({ status, onSetStatus }: { status: Recurring["status"]; onSetStatus: (status: Recurring["status"]) => void }) {
   return (
     <span className="status-pill-group" role="group" aria-label="Audit status">
@@ -456,6 +479,7 @@ export function RecurringView({
   onUpdate,
   onDelete,
   onSetStatus,
+  onSaveDetails,
   onAddCandidate,
   onDismissCandidate,
   onIgnorePriceChange,
@@ -494,7 +518,8 @@ export function RecurringView({
     memberId: number | null,
   ) => void | Promise<void>;
   onDelete: (id: number) => void;
-  onSetStatus: (id: number, status: "keep" | "reviewing" | "canceled") => void;
+  onSetStatus: (id: number, status: RecurringStatus) => void;
+  onSaveDetails: (id: number, details: RecurringDetails) => Promise<boolean>;
   onAddCandidate: (candidate: RecurringCandidate) => void;
   onDismissCandidate: (candidate: RecurringCandidate) => void;
   onIgnorePriceChange: (id: number, from: string, to: string) => Promise<void>;
@@ -508,6 +533,8 @@ export function RecurringView({
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<number | null>(null);
   useAutoCancelDelete(confirmingDeleteId, () => setConfirmingDeleteId(null));
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [detailsId, setDetailsId] = useState<number | null>(null);
+  const detailsItem = recurring.find((r) => r.id === detailsId);
   const pageTitle = useRef<HTMLHeadingElement>(null);
   const [pendingPriceActions, setPendingPriceActions] = useState<Map<number, "ignore" | "update">>(new Map());
 
@@ -712,6 +739,7 @@ export function RecurringView({
                       </div>
                     ) : null;
                   })()}
+                  <RenewalNotes item={r} match={matchById.get(r.id)} todayIso={todayIso} />
                 </td>
                 <td className="amount-col" data-label="Amount">{formatAmount(r.amount)}</td>
                 <td data-label="Status">
@@ -732,6 +760,16 @@ export function RecurringView({
                       <button type="button" className="modal-secondary" onClick={() => setEditingId(r.id)}>
                         Edit
                       </button>
+                      {parseFloat(r.amount) < 0 && (
+                        <button type="button" className="modal-secondary" onClick={() => setDetailsId(r.id)}>
+                          Trial &amp; renewal
+                        </button>
+                      )}
+                      {r.cancel_url && isWebAddress(r.cancel_url) && (
+                        <button type="button" className="modal-secondary" onClick={() => void openUrl(r.cancel_url!)}>
+                          Open cancel page
+                        </button>
+                      )}
                       <button type="button" className="modal-secondary" onClick={() => setConfirmingDeleteId(r.id)}>
                         Delete
                       </button>
@@ -801,6 +839,9 @@ export function RecurringView({
       )}
 
       {!isPhone() && <NewRecurringForm accounts={accounts} familyMembers={familyMembers} onCreate={onCreate} />}
+      {detailsItem && (
+        <RecurringDetailsDialog item={detailsItem} onCancel={() => setDetailsId(null)} onSave={(details) => onSaveDetails(detailsItem.id, details)} />
+      )}
     </div>
   );
 }

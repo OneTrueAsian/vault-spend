@@ -1,5 +1,6 @@
 import { array, boolean, date, decimal, id, integer, nullable, object, string, type Check } from "./contractChecks";
 import { TransactionError } from "./transactionContracts";
+const optional = (check: Check): Check => (value) => value === undefined || check(value);
 const asset = object({
   id,
   name: string,
@@ -53,7 +54,14 @@ const recurring = object({
   account_name: nullable(string),
   member_id: nullable(id),
   member_name: nullable(string),
-  status: (v) => v === "keep" || v === "reviewing" || v === "canceled",
+  status: (v) => v === "keep" || v === "reviewing" || v === "cancelling" || v === "canceled",
+  trial_ends_on: optional(nullable(date)),
+  notice_days: optional(nullable(integer)),
+  remind_days: optional(nullable(integer)),
+  cancel_url: optional(nullable(string)),
+  note: optional(nullable(string)),
+  cancel_confirmed_on: optional(nullable(date)),
+  decide_by: optional(nullable(date)),
 });
 const investmentAccumulation = object({
   account_id: id,
@@ -93,6 +101,7 @@ export const applicationChecks: Record<string, Check> = {
       last_paid_date: nullable(date),
       last_paid_amount: nullable(decimal),
       price_change: nullable(object({ from: decimal, to: decimal })),
+      charged_after_cancel: optional(boolean),
     }),
   ),
   list_recurring_candidates: array(
@@ -171,6 +180,7 @@ export const financialMutations = new Set([
   "update_recurring",
   "set_recurring_member",
   "set_recurring_status",
+  "set_recurring_details",
   "delete_recurring",
   "dismiss_recurring_candidate",
   "dismiss_recurring_price_change",

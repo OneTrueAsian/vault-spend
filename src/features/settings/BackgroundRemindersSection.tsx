@@ -1,9 +1,66 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPhone } from "../../shared/lib/isPhone";
 import { type BackgroundSettings } from "../../shared/lib/types";
 import { settingAttr, SettingStar } from "../../shared/ui/SettingStar";
 import { MoreInfo } from "../../shared/ui/MoreInfo";
+
+const ALERTS = [
+  { name: "budgets", label: "Budget alerts", hint: "When a budget is close to or over its limit." },
+  { name: "low_balance", label: "Low balance alerts", hint: "When your forecast balance drops below your safe-to-spend buffer." },
+  { name: "large_charges", label: "Large charge alerts", hint: "When a charge is unusually large for its category." },
+] as const;
+
+type Alerts = Record<(typeof ALERTS)[number]["name"], boolean>;
+
+/** The optional alerts, each switched on its own. None of them ever shows an amount. */
+function AlertToggles({ phone, withPermission }: { phone: boolean; withPermission: (then: () => void) => Promise<void> }) {
+  const [alerts, setAlerts] = useState<Alerts | null>(null);
+  useEffect(() => {
+    let live = true;
+    invoke<Alerts>("get_alert_settings")
+      .then((found) => {
+        if (live && typeof found?.budgets === "boolean") setAlerts(found);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!alerts) return null;
+  async function save(next: Alerts) {
+    await invoke("set_alert_settings", { budgets: next.budgets, lowBalance: next.low_balance, largeCharges: next.large_charges });
+    setAlerts(next);
+    await invoke("check_alerts");
+  }
+  return (
+    <>
+      <p className="modal-message-secondary">
+        {phone
+          ? "Alerts are checked while you use Vault Spend, not while it is closed."
+          : "Alerts are checked while Vault Spend is open or in the tray."}
+      </p>
+      {ALERTS.map((alert) => (
+        <label className="feature-toggle-row" key={alert.name}>
+          <input
+            type="checkbox"
+            checked={alerts[alert.name]}
+            data-alert={alert.name}
+            onChange={(e) => {
+              const next = { ...alerts, [alert.name]: e.target.checked };
+              if (e.target.checked) void withPermission(() => void save(next));
+              else void save(next);
+            }}
+          />
+          <span className="feature-toggle-text">
+            <span className="feature-toggle-label">{alert.label}</span>
+            <span className="modal-message-secondary">{alert.hint}</span>
+          </span>
+        </label>
+      ))}
+    </>
+  );
+}
 
 /** Opt-in: keep Vault Spend running in the system tray so it can remind you
  * about bills while the window is closed. */
@@ -109,13 +166,14 @@ export function BackgroundRemindersSection({
           <span className="feature-toggle-text">
             <span className="feature-toggle-label">Show bill names in reminders</span>
             <span className="modal-message-secondary">
-              Only applies while a password-protected profile is unlocked — its reminders say "A bill is due soon" instead
-              of naming it, unless this is on. An unprotected profile always names the bill.
+              Only applies while a password-protected profile is unlocked — its reminders and alerts name nothing (for
+              example "A bill is due soon") unless this is on. An unprotected profile always names them.
             </span>
           </span>
         </label>
 <SettingStar id="show-bill-names" />
 </div>
+        <AlertToggles phone={phone} withPermission={withPermission} />
       </div>
     </div>
   );

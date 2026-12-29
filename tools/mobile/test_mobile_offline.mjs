@@ -78,7 +78,7 @@ try{
     const status=await new Promise(resolve=>{channel.port1.onmessage=e=>resolve(e.data);navigator.serviceWorker.controller.postMessage({type:"offline-status"},[channel.port2]);});
     const cache=await caches.open(status.cacheName),key=(await cache.keys()).find(k=>k.url.endsWith(".woff"));await cache.delete(key);return key.url;
   });
-  await browser.$("button[aria-label='Settings']").click();await must(()=>{dispatchEvent(new Event("online"));});await wait(()=>document.body.textContent.includes("Offline setup is incomplete"));pass("Missing cached asset prevents false offline readiness");
+  await browser.$("button[aria-label='Settings']").click();await must(()=>{dispatchEvent(new Event("online"));});await wait(()=>document.body.textContent.includes("Your offline copy is not ready yet"));pass("Missing cached asset prevents false offline readiness");
   await new Promise(r=>server.listen(serverPort,"127.0.0.1",r));
   assetOverride=new URL(missing).pathname;
   const mixed=await must(()=>new Promise(resolve=>{const channel=new MessageChannel();channel.port1.onmessage=e=>resolve(e.data.ready);navigator.serviceWorker.controller.postMessage({type:"repair-offline-shell"},[channel.port2]);}));

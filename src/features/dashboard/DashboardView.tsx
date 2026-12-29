@@ -567,7 +567,7 @@ export function DashboardView({
     if (kind === "month_review") {
       if (monthReviewOffer) onOpenMonthReview(monthReviewOffer.year, monthReviewOffer.month);
     } else if (kind === "uncategorized") onOpenUncategorized();
-    else if (kind === "bills_due" || kind === "bills_missed" || kind === "price_changes") onOpenRecurring();
+    else if (["bills_due", "bills_missed", "price_changes", "decide_by", "charged_after_cancel"].includes(kind)) onOpenRecurring();
     else if (kind === "stale_accounts") (onOpenIdleAccounts ?? onOpenAccounts)();
     else onOpenAccounts();
   }

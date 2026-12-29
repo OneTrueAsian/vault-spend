@@ -397,6 +397,26 @@ pub fn list_transaction_account_moves(
     state.store.list_account_moves(limit.unwrap_or(50).min(200)).map_err(|e| e.to_string())
 }
 
+#[derive(serde::Serialize)]
+pub struct PayeeSuggestionDto {
+    pub description: String,
+    pub category: Option<String>,
+}
+
+/// Past payees for the "Add transaction" description box, most used first.
+#[tauri::command]
+pub fn payee_suggestions(state: tauri::State<AppStateHandle>) -> Result<Vec<PayeeSuggestionDto>, String> {
+    let state = state.lock()?;
+    let payees = state.store.payee_suggestions().map_err(|e| e.to_string())?;
+    Ok(payees
+        .into_iter()
+        .map(|p| PayeeSuggestionDto {
+            description: p.description,
+            category: p.category,
+        })
+        .collect())
+}
+
 /// Adds one transaction directly, without a file import — the Transactions
 /// tab's "Add transaction…" form. Uses `Store::create_transaction` (which reuses
 /// `save_transactions`' own insert path), so fingerprinting and the

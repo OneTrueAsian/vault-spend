@@ -188,6 +188,7 @@ try {
       const keep = await browser.$("button=Keep as-is");
       if (await keep.isDisplayed().catch(() => false)) await keep.click();
       trail.push(await browser.execute(() => [...document.querySelectorAll(".status .status-text, [role='alert'], [role='dialog']")].map((n) => n.textContent.trim().slice(0, 300))));
+      if (trail.flat().some((t) => t.includes("so it can't be read"))) break;
       await browser.pause(400);
     }
     if (await browser.execute(() => !!document.querySelector("[role='dialog']"))) await closeReview();

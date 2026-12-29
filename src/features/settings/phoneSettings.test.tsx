@@ -56,7 +56,8 @@ test("turning reminders on asks for permission first, then saves and schedules t
 });
 
 test("refusing permission leaves reminders off and says how to allow them", async () => {
-  invoke.mockResolvedValueOnce(false);
+  // The section also reads the alert switches, so refuse the permission question by name.
+  invoke.mockImplementation(async (command: string) => command !== "phone_allow_notifications");
   const onSetTray = vi.fn();
   await render(reminders(onSetTray));
   await act(async () => container.querySelector<HTMLInputElement>("[data-tray-toggle]")!.click());

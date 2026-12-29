@@ -296,7 +296,7 @@ export const TAB_HELP: TabHelp[] = [
         question: "How do I add a transaction by hand?",
         steps: [
           <>Click <strong>Add transaction</strong> beside the page title. It starts on the account you added to last, and you can change it there.</>,
-          <>Fill in the date, the description and the amount, without a minus sign.</>,
+          <>Fill in the date, the description and the amount, without a minus sign. As you type the description, payees you have used before are offered; picking one also fills in the category you usually give it, unless you have already chosen one.</>,
           <>Choose <strong>Money out</strong> or <strong>Money in</strong>. On a credit card or loan the choice reads <strong>Charge</strong> or <strong>Payment</strong>.</>,
           <>Leave Category on Auto-categorize, or pick one, and click <strong>Add transaction</strong>.</>,
         ],
@@ -404,7 +404,16 @@ export const TAB_HELP: TabHelp[] = [
         question: "How do I change or stop a recurring item?",
         steps: [
           <>Click <strong>Edit</strong> on its row to change it in place.</>,
-          <>Mark it <strong>Keep</strong>, <strong>Reviewing</strong> or <strong>Canceled</strong>.</>,
+          <>Mark it <strong>Keep</strong>, <strong>Reviewing</strong>, <strong>To cancel</strong> or <strong>Canceled</strong>.</>,
+          <><strong>To cancel</strong> is for something you still have to cancel: it is still counted and expected. Once it is really canceled, mark it <strong>Canceled</strong> and it leaves your totals, forecast, calendar and reminders. If a charge still arrives after that day, the Dashboard tells you.</>,
+        ],
+      },
+      {
+        question: "How do I keep track of a free trial or a renewal?",
+        steps: [
+          <>Click <strong>Trial &amp; renewal</strong> on the item's row.</>,
+          <>Fill in whatever you know: when the free trial ends, how many days' notice canceling needs, how many days before you want a reminder, the cancel or help page, and a note. All of it is optional.</>,
+          <>The row then says when to decide, and <strong>Open cancel page</strong> takes you to the address you saved. The Dashboard lists it in the week before. Vault Spend never cancels anything for you.</>,
         ],
       },
       {
@@ -422,6 +431,7 @@ export const TAB_HELP: TabHelp[] = [
     tags: [
       "recurring", "bills", "subscriptions", "suggested", "matched", "paid", "missed", "price change", "price increase",
       "add recurring", "yearly", "every 2 weeks", "weekly", "monthly", "calendar", "audit", "keep", "canceled", "due soon",
+      "to cancel", "free trial", "trial", "renewal", "cancel page", "decide by",
     ],
   },
   {
@@ -1336,6 +1346,30 @@ const FAQ_ENTRIES: FaqEntry[] = [
         sign in to Windows. It's off by default, and with it off nothing
         runs — or can notify you — while the app is closed.
       </p>
+    ),
+  },
+  {
+    question: "Can Vault Spend alert me about my budgets, balance or large charges?",
+    tags: ["alert", "alerts", "notification", "budget alert", "low balance", "large charge", "trial", "renewal", "reminder"],
+    answer: (
+      <>
+        <p>
+          Yes. Under <strong>Settings â†’ Features</strong>, in the bill reminders card, turn on any of{" "}
+          <strong>Budget alerts</strong> (a budget reaches 80% of its amount, 90% if it has Warn at 90%, or goes over),{" "}
+          <strong>Low balance alerts</strong> (the forecast for the next 30 days drops below your Safe to spend buffer,
+          or below zero without one) and <strong>Large charge alerts</strong> (an unusually large charge from the last 7
+          days). All three are off until you turn them on. Each thing is told to you once, and no alert shows an amount.
+        </p>
+        <p>
+          They are checked while you use Vault Spend; on a computer also while it is running in the tray. A
+          password-protected profile that is locked sends none, and unlocked it names nothing unless{" "}
+          <strong>Show bill names in reminders</strong> is on.
+        </p>
+        <p>
+          A trial or renewal with a reminder set (see the Recurring page) is announced that many days before, as long as
+          bill reminders are on.
+        </p>
+      </>
     ),
   },
   {

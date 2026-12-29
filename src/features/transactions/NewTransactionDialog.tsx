@@ -1,14 +1,21 @@
 import { type Account, type FamilyMember, type ReportBudgetLine } from "../../shared/lib/types";
 import { pickableAccounts } from "../../shared/lib/hiddenAccounts";
-import { useState, useId, FormEvent } from "react";
+import { useState, useId, useEffect, useRef, FormEvent } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { toLocalIsoDate, formatDisplayDate, formatAmount } from "../../shared/lib/format";
 import { type Direction, signedAmount, amountProblem, directionLabels } from "../../shared/lib/transactionDirection";
 import { isBeforeAccountCheckpoint } from "../../shared/lib/accountGroups";
 import { FinancialReadState } from "../../shared/native/FinancialReadState";
 import { MenuSelect } from "../../shared/ui/MenuSelect";
+import { EditableCombobox } from "../../shared/ui/EditableCombobox";
 import { DateField } from "../../shared/ui/DateField";
 import { effectiveBudget } from "../../shared/lib/budgetPlan";
 import { ModalShell } from "../../shared/ui/Modal";
+
+/** How many past payees are offered at once. */
+const SUGGESTION_LIMIT = 6;
+
+type Payee = { description: string; category: string | null };
 
 /** The Transactions tab's "Add transaction" — the one way to get a single
  * transaction in without a file import (see `App.tsx`'s
@@ -75,6 +82,41 @@ export function NewTransactionDialog({
   const [memberId, setMemberId] = useState("");
   const [notes, setNotes] = useState("");
   const [submitAttempted, setSubmitAttempted] = useState(false);
+  const descriptionId = useId();
+  // Past payees of the open profile, read once: the dialog closes on lock and profile switch.
+  const [payees, setPayees] = useState<Payee[]>([]);
+  // Once the person has picked a category, including "Auto-categorize", a suggestion leaves it alone.
+  const categoryPicked = useRef(false);
+  useEffect(() => {
+    let live = true;
+    invoke<Payee[]>("payee_suggestions")
+      .then((found) => {
+        if (live && Array.isArray(found)) setPayees(found);
+      })
+      .catch(() => {}); // Suggestions are optional; typing works without them.
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  // Payees that start with the typed text come first; each group keeps the most-used order.
+  const typed = description.toLocaleLowerCase();
+  const startsWithTyped = (p: Payee) => p.description.toLocaleLowerCase().startsWith(typed);
+  const matching = typed.trim() === "" ? [] : payees.filter((p) => p.description.toLocaleLowerCase().includes(typed));
+  const suggestions = [...matching.filter(startsWithTyped), ...matching.filter((p) => !startsWithTyped(p))]
+    .slice(0, SUGGESTION_LIMIT)
+    .map((p) => p.description);
+
+  function chooseCategory(next: string) {
+    categoryPicked.current = true;
+    setCategory(next);
+  }
+
+  function fillFromPayee(name: string) {
+    if (categoryPicked.current) return;
+    const usual = payees.find((p) => p.description === name)?.category;
+    setCategory(usual && categories.includes(usual) ? usual : "");
+  }
 
   const signed = signedAmount(amount, direction);
   const problem = amountProblem(amount);
@@ -138,17 +180,21 @@ export function NewTransactionDialog({
             </span>
           )}
         </div>
-        <label className="modal-field">
-          <span>Description</span>
-          <input
+        <div className="modal-field">
+          <label htmlFor={descriptionId}>Description</label>
+          <EditableCombobox
+            id={descriptionId}
             autoFocus
+            autoComplete="off"
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
+            options={suggestions}
+            onChange={setDescription}
+            onChoose={fillFromPayee}
             placeholder='e.g. "Coffee shop"'
             aria-invalid={submitAttempted && description.trim() === ""}
           />
           {submitAttempted && description.trim() === "" && <span className="field-error">Enter a description.</span>}
-        </label>
+        </div>
         <div
           className="view-toggle direction-toggle"
           role="radiogroup"
@@ -193,7 +239,7 @@ export function NewTransactionDialog({
           <MenuSelect
             ariaLabel="Category"
             value={category}
-            onChange={setCategory}
+            onChange={chooseCategory}
             options={[
               { value: "", label: "Auto-categorize" },
               ...categories.map((c) => ({ value: c, label: c })),

@@ -389,20 +389,30 @@ pub fn refresh_phone_reminders(app: &AppHandle) -> Result<(), String> {
     static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let now = chrono::Local::now().naive_local();
+    let settings = app.state::<DeviceSettingsStore>().snapshot();
+    let profile_id = crate::alerts::open_profile_id(&app.state::<crate::config::AppPaths>());
     // The session is released before talking to the system, which answers on the main thread.
-    let planned = {
+    let (planned, notices) = {
         let runtime = app.state::<AppStateHandle>();
         let Ok(session) = runtime.lock() else { return Ok(()) };
-        if tray_enabled(app) {
+        let planned = if tray_enabled(app) {
             phone_reminders(&session.store, now)?
         } else {
             Vec::new()
-        }
+        };
+        let notices = match &profile_id {
+            Some(id) if crate::alerts::wanted(&settings) => crate::alerts::phone_notices(&session.store, &settings, id, now)?,
+            _ => Vec::new(),
+        };
+        (planned, notices)
     };
     // Waiting notifications are numbered by slot, so clearing every slot clears all of ours.
     app.notification()
         .cancel((0..PHONE_REMINDER_LIMIT as i32).collect())
         .map_err(|e| e.to_string())?;
+    // Whatever was still waiting is gone with its slot; what is scheduled again below is marked again.
+    app.state::<DeviceSettingsStore>()
+        .update(|s| crate::alerts::forget_pending(s, now))?;
     for (slot, reminder) in planned.iter().enumerate() {
         let mut builder = app.notification().builder().title("Upcoming bill").body(&reminder.body);
         if let Some(at) = reminder.at {
@@ -418,6 +428,28 @@ pub fn refresh_phone_reminders(app: &AppHandle) -> Result<(), String> {
         if let Ok(session) = app.state::<AppStateHandle>().lock() {
             let shown_on = reminder.at.map_or(now.date(), |t| t.date());
             let _ = session.store.mark_reminder_sent(reminder.recurring_id, reminder.due_date, shown_on);
+        }
+    }
+    // Trial, renewal and alert notices take the slots the bills left; those shown at once need none.
+    let mut slot = planned.len() as i32;
+    for notice in &notices {
+        let mut builder = app.notification().builder().title(notice.title).body(&notice.body);
+        if let Some(at) = notice.at {
+            if slot >= PHONE_REMINDER_LIMIT as i32 {
+                continue;
+            }
+            let date = time::OffsetDateTime::from_unix_timestamp(at.and_utc().timestamp()).map_err(|e| e.to_string())?;
+            builder = builder.id(slot).schedule(Schedule::At {
+                date,
+                repeating: false,
+                allow_while_idle: true,
+            });
+            slot += 1;
+        }
+        builder.show().map_err(|e| e.to_string())?;
+        if let Some(id) = &profile_id {
+            app.state::<DeviceSettingsStore>()
+                .update(|s| crate::alerts::remember_phone(s, id, &notice, now))?;
         }
     }
     Ok(())
@@ -442,6 +474,28 @@ fn check_reminders(app: &AppHandle) {
     if result.is_err() {
         eprintln!("Could not refresh or save bill reminders.");
     }
+    check_alerts(app);
+}
+
+/// The optional alerts and trial or renewal reminders, after data changes and with the half-hour check.
+#[cfg(desktop)]
+pub fn check_alerts(app: &AppHandle) {
+    let result = crate::alerts::run_alert_check(
+        &app.state::<AppStateHandle>(),
+        &app.state::<crate::config::AppPaths>(),
+        &app.state::<DeviceSettingsStore>(),
+        chrono::Local::now().date_naive(),
+        |title, body| notify(app, title, body),
+    );
+    if result.is_err() {
+        eprintln!("Could not check or save alerts.");
+    }
+}
+
+/// On a phone the alerts are planned together with the bill reminders.
+#[cfg(mobile)]
+pub fn check_alerts(app: &AppHandle) {
+    check_reminders(app);
 }
 
 /// Checks for bills due soon shortly after launch and then every half hour,

@@ -321,7 +321,7 @@ describe("attentionItems with a month review due", () => {
 
 describe("ATTENTION_ACTION", () => {
   it("names what to do next, in plain words, for every kind of To do item", () => {
-    const kinds: AttentionKind[] = ["month_review", "uncategorized", "bills_missed", "price_changes", "bills_due", "stale_accounts"];
+    const kinds: AttentionKind[] = ["month_review", "uncategorized", "bills_missed", "price_changes", "bills_due", "stale_accounts", "decide_by", "charged_after_cancel"];
     expect(Object.keys(ATTENTION_ACTION).sort()).toEqual([...kinds].sort());
     for (const kind of kinds) expect(ATTENTION_ACTION[kind], kind).toMatch(/^[A-Z][a-z]+( [a-z]+){0,2}$/);
     expect(ATTENTION_ACTION.uncategorized).toBe("Sort them");

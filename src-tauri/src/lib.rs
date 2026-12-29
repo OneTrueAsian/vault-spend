@@ -1,3 +1,4 @@
+mod alerts;
 mod auto_lock;
 mod background;
 mod backups;
@@ -286,6 +287,9 @@ pub fn run() {
             commands::set_tray_enabled,
             commands::set_autostart_enabled,
             commands::send_test_reminder,
+            commands::get_alert_settings,
+            commands::set_alert_settings,
+            commands::check_alerts,
             commands::get_legal_notice_acknowledgement,
             commands::acknowledge_legal_notice,
             commands::set_backup_copy_dir,
@@ -356,6 +360,7 @@ pub fn run() {
             commands::dismiss_folder_import,
             commands::review_folder_import_again,
             commands::create_manual_transaction,
+            commands::payee_suggestions,
             commands::get_transaction_context,
             commands::get_transaction_snapshot,
             commands::get_transaction_snapshot_compact,
@@ -459,6 +464,7 @@ pub fn run() {
             commands::update_recurring,
             commands::set_recurring_member,
             commands::set_recurring_status,
+            commands::set_recurring_details,
             commands::recurring_totals,
             commands::recurring_matches,
             commands::list_recurring,
@@ -550,6 +556,8 @@ pub fn run() {
             debug_commands::debug_set_main_window_visible,
             #[cfg(debug_assertions)]
             debug_commands::debug_check_reminders,
+            #[cfg(debug_assertions)]
+            debug_commands::debug_check_alerts,
             #[cfg(debug_assertions)]
             debug_commands::debug_start_mobile_asset_server,
             #[cfg(debug_assertions)]

@@ -16,7 +16,8 @@ const server=createServer(async(req,res)=>{if(networkDown){res.destroy();return;
 await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));const url=`http://127.0.0.1:${server.address().port}/mobile/storage-test.html`,results=[];
 try{
  for(const engine of [chromium,firefox,webkit]){
-  const profile=makeTempDir(`vault-mobile-task8-${engine.name()}-`);
+  // Kept short: WebKit on Windows nests its offline cache deeply and fails to write past the path limit.
+  const profile=makeTempDir("vs-");
   const context=await engine.launchPersistentContext(profile,{headless:true,viewport:{width:390,height:844},hasTouch:true,ignoreHTTPSErrors:false}),browser=context.browser(),page=await context.newPage();
   const result={engine:engine.name(),version:browser.version(),checks:[],offlineReopen:null};results.push(result);
   const pass=label=>{result.checks.push(label);console.log(`PASS ${engine.name()} ${label}`);};

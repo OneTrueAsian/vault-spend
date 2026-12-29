@@ -76,6 +76,44 @@ pub fn acknowledge_legal_notice(version: String, device: tauri::State<crate::dev
     device.update(|settings| settings.acknowledge_legal_notice(&version, &at))
 }
 
+#[derive(Serialize)]
+pub struct AlertSettingsDto {
+    pub budgets: bool,
+    pub low_balance: bool,
+    pub large_charges: bool,
+}
+
+/// Which optional alerts this device sends.
+#[tauri::command]
+pub fn get_alert_settings(device: tauri::State<crate::device_settings::DeviceSettingsStore>) -> AlertSettingsDto {
+    let settings = device.snapshot();
+    AlertSettingsDto {
+        budgets: settings.alert_budgets,
+        low_balance: settings.alert_low_balance,
+        large_charges: settings.alert_large_charges,
+    }
+}
+
+#[tauri::command]
+pub fn set_alert_settings(
+    budgets: bool,
+    low_balance: bool,
+    large_charges: bool,
+    device: tauri::State<crate::device_settings::DeviceSettingsStore>,
+) -> Result<(), String> {
+    device.update(|settings| {
+        settings.alert_budgets = budgets;
+        settings.alert_low_balance = low_balance;
+        settings.alert_large_charges = large_charges;
+    })
+}
+
+/// Looks for anything to notify about now that something may have changed.
+#[tauri::command(async)]
+pub fn check_alerts(app: tauri::AppHandle) {
+    crate::background::check_alerts(&app);
+}
+
 /// Sends a sample reminder so the user can see what one looks like and that
 /// notifications get through.
 #[tauri::command(async)]

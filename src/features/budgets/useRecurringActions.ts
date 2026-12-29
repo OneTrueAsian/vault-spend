@@ -1,6 +1,7 @@
 import { type StatusKind } from "../../shared/native/appTypes";
 import { errorMessage } from "../../shared/lib/errorMessage";
-import { type RecurringCandidate } from "../../shared/lib/types";
+import { type RecurringCandidate, type RecurringStatus } from "../../shared/lib/types";
+import { type RecurringDetails } from "./RecurringDetailsDialog";
 
 export function useRecurringActions({ invoke, refreshRecurring, refreshRecurringTotals, setStatus, refreshRecurringCandidates, refreshRecurringMatches }: {
   invoke: <T>(command: string, args?: Record<string, unknown> | undefined) => Promise<T>;
@@ -58,12 +59,23 @@ export function useRecurringActions({ invoke, refreshRecurring, refreshRecurring
     }
   }
 
-  async function handleSetRecurringStatus(id: number, status: "keep" | "reviewing" | "canceled") {
+  async function handleSetRecurringStatus(id: number, status: RecurringStatus) {
     try {
       await invoke("set_recurring_status", { id, status });
-      await refreshRecurring();
+      await Promise.all([refreshRecurring(), refreshRecurringTotals(), refreshRecurringMatches()]);
     } catch (e) {
       setStatus(errorMessage(e));
+    }
+  }
+
+  async function handleSaveRecurringDetails(id: number, details: RecurringDetails): Promise<boolean> {
+    try {
+      await invoke("set_recurring_details", { id, ...details });
+      await refreshRecurring();
+      return true;
+    } catch (e) {
+      setStatus(errorMessage(e));
+      return false;
     }
   }
 
@@ -105,5 +117,5 @@ export function useRecurringActions({ invoke, refreshRecurring, refreshRecurring
     }
   }
 
-  return { handleCreateRecurring, handleUpdateRecurring, handleDeleteRecurring, handleSetRecurringStatus, handleAddRecurringCandidate, handleDismissRecurringCandidate, handleIgnoreRecurringPriceChange };
+  return { handleCreateRecurring, handleUpdateRecurring, handleDeleteRecurring, handleSetRecurringStatus, handleSaveRecurringDetails, handleAddRecurringCandidate, handleDismissRecurringCandidate, handleIgnoreRecurringPriceChange };
 }

@@ -64,6 +64,9 @@ profile) and a line here, with its test.
 | Transactions | Apply a payment to a debt | UI | Loan payments exist; applying one is the app's own action |
 | Recurring | Bills and income, by date and cost | H | 10 monthly items plus the bills below |
 | Recurring | Paid, late, missed and price-change bills | H | Hulu (price went up), Peak Climbing Gym (missed), CloudBox (due yesterday), Trash & Recycling (steady) |
+| Recurring | Trial, renewal and cancel details; To cancel; Canceled | H | Netflix (trial ending in 5 days, cancel page), Iron Works Gym (To cancel, 10 days' notice, note), Meal Kit Box (Canceled, then charged again, so To do flags it) |
+| Transactions | Payee suggestions in Add transaction | H | The repeated merchants in the history; type "Sh" or "Net" |
+| Settings | Budget, low balance and large charge alerts | UI | Switches are per device and off until turned on; the household's budgets, bills and large charge give them something to report |
 | Recurring | Found for me (suggestions) | H | Regular merchants with no recurring item (Water Utility, Shell Oil) |
 | Budget | Groups, Spent and Left, warnings | H | Budgets this month and last; over-budget categories |
 | Budget | Rollover | H | Household line with rollover on |

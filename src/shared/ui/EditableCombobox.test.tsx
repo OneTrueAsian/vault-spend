@@ -70,3 +70,13 @@ it("keeps a growing or repositioned popup clear of its input and disconnects siz
   key("Escape"); expect(disconnect).toHaveBeenCalledOnce(); vi.unstubAllGlobals();
   delete document.documentElement.dataset.palette;
 });
+it("fits the list above the phone keyboard", () => {
+  // iOS leaves window.innerHeight alone when the keyboard opens; only the visual viewport shrinks.
+  vi.stubGlobal("visualViewport", { height: 320, offsetTop: 0, addEventListener() {}, removeEventListener() {} });
+  const input = host.querySelector("input")!;
+  vi.spyOn(input, "getBoundingClientRect").mockReturnValue({ left: 20, top: 90, bottom: 130, width: 200 } as DOMRect);
+  act(() => input.focus());
+  const panel = host.querySelector('[role="listbox"]') as HTMLElement;
+  expect(Number.parseFloat(panel.style.maxHeight)).toBe(320 - 130 - 12);
+  vi.unstubAllGlobals();
+});

@@ -1,6 +1,6 @@
 //! Recurring items: bills and subscriptions, matching them to charges, price changes and detecting new ones.
 
-use super::{LIVE_TRANSFER_LEG_IDS_SQL, Store, StoredRecurring, next_occurrence, normalize_description, recurring_occurrence_at};
+use super::{next_occurrence, normalize_description, recurring_occurrence_at, RecurringDetails, Store, StoredRecurring, LIVE_TRANSFER_LEG_IDS_SQL};
 use chrono::NaiveDate;
 use rusqlite::params;
 use rust_decimal::Decimal;
@@ -34,6 +34,8 @@ pub struct RecurringMatch {
     /// on file when there is only one) — subscription creep. Never set for a
     /// bill that varies month to month.
     pub price_change: Option<PriceChange>,
+    /// A charge posted after the item was confirmed canceled: something to look into.
+    pub charged_after_cancel: bool,
 }
 
 /// A pattern detected in transaction history that looks recurring but isn't yet
@@ -216,8 +218,10 @@ impl Store {
     pub fn list_recurring(&self, today: NaiveDate) -> rusqlite::Result<Vec<StoredRecurring>> {
         let mut stmt = self.conn.prepare(
             "SELECT r.id, r.merchant, r.category, r.amount, r.cadence, r.anchor_date, r.account_id, a.name,
-                    r.member_id, fm.name, r.status
+                    r.member_id, fm.name, r.status, d.trial_ends_on, d.notice_days, d.remind_days, d.cancel_url, d.note,
+                    d.cancel_confirmed_on
              FROM recurring r
+             LEFT JOIN recurring_details d ON d.recurring_id = r.id
              LEFT JOIN accounts a ON a.id = r.account_id
              LEFT JOIN family_members fm ON fm.id = r.member_id",
         )?;
@@ -234,12 +238,22 @@ impl Store {
                 row.get::<_, Option<i64>>(8)?,
                 row.get::<_, Option<String>>(9)?,
                 row.get::<_, String>(10)?,
+                (
+                    row.get::<_, Option<String>>(11)?,
+                    row.get::<_, Option<u32>>(12)?,
+                    row.get::<_, Option<u32>>(13)?,
+                    row.get::<_, Option<String>>(14)?,
+                    row.get::<_, Option<String>>(15)?,
+                    row.get::<_, Option<String>>(16)?,
+                ),
             ))
         })?;
 
         let mut result = Vec::new();
         for row in rows {
-            let (id, merchant, category, amount, cadence, anchor_date_str, account_id, account_name, member_id, member_name, status) = row?;
+            let (id, merchant, category, amount, cadence, anchor_date_str, account_id, account_name, member_id, member_name, status, extra) = row?;
+            let (trial_ends_on, notice_days, remind_days, cancel_url, note, cancel_confirmed_on) = extra;
+            let date = |s: Option<String>| s.and_then(|s| NaiveDate::parse_from_str(&s, "%Y-%m-%d").ok());
             let anchor_date = NaiveDate::parse_from_str(&anchor_date_str, "%Y-%m-%d").expect("date stored by this crate must be valid");
             result.push(StoredRecurring {
                 id,
@@ -254,6 +268,14 @@ impl Store {
                 member_id,
                 member_name,
                 status,
+                details: RecurringDetails {
+                    trial_ends_on: date(trial_ends_on),
+                    notice_days,
+                    remind_days,
+                    cancel_url,
+                    note,
+                },
+                cancel_confirmed_on: date(cancel_confirmed_on),
             });
         }
         result.sort_by_key(|r| r.next_date);
@@ -303,6 +325,7 @@ impl Store {
                     last_paid_date: None,
                     last_paid_amount: None,
                     price_change: None,
+                    charged_after_cancel: false,
                 });
                 continue;
             };
@@ -383,6 +406,10 @@ impl Store {
                 last_paid_date: matched.last().map(|(_, posted, _)| *posted),
                 last_paid_amount: amounts.last().copied(),
                 price_change,
+                charged_after_cancel: item.status == "canceled"
+                    && item
+                        .cancel_confirmed_on
+                        .is_some_and(|on| matched.iter().any(|(_, posted, _)| *posted > on)),
             });
         }
         Ok(result)
@@ -403,15 +430,22 @@ impl Store {
         Ok(())
     }
 
-    /// Sets a recurring item's audit status (`"keep"`/`"reviewing"`/
-    /// `"canceled"`) — a dedicated single-field setter, same convention as
-    /// `set_recurring_member`. Purely a label for the Recurring tab's audit
-    /// view; see the migration's doc comment for why it never suppresses
-    /// this item from forecasts or reminders. An unknown id is a harmless
-    /// no-op.
+    /// Sets a recurring item's status: `"keep"`, `"reviewing"`, `"cancelling"` (the person means to
+    /// cancel, so charges are still expected) or `"canceled"` (confirmed: left out of the forecast,
+    /// reminders and totals). Confirming records today; any other status forgets that date. An unknown
+    /// id is a harmless no-op.
     pub fn set_recurring_status(&self, id: i64, status: &str) -> rusqlite::Result<()> {
-        self.conn.execute("UPDATE recurring SET status = ?1 WHERE id = ?2", params![status, id])?;
-        Ok(())
+        let confirmed = (status == "canceled").then(|| chrono::Local::now().date_naive().to_string());
+        self.atomically(|| {
+            self.conn.execute("UPDATE recurring SET status = ?1 WHERE id = ?2", params![status, id])?;
+            self.conn.execute(
+                "INSERT INTO recurring_details (recurring_id, cancel_confirmed_on)
+                 SELECT ?1, ?2 WHERE EXISTS(SELECT 1 FROM recurring WHERE id = ?1)
+                 ON CONFLICT(recurring_id) DO UPDATE SET cancel_confirmed_on = ?2",
+                params![id, confirmed],
+            )?;
+            Ok(())
+        })
     }
 
     /// Total monthly and annual recurring spend/income, normalized onto a
@@ -419,9 +453,8 @@ impl Store {
     /// annual figure), biweekly ×26/12 (×26 annual), monthly ×1 (×12
     /// annual), annual ÷12 (×1 annual). Computed in Rust with `Decimal`
     /// rather than client-side, so this repo's only real test coverage for
-    /// money math applies here too. Includes every row regardless of
-    /// `status` — a "canceled" item is still a real charge until it's
-    /// actually deleted (see `set_recurring_status`'s doc comment).
+    /// money math applies here too. A confirmed "canceled" item is left out;
+    /// one the person only means to cancel is still counted.
     ///
     /// The weekly/biweekly/annual multipliers are exact fractions (52/12
     /// etc.), which `Decimal` division can only represent to its fixed
@@ -430,7 +463,7 @@ impl Store {
     /// of `304.00`). Rounded to the cent at the end, same as every other
     /// dollar figure this app ever displays.
     pub fn recurring_totals(&self) -> rusqlite::Result<RecurringTotals> {
-        let mut stmt = self.conn.prepare("SELECT amount, cadence FROM recurring")?;
+        let mut stmt = self.conn.prepare("SELECT amount, cadence FROM recurring WHERE status <> 'canceled'")?;
         let rows = stmt.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?;
 
         let mut totals = RecurringTotals::default();

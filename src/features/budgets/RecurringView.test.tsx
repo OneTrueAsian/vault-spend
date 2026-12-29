@@ -62,6 +62,7 @@ function render(over: Partial<ComponentProps<typeof RecurringView>> = {}) {
     onUpdate: vi.fn(),
     onDelete: vi.fn(),
     onSetStatus: vi.fn(),
+    onSaveDetails: vi.fn(async () => true),
     onAddCandidate: vi.fn(),
     onDismissCandidate: vi.fn(),
     onIgnorePriceChange: vi.fn(async () => {}),
