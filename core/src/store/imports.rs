@@ -1,11 +1,14 @@
 //! Imports: writing a reviewed import file all at once, or not at all.
 
 use super::transactions::{NotesError, normalize_notes};
-use super::{CategorySource, Store};
+use super::{CategorySource, MATCH_WINDOW_DAYS, Store};
 use crate::csv_loader::ColumnNames;
 use crate::models::Transaction;
-use rusqlite::params;
-use std::collections::BTreeSet;
+use chrono::NaiveDate;
+use rusqlite::{OptionalExtension, params};
+use rust_decimal::Decimal;
+use std::collections::{BTreeMap, BTreeSet};
+use std::str::FromStr;
 
 /// Which account an imported row goes into.
 #[derive(Debug, Clone, PartialEq)]
@@ -59,12 +62,17 @@ pub struct ImportBatch {
     pub column_names: Option<(i64, ColumnNames)>,
     /// Positions in `rows` the bank marked as still pending.
     pub pending: BTreeSet<usize>,
+    /// Positions in `rows` the person said are a waiting transaction, each with its id. That
+    /// transaction takes the row's date and description instead of the row being added.
+    pub matches: BTreeMap<usize, i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ImportBatchOutcome {
     /// The new transactions' ids, in file order.
     pub inserted_ids: Vec<i64>,
+    /// The transactions that were matched instead of added, in file order.
+    pub matched_ids: Vec<i64>,
     /// Each (description, category) the person chose for a row, in file order, for the caller to
     /// teach its in-memory rules once the import is saved (the stored rules already have them).
     pub taught: Vec<(String, String)>,
@@ -76,6 +84,7 @@ pub enum ImportBatchError {
     UnknownNamedAccount(String),
     UnknownCategory(String),
     Notes(NotesError),
+    MatchChanged,
     Db(rusqlite::Error),
 }
 
@@ -93,6 +102,10 @@ impl std::fmt::Display for ImportBatchError {
                 write!(f, "There's no category called \"{name}\" to file those rows under. Nothing was imported.")
             }
             ImportBatchError::Notes(e) => write!(f, "{e}"),
+            ImportBatchError::MatchChanged => write!(
+                f,
+                "A transaction this import was going to match has changed. Review it again before importing. Nothing was imported."
+            ),
             ImportBatchError::Db(e) => write!(f, "{e}"),
         }
     }
@@ -150,6 +163,14 @@ impl Store {
                     .ok_or_else(|| ImportBatchError::UnknownNamedAccount(name.clone()))?,
             };
             let notes = normalize_notes(row.notes.as_deref())?;
+            if let Some(&id) = batch.matches.get(&position) {
+                // A second row for the same transaction would overwrite the first.
+                if outcome.matched_ids.contains(&id) {
+                    return Err(ImportBatchError::MatchChanged);
+                }
+                self.write_match(id, account_id, row, notes.as_deref(), batch.pending.contains(&position), &mut outcome)?;
+                continue;
+            }
             let mut tx = row.transaction.clone();
             tx.category = match &row.category {
                 RowCategory::AsFiled => match &tx.category {
@@ -206,6 +227,85 @@ impl Store {
             self.set_account_import_columns(*account_id, names)?;
         }
         Ok(outcome)
+    }
+
+    /// Turns the waiting transaction `id` into the bank's `row`: its date and description are
+    /// taken, and the file fills only what the transaction has none of. Checked again here, since
+    /// the review it was chosen on may be out of date.
+    fn write_match(
+        &self,
+        id: i64,
+        account_id: i64,
+        row: &ImportBatchRow,
+        notes: Option<&str>,
+        pending: bool,
+        outcome: &mut ImportBatchOutcome,
+    ) -> Result<(), ImportBatchError> {
+        let entry = self
+            .conn
+            .query_row(
+                "SELECT date, amount, notes,
+                        category IS NOT NULL OR EXISTS(SELECT 1 FROM transaction_splits s WHERE s.transaction_id = transactions.id)
+                 FROM transactions WHERE id = ?1 AND account_id = ?2 AND awaiting_bank = 1 AND deleted_at IS NULL",
+                params![id, account_id],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, Option<String>>(2)?,
+                        r.get::<_, bool>(3)?,
+                    ))
+                },
+            )
+            .optional()?;
+        let Some((date, amount, own_notes, categorized)) = entry else {
+            return Err(ImportBatchError::MatchChanged);
+        };
+        let tx = &row.transaction;
+        let date = NaiveDate::parse_from_str(&date, "%Y-%m-%d").expect("date stored by this crate must be valid");
+        let amount = Decimal::from_str(&amount).expect("amount stored by this crate must be valid");
+        if amount != tx.amount || (tx.date - date).num_days().abs() > MATCH_WINDOW_DAYS {
+            return Err(ImportBatchError::MatchChanged);
+        }
+
+        self.update_transaction_date(id, tx.date)?;
+        self.update_transaction_description(id, &tx.description)?;
+        self.set_awaiting_bank(id, pending)?;
+        for tag in &row.tags {
+            self.add_tag(id, tag)?;
+        }
+        if let Some(notes) = notes.filter(|_| own_notes.is_none_or(|n| n.trim().is_empty())) {
+            self.conn
+                .execute("UPDATE transactions SET notes = ?1 WHERE id = ?2", params![notes, id])?;
+        }
+        if !categorized {
+            match &row.category {
+                RowCategory::AsFiled => {
+                    if let Some(name) = &tx.category {
+                        let category = self.registered(name)?;
+                        self.conn
+                            .execute("UPDATE transactions SET category = ?1 WHERE id = ?2", params![category, id])?;
+                    }
+                }
+                RowCategory::LeaveUncategorized => {}
+                RowCategory::Guess {
+                    category,
+                    source,
+                    confidence,
+                } => {
+                    let category = self.registered(category)?;
+                    self.set_category(id, &category, *source, *confidence)?;
+                }
+                RowCategory::Chosen(category) => {
+                    let category = self.registered(category)?;
+                    self.set_category(id, &category, CategorySource::User, None)?;
+                    self.upsert_rule(tx.description.trim(), &category)?;
+                    outcome.taught.push((tx.description.clone(), category));
+                }
+            }
+        }
+        outcome.matched_ids.push(id);
+        Ok(())
     }
 
     /// The person's spelling of `name`, or `UnknownCategory` when they don't have it.

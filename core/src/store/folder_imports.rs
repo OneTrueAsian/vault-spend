@@ -698,11 +698,11 @@ impl Store {
             return Err(FolderImportError::Stale);
         }
         let outcome = self.write_import_batch(batch)?;
-        let inserted = outcome.inserted_ids.len();
+        let (inserted, matched) = (outcome.inserted_ids.len(), outcome.matched_ids.len());
         self.set_batch_status(batch_id, BatchStatus::Imported, now)?;
-        self.receipt(&staged, "imported", inserted, now)?;
+        self.receipt(&staged, "imported", inserted + matched, now)?;
         // Only forward, and only for the account the mapping still sends to.
-        if inserted > 0
+        if inserted + matched > 0
             && let Some(mapping_id) = staged.mapping_id
         {
             self.conn.execute(
@@ -711,10 +711,13 @@ impl Store {
                 params![staged.export_end.to_string(), mapping_id, staged.account_id],
             )?;
         }
-        let reason = match inserted {
+        let mut reason = match inserted {
             1 => "Imported 1 transaction".to_string(),
             n => format!("Imported {n} transactions"),
         };
+        if matched > 0 {
+            reason.push_str(&format!(", matched {matched}"));
+        }
         self.record_folder_import_activity_inner(
             staged.mapping_id,
             Some(staged.account_id),
@@ -881,6 +884,35 @@ mod tests {
     fn receipts(store: &Store) -> Vec<String> {
         let mut stmt = store.conn.prepare("SELECT outcome FROM folder_import_receipts ORDER BY id").unwrap();
         stmt.query_map([], |r| r.get(0)).unwrap().collect::<rusqlite::Result<_>>().unwrap()
+    }
+
+    #[test]
+    fn a_fully_matched_folder_export_moves_the_watermark() {
+        let (store, account, mapping) = setup();
+        let entry = Transaction {
+            date: d("2026-11-18"),
+            description: "Coffee".to_string(),
+            amount: Decimal::from_str("-4.00").unwrap(),
+            category: None,
+        };
+        let id = store.create_transaction(account, &entry, None).unwrap();
+        let StageOutcome::Queued(batch_id) = stage(&store, account, mapping, "digest", "2026-11-20") else {
+            panic!("queued");
+        };
+        let version = store.folder_import_batch(batch_id).unwrap().unwrap().row_version;
+        let batch = ImportBatch {
+            matches: [(0, id)].into(),
+            ..rows(account, 1)
+        };
+
+        let outcome = store.commit_staged_import(&batch, batch_id, version, NOW).unwrap();
+
+        assert_eq!((outcome.inserted_ids.len(), outcome.matched_ids), (0, vec![id]));
+        assert_eq!(store.folder_import_mapping(mapping).unwrap().unwrap().watermark, Some(d("2026-11-20")));
+        assert_eq!(
+            store.list_folder_import_activity(1).unwrap()[0].reason,
+            "Imported 0 transactions, matched 1"
+        );
     }
 
     #[test]

@@ -1,7 +1,9 @@
 //! Matching transactions added by hand with the bank's rows (VS-176).
 
 use super::*;
-use crate::store::{BankRow, ImportAccount, ImportBatch, ImportBatchRow, RowCategory};
+use crate::store::{
+    BankRow, CategorySource, ImportAccount, ImportBatch, ImportBatchError, ImportBatchOutcome, ImportBatchRow, RowCategory, StoredTransaction,
+};
 
 fn row(account: i64, date: &str, description: &str, amount: &str) -> ImportBatchRow {
     ImportBatchRow {
@@ -169,4 +171,184 @@ fn a_split_entry_counts_as_categorized() {
     ];
     store.set_transaction_splits(id, &splits).unwrap();
     assert!(store.suggest_hand_matches(&rows).unwrap()[0].categorized);
+}
+
+/// Commits these rows with row `i` matched to the entry `matches[i]` names.
+fn commit(store: &Store, rows: Vec<ImportBatchRow>, matches: &[(usize, i64)]) -> Result<ImportBatchOutcome, ImportBatchError> {
+    store.commit_import_batch(&ImportBatch {
+        rows,
+        matches: matches.iter().copied().collect(),
+        ..ImportBatch::default()
+    })
+}
+
+fn only(store: &Store) -> StoredTransaction {
+    let mut all = store.all_transactions().unwrap();
+    assert_eq!(all.len(), 1, "{all:?}");
+    all.remove(0)
+}
+
+#[test]
+fn a_match_keeps_the_entry_and_takes_the_bank_date_and_description() {
+    let store = Store::open_in_memory().unwrap();
+    let account = test_account(&store);
+    let id = store
+        .create_transaction(account, &tx("2026-08-10", "Coffee", "-6.50"), Some("with Sam"))
+        .unwrap();
+    store.set_category(id, "Treats", CategorySource::User, None).unwrap();
+    store.add_tag(id, "work").unwrap();
+    store
+        .conn
+        .execute(
+            "INSERT INTO receipts (transaction_id, name, kind, byte_size, sha256, added_at) VALUES (?1, 'slip.png', 'png', 1, 'x', '2026-08-10 09:00:00')",
+            [id],
+        )
+        .unwrap();
+
+    let outcome = commit(&store, vec![row(account, "2026-08-12", "SQ *CAFE 0042", "-6.50")], &[(0, id)]).unwrap();
+
+    assert_eq!((outcome.matched_ids, outcome.inserted_ids), (vec![id], vec![]));
+    let kept = only(&store);
+    assert_eq!(kept.id, id);
+    assert_eq!(
+        (kept.transaction.date.to_string().as_str(), kept.transaction.description.as_str()),
+        ("2026-08-12", "SQ *CAFE 0042")
+    );
+    assert_eq!(kept.transaction.category.as_deref(), Some("Treats"));
+    assert_eq!((kept.notes.as_deref(), kept.tags.clone()), (Some("with Sam"), vec!["work".to_string()]));
+    assert_eq!(store.list_receipts(id).unwrap().len(), 1);
+    assert!(!store.is_awaiting_bank(id).unwrap());
+}
+
+#[test]
+fn the_file_fills_only_blanks_and_adds_tags() {
+    let store = Store::open_in_memory().unwrap();
+    let account = test_account(&store);
+    store.create_category("Treats", None).unwrap();
+    store.create_category("Dining", None).unwrap();
+    let blank = entry(&store, account, "2026-08-10", "-6.50");
+    let filled = entry(&store, account, "2026-08-10", "-9.00");
+    store.set_category(filled, "Treats", CategorySource::User, None).unwrap();
+    store.update_transaction_notes(filled, Some("mine")).unwrap();
+
+    let with_extras = |description: &str, amount: &str| ImportBatchRow {
+        tags: vec!["bank".into()],
+        notes: Some("from the file".into()),
+        category: RowCategory::Chosen("Dining".into()),
+        ..row(account, "2026-08-11", description, amount)
+    };
+    commit(
+        &store,
+        vec![with_extras("SQ CAFE", "-6.50"), with_extras("SHOP", "-9.00")],
+        &[(0, blank), (1, filled)],
+    )
+    .unwrap();
+
+    let all = store.all_transactions().unwrap();
+    let find = |id: i64| all.iter().find(|t| t.id == id).unwrap();
+    assert_eq!(find(blank).transaction.category.as_deref(), Some("Dining"));
+    assert_eq!(find(blank).notes.as_deref(), Some("from the file"));
+    assert_eq!(find(filled).transaction.category.as_deref(), Some("Treats"));
+    assert_eq!(find(filled).notes.as_deref(), Some("mine"));
+    assert_eq!(find(filled).tags, vec!["bank".to_string()]);
+    let taught: Vec<String> = store.list_rules().unwrap().into_iter().map(|r| r.pattern.to_lowercase()).collect();
+    assert_eq!(taught.iter().filter(|p| p.contains("sq cafe")).count(), 1, "{taught:?}");
+    assert!(!taught.iter().any(|p| p == "shop"), "{taught:?}");
+}
+
+#[test]
+fn a_matched_file_is_already_added_next_time() {
+    let (store, account, id) = one_entry();
+    commit(&store, vec![row(account, "2026-08-12", "SQ CAFE", "-6.50")], &[(0, id)]).unwrap();
+    assert_eq!(
+        store.check_duplicates(account, &[tx("2026-08-12", "SQ CAFE", "-6.50")]).unwrap(),
+        vec![true]
+    );
+}
+
+#[test]
+fn a_match_with_a_pending_row_keeps_waiting() {
+    let (store, account, id) = one_entry();
+    store
+        .commit_import_batch(&ImportBatch {
+            rows: vec![row(account, "2026-08-10", "PENDING CAFE", "-6.50")],
+            matches: [(0, id)].into(),
+            pending: [0].into(),
+            ..ImportBatch::default()
+        })
+        .unwrap();
+    assert!(store.is_awaiting_bank(id).unwrap());
+
+    assert_eq!(pairs(&store, account, &[posted("2026-08-12", "-6.50")]), vec![(0, id)]);
+    commit(&store, vec![row(account, "2026-08-12", "SQ CAFE", "-6.50")], &[(0, id)]).unwrap();
+    assert_eq!(only(&store).transaction.description, "SQ CAFE");
+    assert!(!store.is_awaiting_bank(id).unwrap());
+}
+
+#[test]
+fn a_changed_entry_refuses_the_whole_import() {
+    let refused = |name: &str, change: &dyn Fn(&Store, i64), date: &str, amount: &str, other_account: bool, twice: bool| {
+        let (store, account, id) = one_entry();
+        let other = store.get_or_create_account("Other", AccountType::Checking).unwrap();
+        change(&store, id);
+        let into = if other_account { other } else { account };
+        let mut rows = vec![row(account, "2026-08-11", "NEW ROW", "-1.00"), row(into, date, "SQ CAFE", amount)];
+        let mut matches = vec![(1, id)];
+        if twice {
+            rows.push(row(into, date, "SQ CAFE AGAIN", amount));
+            matches.push((2, id));
+        }
+        let before = store.all_transactions().unwrap();
+
+        let error = commit(&store, rows, &matches).unwrap_err();
+
+        assert!(matches!(error, ImportBatchError::MatchChanged), "{name}: {error}");
+        assert_eq!(store.all_transactions().unwrap(), before, "{name}");
+    };
+    let same: &dyn Fn(&Store, i64) = &|_, _| {};
+    refused(
+        "deleted",
+        &|s, id| s.delete_transaction(id, test_now()).unwrap(),
+        "2026-08-11",
+        "-6.50",
+        false,
+        false,
+    );
+    refused(
+        "not waiting",
+        &|s, id| s.set_awaiting_bank(id, false).unwrap(),
+        "2026-08-11",
+        "-6.50",
+        false,
+        false,
+    );
+    refused("other account", same, "2026-08-11", "-6.50", true, false);
+    refused("other amount", same, "2026-08-11", "-6.60", false, false);
+    refused("8 days off", same, "2026-08-18", "-6.50", false, false);
+    refused("used twice", same, "2026-08-11", "-6.50", false, true);
+    assert_eq!(
+        ImportBatchError::MatchChanged.to_string(),
+        "A transaction this import was going to match has changed. Review it again before importing. Nothing was imported."
+    );
+}
+
+#[test]
+fn a_match_moves_saved_balances_like_a_date_edit() {
+    let balance_after = |change: &dyn Fn(&Store, i64, i64)| {
+        let store = Store::open_in_memory().unwrap();
+        let card = store.get_or_create_account("Credit Card", AccountType::Credit).unwrap();
+        store.set_account_starting_balance(card, "5000.00".parse().unwrap()).unwrap();
+        store.save_transactions(card, &[tx("2026-11-20", "Purchase", "-1000.00")]).unwrap();
+        store.roll_forward_monthly_balances("2026-12-03".parse().unwrap()).unwrap();
+        // Newer than the saved balance; the bank dates it inside.
+        let id = store.create_transaction(card, &tx("2026-12-03", "Coffee", "-300.00"), None).unwrap();
+        change(&store, card, id);
+        store.list_accounts("2026-12-03".parse().unwrap()).unwrap()[0].current_balance
+    };
+    let edited = balance_after(&|s, _, id| s.update_transaction_date(id, "2026-11-28".parse().unwrap()).unwrap());
+    let matched = balance_after(&|s, card, id| {
+        commit(s, vec![row(card, "2026-11-28", "SQ CAFE", "-300.00")], &[(0, id)]).unwrap();
+    });
+    assert_eq!(matched, edited);
+    assert_eq!(matched, "3700.00".parse().unwrap());
 }
