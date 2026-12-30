@@ -1094,7 +1094,8 @@ impl Store {
     /// before the column can't be told apart, so they stay unmarked.
     pub(super) fn migrate_add_awaiting_bank_if_missing(&self) -> rusqlite::Result<()> {
         if !self.table_has_column("transactions", "awaiting_bank")? {
-            self.conn.execute("ALTER TABLE transactions ADD COLUMN awaiting_bank INTEGER NOT NULL DEFAULT 0", [])?;
+            self.conn
+                .execute("ALTER TABLE transactions ADD COLUMN awaiting_bank INTEGER NOT NULL DEFAULT 0", [])?;
         }
         Ok(())
     }

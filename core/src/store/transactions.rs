@@ -279,11 +279,13 @@ impl Store {
 
     /// Whether this transaction is still waiting for the bank's row, so an import may offer to match it.
     pub fn is_awaiting_bank(&self, id: i64) -> rusqlite::Result<bool> {
-        self.conn.query_row("SELECT awaiting_bank FROM transactions WHERE id = ?1", params![id], |r| r.get(0))
+        self.conn
+            .query_row("SELECT awaiting_bank FROM transactions WHERE id = ?1", params![id], |r| r.get(0))
     }
 
     pub(super) fn set_awaiting_bank(&self, id: i64, waiting: bool) -> rusqlite::Result<()> {
-        self.conn.execute("UPDATE transactions SET awaiting_bank = ?1 WHERE id = ?2", params![waiting, id])?;
+        self.conn
+            .execute("UPDATE transactions SET awaiting_bank = ?1 WHERE id = ?2", params![waiting, id])?;
         Ok(())
     }
 

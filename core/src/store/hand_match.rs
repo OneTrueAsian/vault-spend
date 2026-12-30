@@ -6,6 +6,7 @@ use crate::models::Transaction;
 use chrono::NaiveDate;
 use rusqlite::{OptionalExtension, params};
 use rust_decimal::Decimal;
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 
@@ -49,10 +50,11 @@ impl Store {
         let mut waiting: HashMap<i64, Vec<HandMatch>> = HashMap::new();
         let mut candidates = Vec::new();
         for row in rows.iter().filter(|row| !repeats.contains(&row.index)) {
-            if !waiting.contains_key(&row.account_id) {
-                waiting.insert(row.account_id, self.waiting_transactions(row.account_id)?);
-            }
-            for entry in &waiting[&row.account_id] {
+            let entries = match waiting.entry(row.account_id) {
+                Entry::Occupied(known) => known.into_mut(),
+                Entry::Vacant(slot) => slot.insert(self.waiting_transactions(row.account_id)?),
+            };
+            for entry in entries.iter() {
                 let days = (row.transaction.date - entry.date).num_days().abs();
                 if entry.amount == row.transaction.amount && days <= MATCH_WINDOW_DAYS && !taken.contains(&entry.transaction_id) {
                     let found = HandMatch {
