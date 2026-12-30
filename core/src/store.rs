@@ -52,6 +52,8 @@ pub use self::folder_imports::{
 };
 mod imports;
 pub use self::imports::{ImportAccount, ImportBatch, ImportBatchError, ImportBatchOutcome, ImportBatchRow, RowCategory};
+mod hand_match;
+pub use self::hand_match::{BankRow, HandMatch, MATCH_WINDOW_DAYS};
 mod insights;
 pub use self::insights::{AnomalyFlag, Insight, LargeExpense};
 mod rules;
