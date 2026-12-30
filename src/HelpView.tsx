@@ -333,7 +333,7 @@ export const TAB_HELP: TabHelp[] = [
           <>Import the file as usual. A row with the same account and amount, dated within 7 days of your transaction, is marked <strong>Looks like one you added</strong>.</>,
           <>Choose <strong>Same purchase</strong> to keep one transaction. It takes the bank&apos;s date and description, and keeps your category, note, tags, splits and receipts.</>,
           <>Choose <strong>Keep both</strong> if they are two different purchases. <strong>Import</strong> stays off until every ticked suggestion has an answer.</>,
-          <>Only transactions added by hand from this version on are suggested. Imports done on a phone don&apos;t suggest matches.</>,
+          <>Only transactions added by hand, or imported while still pending, from this version on are suggested. Imports done on a phone don&apos;t suggest matches.</>,
         ],
       },
       {
@@ -1422,7 +1422,8 @@ const FAQ_ENTRIES: FaqEntry[] = [
         </p>
         <p>
           Rows your bank still shows as pending start unticked. You can tick one and match it, and the posted row can be
-          matched again later. Only transactions added by hand from this version on are suggested.
+          matched again later. Only transactions added by hand, or imported while still pending, from this version on are
+          suggested.
         </p>
       </>
     ),

@@ -268,6 +268,10 @@ impl Store {
             return Err(ImportBatchError::MatchChanged);
         }
 
+        // The bank's way of writing the same amount (-6.00 for -6), so the fingerprint rebuilt below is the
+        // row's own and the next import of this file finds it "Already added".
+        self.conn
+            .execute("UPDATE transactions SET amount = ?1 WHERE id = ?2", params![tx.amount.to_string(), id])?;
         self.update_transaction_date(id, tx.date)?;
         self.update_transaction_description(id, &tx.description)?;
         self.set_awaiting_bank(id, pending)?;

@@ -35,6 +35,10 @@ pub struct HandMatch {
 
 impl Store {
     /// At most one waiting transaction per row and one row per transaction, in row order.
+    ///
+    /// Also stops a transaction waiting once a posted row repeats it exactly: the bank has listed it, so a
+    /// later purchase of the same amount must not be offered it. Done here, since a file holding only repeats
+    /// is never committed.
     pub fn suggest_hand_matches(&self, rows: &[BankRow]) -> rusqlite::Result<Vec<HandMatch>> {
         // A row the account already has exactly is a repeat, and so is the transaction it repeats.
         let mut repeats = HashSet::new();
@@ -43,6 +47,11 @@ impl Store {
             let same = self.matching_transaction_ids(row.account_id, row.transaction)?;
             if !same.is_empty() {
                 repeats.insert(row.index);
+                if !row.pending {
+                    for &id in &same {
+                        self.set_awaiting_bank(id, false)?;
+                    }
+                }
                 taken.extend(same);
             }
         }

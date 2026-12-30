@@ -352,3 +352,28 @@ fn a_match_moves_saved_balances_like_a_date_edit() {
     assert_eq!(matched, edited);
     assert_eq!(matched, "3700.00".parse().unwrap());
 }
+
+#[test]
+fn a_matched_file_is_already_added_however_the_amount_was_typed() {
+    for (typed, filed) in [("-6", "-6.00"), ("-6.5", "-6.50"), ("-6.50", "-6.5")] {
+        let store = Store::open_in_memory().unwrap();
+        let account = test_account(&store);
+        let id = entry(&store, account, "2026-08-10", typed);
+        commit(&store, vec![row(account, "2026-08-12", "SQ CAFE", filed)], &[(0, id)]).unwrap();
+        assert_eq!(
+            store.check_duplicates(account, &[tx("2026-08-12", "SQ CAFE", filed)]).unwrap(),
+            vec![true],
+            "typed {typed}, filed {filed}"
+        );
+    }
+}
+
+#[test]
+fn an_entry_the_bank_lists_exactly_stops_waiting() {
+    let (store, account, id) = one_entry();
+    pairs(&store, account, &[(tx("2026-08-10", "Coffee", "-6.50"), true)]);
+    assert!(store.is_awaiting_bank(id).unwrap(), "a pending listing is not the last word");
+    pairs(&store, account, &[(tx("2026-08-10", "Coffee", "-6.50"), false)]);
+    assert!(!store.is_awaiting_bank(id).unwrap());
+    assert!(pairs(&store, account, &[posted("2026-08-12", "-6.50")]).is_empty(), "a later purchase is a different one");
+}

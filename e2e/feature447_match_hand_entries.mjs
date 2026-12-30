@@ -129,8 +129,9 @@ try {
   await openTransactions();
 
   // ---- 1. Added by hand, then the bank lists it -------------------------------------------------
-  await addByHand("QQXZ Coffee", "6.50", picture);
-  assert.deepEqual(stored("-6.50"), [["QQXZ Coffee", "Dining Out", 1, 1]]);
+  // Typed the way a person would, without the bank's second decimal place.
+  await addByHand("QQXZ Coffee", "6.5", picture);
+  assert.deepEqual(stored("-6.5"), [["QQXZ Coffee", "Dining Out", 1, 1]]);
 
   await openImport(coffee);
   await bodyHas("Looks like one you added");
