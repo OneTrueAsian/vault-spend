@@ -164,6 +164,10 @@ link(ptx(checking, this_first, "UAT Move to savings", -300.00, "Transfer"),
      ptx(savings, this_first, "UAT Move from checking", 300.00, "Transfer"))
 cur.execute("INSERT OR REPLACE INTO budgets (category, period, monthly_amount, budget_group) VALUES ('Medical', ?, '500.00', 'flexible')", (this_first.strftime("%Y-%m"),))
 
+# Matching (VS-176): an entry added by hand that is still waiting for the bank; 13-match-what-you-added.csv has its
+# posted row.
+cur.execute("UPDATE transactions SET awaiting_bank = 1 WHERE id = ?", (ptx(checking, days_ago(2), "Coffee with Sam", -6.50, "Dining Out"),))
+
 # Receipts (VS-47): a made-up photo on the Home Depot charge and a made-up PDF on the Costco split.
 import hashlib, struct, zlib
 

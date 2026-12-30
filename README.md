@@ -34,6 +34,10 @@ Screenshots use fictional practice data.
 
 Attach a file while adding a transaction by hand, or choose **Receipts** from a transaction’s **⋯** menu to add, view, save a copy of, or remove a file. A file can be up to 10 MB and a profile can hold 250 MB; large photos are made smaller. Receipts are stored inside your profile, so backups and exports include them. A copy you save yourself is not password protected. Receipts of a deleted transaction are removed when the profile is opened a day or more after the deletion, and they are not sent to phones.
 
+## Matching what you added by hand
+
+If you add a purchase before your bank lists it, the import review marks the bank row **Looks like one you added** when the account and amount are the same and the dates are within 7 days. **Same purchase** keeps one transaction, with the bank’s date and description and your category, note, tags, splits and receipts. **Keep both** imports the row as a new transaction. Only transactions added by hand from this version on are suggested, and imports done on a phone don’t suggest matches.
+
 ## Optional phone access
 
 Save a read-only snapshot in your phone's browser for offline viewing. To set it up, open **Settings → Mobile snapshots** on your computer. The app's Help walks you through pairing and explains what's saved on the phone.

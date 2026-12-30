@@ -2604,6 +2604,12 @@ table.ledger.recurring-table .actions-col {
   font-weight: 600;
 }
 
+/* Retro draws every button raised; the chosen one sinks, like its pressed tabs. */
+[data-palette="retro"] .import-match button[aria-pressed="true"] {
+  box-shadow: var(--retro-sunken);
+  font-weight: 700;
+}
+
 .import-review-columns {
   display: flex;
   align-items: center;

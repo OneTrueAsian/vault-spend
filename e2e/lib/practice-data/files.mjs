@@ -3,7 +3,7 @@
 // Every name, bank and amount is made up. Dates are relative to today, like the practice rows they match.
 import fs from "node:fs";
 import path from "node:path";
-import { dateInMonth, displayDate } from "../dates.mjs";
+import { dateInMonth, displayDate, isoDaysFromNow } from "../dates.mjs";
 import { buildPdf, checkingStatement, unknownBankStatement, unknownBrokerageStatement } from "../statementPdf.mjs";
 
 /** Writes every practice file into `filesDir` (created if missing). */
@@ -141,4 +141,8 @@ export function writePracticeFiles(filesDir) {
     ].join("\n"),
   );
   fs.appendFileSync(path.join(filesDir, "README.txt"), "12-sample-import.csv           A small statement for Joint Checking: some rows are recognised, some go to the review list.\n");
+
+  // The bank's copy of "Coffee with Sam", the entry the practice data added by hand.
+  write("13-match-what-you-added.csv", ["Date,Description,Amount", `${isoDaysFromNow(-1)},SQ *CORNER CAFE 0042,-6.50`, ""].join("\n"));
+  fs.appendFileSync(path.join(filesDir, "README.txt"), "13-match-what-you-added.csv    For Joint Checking: its row looks like \"Coffee with Sam\", which was added by hand. Choose Same purchase.\n");
 }
