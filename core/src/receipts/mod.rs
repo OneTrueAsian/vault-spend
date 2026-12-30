@@ -1,8 +1,12 @@
 //! Receipt files attached to transactions (VS-47): checking, cleaning and drawing them.
 
 mod pdf;
+mod prepare;
 
 pub use pdf::{pdf_page_count, render_pdf_page};
+pub use prepare::{
+    MAX_EDGE_PX, MAX_SOURCE_PHOTO_BYTES, MAX_STORED_BYTES, PROFILE_LIMIT_BYTES, PreparedReceipt, ReceiptKind, prepare_receipt, safe_display_name,
+};
 
 /// The most pixels a picture may declare, whether it is a photo or sits inside a PDF.
 pub const MAX_PHOTO_PIXELS: u64 = 50_000_000;

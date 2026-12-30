@@ -125,8 +125,15 @@ pub(super) mod test_pdfs {
 
     /// A page that is one grey picture, as a scanner writes it. `data` is the picture's stored bytes.
     pub fn picture(width: u32, height: u32, filter: &str, data: &[u8]) -> Vec<u8> {
-        let dictionary = format!("/Type /XObject /Subtype /Image /Width {width} /Height {height} /ColorSpace /DeviceGray /BitsPerComponent 8 {filter}");
-        one_page(612, 792, "/XObject << /Im1 5 0 R >>", b"q 612 0 0 792 0 0 cm /Im1 Do Q", Some(stream(&dictionary, data)))
+        let dictionary =
+            format!("/Type /XObject /Subtype /Image /Width {width} /Height {height} /ColorSpace /DeviceGray /BitsPerComponent 8 {filter}");
+        one_page(
+            612,
+            792,
+            "/XObject << /Im1 5 0 R >>",
+            b"q 612 0 0 792 0 0 cm /Im1 Do Q",
+            Some(stream(&dictionary, data)),
+        )
     }
 
     /// A picture whose size is written as separate objects, which PDF allows.
@@ -146,7 +153,9 @@ pub(super) mod test_pdfs {
     pub fn password_protected(password: &str) -> Vec<u8> {
         let mut builder = pdf_oxide::writer::DocumentBuilder::new();
         builder.a4_page().at(72.0, 700.0).text("Statement").done();
-        builder.to_bytes_encrypted(password, "owner-secret").expect("the test PDF can be encrypted")
+        builder
+            .to_bytes_encrypted(password, "owner-secret")
+            .expect("the test PDF can be encrypted")
     }
 }
 
