@@ -1,12 +1,10 @@
 import "./ReceiptsDialog.css";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { open, save } from "@tauri-apps/plugin-dialog";
+import { save } from "@tauri-apps/plugin-dialog";
 import { ModalShell } from "../../shared/ui/Modal";
 import type { Transaction } from "../../shared/lib/types";
 import { errorMessage } from "../../shared/lib/errorMessage";
-import { createReceiptsClient, RECEIPT_ENDINGS, type ReceiptInfo, type ReceiptPreview } from "./receiptsClient";
-
-const PICKABLE = ["jpg", "jpeg", "png", "pdf"];
+import { createReceiptsClient, pickReceiptFile, RECEIPT_ENDINGS, type ReceiptInfo, type ReceiptPreview } from "./receiptsClient";
 
 function formatSize(bytes: number): string {
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -73,8 +71,8 @@ export function ReceiptsDialog({
 
   const add = () =>
     run(async (bound) => {
-      const path = await open({ multiple: false, directory: false, filters: [{ name: "Receipts", extensions: PICKABLE }] });
-      if (typeof path !== "string") return;
+      const path = await pickReceiptFile();
+      if (path === null) return;
       await bound.add(transaction.id, path);
       onChanged();
       await reload();

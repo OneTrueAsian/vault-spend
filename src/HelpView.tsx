@@ -298,7 +298,7 @@ export const TAB_HELP: TabHelp[] = [
           <>Click <strong>Add transaction</strong> beside the page title. It starts on the account you added to last, and you can change it there.</>,
           <>Fill in the date, the description and the amount, without a minus sign. As you type the description, payees you have used before are offered; picking one also fills in the category you usually give it, unless you have already chosen one.</>,
           <>Choose <strong>Money out</strong> or <strong>Money in</strong>. On a credit card or loan the choice reads <strong>Charge</strong> or <strong>Payment</strong>.</>,
-          <>Leave Category on Auto-categorize, or pick one, and click <strong>Add transaction</strong>.</>,
+          <>Leave Category on Auto-categorize, or pick one, and click <strong>Add transaction</strong>. On a computer you can first click <strong>Add receipt</strong> to attach a JPG, PNG or PDF to it.</>,
         ],
       },
       {

@@ -53,3 +53,24 @@ it("on a phone that sends changes, categorizing says the computer will do it",as
  expect(onStatus).toHaveBeenLastCalledWith("Your computer will categorize these when you sync.","info");
  agent.mockRestore();
 });
+const create=(paths:string[])=>act(async()=>owner.handleCreateManualTransaction(1,"2026-12-30","Coffee","-4.00",null,null,null,paths));
+it("attaches the chosen receipts to the new transaction before the list is read again",async()=>{
+ mount([]);call.mockImplementation(async(command:string)=>command==="create_manual_transaction"?41:command==="list_auto_linked_transfers"?[]:{});
+ await create(["/a/one.png","/a/two.pdf"]);
+ expect(call.mock.calls.filter(c=>c[0]==="add_receipt").map(c=>c[1])).toEqual([{transactionId:41,path:"/a/one.png"},{transactionId:41,path:"/a/two.pdf"}]);
+ expect(call.mock.invocationCallOrder[2]).toBeLessThan(refresh.mock.invocationCallOrder[0]);
+ expect(onStatus).toHaveBeenLastCalledWith('Added "Coffee".',"success");
+});
+it("keeps the transaction and says which receipt could not be attached",async()=>{
+ mount([]);call.mockImplementation(async(command:string,args:{path?:string})=>{
+  if(command==="create_manual_transaction")return 41;
+  if(command==="list_auto_linked_transfers")return [];
+  if(args.path==="/a/big.pdf")throw "That file is over 10 MB.";
+  return {};
+ });
+ await create(["/a/big.pdf","/a/two.pdf"]);
+ expect(call.mock.calls.filter(c=>c[0]==="create_manual_transaction")).toHaveLength(1);
+ expect(call.mock.calls.filter(c=>c[0]==="add_receipt")).toHaveLength(2);
+ expect(refresh).toHaveBeenCalled();
+ expect(onStatus).toHaveBeenLastCalledWith('Added "Coffee", but big.pdf was not attached: That file is over 10 MB. Add it from the transaction’s ⋯ menu.');
+});

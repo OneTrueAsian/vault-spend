@@ -8,8 +8,10 @@ import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => null) }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 
 import { NewTransactionDialog } from "./NewTransactionDialog";
+import { open } from "@tauri-apps/plugin-dialog";
 import type { Account } from "../../shared/lib/types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -197,5 +199,68 @@ describe("Add transaction with no accounts (VS-49)", () => {
   it("shows no note when there is an account", () => {
     render();
     expect(document.querySelector("[data-transaction-missing]")).toBeNull();
+  });
+});
+
+describe("Add transaction receipts (VS-47)", () => {
+  const button = (name: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent) === name);
+  const names = () => [...document.querySelectorAll(".receipt-picks li span")].map((s) => s.textContent);
+  async function pick(path: string | null) {
+    vi.mocked(open).mockResolvedValueOnce(path as never);
+    await act(async () => button("Add receipt")!.click());
+  }
+
+  it("lists the chosen files and saves them with the transaction", async () => {
+    const props = render();
+    await pick("C:\\slips\\till slip.png");
+    await pick("/home/x/invoice.pdf");
+    await pick("/home/x/invoice.pdf");
+    await pick(null);
+    expect(names()).toEqual(["till slip.png", "invoice.pdf"]);
+    fill("12.00");
+    submit();
+    expect(vi.mocked(props.onSubmit).mock.calls[0][7]).toEqual(["C:\\slips\\till slip.png", "/home/x/invoice.pdf"]);
+  });
+
+  it("drops a file that is removed before saving", async () => {
+    const props = render();
+    await pick("/a/one.png");
+    await pick("/a/two.png");
+    act(() => button("Remove one.png")!.click());
+    fill("12.00");
+    submit();
+    expect(vi.mocked(props.onSubmit).mock.calls[0][7]).toEqual(["/a/two.png"]);
+  });
+
+  it("offers only pictures and PDFs", async () => {
+    render();
+    await pick(null);
+    expect(vi.mocked(open)).toHaveBeenLastCalledWith({
+      multiple: false,
+      directory: false,
+      filters: [{ name: "Receipts", extensions: ["jpg", "jpeg", "png", "pdf"] }],
+    });
+  });
+
+  it("is not offered on a phone, which cannot attach files", () => {
+    const agent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
+    render();
+    expect(button("Add receipt")).toBeUndefined();
+    agent.mockRestore();
+  });
+});
+
+describe("Add transaction while it is being saved", () => {
+  it("cannot be sent twice", async () => {
+    let finish = () => {};
+    const props = render({ onSubmit: vi.fn(() => new Promise<void>((resolve) => (finish = resolve))) });
+    fill("12.00");
+    submit();
+    submit();
+    expect(props.onSubmit).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
+    submit();
+    expect(props.onSubmit).toHaveBeenCalledTimes(2);
   });
 });

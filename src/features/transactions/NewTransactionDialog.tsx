@@ -11,6 +11,10 @@ import { EditableCombobox } from "../../shared/ui/EditableCombobox";
 import { DateField } from "../../shared/ui/DateField";
 import { effectiveBudget } from "../../shared/lib/budgetPlan";
 import { ModalShell } from "../../shared/ui/Modal";
+import { isPhone } from "../../shared/lib/isPhone";
+import { fileName } from "../../shared/lib/fileName";
+import { pickReceiptFile } from "../receipts/receiptsClient";
+import "../receipts/ReceiptsDialog.css";
 
 /** How many past payees are offered at once. */
 const SUGGESTION_LIMIT = 6;
@@ -60,7 +64,8 @@ export function NewTransactionDialog({
     category: string | null,
     memberId: number | null,
     notes: string | null,
-  ) => void;
+    receiptPaths: string[],
+  ) => void | Promise<void>;
 }) {
   // A hidden account is never the starting choice; the last-used account only is if it is showing.
   const startingAccounts = pickableAccounts(accounts);
@@ -82,6 +87,10 @@ export function NewTransactionDialog({
   const [memberId, setMemberId] = useState("");
   const [notes, setNotes] = useState("");
   const [submitAttempted, setSubmitAttempted] = useState(false);
+  // Files to attach once the transaction exists.
+  const [receiptPaths, setReceiptPaths] = useState<string[]>([]);
+  // Attaching a large photo takes a moment; a second click must not add the transaction again.
+  const saving = useRef(false);
   const descriptionId = useId();
   // Past payees of the open profile, read once: the dialog closes on lock and profile switch.
   const [payees, setPayees] = useState<Payee[]>([]);
@@ -135,12 +144,19 @@ export function NewTransactionDialog({
   const backdated = selectedAccount ? isBeforeAccountCheckpoint(selectedAccount, date) : false;
   const [outLabel, inLabel] = directionLabels(selectedAccount?.account_type);
 
-  function handleSubmit(e: FormEvent) {
+  async function addReceipt() {
+    const path = await pickReceiptFile();
+    if (path !== null) setReceiptPaths((paths) => (paths.includes(path) ? paths : [...paths, path]));
+  }
+
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setSubmitAttempted(true);
     if (!valid) return;
     if (signed === null) return;
-    onSubmit(
+    if (saving.current) return;
+    saving.current = true;
+    await onSubmit(
       Number(accountId),
       date,
       description.trim(),
@@ -148,7 +164,9 @@ export function NewTransactionDialog({
       category || null,
       memberId ? Number(memberId) : null,
       notes.trim() === "" ? null : notes,
+      receiptPaths,
     );
+    saving.current = false;
   }
 
   return (
@@ -278,6 +296,27 @@ export function NewTransactionDialog({
           <span>Note (optional)</span>
           <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </label>
+        {!isPhone() && (
+          <div className="modal-field">
+            <span>Receipts (optional)</span>
+            {receiptPaths.length > 0 && (
+              <ul className="receipt-picks">
+                {receiptPaths.map((path) => (
+                  <li key={path}>
+                    <span>{fileName(path)}</span>
+                    <button type="button" className="modal-secondary" aria-label={`Remove ${fileName(path)}`}
+                      onClick={() => setReceiptPaths((paths) => paths.filter((p) => p !== path))}>
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <button type="button" className="modal-secondary receipt-pick" onClick={() => void addReceipt()}>
+              Add receipt
+            </button>
+          </div>
+        )}
         <div className="modal-actions">
           <button type="button" className="modal-secondary" onClick={onCancel}>
             Cancel

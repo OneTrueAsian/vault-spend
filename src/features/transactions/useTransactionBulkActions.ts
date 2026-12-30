@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useAutoCancelDelete } from "../../shared/hooks/useAutoCancelDelete";
 import { errorMessage } from "../../shared/lib/errorMessage";
+import { fileName } from "../../shared/lib/fileName";
 import { distinctMerchants, similarOfferText } from "./similarRules";
 import { setLastUsedAccountId } from "../../shared/native/appStorage";
 import { isTransferTransaction } from "../../shared/lib/transfers";
@@ -145,16 +146,30 @@ export function useTransactionBulkActions({ data, list, onStatus: setStatus, onB
     category: string | null,
     memberId: number | null,
     notes: string | null,
+    receiptPaths: string[] = [],
   ) {
     try {
       const newId = await callTransaction<number>("create_manual_transaction", { accountId, date, description, amount, category, memberId, notes });
       setLastUsedAccountId(accountId);
+      // The transaction is saved by now, so a file that is refused is reported and the rest still go on.
+      const notAttached: string[] = [];
+      for (const path of receiptPaths) {
+        try {
+          await callTransaction("add_receipt", { transactionId: newId, path });
+        } catch (e) {
+          notAttached.push(`${fileName(path)} was not attached: ${errorMessage(e)}`);
+        }
+      }
       await refresh();
       setNewTransactionOpen(false);
       // With automatic linking on, an entry that completes a transfer is linked
       // straight away — say so, so it doesn't just quietly change shape.
       const autoLinked = await callTransaction<{ out_id: number; in_id: number }[]>("list_auto_linked_transfers").catch(() => []);
       const linkedNow = autoLinked.some((p) => p.out_id === newId || p.in_id === newId);
+      if (notAttached.length > 0) {
+        setStatus(`Added "${description}", but ${notAttached.join(" ")} Add it from the transaction’s ⋯ menu.`);
+        return;
+      }
       setStatus(
         linkedNow ? `Added "${description}" and linked it as a transfer automatically — review it under “auto-linked”.` : `Added "${description}".`,
         "success",
