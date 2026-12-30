@@ -2659,3 +2659,22 @@ table.ledger.recurring-table .actions-col {
   .page-ledger .ledger-table-scroll { position: relative; }
   .page-ledger .ledger-table-scroll > .ledger { min-width: 560px; }
 }
+
+.row-receipt-mark {
+  display: inline-flex;
+  margin-left: 6px;
+  color: var(--text-muted);
+  vertical-align: middle;
+}
+
+.row-receipt-mark svg {
+  width: 14px;
+  height: 14px;
+}
+
+.more-filters-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}

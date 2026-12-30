@@ -7,6 +7,7 @@ import { useState, Fragment, useLayoutEffect, useRef } from "react";
 
 import { TransferRow } from "./TransferRow";
 import { AppliedPaymentDetails } from "./AppliedPaymentDetails";
+import { ReceiptMark } from "../receipts/ReceiptMark";
 
 import { RowFieldDropdown } from "./RowFieldDropdown";
 import { SignToggle } from "../../shared/ui/SignToggle";
@@ -53,6 +54,7 @@ interface TransactionsTableProps {
   handleUnlinkTransfer: (transactionId: number) => Promise<void>;
   setNotesDialogFor: React.Dispatch<React.SetStateAction<Transaction | null>>;
   setReceiptsFor: (transaction: Transaction) => void;
+  receiptIds: ReadonlySet<number>;
   detailsOpenId: number | null;
   setDetailsOpenId: React.Dispatch<React.SetStateAction<number | null>>;
   accounts: Account[];
@@ -135,6 +137,7 @@ export function TransactionsTable({
   handleUnlinkTransfer,
   setNotesDialogFor,
   setReceiptsFor,
+  receiptIds,
   detailsOpenId,
   setDetailsOpenId,
   accounts,
@@ -316,6 +319,7 @@ export function TransactionsTable({
                   onUnlink={() => handleUnlinkTransfer(t.id)}
                   onEditNote={setNotesDialogFor}
                   onReceipts={isPhone() ? undefined : setReceiptsFor}
+                  receiptIds={receiptIds}
                   showMemberCol={showMemberCol}
                   narrow={transactionsNarrow}
                   detailsOpen={detailsOpenId === t.id}
@@ -536,6 +540,7 @@ export function TransactionsTable({
                           {t.description}
                         </span>
                       )}
+                      {receiptIds.has(t.id) && <ReceiptMark />}
                     </span>
                     {isPhone() && t.category && <div className="phone-row-category">{t.category}</div>}
                     <AppliedPaymentDetails transaction={t} />

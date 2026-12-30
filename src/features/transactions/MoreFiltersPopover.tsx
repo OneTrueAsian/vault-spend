@@ -17,6 +17,8 @@ export function MoreFiltersPopover({
   filterTag,
   allTags,
   onSetTag,
+  onlyWithReceipts = false,
+  onSetOnlyWithReceipts,
 }: {
   filterFrom: string;
   onSetFrom: (v: string) => void;
@@ -25,6 +27,9 @@ export function MoreFiltersPopover({
   filterTag: string;
   allTags: string[];
   onSetTag: (v: string) => void;
+  onlyWithReceipts?: boolean;
+  /** Absent where receipts aren't offered (a phone). */
+  onSetOnlyWithReceipts?: (v: boolean) => void;
 }) {
   const { open, setOpen, rootRef, triggerRef } = usePopover();
   // Clear all must also drop half-typed text in a date box, which the stored value alone cannot do.
@@ -32,13 +37,14 @@ export function MoreFiltersPopover({
   const fromId = useId();
   const toId = useId();
 
-  const activeCount = [filterFrom !== "", filterTo !== "", filterTag !== "all"].filter(Boolean).length;
+  const activeCount = [filterFrom !== "", filterTo !== "", filterTag !== "all", onlyWithReceipts].filter(Boolean).length;
   const label = activeCount === 0 ? "More filters" : `${activeCount} filter${activeCount === 1 ? "" : "s"} active`;
 
   function clearAll() {
     onSetFrom("");
     onSetTo("");
     onSetTag("all");
+    onSetOnlyWithReceipts?.(false);
     setClearCount((n) => n + 1);
   }
 
@@ -84,6 +90,12 @@ export function MoreFiltersPopover({
               ]}
             />
           </label>
+          {onSetOnlyWithReceipts && (
+            <label className="more-filters-check">
+              <input type="checkbox" checked={onlyWithReceipts} onChange={(e) => onSetOnlyWithReceipts(e.target.checked)} />
+              <span>Has receipts</span>
+            </label>
+          )}
         </div>
       )}
     </div>

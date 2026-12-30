@@ -26,6 +26,7 @@ export function createReceiptsClient() {
     preview: (receiptId: number, page: number) => client.call<ReceiptPreview>("receipt_preview", { receiptId, page }),
     saveCopy: (receiptId: number, destination: string) => client.call<void>("save_receipt_copy", { receiptId, destination }),
     remove: (receiptId: number) => client.call<void>("remove_receipt", { receiptId }),
+    ids: () => client.call<number[]>("transaction_ids_with_receipts", {}, true),
     dispose: client.dispose,
   };
 }

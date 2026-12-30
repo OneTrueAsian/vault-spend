@@ -62,7 +62,7 @@ describe("TransferRow", () => {
     container.remove();
   });
 
-  function show(out: Transaction, incoming: Transaction, opts: { narrow?: boolean; detailsOpen?: boolean; showMemberCol?: boolean; receipts?: boolean } = {}) {
+  function show(out: Transaction, incoming: Transaction, opts: { narrow?: boolean; detailsOpen?: boolean; showMemberCol?: boolean; receipts?: boolean; receiptIds?: number[] } = {}) {
     act(() => {
       root.render(
         <table>
@@ -75,6 +75,7 @@ describe("TransferRow", () => {
               onUnlink={onUnlink}
               onEditNote={onEditNote}
               onReceipts={opts.receipts ? onReceipts : undefined}
+              receiptIds={new Set(opts.receiptIds)}
               showMemberCol={opts.showMemberCol ?? true}
               narrow={opts.narrow ?? false}
               detailsOpen={opts.detailsOpen ?? false}
@@ -165,6 +166,15 @@ describe("TransferRow", () => {
     show(out, incoming, { receipts: true });
     choose("Receipts for Savings");
     expect(onReceipts).toHaveBeenCalledWith(incoming);
+  });
+
+  it("shows a paperclip when either side has a receipt", () => {
+    const out = txn({ id: 1, account_name: "Checking" });
+    const incoming = txn({ id: 2, account_name: "Savings" });
+    show(out, incoming);
+    expect(container.querySelector('[aria-label="Has receipts"]')).toBeNull();
+    show(out, incoming, { receiptIds: [2] });
+    expect(container.querySelectorAll('[aria-label="Has receipts"]')).toHaveLength(1);
   });
 
   it("still unlinks when Unlink transfer… is chosen", () => {

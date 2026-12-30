@@ -122,6 +122,7 @@ import { WELCOME_SEEN_STORAGE_KEY, WelcomeDialog } from "./WelcomeDialog";
 import { WhatsNewDialog } from "./WhatsNewDialog";
 import { TransactionNotesDialog } from "../features/transactions/TransactionNotesDialog";
 import { ReceiptsDialog } from "../features/receipts/ReceiptsDialog";
+import { useReceiptIds } from "../features/receipts/useReceiptIds";
 import { ColumnMappingDialog } from "../features/imports/ColumnMappingDialog";
 import { sampleAmounts, needsMapping, type ColumnInspection, type ColumnMap, type ColumnMapSource } from "../shared/lib/columnMapping";
 import { importSignSuggestion, type ImportSignCounts, type ImportSignSuggestion } from "../shared/lib/importSigns";
@@ -340,6 +341,7 @@ function App({
     setFilterFrom(from);
     setFilterTo(to);
     setFilterTag("all");
+    setOnlyWithReceipts(false);
     setSelectedIds(new Set());
     setActiveTab("ledger");
   };
@@ -468,6 +470,7 @@ function App({
     handleRemoveTag,
   } = useTransactionRowActions({ data: transactionData, accounts, categories: usedCategories, onStatus: setStatus });
   const [pendingPaymentId, setPendingPaymentId] = useState<number | null>(null);
+  const receipts = useReceiptIds(transactions);
   const {
     searchText,
     setSearchText,
@@ -483,6 +486,8 @@ function App({
     setFilterTo,
     filterTag,
     setFilterTag,
+    onlyWithReceipts,
+    setOnlyWithReceipts,
     savedFilters,
     savedFiltersLoaded,
     savingFilter,
@@ -520,6 +525,7 @@ function App({
     toggleSelectAll,
   } = useTransactionList({
     transactions,
+    receiptIds: receipts.ids,
     active: activeTab === "ledger",
     pendingPaymentId,
     onSelectionLimit: () => setStatus(`A change can apply to at most ${SELECT_ALL_CAP} transactions at a time.`, "info"),
@@ -534,6 +540,7 @@ function App({
     setFilterFrom("");
     setFilterTo("");
     setFilterTag("all");
+    setOnlyWithReceipts(false);
     setSelectedIds(new Set());
     setPendingPaymentId(source.id);
     setActiveTab("ledger");
@@ -2608,6 +2615,7 @@ function App({
                   setFilterFrom(values.filterFrom);
                   setFilterTo(values.filterTo);
                   setFilterTag(values.filterTag);
+                  setOnlyWithReceipts(false);
                   setSelectedIds(new Set());
                   setActiveTab("ledger");
                 }}
@@ -2784,6 +2792,8 @@ function App({
               filterTag={filterTag}
               allTags={allTags}
               setFilterTag={setFilterTag}
+              onlyWithReceipts={onlyWithReceipts}
+              setOnlyWithReceipts={isPhone() ? undefined : setOnlyWithReceipts}
             />
           )}
 
@@ -2896,6 +2906,7 @@ function App({
               handleUnlinkTransfer={handleUnlinkTransfer}
               setNotesDialogFor={setNotesDialogFor}
               setReceiptsFor={setReceiptsFor}
+              receiptIds={receipts.ids}
               detailsOpenId={detailsOpenId}
               setDetailsOpenId={setDetailsOpenId}
               accounts={accounts}
@@ -3517,7 +3528,7 @@ function App({
               transaction={receiptsFor}
               isProtected={profiles.find((p) => p.is_active)?.is_password_protected ?? false}
               onClose={() => setReceiptsFor(null)}
-              onChanged={() => {}}
+              onChanged={receipts.reload}
             />
           )}
           {notesDialogFor && (
