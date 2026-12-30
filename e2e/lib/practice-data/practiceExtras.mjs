@@ -167,15 +167,34 @@ cur.execute("INSERT OR REPLACE INTO budgets (category, period, monthly_amount, b
 # Receipts (VS-47): a made-up photo on the Home Depot charge and a made-up PDF on the Costco split.
 import hashlib, struct, zlib
 
-def receipt_png(width=360, height=520):
+# A small 5x7 lettering, one number per row, so the picture reads as a till receipt without an imaging library.
+GLYPHS = {
+    "A": (14,17,17,31,17,17,17), "B": (30,17,17,30,17,17,30), "C": (14,17,16,16,16,17,14), "D": (30,17,17,17,17,17,30),
+    "E": (31,16,16,30,16,16,31), "H": (17,17,17,31,17,17,17), "I": (14,4,4,4,4,4,14), "K": (17,18,20,24,20,18,17),
+    "L": (16,16,16,16,16,16,31), "M": (17,27,21,21,17,17,17), "N": (17,25,21,19,17,17,17), "O": (14,17,17,17,17,17,14),
+    "P": (30,17,17,30,16,16,16), "R": (30,17,17,30,20,18,17), "S": (15,16,16,14,1,1,30), "T": (31,4,4,4,4,4,4),
+    "U": (17,17,17,17,17,17,14), "V": (17,17,17,17,17,10,4), "W": (17,17,17,21,21,21,10), "X": (17,17,10,4,10,17,17),
+    "Y": (17,17,10,4,4,4,4),
+    "0": (14,17,19,21,25,17,14), "1": (4,12,4,4,4,4,14), "2": (14,17,1,2,4,8,31), "3": (31,2,4,2,1,17,14),
+    "4": (2,6,10,18,31,2,2), "5": (31,16,30,1,1,17,14), "6": (6,8,16,30,17,17,14), "7": (31,1,2,4,8,8,8),
+    "8": (14,17,17,14,17,17,14), "9": (14,17,17,15,1,2,12), ".": (0,0,0,0,0,12,12), "-": (0,0,0,31,0,0,0),
+}
+# The item prices add up to the charge it is attached to.
+RECEIPT_LINES = ("      HOME DEPOT", "   PRACTICE RECEIPT", "----------------------", "LUMBER          186.40",
+                 "DECK SCREWS      38.90", "PORCH PAINT     142.00", "BRUSHES          45.00", "----------------------",
+                 "TOTAL           412.30", "", "      THANK YOU")
+
+def receipt_png(width=440, height=470):
+    scale = 3
     rows = bytearray()
     for y in range(height):
         rows.append(0)
-        # A title bar, then item lines with a price column, then a heavier total line.
-        item = 110 <= y < 400 and y % 34 < 10
+        line, dy = divmod(y - 40, 36)
+        text = RECEIPT_LINES[line] if 0 <= line < len(RECEIPT_LINES) and dy < 7 * scale else ""
         for x in range(width):
-            dark = (24 <= y < 52 and 90 <= x < 270) or (item and (30 <= x < 30 + 110 + (y % 5) * 22 or 270 <= x < 330)) or (430 <= y < 448 and (30 <= x < 130 or 240 <= x < 330))
-            rows.append(60 if dark else 250)
+            column, dx = divmod(x - 22, 18)
+            glyph = GLYPHS.get(text[column]) if 0 <= column < len(text) and dx < 5 * scale else None
+            rows.append(40 if glyph and glyph[dy // scale] >> (4 - dx // scale) & 1 else 250)
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(bytes(rows), 9)) + chunk(b"IEND", b"")

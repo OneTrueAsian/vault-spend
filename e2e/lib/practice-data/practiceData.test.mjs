@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
+import { inflateSync } from "node:zlib";
 import { afterAll, describe, expect, it } from "vitest";
 import { buildPracticeData, seedMainHousehold, seedTidyHousehold } from "./index.mjs";
 
@@ -60,6 +61,14 @@ describe.skipIf(!canBuild)("main practice household", () => {
     const rows = query(db, "SELECT r.kind, r.byte_size, LENGTH(c.content) FROM receipts r JOIN receipt_contents c ON c.receipt_id = r.id JOIN transactions t ON t.id = r.transaction_id ORDER BY r.kind");
     expect(rows.map(([kind]) => kind)).toEqual(["pdf", "png"]);
     for (const [, size, stored] of rows) expect(stored).toBe(size);
+    // Readable lettering, not a flat or striped placeholder: a real amount of ink on light paper.
+    const [[picture]] = query(db, "SELECT HEX(c.content) FROM receipts r JOIN receipt_contents c ON c.receipt_id = r.id WHERE r.kind = 'png'");
+    const png = Buffer.from(picture, "hex");
+    const [width, height] = [png.readUInt32BE(16), png.readUInt32BE(20)];
+    const pixels = inflateSync(png.subarray(41, png.length - 16));
+    const ink = pixels.filter((value, i) => i % (width + 1) !== 0 && value < 128).length / (width * height);
+    expect(ink).toBeGreaterThan(0.04);
+    expect(ink).toBeLessThan(0.15);
   });
 
   it("has unique account names and exactly one Car Loan", () => {
