@@ -2578,6 +2578,13 @@ table.ledger.recurring-table .actions-col {
   flex-wrap: wrap;
   gap: 8px;
   margin-inline-end: auto;
+  /* Wraps inside itself, so Cancel and Import are not pushed apart when it has two messages. */
+  flex: 1 1 0;
+  min-width: 240px;
+}
+
+.import-footer-choices ~ button {
+  align-self: center;
 }
 
 .import-remaining-choices {

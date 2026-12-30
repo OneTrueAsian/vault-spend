@@ -46,6 +46,8 @@ const lunchPending = csv("lunch-pending.csv", "Date,Description,Amount,Pending",
 const lunchPosted = csv("lunch-posted.csv", "Date,Description,Amount", `${isoDaysFromNow(0)},QQXZ LUNCH POSTED 7,-12.00`);
 const snack = csv("snack.csv", "Date,Description,Amount", `${isoDaysFromNow(0)},QQXZ SNACK 9,-3.25`);
 
+// A match and a row that needs a category, so the foot of the review carries both messages.
+const busyFoot = csv("busy-foot.csv", "Date,Description,Amount", `${isoDaysFromNow(0)},QQXZ SNACK 9,-3.25\n${isoDaysFromNow(0)},QQXZ UNKNOWABLE 5,-1.15`);
 const query = (sql) =>
   JSON.parse(
     execFileSync("python", ["-c", "import sqlite3,sys,json;c=sqlite3.connect(sys.argv[1]);print(json.dumps(c.execute(sys.argv[2]).fetchall()))", path.join(dbDir, "vaultspend.db"), sql], {
@@ -185,6 +187,16 @@ try {
 
   // ---- 4. Small window and the other looks -------------------------------------------------------
   await addByHand("QQXZ Snack", "3.25");
+  await openImport(busyFoot);
+  await bodyHas("1 row still needs a category");
+  await bodyHas("1 row may be one you added");
+  const [cancelTop, importTop] = await browser.execute(() => ["[data-import-cancel]", "[data-import-confirm]"].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().top)));
+  await shot("05-both-messages");
+  assert.equal(importTop, cancelTop, "Cancel and Import stay side by side");
+  const height = await browser.execute(() => document.querySelector("[data-import-confirm]").getBoundingClientRect().height);
+  assert.ok(height < 50, `Import keeps its button shape beside two lines of messages (${height}px tall)`);
+  await click("button[data-import-cancel]");
+
   await openImport(snack);
   await browser.setWindowSize(800, 600);
   await (await same()).waitForExist({ timeout: 10000 });
