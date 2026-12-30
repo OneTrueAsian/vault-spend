@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 const BACKUP_PREFIX: &str = "vaultspend-";
 const BACKUP_SUFFIX: &str = ".db";
-const DEFAULT_KEEP: usize = 15;
+const DEFAULT_KEEP: usize = 5;
 const KEEP_SYNC: usize = 5;
 const SYNC_MARK: &str = "_sync";
 const AUTO_BACKUP_INTERVAL_HOURS: i64 = 24;

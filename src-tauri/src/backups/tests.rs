@@ -174,9 +174,9 @@ fn create_backup_prunes_beyond_the_retention_limit() {
     let store = Store::open(&live_path).unwrap();
     let backups_dir = dir.join("backups");
     std::fs::create_dir_all(&backups_dir).unwrap();
-    // Pre-seed 15 fake backups (the retention limit) with distinct
+    // Pre-seed 5 fake backups (the retention limit) with distinct
     // timestamps, all older than the one about to be created.
-    for i in 0..15 {
+    for i in 0..5 {
         let name = format!("vaultspend-202601{:02}-000000.db", i + 1);
         std::fs::write(backups_dir.join(name), b"fake").unwrap();
     }
@@ -184,7 +184,7 @@ fn create_backup_prunes_beyond_the_retention_limit() {
     create_backup(&store, &live_path, &backups_dir, None, dt("2026-08-30 12:00:00")).unwrap();
 
     let listed = list_backups(&backups_dir, false).unwrap();
-    assert_eq!(listed.len(), 15, "expected pruning back down to the 15-backup limit");
+    assert_eq!(listed.len(), 5, "expected pruning back down to the 5-backup limit");
     assert_eq!(listed[0].filename, "vaultspend-20260830-120000.db", "newest should survive");
     assert!(
         !listed.iter().any(|b| b.filename == "vaultspend-20260101-000000.db"),
@@ -387,9 +387,9 @@ fn restoring_the_oldest_backup_at_the_retention_cap_does_not_lose_its_data() {
     // The oldest backup — the one we're about to restore — carries the
     // real data above. Every backup after it is a distinct, later
     // snapshot of the same (by-then-still-one-transaction) store; what
-    // matters is only that DEFAULT_KEEP (15) backups already exist
+    // matters is only that DEFAULT_KEEP (5) backups already exist
     // before the restore, so the safety-backup this restore takes of
-    // the live database is the 16th and prunes the oldest one.
+    // the live database is one too many and prunes the oldest one.
     let oldest = create_backup(&store, &live_path, &backups_dir, None, dt("2026-08-01 00:00:00")).unwrap();
     for day in 2..=DEFAULT_KEEP {
         create_backup(&store, &live_path, &backups_dir, None, dt(&format!("2026-08-{day:02} 00:00:00"))).unwrap();
@@ -493,7 +493,7 @@ fn mirror_backup_trims_the_second_folder_to_the_retention_limit_and_spares_other
 
     let mut kept = list_backup_filenames(&copy_dir).unwrap();
     kept.sort();
-    assert_eq!(kept.len(), DEFAULT_KEEP);
+    assert_eq!(kept.len(), 5);
     assert!(
         !kept.contains(&"vaultspend-20260801-000000.db".to_string()),
         "the oldest copy should have been trimmed"
@@ -657,7 +657,7 @@ fn pruning_an_encrypted_backup_removes_its_key_file_with_it() {
     }
 
     let remaining = list_backup_filenames(&backups_dir).unwrap();
-    assert_eq!(remaining.len(), 15, "DEFAULT_KEEP still applies");
+    assert_eq!(remaining.len(), 5, "DEFAULT_KEEP still applies");
     for filename in &all_created {
         let key_file_path = keyfile::key_file_path_for(&backups_dir.join(filename));
         if remaining.contains(filename) {
@@ -1590,4 +1590,28 @@ fn waiting_that_runs_out_of_time_stops_with_a_plain_message_instead_of_carrying_
     wait_for_background_copies_up_to(std::time::Duration::from_secs(30));
 
     assert_eq!(result, Err("A backup copy is still being made. Try again in a minute.".to_string()));
+}
+
+#[test]
+fn restoring_a_backup_brings_receipts_back() {
+    let dir = temp_dir("receipt-restore");
+    let live_path = dir.join("live.db");
+    let store = Store::open(&live_path).unwrap();
+    let account = store.get_or_create_account("Checking", AccountType::Checking).unwrap();
+    let row = budget_core::models::Transaction {
+        date: dt("2026-08-20 00:00:00").date(),
+        description: "Corner Hardware".to_string(),
+        amount: "-42.17".parse().unwrap(),
+        category: None,
+    };
+    let transaction = store.save_transactions_with_ids(account, &[row]).unwrap()[0];
+    let file = budget_core::receipts::PreparedReceipt { kind: budget_core::receipts::ReceiptKind::Pdf, bytes: b"receipt-bytes".to_vec() };
+    let receipt = store.add_receipt(transaction, "r.pdf", &file, dt("2026-08-20 10:00:00")).unwrap().id;
+    let backups_dir = dir.join("backups");
+    let filename = create_backup(&store, &live_path, &backups_dir, None, dt("2026-08-21 00:00:00")).unwrap();
+    store.remove_receipt(receipt).unwrap();
+
+    let restored = restore_backup(&store, &backups_dir, None, &filename, &live_path).unwrap();
+
+    assert_eq!(Store::open(&restored).unwrap().receipt_content(receipt).unwrap().1, b"receipt-bytes");
 }

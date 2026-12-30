@@ -1063,4 +1063,21 @@ mod tests {
         assert!(keyfile::key_file_path_for(&backups_dir.join(filename)).exists());
         assert!(!rotation_journal_path_for(&config_path).exists());
     }
+
+    #[test]
+    fn changing_the_password_keeps_receipts() {
+        let dir = temp_dir("receipts");
+        let config_path = dir.join("config.json");
+        let (id, live_db_path, store) = protected_profile(&dir);
+        let transaction = store.all_transactions().unwrap()[0].id;
+        let file = budget_core::receipts::PreparedReceipt { kind: budget_core::receipts::ReceiptKind::Pdf, bytes: b"receipt-bytes".to_vec() };
+        let receipt = store.add_receipt(transaction, "r.pdf", &file, now()).unwrap().id;
+
+        let (key_file, _, target) =
+            rotate_password(&config_path, &id, &live_db_path, &store, "old password 123", "brand new password!!", now()).unwrap();
+
+        let dek = key_file.unlock_with_password("brand new password!!").unwrap();
+        let opened = Store::open_with_key(&target, DatabaseKey::Raw(dek.as_bytes())).unwrap();
+        assert_eq!(opened.receipt_content(receipt).unwrap().1, b"receipt-bytes");
+    }
 }

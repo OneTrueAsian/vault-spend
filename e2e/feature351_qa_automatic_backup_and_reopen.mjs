@@ -1,5 +1,5 @@
 // UAT-195 the automatic daily backup (src-tauri/src/backups.rs create_backup_if_due: at launch, a backup is made only when none exists or the newest is more than 24 hours old,
-// and the folder is trimmed to the newest 15) and UAT-199 a restore survives closing and reopening the app (feature17 restores inside one session and, by design, does not relaunch).
+// and the folder is trimmed to the newest 5) and UAT-199 a restore survives closing and reopening the app (feature17 restores inside one session and, by design, does not relaunch).
 // Backups are plain copies named vaultspend-YYYYMMDD-HHMMSS.db; old ones are planted by copying the profile's own database under an older name.
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -52,11 +52,11 @@ const afterStale = await launchAndClose(stale);
 assert.equal(afterStale.length, 2, "newest backup 25 hours old: due, one added: " + JSON.stringify(afterStale));
 assert.ok(afterStale.includes(staleName), "the old one is kept");
 
-// --- retention: only the newest 15 are kept ----------------------------------------------------------------------------------------------------------------------
+// --- retention: only the newest 5 are kept ----------------------------------------------------------------------------------------------------------------------
 const many = await seed();
-const planted = Array.from({ length: 15 }, (_, i) => plant(many, hoursAgo(48 + (15 - i) * 24)));
+const planted = Array.from({ length: 5 }, (_, i) => plant(many, hoursAgo(48 + (5 - i) * 24)));
 const afterMany = await launchAndClose(many);
-assert.equal(afterMany.length, 15, "15 old backups plus the new one are trimmed back to 15: " + afterMany.length);
+assert.equal(afterMany.length, 5, "5 old backups plus the new one are trimmed back to 5: " + afterMany.length);
 assert.ok(!afterMany.includes(planted[0]), "the oldest one was the one removed");
 assert.ok(afterMany.includes(planted[14]), "the newest old one stays");
 
@@ -92,5 +92,5 @@ try {
 app = await launchApp({ dbDir: dir }); b = app.browser;
 try {
   assert.deepEqual(await names(), ["Original"], "after closing and reopening, the restored data is still what the profile holds");
-  console.log("FEATURE 351 PASSED: the launch-time backup is made when none exists or the newest is over 24 hours old, trimmed to 15, and a restore survives a reopen.");
+  console.log("FEATURE 351 PASSED: the launch-time backup is made when none exists or the newest is over 24 hours old, trimmed to 5, and a restore survives a reopen.");
 } finally { await app.close(); }

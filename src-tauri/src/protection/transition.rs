@@ -628,4 +628,22 @@ mod tests {
 
         recover_interrupted_operation(&dir.join("config.json")).unwrap();
     }
+
+    #[test]
+    fn turning_protection_on_keeps_receipts() {
+        let dir = temp_dir("receipts");
+        let (store, db_path) = populated_profile(&dir);
+        let transaction = store.all_transactions().unwrap()[0].id;
+        let file = budget_core::receipts::PreparedReceipt { kind: budget_core::receipts::ReceiptKind::Pdf, bytes: b"receipt-bytes".to_vec() };
+        let receipt = store.add_receipt(transaction, "r.pdf", &file, now()).unwrap().id;
+        let config_path = dir.join("config.json");
+        let profile_id = register(&config_path, &db_path);
+
+        let (key_file, _, target) =
+            enable_protection(&config_path, &profile_id, &db_path, &store, "correct horse battery staple", now()).unwrap();
+
+        let dek = key_file.unlock_with_password("correct horse battery staple").unwrap();
+        let opened = Store::open_with_key(&target, DatabaseKey::Raw(dek.as_bytes())).unwrap();
+        assert_eq!(opened.receipt_content(receipt).unwrap().1, b"receipt-bytes");
+    }
 }
