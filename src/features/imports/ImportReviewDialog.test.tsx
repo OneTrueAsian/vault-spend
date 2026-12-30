@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { pickMenuOption } from "../../shared/ui/menuSelectTestUtils";
 import { createRoot, type Root } from "react-dom/client";
 import { ImportReviewDialog } from "./ImportReviewDialog";
+import { formatAmount, formatDisplayDate } from "../../shared/lib/format";
 import type { ImportReview } from "./useImportReview";
 import type { ImportRow } from "../../shared/lib/importResolution";
 import type { Account } from "../../shared/lib/types";
@@ -54,6 +55,9 @@ function review(rows: ImportRow[], over: Partial<ImportReview> = {}): ImportRevi
     cancelPendingImport: vi.fn(),
     dismissFolderReview: vi.fn(),
     notice: null,
+    matchAnswers: new Map(),
+    answerMatch: vi.fn(),
+    matching: false,
     ...over,
   } as ImportReview;
 }
@@ -591,4 +595,50 @@ describe("ImportReviewDialog", () => {
     });
   });
 
+  describe("rows that look like ones the person added", () => {
+    const hand = { transaction_id: 9, date: "2026-09-19", description: "Coffee", amount: "-10.00", categorized: true };
+    const rows = [row(0, { hand_match: hand }), row(1)];
+    const named = (start: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === start)!;
+
+    it("says what was added and takes either answer, naming the row", () => {
+      const r = review(rows);
+      show(r);
+      expect(dialog()!.textContent).toContain("Looks like one you added");
+      expect(dialog()!.textContent).toContain(`You added: "Coffee" on ${formatDisplayDate("2026-09-19")}, ${formatAmount("-10.00")}`);
+      const same = named("Same purchase");
+      expect(same.getAttribute("aria-pressed")).toBe("false");
+      expect(same.getAttribute("aria-label")).toContain("SHOP 0");
+      act(() => same.click());
+      act(() => named("Keep both").click());
+      expect(r.answerMatch).toHaveBeenNthCalledWith(1, 0, "same");
+      expect(r.answerMatch).toHaveBeenNthCalledWith(2, 0, "separate");
+      show(review(rows, { matchAnswers: new Map([[0, "same"]]) }));
+      expect(named("Same purchase").getAttribute("aria-pressed")).toBe("true");
+      expect(named("Keep both").getAttribute("aria-pressed")).toBe("false");
+    });
+
+    it("waits for an answer and for new suggestions before Import", () => {
+      show(review(rows));
+      expect(importButton().disabled).toBe(true);
+      show(review(rows, { matchAnswers: new Map([[0, "separate"]]) }));
+      expect(importButton().disabled).toBe(false);
+      show(review(rows, { matchAnswers: new Map([[0, "same"]]), matching: true }));
+      expect(importButton().disabled).toBe(true);
+    });
+
+    it("points to the row from the foot of the review", () => {
+      const open = [row(0, { hand_match: { ...hand, categorized: false }, matched_category: null }), row(1)];
+      show(review(open)); // opens on "Needs a category"
+      expect(dialog()!.textContent).toContain("1 row may be one you added");
+      act(() => named("Show it").click());
+      expect(document.activeElement).toBe(named("Same purchase"));
+    });
+
+    it("shows no buttons and does not block for an unticked row", () => {
+      show(review(rows, { includedIndices: new Set([1]) }));
+      expect(named("Same purchase")).toBeUndefined();
+      expect(dialog()!.textContent).not.toContain("one you added");
+      expect(importButton().disabled).toBe(false);
+    });
+  });
 });

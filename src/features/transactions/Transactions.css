@@ -2585,6 +2585,25 @@ table.ledger.recurring-table .actions-col {
   color: var(--text-muted);
 }
 
+/* A row that looks like one the person added by hand, and its answer on the line under it. */
+.import-review-dialog tr.import-row-matched > td {
+  border-bottom: 0;
+}
+
+.import-match {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--text-muted);
+}
+
+.import-match button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
 .import-review-columns {
   display: flex;
   align-items: center;
