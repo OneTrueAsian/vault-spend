@@ -439,7 +439,13 @@ fn mirror_backup_copies_the_backup_into_an_existing_second_folder() {
 
     let copied = mirror_backup(&backups_dir, &filename, &copy_dir).unwrap();
 
-    assert_eq!(copied, copy_dir.join(&filename));
+    // The copy's name says which data folder it came from, so profiles sharing a folder don't trim each other's.
+    let name = copied.file_name().unwrap().to_str().unwrap();
+    assert!(
+        name.starts_with(filename.trim_end_matches(".db")) && name.ends_with(".db") && name != filename,
+        "{name}"
+    );
+    assert_eq!(copied.parent(), Some(copy_dir.as_path()));
     assert_eq!(
         std::fs::metadata(&copied).unwrap().len(),
         std::fs::metadata(backups_dir.join(&filename)).unwrap().len()
@@ -476,33 +482,46 @@ fn a_second_folder_that_is_really_a_file_is_refused() {
     assert!(check_copy_dir(&backups_dir, &file).unwrap_err().contains("isn't a folder"));
 }
 
-#[test]
-fn mirror_backup_trims_the_second_folder_to_the_retention_limit_and_spares_other_files() {
-    let dir = temp_dir("mirror-trims");
-    let store = seeded_store(&dir);
+/// Makes a backup of the profile in `dir` dated `day` September and copies it to `copy_dir`.
+fn backed_up_and_mirrored(store: &Store, dir: &Path, day: u32, copy_dir: &Path) -> PathBuf {
     let backups_dir = dir.join("backups");
-    let copy_dir = dir.join("second");
-    std::fs::create_dir_all(&copy_dir).unwrap();
-    for day in 1..=15 {
-        std::fs::write(copy_dir.join(format!("vaultspend-202608{day:02}-000000.db")), b"old").unwrap();
+    let now = dt(&format!("2026-09-{day:02} 10:00:00"));
+    let filename = create_backup(store, &dir.join("live.db"), &backups_dir, None, now).unwrap();
+    mirror_backup(&backups_dir, &filename, copy_dir).unwrap()
+}
+
+#[test]
+fn profiles_sharing_a_second_folder_each_keep_their_own_five_copies() {
+    let dir = temp_dir("mirror-shared");
+    let (first, second, copy_dir) = (dir.join("first"), dir.join("second"), dir.join("shared"));
+    for folder in [&first, &second, &copy_dir] {
+        std::fs::create_dir_all(folder).unwrap();
     }
+    let (first_store, second_store) = (seeded_store(&first), seeded_store(&second));
+    // Older copies from before the names said whose they were, and a file that is not a backup.
+    let older = copy_dir.join("vaultspend-20260801-000000.db");
+    std::fs::write(&older, b"old").unwrap();
     std::fs::write(copy_dir.join("holiday-photos.zip"), b"not a backup").unwrap();
-    let filename = create_backup(&store, &dir.join("live.db"), &backups_dir, None, dt("2026-09-18 10:00:00")).unwrap();
 
-    mirror_backup(&backups_dir, &filename, &copy_dir).unwrap();
+    let quiet = backed_up_and_mirrored(&second_store, &second, 1, &copy_dir);
+    let busy: Vec<_> = (2..=8).map(|day| backed_up_and_mirrored(&first_store, &first, day, &copy_dir)).collect();
 
-    let mut kept = list_backup_filenames(&copy_dir).unwrap();
-    kept.sort();
-    assert_eq!(kept.len(), 5);
-    assert!(
-        !kept.contains(&"vaultspend-20260801-000000.db".to_string()),
-        "the oldest copy should have been trimmed"
-    );
-    assert!(kept.contains(&filename), "the new copy must be kept");
+    assert!(quiet.exists(), "the other profile's only copy is kept");
+    assert_eq!(busy.iter().filter(|p| p.exists()).count(), 5);
+    assert!(!busy[0].exists() && !busy[1].exists(), "the two oldest of the busy profile are trimmed");
+    assert!(older.exists(), "copies that don't say whose they are stay");
     assert!(
         copy_dir.join("holiday-photos.zip").exists(),
         "files that aren't backups are never touched"
     );
+}
+
+#[test]
+fn turning_protection_on_keeps_counting_the_same_copies() {
+    let dir = temp_dir("mirror-protected");
+    let plain = second_copy_name(&dir.join("backups"), "vaultspend-20260918-100000.db");
+    let protected = second_copy_name(&dir.join("backups").join("protected"), "vaultspend-20260918-100000.db");
+    assert_eq!(plain, protected);
 }
 
 #[test]
@@ -547,9 +566,10 @@ fn create_backup_full_also_copies_when_a_second_folder_is_given() {
     )
     .unwrap();
 
-    assert_eq!(outcome.copied_to, Some(copy_dir.join(&outcome.filename)));
+    let copy = copy_dir.join(second_copy_name(&dir.join("backups"), &outcome.filename));
+    assert_eq!(outcome.copied_to.as_ref(), Some(&copy));
     assert!(outcome.copy_error.is_none());
-    assert!(copy_dir.join(&outcome.filename).exists());
+    assert!(copy.exists());
 }
 
 #[test]
@@ -828,7 +848,7 @@ fn a_second_folder_name_collision_is_reported_and_leaves_the_other_file_alone() 
     let backups_dir = dir.join("backups");
     let copy_dir = dir.join("second");
     std::fs::create_dir_all(&copy_dir).unwrap();
-    let existing = copy_dir.join("vaultspend-20260918-100000.db");
+    let existing = copy_dir.join(second_copy_name(&backups_dir, "vaultspend-20260918-100000.db"));
     std::fs::write(&existing, b"someone else's file with this name").unwrap();
 
     let outcome = create_backup_full(&store, &dir.join("live.db"), &backups_dir, Some(&copy_dir), dt("2026-09-18 10:00:00")).unwrap();
@@ -869,16 +889,14 @@ fn a_second_folder_key_collision_publishes_no_database_and_keeps_the_local_backu
     let backups_dir = backups_dir_for(&source_path, true);
     let copy_dir = dir.join("second");
     std::fs::create_dir_all(&copy_dir).unwrap();
-    let orphan_key = copy_dir.join("vaultspend-20260927-090000.db.key");
+    let taken = copy_dir.join(second_copy_name(&backups_dir, "vaultspend-20260927-090000.db"));
+    let orphan_key = keyfile::key_file_path_for(&taken);
     std::fs::write(&orphan_key, b"orphan key at the destination").unwrap();
 
     let outcome = create_backup_full(&store, &source_path, &backups_dir, Some(&copy_dir), dt("2026-09-27 09:00:00")).unwrap();
 
     assert!(outcome.copy_error.is_some());
-    assert!(
-        !copy_dir.join(&outcome.filename).exists(),
-        "no database may be published next to a foreign key"
-    );
+    assert!(!taken.exists(), "no database may be published next to a foreign key");
     assert_eq!(std::fs::read(&orphan_key).unwrap(), b"orphan key at the destination");
     assert!(Store::open_with_key(backups_dir.join(&outcome.filename), DatabaseKey::Raw(&key)).is_ok());
 }
@@ -1341,9 +1359,14 @@ fn creating_a_due_backup_with_the_copy_left_for_later_saves_only_the_local_backu
     wait_for_background_copies();
 
     let local = saved_backups(&backups_dir);
-    assert_eq!(saved_backups(&copy_dir), local, "the copy arrives once the background copy has run");
+    let copy = second_copy_name(&backups_dir, &local[0]);
+    assert_eq!(
+        saved_backups(&copy_dir),
+        vec![copy.clone()],
+        "the copy arrives once the background copy has run"
+    );
     assert!(
-        std::fs::read(copy_dir.join(&local[0])).unwrap() == std::fs::read(backups_dir.join(&local[0])).unwrap(),
+        std::fs::read(copy_dir.join(&copy)).unwrap() == std::fs::read(backups_dir.join(&local[0])).unwrap(),
         "and it is byte for byte the local backup"
     );
 }
@@ -1401,7 +1424,7 @@ fn a_second_copy_that_never_finished_is_retried_on_the_next_open() {
     retry_unfinished_copy(&backups_dir, Some(&copy_dir));
     wait_for_background_copies();
 
-    assert_eq!(saved_backups(&copy_dir), vec![filename]);
+    assert_eq!(saved_backups(&copy_dir), vec![second_copy_name(&backups_dir, &filename)]);
     assert!(!second_copy_marker_path(&backups_dir).exists(), "a finished copy clears the reminder");
 }
 
@@ -1471,7 +1494,8 @@ fn waiting_for_background_copies_gives_up_at_the_limit_on_a_stuck_copy_and_finis
         wait_for_background_copies_up_to(std::time::Duration::from_secs(30)),
         "it finishes once nothing holds it"
     );
-    assert_eq!(saved_backups(&copy_dir), saved_backups(&backups_dir));
+    let local = saved_backups(&backups_dir);
+    assert_eq!(saved_backups(&copy_dir), vec![second_copy_name(&backups_dir, &local[0])]);
 }
 
 fn write_staging_file(dir: &Path, name: &str, age: std::time::Duration) -> PathBuf {
@@ -1498,7 +1522,11 @@ fn a_retry_removes_an_earlier_abandoned_partial_copy_but_leaves_a_recent_one_and
     retry_unfinished_copy(&backups_dir, Some(&copy_dir));
     wait_for_background_copies();
 
-    assert_eq!(saved_backups(&copy_dir), vec![filename], "the copy itself still arrives");
+    assert_eq!(
+        saved_backups(&copy_dir),
+        vec![second_copy_name(&backups_dir, &filename)],
+        "the copy itself still arrives"
+    );
     assert!(
         !orphan.exists() && !orphan_key.exists(),
         "the abandoned partial copy and its key are gone"

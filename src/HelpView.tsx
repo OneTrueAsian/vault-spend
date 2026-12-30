@@ -1834,7 +1834,8 @@ const FAQ_ENTRIES: FaqEntry[] = [
         choose a <strong>second folder</strong> — one that syncs to OneDrive
         or Dropbox, or a USB drive, and that already exists (Vault Spend won't
         create one from a typed path) — and every backup is copied there too,
-        so one failed disk can't take your data and its backups together. If
+        so one failed disk can't take your data and its backups together. The
+        second folder keeps the newest 5 copies of each profile, so profiles can share it. If
         that folder isn't reachable, the main backup still happens and
         you're told the copy didn't.
       </p>
