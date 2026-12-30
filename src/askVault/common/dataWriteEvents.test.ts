@@ -55,6 +55,8 @@ const NOT_RELEVANT: string[] = [
   "phone_refresh_reminders", "mobile_set_write_access",
   // Receipts (VS-47): files beside a transaction, which no illustration reads.
   "add_receipt", "list_receipts", "transaction_ids_with_receipts", "receipt_preview", "save_receipt_copy", "remove_receipt",
+  // VS-176: offers hand-added entries in the import review. The one thing it writes is the waiting mark, which no illustration reads.
+  "suggest_import_matches",
 ];
 
 const registered = (): string[] => {
