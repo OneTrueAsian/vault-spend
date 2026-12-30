@@ -87,9 +87,9 @@ fn run_steps(
 /// second call — another unlock, a profile switched back to — reports nothing and changes nothing.
 pub fn run_open_profile_maintenance(store: &Store, today: NaiveDate) -> MaintenanceSummary {
     store.local_upkeep(|| {
-        // Only Undo can bring a deleted transaction back, and that ends with the session it happened in.
+        // Only Undo can bring a deleted transaction back; the store keeps a fresh deletion's files for it.
         // A failure leaves the files where they are and is tried again at the next open.
-        if let Err(error) = store.purge_receipts_of_deleted_transactions() {
+        if let Err(error) = store.purge_receipts_of_deleted_transactions(chrono::Local::now().naive_local()) {
             eprintln!("couldn't clear receipts of deleted transactions: {error}");
         }
         run_steps(
@@ -197,7 +197,9 @@ mod tests {
             amount: "-4.00".parse().unwrap(),
             category: None,
         };
-        let ids = store.save_transactions_with_ids(account, &[row("kept"), row("deleted")]).unwrap();
+        let ids = store
+            .save_transactions_with_ids(account, &[row("kept"), row("deleted"), row("just deleted")])
+            .unwrap();
         let now = day("2026-09-10").and_hms_opt(9, 0, 0).unwrap();
         let file = budget_core::receipts::PreparedReceipt {
             kind: budget_core::receipts::ReceiptKind::Pdf,
@@ -207,10 +209,12 @@ mod tests {
             store.add_receipt(*id, "r.pdf", &file, now).unwrap();
         }
         store.delete_transaction(ids[1], now).unwrap();
+        store.delete_transaction(ids[2], chrono::Local::now().naive_local()).unwrap();
 
         run_open_profile_maintenance(&store, day("2026-09-11"));
 
         assert_eq!(store.list_receipts(ids[0]).unwrap().len(), 1);
         assert!(store.list_receipts(ids[1]).unwrap().is_empty());
+        assert_eq!(store.list_receipts(ids[2]).unwrap().len(), 1, "deleted less than a day ago");
     }
 }

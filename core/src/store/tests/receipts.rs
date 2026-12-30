@@ -119,13 +119,16 @@ fn soft_delete_keeps_and_restore_returns() {
 }
 
 #[test]
-fn purge_removes_only_deleted_transactions_receipts() {
+fn purge_waits_a_day_and_removes_only_deleted_transactions_receipts() {
     let (store, kept) = one_row();
     let gone = saved(&store, test_account(&store), "Gone");
     attach(&store, kept);
     attach(&store, gone);
     store.delete_transaction(gone, test_now()).unwrap();
-    assert_eq!(store.purge_receipts_of_deleted_transactions().unwrap(), 1);
+    // Undo may still be on screen in another window, so a fresh deletion keeps its receipts.
+    let day = chrono::Duration::days(1);
+    assert_eq!(store.purge_receipts_of_deleted_transactions(test_now() + day - chrono::Duration::seconds(1)).unwrap(), 0);
+    assert_eq!(store.purge_receipts_of_deleted_transactions(test_now() + day).unwrap(), 1);
     assert_eq!((count(&store, "receipts"), count(&store, "receipt_contents")), (1, 1));
     assert_eq!(store.list_receipts(kept).unwrap().len(), 1);
 }

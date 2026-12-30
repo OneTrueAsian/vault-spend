@@ -3,7 +3,7 @@
 // The practice household has a made-up photo receipt (Home Depot) and a made-up PDF receipt (Costco Wholesale). This spec
 // checks the paperclips and the "Has receipts" filter, draws both receipts, adds a file (and is refused a wrong one),
 // saves a copy, removes a receipt, then checks that a receipt survives a bulk delete that is undone, and that the receipts
-// of a transaction that stays deleted are gone after the app is opened again. The file and save pickers are answered by
+// of a transaction that stays deleted are kept for a day and gone at the first open after that. The file and save pickers are answered by
 // the harness, so the real Windows dialogs are not covered here.
 //
 // Run with: node e2e/run-all.mjs --spec=446
@@ -39,6 +39,9 @@ const receiptRows = () =>
       { encoding: "utf8" },
     ),
   );
+
+const makeDeletionsTwoDaysOld = () =>
+  execFileSync("python", ["-c", "import sqlite3,sys;c=sqlite3.connect(sys.argv[1]);c.execute(\"UPDATE transactions SET deleted_at = datetime('now','localtime','-2 days') WHERE deleted_at IS NOT NULL\");c.commit()", path.join(dbDir, "vaultspend.db")]);
 
 let app = await launchApp({ dbDir });
 let browser = app.browser;
@@ -141,19 +144,25 @@ try {
   await click("button=Undo");
   await until(() => Boolean(document.querySelector('.ledger-table-scroll [aria-label="Has receipts"]')), "Undo brings the row back with its receipt");
 
-  // A delete that stays: the receipt goes at the next open.
+  // A delete that stays: the receipt is kept for a day, then goes at the next open.
   await search("Home Depot");
   await chooseRowAction(browser, `button[aria-label='Actions for "Home Depot"']`, "Delete");
   await (await (await browser.$(".row-delete-confirm")).$("button=Delete")).click();
   await until(() => !document.querySelector('.ledger-table-scroll [aria-label="Has receipts"]'), "the deleted row is gone");
-  assert.equal(receiptRows().length, 2, "a deleted transaction's receipt is kept until the next open");
+  assert.equal(receiptRows().length, 2, "a deleted transaction keeps its receipt");
 
-  await app.close();
-  app = await launchApp({ dbDir });
-  browser = app.browser;
-  await waitForDataLoaded(browser);
-  await browser.setWindowSize(1440, 1000);
-  await openTransactions();
+  const reopen = async (whileClosed) => {
+    await app.close();
+    whileClosed?.();
+    app = await launchApp({ dbDir });
+    browser = app.browser;
+    await waitForDataLoaded(browser);
+    await browser.setWindowSize(1440, 1000);
+    await openTransactions();
+  };
+  await reopen();
+  assert.equal(receiptRows().length, 2, "opening again the same day keeps it");
+  await reopen(makeDeletionsTwoDaysOld);
   assert.deepEqual(receiptRows(), [["Costco Wholesale", "warehouse invoice.pdf"]]);
   await search("Costco Wholesale");
   await until(() => Boolean(document.querySelector('.ledger-table-scroll [aria-label="Has receipts"]')), "the kept receipt is still marked");

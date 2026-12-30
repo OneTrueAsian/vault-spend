@@ -324,7 +324,7 @@ export const TAB_HELP: TabHelp[] = [
           <>Click <strong>Add receipt</strong> and pick a JPG, PNG or PDF file of up to 10 MB. A large photo is made smaller, and a profile can hold 250 MB of receipts.</>,
           <>Use <strong>View</strong>, <strong>Save a copy</strong> or <strong>Remove</strong>. A copy you save yourself is not password protected.</>,
           <>Rows with a receipt show a paperclip. To list only those, open <strong>More filters</strong> and tick <strong>Has receipts</strong>.</>,
-          <>Receipts are kept inside your profile, so backups and exports include them, and they aren&apos;t sent to phones. A deleted transaction&apos;s receipts are removed the next time you open the profile; older backups still have them.</>,
+          <>Receipts are kept inside your profile, so backups and exports include them, and they aren&apos;t sent to phones. A deleted transaction&apos;s receipts are removed when you open the profile a day or more after deleting it; older backups still have them.</>,
         ],
       },
       {

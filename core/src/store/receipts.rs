@@ -161,11 +161,12 @@ impl Store {
             .collect()
     }
 
-    /// Frees the space held by receipts of deleted transactions, which can no longer be seen or removed.
-    pub fn purge_receipts_of_deleted_transactions(&self) -> rusqlite::Result<usize> {
+    /// Frees the space held by receipts of transactions deleted a day or more before `now`. The wait is
+    /// for Undo, which may still be on screen in another window on this profile.
+    pub fn purge_receipts_of_deleted_transactions(&self, now: NaiveDateTime) -> rusqlite::Result<usize> {
         self.conn.execute(
-            "DELETE FROM receipts WHERE transaction_id IN (SELECT id FROM transactions WHERE deleted_at IS NOT NULL)",
-            [],
+            "DELETE FROM receipts WHERE transaction_id IN (SELECT id FROM transactions WHERE deleted_at <= ?1)",
+            params![(now - chrono::Duration::days(1)).to_string()],
         )
     }
 }
