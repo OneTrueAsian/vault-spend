@@ -21,6 +21,7 @@ pub enum ReceiptError {
     PasswordProtected,
     NoSuchTransaction,
     NotAllowed,
+    NoSuchReceipt,
     Database(String),
 }
 
@@ -34,6 +35,7 @@ impl std::fmt::Display for ReceiptError {
             ReceiptError::PasswordProtected => f.write_str("Password-protected PDFs can't be added."),
             ReceiptError::NoSuchTransaction => f.write_str("That transaction no longer exists."),
             ReceiptError::NotAllowed => f.write_str("Receipts can't be added to that entry."),
+            ReceiptError::NoSuchReceipt => f.write_str("That receipt no longer exists."),
             ReceiptError::Database(detail) => write!(f, "The receipt couldn't be saved. {detail}"),
         }
     }

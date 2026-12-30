@@ -32,6 +32,7 @@ mod reconcile;
 mod recurring;
 mod recurring_details;
 mod reports;
+mod receipts;
 mod rules;
 mod schema;
 mod settings;

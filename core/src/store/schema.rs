@@ -386,6 +386,7 @@ impl Store {
         self.seed_default_categories_if_missing()?;
         self.backfill_categories_from_usage()?;
         self.migrate_historical_accounting()?;
+        self.migrate_add_receipts_if_missing()?;
         self.init_sync_schema()
     }
 }
