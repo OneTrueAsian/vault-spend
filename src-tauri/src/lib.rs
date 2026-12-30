@@ -343,6 +343,7 @@ pub fn run() {
             commands::get_transaction_account_move,
             commands::list_transaction_account_moves,
             commands::preview_import,
+            commands::suggest_import_matches,
             commands::commit_import,
             commands::get_folder_imports,
             commands::set_folder_imports_enabled,

@@ -94,6 +94,7 @@ pub const COMMANDS: &[(&str, Class)] = &[
     ("get_transaction_account_move", Class::Read),
     ("list_transaction_account_moves", Class::Read),
     ("preview_import", Class::Read),
+    ("suggest_import_matches", Class::Read),
     ("commit_import", Class::Synced),
     ("get_folder_imports", Class::Read),
     ("set_folder_imports_enabled", Class::ComputerOnly),

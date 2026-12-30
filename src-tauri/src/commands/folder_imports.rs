@@ -452,7 +452,7 @@ fn plain_folder_path(extended: &str) -> String {
 }
 
 /// The pending batch's saved copy, refusing a batch that is not waiting for review.
-fn pending_source(state: &AppState, batch_id: i64) -> Result<(FolderImportBatch, Vec<u8>), String> {
+pub(crate) fn pending_source(state: &AppState, batch_id: i64) -> Result<(FolderImportBatch, Vec<u8>), String> {
     let batch = state
         .store
         .folder_import_batch(batch_id)
@@ -537,6 +537,7 @@ pub fn commit_folder_import(
     column_map: Option<ColumnMap>,
     column_headers: Option<Vec<String>>,
     remember_signs: Option<bool>,
+    matches: Option<HashMap<usize, i64>>,
     state: tauri::State<AppStateHandle>,
 ) -> Result<ImportSummary, String> {
     let mut state = state.lock()?;
@@ -563,6 +564,7 @@ pub fn commit_folder_import(
             row_choices,
             column_map,
             column_headers,
+            matches: matches.unwrap_or_default(),
         },
     )?;
     // "Use this for future exports": the sign choice made in this review becomes the export name's own.

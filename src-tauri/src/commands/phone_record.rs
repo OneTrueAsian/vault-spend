@@ -90,6 +90,7 @@ pub(crate) fn import(state: &AppState, batch: &ImportBatch) -> Recorded<ImportBa
         .collect();
     Ok(Some(ImportBatchOutcome {
         inserted_ids: recorded.outputs.iter().map(|o| o.id.get()).collect(),
+        matched_ids: Vec::new(),
         taught,
     }))
 }
@@ -551,6 +552,7 @@ mod tests {
                 row_choices,
                 column_map: None,
                 column_headers: None,
+                matches: Default::default(),
             },
         )
         .unwrap();
@@ -566,6 +568,55 @@ mod tests {
             .collect();
         arrived.sort();
         assert_eq!(arrived, ["Corner Cafe", "Grocer"]);
+    }
+
+    #[test]
+    fn a_hand_entry_synced_from_a_phone_waits_for_the_bank() {
+        let pair = pair("waiting");
+        let account = pair.phone.store.find_account_by_name("Practice Checking").unwrap().unwrap();
+        create_transaction(&pair.phone, account, date(), "Coffee", money("-4.50"), None, None, None)
+            .unwrap()
+            .unwrap();
+        pair.send();
+        let arrived = pair.mac.all_transactions().unwrap().pop().unwrap();
+        assert!(pair.mac.is_awaiting_bank(arrived.id).unwrap());
+    }
+
+    #[test]
+    fn the_phone_gets_no_suggestions_and_refuses_matches() {
+        use crate::commands::import::{commit_import_for, preview_import_for, CommitImportRequest};
+        let pair = pair("no-match");
+        let mut phone = AppState::open(pair.dir.join("phone.db")).unwrap();
+        let account = phone.store.find_account_by_name("Practice Checking").unwrap().unwrap();
+        let id = create_transaction(&phone, account, date(), "Coffee", money("-4.50"), None, None, None)
+            .unwrap()
+            .unwrap();
+        let file = pair.dir.join("bank.csv");
+        std::fs::write(&file, "Date,Description,Amount\n2026-12-10,QQXZ CAFE,-4.50\n").unwrap();
+        let path = file.to_string_lossy().into_owned();
+        let preview = preview_import_for(&mut phone, &path, false, account, None, None).unwrap();
+        assert!(preview.rows[0].hand_match.is_none());
+
+        let error = commit_import_for(
+            &mut phone,
+            CommitImportRequest {
+                path,
+                invert_amounts: false,
+                default_account_id: account,
+                review_token: preview.review_token,
+                included_indices: vec![0],
+                account_overrides: Default::default(),
+                category_choices: None,
+                row_choices: [(0, None)].into(),
+                column_map: None,
+                column_headers: None,
+                matches: [(0, id)].into(),
+            },
+        )
+        .unwrap_err();
+
+        assert!(error.ends_with("Nothing was imported."), "{error}");
+        assert_eq!(phone.store.all_transactions().unwrap().len(), 1);
     }
 
     #[test]

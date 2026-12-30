@@ -4,7 +4,7 @@
 use super::Store;
 use crate::models::Transaction;
 use chrono::NaiveDate;
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 use rust_decimal::Decimal;
 use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
@@ -80,6 +80,21 @@ impl Store {
             .collect();
         found.sort_by_key(|found| found.index);
         Ok(found)
+    }
+
+    /// Whether the transaction already has a category (or splits), and whether it has a note: what a
+    /// matched row has to fill. Both false for an unknown id, which the write then refuses.
+    pub fn match_has_category_and_note(&self, id: i64) -> rusqlite::Result<(bool, bool)> {
+        self.conn
+            .query_row(
+                "SELECT category IS NOT NULL OR EXISTS(SELECT 1 FROM transaction_splits s WHERE s.transaction_id = transactions.id),
+                        TRIM(COALESCE(notes, '')) <> ''
+                 FROM transactions WHERE id = ?1",
+                params![id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map(Option::unwrap_or_default)
     }
 
     /// The account's live waiting transactions; `index` is filled in per row.
