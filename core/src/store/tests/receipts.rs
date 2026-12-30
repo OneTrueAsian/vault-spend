@@ -226,3 +226,67 @@ fn encrypted_copy_keeps_receipts() {
         "the content is not readable in the file"
     );
 }
+
+fn assert_no_receipts(copy: &std::path::Path) {
+    let connection = rusqlite::Connection::open(copy).unwrap();
+    for table in ["receipts", "receipt_contents"] {
+        let rows: i64 = connection.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0)).unwrap();
+        assert_eq!(rows, 0, "{table}");
+    }
+    let raw = std::fs::read(copy).unwrap();
+    for secret in [CONTENT, b"hardware.pdf".as_slice()] {
+        assert!(!raw.windows(secret.len()).any(|w| w == secret), "left in the file's unused space");
+    }
+}
+
+fn file_backed_with_receipt(name: &str) -> (Store, std::path::PathBuf, i64) {
+    let path = temp_db(name);
+    let store = Store::open(&path).unwrap();
+    let id = saved(&store, test_account(&store), "Corner Hardware");
+    attach(&store, id);
+    (store, path, id)
+}
+
+#[test]
+fn phone_copy_has_no_receipts() {
+    let (store, path, id) = file_backed_with_receipt("phone");
+    let view_only = path.with_file_name("view.db");
+    store.export_phone_copy(&view_only).unwrap();
+    assert_no_receipts(&view_only);
+
+    let editable = path.with_file_name("editable.db");
+    let identity = crate::store::sync::SyncCopyIdentity {
+        profile_id: "practice".into(),
+        incarnation: "epoch-one".into(),
+        device_id: "phone".into(),
+        copy_id: "copy-one".into(),
+    };
+    store.export_sync_copy(&editable, identity, true).unwrap();
+    assert_no_receipts(&editable);
+    assert_eq!(store.list_receipts(id).unwrap().len(), 1, "the computer keeps them");
+}
+
+#[test]
+fn mobile_snapshot_has_no_receipt_fields() {
+    let (store, _, _) = file_backed_with_receipt("snapshot");
+    let context = crate::store::mobile_snapshot::MobileSnapshotContext {
+        installation_id: "installation-test".into(),
+        profile_id: "profile-test".into(),
+        profile_name: "Practice".into(),
+        profile_icon: None,
+        epoch: "epoch-test".into(),
+        sequence: 1,
+        generated_at: chrono::DateTime::parse_from_rfc3339("2026-08-20T12:00:00Z").unwrap().to_utc(),
+        alias_key: [7; 32],
+    };
+    let snapshot = store.build_mobile_snapshot(&context, "2026-08-21".parse().unwrap()).unwrap();
+    let text = crate::mobile_snapshot::serialize_mobile_snapshot(&snapshot).unwrap();
+    assert!(!text.contains("hardware.pdf") && !text.to_lowercase().contains("receipt"), "{text}");
+}
+
+#[test]
+fn adding_a_receipt_creates_no_sync_journal_entry() {
+    let (store, _, id) = file_backed_with_receipt("journal");
+    attach(&store, id);
+    assert_eq!(count(&store, "sync_journal"), 0);
+}

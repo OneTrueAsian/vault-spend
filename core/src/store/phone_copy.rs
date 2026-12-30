@@ -40,6 +40,8 @@ impl Store {
              DELETE FROM sync_applied;
              DELETE FROM sync_id_maps;
              DELETE FROM sync_followups;
+             DELETE FROM receipt_contents;
+             DELETE FROM receipts;
              UPDATE live_price_settings SET api_key = NULL;",
         )?;
         let scope = scope.unwrap_or_default();
