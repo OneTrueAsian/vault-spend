@@ -10,6 +10,8 @@ export type ImportSummary = {
   inserted_ids: number[];
   /** Transfer pairs linked automatically by this import (0 unless auto-linking is on). */
   auto_linked: number;
+  /** Rows that updated a transaction the person had added by hand instead of adding another. */
+  matched: number;
 };
 
 export type PendingImport = {

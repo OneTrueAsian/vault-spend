@@ -35,7 +35,14 @@ export type ImportRow = {
   matched_category: string | null;
   /** For every row without a `matched_category`: what the rules or the auto-categorizer suggest. */
   suggestion: Suggestion | null;
+  /** A transaction the person added by hand that this row looks like. */
+  hand_match?: HandMatch | null;
 };
+
+export type HandMatch = { transaction_id: number; date: string; description: string; amount: string; categorized: boolean };
+
+/** The person's answer for a row that looks like a transaction they added, by row index. */
+export type MatchAnswers = Map<number, "same" | "separate">;
 
 /** A category name the file uses that isn't one of the person's, and how many rows use it. */
 export type UnmatchedCategory = {
@@ -85,7 +92,9 @@ export function isSure(suggestion: Suggestion | null, choiceBelow: number): bool
 }
 
 /** Whether the person has to choose this row's category (whatever they have chosen so far). */
-export function rowNeedsChoice(row: ImportRow, panel: Record<string, CategoryChoice>, choiceBelow: number): boolean {
+export function rowNeedsChoice(row: ImportRow, panel: Record<string, CategoryChoice>, choiceBelow: number, answers?: MatchAnswers): boolean {
+  // The transaction it matches already has a category, which the import leaves alone.
+  if (row.hand_match?.categorized && answers?.get(row.index) !== "separate") return false;
   if (row.matched_category) return false;
   if (row.category && row.category.trim()) {
     const choice = panelChoiceFor(row.category, panel);
@@ -101,8 +110,9 @@ export function unresolvedRows(
   panel: Record<string, CategoryChoice>,
   choices: RowChoices,
   choiceBelow: number,
+  answers?: MatchAnswers,
 ): ImportRow[] {
-  return rows.filter((r) => included.has(r.index) && rowNeedsChoice(r, panel, choiceBelow) && !choices.has(r.index));
+  return rows.filter((r) => included.has(r.index) && rowNeedsChoice(r, panel, choiceBelow, answers) && !choices.has(r.index));
 }
 
 /** The choices `commit_import` takes: only checked rows that need one (`null` = leave uncategorized). */
@@ -112,10 +122,11 @@ export function rowChoicesToSend(
   panel: Record<string, CategoryChoice>,
   choices: RowChoices,
   choiceBelow: number,
+  answers?: MatchAnswers,
 ): Record<number, string | null> {
   const out: Record<number, string | null> = {};
   for (const r of rows) {
-    if (included.has(r.index) && rowNeedsChoice(r, panel, choiceBelow) && choices.has(r.index)) {
+    if (included.has(r.index) && rowNeedsChoice(r, panel, choiceBelow, answers) && choices.has(r.index)) {
       out[r.index] = choices.get(r.index) ?? null;
     }
   }
@@ -130,8 +141,9 @@ export function pruneRowChoices(
   panel: Record<string, CategoryChoice>,
   choices: RowChoices,
   choiceBelow: number,
+  answers?: MatchAnswers,
 ): RowChoices {
-  const stale = rows.filter((r) => choices.has(r.index) && !rowNeedsChoice(r, panel, choiceBelow));
+  const stale = rows.filter((r) => choices.has(r.index) && !rowNeedsChoice(r, panel, choiceBelow, answers));
   if (stale.length === 0) return choices;
   const next = new Map(choices);
   for (const r of stale) next.delete(r.index);
@@ -146,10 +158,33 @@ export function leaveRestUncategorized(
   panel: Record<string, CategoryChoice>,
   choices: RowChoices,
   choiceBelow: number,
+  answers?: MatchAnswers,
 ): RowChoices {
   const next = new Map(choices);
-  for (const r of unresolvedRows(rows, included, panel, choices, choiceBelow)) next.set(r.index, null);
+  for (const r of unresolvedRows(rows, included, panel, choices, choiceBelow, answers)) next.set(r.index, null);
   return next;
+}
+
+/** The checked rows that look like one the person added and haven't been answered, in file order. */
+export function unansweredMatches(rows: ImportRow[], included: Set<number>, answers: MatchAnswers): ImportRow[] {
+  return rows.filter((r) => included.has(r.index) && r.hand_match && !answers.has(r.index));
+}
+
+/** The matches `commit_import` takes: each checked row answered "Same purchase", with the transaction it updates. */
+export function matchesToSend(rows: ImportRow[], included: Set<number>, answers: MatchAnswers): Record<number, number> {
+  const out: Record<number, number> = {};
+  for (const r of rows) {
+    if (included.has(r.index) && r.hand_match && answers.get(r.index) === "same") out[r.index] = r.hand_match.transaction_id;
+  }
+  return out;
+}
+
+/** The answers that still apply to fresh suggestions: the same transaction suggested for the same row. */
+export function carryMatchAnswers(before: ImportRow[], next: ImportRow[], answers: MatchAnswers): MatchAnswers {
+  const suggested = (rows: ImportRow[]) => new Map(rows.map((r) => [r.index, r.hand_match?.transaction_id]));
+  const was = suggested(before);
+  const is = suggested(next);
+  return new Map([...answers].filter(([i]) => is.get(i) !== undefined && is.get(i) === was.get(i)));
 }
 
 /** Rows whose file names an account the person already has (any casing) start on that account. */

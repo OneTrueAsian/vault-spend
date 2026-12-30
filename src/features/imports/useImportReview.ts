@@ -1,15 +1,21 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { defaultCategoryChoices, type CategoryChoice } from "../../shared/ui/ImportCategoryReconcile";
 import {
+  carryMatchAnswers,
   carryOverReview,
   initiallyIncluded,
   leaveRestUncategorized,
+  matchesToSend,
   pruneRowChoices,
   rowChoicesToSend,
   seedAccountOverrides,
+  unansweredMatches,
   unresolvedRows,
+  type HandMatch,
   type ImportPreview,
+  type ImportRow,
+  type MatchAnswers,
   type RowChoices,
 } from "../../shared/lib/importResolution";
 import { errorMessage } from "../../shared/lib/errorMessage";
@@ -69,6 +75,40 @@ export function useImportReview({
   const [notice, setNotice] = useState<string | null>(null);
   // "Use this for future exports with this name", offered once a folder export's signs are flipped.
   const [rememberSigns, setRememberSigns] = useState(false);
+  // "Same purchase" or "Keep both" for each row that looks like a transaction added by hand.
+  const [matchAnswers, setMatchAnswers] = useState<MatchAnswers>(new Map());
+  // True while the suggestions are being worked out again; Import waits for them.
+  const [matching, setMatching] = useState(false);
+  // Only the latest request for suggestions is used; a slower, older reply is ignored.
+  const matchRequest = useRef(0);
+
+  function dropMatchRequest() {
+    matchRequest.current += 1;
+    setMatching(false);
+  }
+
+  /** The suggestions for these row accounts (they depend on which account each row goes to). */
+  async function readMatches(pending: PendingImport, overrides: Map<number, number>): Promise<ImportRow[]> {
+    const source = sourceOf(pending);
+    const found = await call<{ index: number; hand_match: HandMatch | null }[]>("suggest_import_matches", {
+      path: source.kind === "file" ? source.path : null,
+      batchId: source.kind === "folder" ? source.batchId : null,
+      invertAmounts: pending.invertAmounts,
+      defaultAccountId: pending.defaultAccountId,
+      accountOverrides: Object.fromEntries(overrides),
+      columnMap: pending.columnMap,
+    });
+    const byIndex = new Map(found.map((f) => [f.index, f.hand_match]));
+    return pending.preview.rows.map((r) => ({ ...r, hand_match: byIndex.get(r.index) ?? null }));
+  }
+
+  /** After a reread, whose suggestions assume the file's own accounts: asks again when the person had changed any. */
+  async function rereadMatches(pending: PendingImport, overrides: Map<number, number>): Promise<PendingImport> {
+    const seeded = seedAccountOverrides(pending.preview, accounts, pending.defaultAccountId);
+    const unchanged = seeded.size === overrides.size && [...overrides].every(([i, account]) => seeded.get(i) === account);
+    if (unchanged) return pending;
+    return { ...pending, preview: { ...pending.preview, rows: await readMatches(pending, overrides) } };
+  }
 
   /** Reads the source's rows with these choices (the same call both routes' review and retry use). */
   async function readPreview(
@@ -121,6 +161,8 @@ export function useImportReview({
       setAccountOverrides(seedAccountOverrides(preview, accounts, accountId));
       setImportCategoryChoices(defaultCategoryChoices(preview.unmatched_categories, categories));
       setImportRowChoices(new Map());
+      setMatchAnswers(new Map());
+      dropMatchRequest();
       setNotice(null);
       const path = source.kind === "file" ? source.path : "";
       setPendingImport({
@@ -201,12 +243,18 @@ export function useImportReview({
         accounts,
         { sameRows: true },
       );
-      setPendingImport({
-        ...pendingImport,
-        invertAmounts,
-        preview,
-        folder: folder ? { ...folder, nameInvert: pendingImport.folder.nameInvert } : pendingImport.folder,
-      });
+      dropMatchRequest();
+      const next = await rereadMatches(
+        {
+          ...pendingImport,
+          invertAmounts,
+          preview,
+          folder: folder ? { ...folder, nameInvert: pendingImport.folder.nameInvert } : pendingImport.folder,
+        },
+        carried.accountOverrides,
+      );
+      setPendingImport(next);
+      setMatchAnswers(carryMatchAnswers(pendingImport.preview.rows, next.preview.rows, matchAnswers));
       setIncludedIndices(carried.included);
       setImportCategoryChoices(carried.panel);
       setImportRowChoices(carried.rowChoices);
@@ -261,14 +309,31 @@ export function useImportReview({
     setIncludedIndices(allIncluded ? new Set() : new Set(rows.map((r) => r.index)));
   }
 
-  function setImportRowAccount(index: number, accountId: number) {
+  async function setImportRowAccount(index: number, accountId: number) {
     if (!pendingImport) return;
-    setAccountOverrides((prev) => {
-      const next = new Map(prev);
-      // Picking the initial default is still explicit: the file may name a different account.
-      next.set(index, accountId);
-      return next;
-    });
+    // Picking the initial default is still explicit: the file may name a different account.
+    const overrides = new Map(accountOverrides).set(index, accountId);
+    setAccountOverrides(overrides);
+    const request = ++matchRequest.current;
+    setMatching(true);
+    const before = pendingImport.preview.rows;
+    let rows: ImportRow[];
+    try {
+      rows = await readMatches(pendingImport, overrides);
+    } catch (e) {
+      if (request !== matchRequest.current) return;
+      // The old suggestion was for the old account, so it can't be offered any more.
+      rows = before.map((r) => (r.index === index ? { ...r, hand_match: null } : r));
+      setNotice(errorMessage(e));
+    }
+    if (request !== matchRequest.current) return;
+    setPendingImport((prev) => prev && { ...prev, preview: { ...prev.preview, rows } });
+    setMatchAnswers((prev) => carryMatchAnswers(before, rows, prev));
+    setMatching(false);
+  }
+
+  function answerMatch(index: number, answer: "same" | "separate") {
+    setMatchAnswers((prev) => new Map(prev).set(index, answer));
   }
 
   function clearPendingImport() {
@@ -277,6 +342,8 @@ export function useImportReview({
     setAccountOverrides(new Map());
     setImportCategoryChoices({});
     setImportRowChoices(new Map());
+    setMatchAnswers(new Map());
+    dropMatchRequest();
     setNotice(null);
   }
 
@@ -285,7 +352,7 @@ export function useImportReview({
     setImportCategoryChoices(next);
     if (pendingImport) {
       const { rows, choice_below } = pendingImport.preview;
-      setImportRowChoices((prev) => pruneRowChoices(rows, next, prev, choice_below));
+      setImportRowChoices((prev) => pruneRowChoices(rows, next, prev, choice_below, matchAnswers));
     }
   }
 
@@ -293,7 +360,7 @@ export function useImportReview({
   function leaveRestOfRowsUncategorized() {
     if (!pendingImport) return;
     setImportRowChoices((prev) =>
-      leaveRestUncategorized(pendingImport.preview.rows, includedIndices, importCategoryChoices, prev, pendingImport.preview.choice_below),
+      leaveRestUncategorized(pendingImport.preview.rows, includedIndices, importCategoryChoices, prev, pendingImport.preview.choice_below, matchAnswers),
     );
   }
 
@@ -301,7 +368,8 @@ export function useImportReview({
     if (!pendingImport || busy) return;
     const { rows, choice_below } = pendingImport.preview;
     // Import is off until every checked row is settled; this is the same check, in case it is reached another way.
-    if (includedIndices.size === 0 || unresolvedRows(rows, includedIndices, importCategoryChoices, importRowChoices, choice_below).length > 0) return;
+    if (includedIndices.size === 0 || unresolvedRows(rows, includedIndices, importCategoryChoices, importRowChoices, choice_below, matchAnswers).length > 0) return;
+    if (matching || unansweredMatches(rows, includedIndices, matchAnswers).length > 0) return;
     setBusy(true);
     setNotice(null);
     setStatus("Importing…", "info");
@@ -326,7 +394,8 @@ export function useImportReview({
         includedIndices: Array.from(includedIndices),
         accountOverrides: Object.fromEntries(accountOverrides),
         categoryChoices: importCategoryChoices,
-        rowChoices: rowChoicesToSend(rows, includedIndices, importCategoryChoices, importRowChoices, choice_below),
+        rowChoices: rowChoicesToSend(rows, includedIndices, importCategoryChoices, importRowChoices, choice_below, matchAnswers),
+        matches: matchesToSend(rows, includedIndices, matchAnswers),
       });
     } catch (e) {
       // Nothing was saved. Something may have changed since the review was opened (the file, or a
@@ -355,11 +424,18 @@ export function useImportReview({
           categories,
           accounts,
         );
-        setPendingImport({
-          ...pendingImport,
-          preview: next,
-          folder: nextFolder && pendingImport.folder ? { ...nextFolder, nameInvert: pendingImport.folder.nameInvert } : pendingImport.folder,
-        });
+        dropMatchRequest();
+        const reread = await rereadMatches(
+          {
+            ...pendingImport,
+            preview: next,
+            folder: nextFolder && pendingImport.folder ? { ...nextFolder, nameInvert: pendingImport.folder.nameInvert } : pendingImport.folder,
+          },
+          carried.accountOverrides,
+        );
+        setPendingImport(reread);
+        // A changed file may hold different rows, so their answers start over like the other choices.
+        setMatchAnswers(carried.fileChanged ? new Map() : carryMatchAnswers(rows, reread.preview.rows, matchAnswers));
         setIncludedIndices(carried.included);
         setImportCategoryChoices(carried.panel);
         setImportRowChoices(carried.rowChoices);
@@ -383,13 +459,14 @@ export function useImportReview({
     const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
     const imported =
       `Imported ${count(summary.inserted, "transaction", "transactions")}` +
+      (summary.matched ? ` — matched ${summary.matched} with ones you added` : "") +
       (skipped ? ` — ${skipped} left out` : "") +
       (summary.auto_linked ? ` — linked ${count(summary.auto_linked, "transfer", "transfers")} automatically` : "") +
       (summary.row_errors ? ` — ${count(summary.row_errors, "row", "rows")} couldn't be imported (the review listed why)` : "");
     try {
       await refresh();
       if (summary.inserted_ids.length > 0) onImported(summary.inserted_ids, [...importRowChoices].some(([index, category]) => category === null && includedIndices.has(index)));
-      setStatus(imported, summary.inserted === 0 && summary.row_errors ? "info" : "success");
+      setStatus(imported, summary.inserted === 0 && !summary.matched && summary.row_errors ? "info" : "success");
     } catch (e) {
       setStatus(`${imported}. The list couldn't be updated: ${errorMessage(e)}`, "error");
     } finally {
@@ -446,6 +523,9 @@ export function useImportReview({
     toggleIncluded,
     toggleSelectAllImportRows,
     setImportRowAccount,
+    matchAnswers,
+    answerMatch,
+    matching,
     updateImportCategoryChoices,
     leaveRestOfRowsUncategorized,
     confirmPendingImport,

@@ -161,12 +161,71 @@ describe("useImportReview column map", () => {
   it("sends an explicit selection of the default account instead of reverting to the CSV account", async () => {
     const call = vi.fn(async (command: string, _args?: Record<string, unknown>) => command === "commit_import"
       ? { inserted: 1, inserted_ids: [], auto_linked: 0, row_errors: 0 }
-      : { ...PREVIEW, rows: [{ ...PREVIEW.rows[0], account_name: "CSV Card" }] });
+      : command === "suggest_import_matches" ? [] : { ...PREVIEW, rows: [{ ...PREVIEW.rows[0], account_name: "CSV Card" }] });
     const api = mount(call);
     await act(async () => api().begin("C:/bank.csv", false, 7));
-    act(() => api().setImportRowAccount(0, 8));
-    act(() => api().setImportRowAccount(0, 7));
+    await act(async () => { void api().setImportRowAccount(0, 8); });
+    await act(async () => api().setImportRowAccount(0, 7));
     await act(async () => api().confirmPendingImport());
     expect(call).toHaveBeenCalledWith("commit_import", expect.objectContaining({ accountOverrides: { 0: 7 } }));
+  });
+
+  const found = (id: number) => ({ transaction_id: id, date: "2026-01-03", description: "Coffee", amount: "-6.50", categorized: false });
+  const suggested = (id: number | null) => ({ ...PREVIEW, rows: [{ ...PREVIEW.rows[0], account_name: null, hand_match: id === null ? null : found(id) }] });
+
+  it("sends the answered match and says how many were matched", async () => {
+    const setStatus = vi.fn();
+    const call = vi.fn(async (command: string, _args?: Record<string, unknown>) => command === "commit_import"
+      ? { inserted: 1, matched: 2, inserted_ids: [], auto_linked: 0, row_errors: 0 }
+      : suggested(10));
+    const api = mount(call, setStatus);
+    await act(async () => api().begin("C:/bank.csv", false, 7));
+    await act(async () => api().confirmPendingImport());
+    expect(call.mock.calls.some(([c]) => c === "commit_import")).toBe(false); // not answered yet
+    act(() => api().answerMatch(0, "same"));
+    await act(async () => api().confirmPendingImport());
+    expect(call).toHaveBeenCalledWith("commit_import", expect.objectContaining({ matches: { 0: 10 } }));
+    expect(setStatus).toHaveBeenLastCalledWith("Imported 1 transaction — matched 2 with ones you added", "success");
+  });
+
+  it("asks again for suggestions when a row's account changes, and ignores a late older reply", async () => {
+    const replies: ((value: unknown) => void)[] = [];
+    const call = vi.fn((command: string, _args?: Record<string, unknown>) => command === "suggest_import_matches"
+      ? new Promise((resolve) => replies.push(resolve))
+      : Promise.resolve(command === "list_categories" ? [] : suggested(10)));
+    const api = mount(call);
+    await act(async () => api().begin("C:/bank.csv", false, 7));
+    act(() => api().answerMatch(0, "same"));
+    await act(async () => { void api().setImportRowAccount(0, 8); });
+    await act(async () => { void api().setImportRowAccount(0, 9); });
+    expect(call).toHaveBeenLastCalledWith("suggest_import_matches", {
+      path: "C:/bank.csv", batchId: null, invertAmounts: false, defaultAccountId: 7, accountOverrides: { 0: 9 }, columnMap: null,
+    });
+    expect(api().matching).toBe(true);
+    await act(async () => replies[1]([{ index: 0, hand_match: found(12) }]));
+    await act(async () => replies[0]([{ index: 0, hand_match: found(11) }]));
+    expect(api().pendingImport?.preview.rows[0].hand_match?.transaction_id).toBe(12);
+    expect(api().matchAnswers.size).toBe(0);
+    expect(api().matching).toBe(false);
+    expect(api().accountOverrides.get(0)).toBe(9);
+  });
+
+  it("keeps an answer through a refused import only while the same transaction is suggested", async () => {
+    for (const [again, kept] of [[10, 1], [11, 0]]) {
+      let previews = 0;
+      const call = vi.fn(async (command: string, _args?: Record<string, unknown>) => {
+        if (command === "commit_import") throw new Error("Changed.");
+        if (command === "list_categories") return [];
+        previews += 1;
+        return suggested(previews === 1 ? 10 : again);
+      });
+      const api = mount(call);
+      await act(async () => api().begin("C:/bank.csv", false, 7));
+      act(() => api().answerMatch(0, "same"));
+      await act(async () => api().confirmPendingImport());
+      expect(api().matchAnswers.size).toBe(kept);
+      cleanup?.();
+      cleanup = null;
+    }
   });
 });

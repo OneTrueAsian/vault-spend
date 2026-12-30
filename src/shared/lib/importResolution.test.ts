@@ -5,6 +5,9 @@
 import { describe, expect, it } from "vitest";
 import {
   splitBankCategories,
+  carryMatchAnswers,
+  matchesToSend,
+  unansweredMatches,
   carryOverReview,
   isSure,
   leaveRestUncategorized,
@@ -269,5 +272,33 @@ describe("splitBankCategories", () => {
     });
     expect(splitBankCategories([remembered], ["shopping"])).toEqual({ ask: [remembered], remembered: [] });
     expect(splitBankCategories([], [])).toEqual({ ask: [], remembered: [] });
+  });
+});
+
+describe("matching rows with transactions added by hand", () => {
+  const match = (id: number, categorized = false) => ({ transaction_id: id, date: "2026-01-03", description: "Coffee", amount: "-1.00", categorized });
+  const rows = [row(0, { hand_match: match(10) }), row(1, { hand_match: match(11) }), row(2)];
+
+  it("counts and sends only ticked rows", () => {
+    const ticked = new Set([0, 2]);
+    expect(unansweredMatches(rows, ticked, new Map()).map((r) => r.index)).toEqual([0]);
+    expect(matchesToSend(rows, ticked, new Map([[0, "same"], [1, "same"]]))).toEqual({ 0: 10 });
+    expect(matchesToSend(rows, ticked, new Map([[0, "separate"]]))).toEqual({});
+  });
+
+  it("asks no category for a categorized match unless it is kept separately", () => {
+    const found = row(0, { hand_match: match(10, true) });
+    expect(rowNeedsChoice(found, {}, BELOW)).toBe(false);
+    expect(rowNeedsChoice(found, {}, BELOW, new Map([[0, "same"]]))).toBe(false);
+    expect(rowNeedsChoice(found, {}, BELOW, new Map([[0, "separate"]]))).toBe(true);
+    expect(rowNeedsChoice(row(0, { hand_match: match(10) }), {}, BELOW, new Map([[0, "same"]]))).toBe(true);
+    expect(unresolvedRows([found], new Set([0]), {}, new Map(), BELOW)).toEqual([]);
+    expect(rowChoicesToSend([found], new Set([0]), {}, new Map([[0, "Food"]]), BELOW)).toEqual({});
+  });
+
+  it("keeps an answer only while the same transaction is suggested for the row", () => {
+    const answers = new Map<number, "same" | "separate">([[0, "same"], [1, "separate"]]);
+    const next = [row(0, { hand_match: match(10) }), row(1, { hand_match: match(12) })];
+    expect([...carryMatchAnswers(rows, next, answers)]).toEqual([[0, "same"]]);
   });
 });
