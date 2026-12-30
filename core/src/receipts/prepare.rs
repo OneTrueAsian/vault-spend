@@ -11,8 +11,10 @@ pub const MAX_STORED_BYTES: usize = 10 * 1024 * 1024;
 pub const PROFILE_LIMIT_BYTES: u64 = 250 * 1024 * 1024;
 /// The largest photo that is read at all; it may still shrink under `MAX_STORED_BYTES`.
 pub const MAX_SOURCE_PHOTO_BYTES: usize = 40 * 1024 * 1024;
-/// The longest side of a stored photo.
+/// The longest side of a stored photo, unless that would leave a long receipt too narrow to read.
 pub const MAX_EDGE_PX: u32 = 2000;
+const MIN_SHORT_EDGE_PX: u32 = 1000;
+const MAX_LONG_EDGE_PX: u32 = 8000;
 const JPEG_QUALITY: u8 = 85;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,9 +126,11 @@ fn clean_photo(source: &[u8], format: ImageFormat) -> Result<PreparedReceipt, Re
     let mut picture = DynamicImage::from_decoder(decoder).map_err(damaged)?;
     picture.apply_orientation(orientation);
 
-    let shrink = picture.width().max(picture.height()) > MAX_EDGE_PX;
+    let scale = stored_scale(picture.width(), picture.height());
+    let shrink = scale < 1.0;
     if shrink {
-        picture = picture.resize(MAX_EDGE_PX, MAX_EDGE_PX, FilterType::Lanczos3);
+        let scaled = |side: u32| (f64::from(side) * scale).round() as u32;
+        picture = picture.resize(scaled(picture.width()), scaled(picture.height()), FilterType::Lanczos3);
     }
     let mut bytes = Vec::new();
     let kind = if shrink || format == ImageFormat::Jpeg {
@@ -139,6 +143,15 @@ fn clean_photo(source: &[u8], format: ImageFormat) -> Result<PreparedReceipt, Re
         ReceiptKind::Png
     };
     Ok(PreparedReceipt { kind, bytes })
+}
+
+/// How much to shrink a photo by; 1 leaves it as it is.
+fn stored_scale(width: u32, height: u32) -> f64 {
+    let (short, long) = (f64::from(width.min(height)), f64::from(width.max(height)));
+    (f64::from(MAX_EDGE_PX) / long)
+        .max(f64::from(MIN_SHORT_EDGE_PX) / short)
+        .min(f64::from(MAX_LONG_EDGE_PX) / long)
+        .min(1.0)
 }
 
 /// JPEG has no transparency, so see-through areas become white paper rather than black.
@@ -227,6 +240,24 @@ mod tests {
     }
 
     #[test]
+    fn a_tall_photo_keeps_enough_width_to_read() {
+        let file = prepare_receipt(plain(1500, 6000, ImageFormat::Jpeg)).unwrap();
+        assert_eq!(size_of(&file.bytes), (1000, 4000));
+    }
+
+    #[test]
+    fn a_very_long_photo_is_held_to_8000_tall() {
+        let file = prepare_receipt(plain(1200, 12_000, ImageFormat::Jpeg)).unwrap();
+        assert_eq!(size_of(&file.bytes), (800, 8000));
+    }
+
+    #[test]
+    fn a_narrow_photo_is_not_shrunk_or_enlarged() {
+        let file = prepare_receipt(plain(600, 3000, ImageFormat::Jpeg)).unwrap();
+        assert_eq!(size_of(&file.bytes), (600, 3000));
+    }
+
+    #[test]
     fn metadata_is_removed_from_small_images() {
         let source = with_exif(plain(800, 600, ImageFormat::Jpeg), 1);
         assert!(holds(&source, b"GPSLATITUDE"), "the source carries the details");
@@ -250,7 +281,7 @@ mod tests {
 
     #[test]
     fn large_transparent_png_becomes_jpeg_on_white() {
-        let clear = DynamicImage::ImageRgba8(RgbaImage::from_pixel(2400, 100, Rgba([0, 0, 0, 0])));
+        let clear = DynamicImage::ImageRgba8(RgbaImage::from_pixel(2400, 2000, Rgba([0, 0, 0, 0])));
         let file = prepare_receipt(encoded(clear, ImageFormat::Png)).unwrap();
         assert_eq!(file.kind, ReceiptKind::Jpeg);
         let first = image::load_from_memory(&file.bytes).unwrap().to_rgb8().get_pixel(0, 0).0;
