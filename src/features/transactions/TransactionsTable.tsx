@@ -52,6 +52,7 @@ interface TransactionsTableProps {
   toggleSelectedMany: (ids: number[]) => void;
   handleUnlinkTransfer: (transactionId: number) => Promise<void>;
   setNotesDialogFor: React.Dispatch<React.SetStateAction<Transaction | null>>;
+  setReceiptsFor: (transaction: Transaction) => void;
   detailsOpenId: number | null;
   setDetailsOpenId: React.Dispatch<React.SetStateAction<number | null>>;
   accounts: Account[];
@@ -133,6 +134,7 @@ export function TransactionsTable({
   toggleSelectedMany,
   handleUnlinkTransfer,
   setNotesDialogFor,
+  setReceiptsFor,
   detailsOpenId,
   setDetailsOpenId,
   accounts,
@@ -313,6 +315,7 @@ export function TransactionsTable({
                   onToggleSelected={() => toggleSelectedMany([t.id, inLeg.id])}
                   onUnlink={() => handleUnlinkTransfer(t.id)}
                   onEditNote={setNotesDialogFor}
+                  onReceipts={isPhone() ? undefined : setReceiptsFor}
                   showMemberCol={showMemberCol}
                   narrow={transactionsNarrow}
                   detailsOpen={detailsOpenId === t.id}
@@ -453,6 +456,7 @@ export function TransactionsTable({
               applyDebt: () => startApplyingDebtPayment(t),
               note: () => setNotesDialogFor(t),
               tag: () => setTaggingId(t.id),
+              receipts: () => setReceiptsFor(t),
               budget: () => void handleSetExcludedFromBudget(t.id, !t.excluded_from_budget),
               delete: () => setConfirmingDeleteId(t.id),
             };
@@ -467,6 +471,7 @@ export function TransactionsTable({
               budgetExclusionEnabled: appSettings.budget_exclusion_enabled,
               isTransfer: isTransferTransaction(t),
               phone: isPhone(),
+              receiptsEnabled: !isPhone(),
             }).map((action) => ({ label: action.label, onSelect: runAction[action.id], danger: action.id === "delete" }));
             const closeTagging = () => {
               setTaggingId(null);

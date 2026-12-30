@@ -87,7 +87,7 @@ export function AccountEditDialog({
         <div className="modal-actions modal-actions-split">
           {confirmingDelete ? (
             <span className="row-delete-confirm">
-              <span className="modal-message-secondary">Delete this account and its transactions?</span>
+              <span className="modal-message-secondary">Delete this account, its transactions and their receipts?</span>
               <button type="button" className="modal-secondary" onClick={() => setConfirmingDelete(false)}>
                 Keep it
               </button>

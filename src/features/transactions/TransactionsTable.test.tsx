@@ -86,6 +86,7 @@ function baseProps(transactions: Transaction[], familyMembers: FamilyMember[]): 
     toggleSelectedMany: vi.fn(),
     handleUnlinkTransfer: vi.fn(),
     setNotesDialogFor: vi.fn(),
+    setReceiptsFor: vi.fn(),
     detailsOpenId: null,
     setDetailsOpenId: vi.fn(),
     accounts: [checking],
@@ -346,6 +347,7 @@ describe("TransactionsTable", () => {
       "Split",
       "Add note",
       "Add tag",
+      "Receipts",
       "Delete",
     ]);
     expect(document.body.querySelector(".row-menu-panel [role='menuitemcheckbox']")).toBeNull();

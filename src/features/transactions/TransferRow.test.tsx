@@ -44,12 +44,14 @@ describe("TransferRow", () => {
   const onUnlink = vi.fn();
   const onEditNote = vi.fn();
   const onToggleDetails = vi.fn();
+  const onReceipts = vi.fn();
 
   beforeEach(() => {
     onToggleSelected.mockReset();
     onUnlink.mockReset();
     onEditNote.mockReset();
     onToggleDetails.mockReset();
+    onReceipts.mockReset();
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
@@ -60,7 +62,7 @@ describe("TransferRow", () => {
     container.remove();
   });
 
-  function show(out: Transaction, incoming: Transaction, opts: { narrow?: boolean; detailsOpen?: boolean; showMemberCol?: boolean } = {}) {
+  function show(out: Transaction, incoming: Transaction, opts: { narrow?: boolean; detailsOpen?: boolean; showMemberCol?: boolean; receipts?: boolean } = {}) {
     act(() => {
       root.render(
         <table>
@@ -72,6 +74,7 @@ describe("TransferRow", () => {
               onToggleSelected={onToggleSelected}
               onUnlink={onUnlink}
               onEditNote={onEditNote}
+              onReceipts={opts.receipts ? onReceipts : undefined}
               showMemberCol={opts.showMemberCol ?? true}
               narrow={opts.narrow ?? false}
               detailsOpen={opts.detailsOpen ?? false}
@@ -150,6 +153,18 @@ describe("TransferRow", () => {
     show(out, incoming);
     expect(button("Savings")).toBeUndefined();
     expect(container.querySelectorAll(".transaction-note-preview")).toHaveLength(1);
+  });
+
+  it("offers receipts for each side, named by its account", () => {
+    const out = txn({ id: 1, account_name: "Checking" });
+    const incoming = txn({ id: 2, account_name: "Savings" });
+    show(out, incoming, { receipts: true });
+    openMenu();
+    expect(menuLabels()).toEqual(["Unlink transfer…", "Add note to Checking", "Add note to Savings", "Receipts for Checking", "Receipts for Savings"]);
+    act(() => root.render(<></>));
+    show(out, incoming, { receipts: true });
+    choose("Receipts for Savings");
+    expect(onReceipts).toHaveBeenCalledWith(incoming);
   });
 
   it("still unlinks when Unlink transfer… is chosen", () => {

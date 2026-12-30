@@ -1,0 +1,52 @@
+.receipt-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.receipt-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.receipt-name {
+  flex: 1;
+  min-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.receipt-size {
+  color: var(--text-muted);
+  font-size: 0.85em;
+}
+
+.receipt-actions,
+.receipt-question,
+.receipt-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.receipt-question {
+  flex-basis: 100%;
+}
+
+.receipt-preview img {
+  display: block;
+  max-width: 100%;
+  margin: 0 auto;
+  border: 1px solid var(--border);
+}
+
+.receipt-pages {
+  justify-content: center;
+  margin-top: 8px;
+}

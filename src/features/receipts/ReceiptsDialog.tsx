@@ -1,0 +1,223 @@
+import "./ReceiptsDialog.css";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { ModalShell } from "../../shared/ui/Modal";
+import type { Transaction } from "../../shared/lib/types";
+import { errorMessage } from "../../shared/lib/errorMessage";
+import { createReceiptsClient, RECEIPT_ENDINGS, type ReceiptInfo, type ReceiptPreview } from "./receiptsClient";
+
+const PICKABLE = ["jpg", "jpeg", "png", "pdf"];
+
+function formatSize(bytes: number): string {
+  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** The stored file can differ from the picked one (a large photo is shrunk to JPEG), so its ending follows what is stored. */
+function suggestedName(receipt: ReceiptInfo): string {
+  const endings = RECEIPT_ENDINGS[receipt.kind];
+  const dot = receipt.name.lastIndexOf(".");
+  if (dot > 0 && endings.includes(receipt.name.slice(dot + 1).toLowerCase())) return receipt.name;
+  return `${dot > 0 ? receipt.name.slice(0, dot) : receipt.name}.${endings[0]}`;
+}
+
+/** The receipts attached to one transaction. Pictures live only in this window's memory. */
+export function ReceiptsDialog({
+  transaction,
+  isProtected,
+  onClose,
+  onChanged,
+}: {
+  transaction: Transaction;
+  /** A saved copy of a protected profile's receipt is not protected, so that is said first. */
+  isProtected: boolean;
+  onClose: () => void;
+  /** A receipt was added or removed. */
+  onChanged: () => void;
+}) {
+  const client = useRef<ReturnType<typeof createReceiptsClient> | null>(null);
+  const [receipts, setReceipts] = useState<ReceiptInfo[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [viewing, setViewing] = useState<{ receipt: ReceiptInfo; page: number; preview: ReceiptPreview | null } | null>(null);
+  const [asking, setAsking] = useState<{ receipt: ReceiptInfo; what: "remove" | "save" } | null>(null);
+  const wanted = useRef(0);
+
+  const fail = useCallback((e: unknown) => setError(errorMessage(e)), []);
+  const reload = useCallback(async () => {
+    const bound = client.current;
+    if (bound) setReceipts(await bound.list(transaction.id));
+  }, [transaction.id]);
+
+  useEffect(() => {
+    const bound = createReceiptsClient();
+    client.current = bound;
+    reload().catch(fail);
+    return () => bound.dispose();
+  }, [reload, fail]);
+
+  /** One change or file dialog at a time; its failure is shown in the window. */
+  async function run(work: (bound: ReturnType<typeof createReceiptsClient>) => Promise<void>) {
+    const bound = client.current;
+    if (!bound) return;
+    setBusy(true);
+    setError(null);
+    setAsking(null);
+    try {
+      await work(bound);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const add = () =>
+    run(async (bound) => {
+      const path = await open({ multiple: false, directory: false, filters: [{ name: "Receipts", extensions: PICKABLE }] });
+      if (typeof path !== "string") return;
+      await bound.add(transaction.id, path);
+      onChanged();
+      await reload();
+    });
+
+  const remove = (receipt: ReceiptInfo) =>
+    run(async (bound) => {
+      await bound.remove(receipt.id);
+      if (viewing?.receipt.id === receipt.id) {
+        wanted.current++;
+        setViewing(null);
+      }
+      onChanged();
+      await reload();
+    });
+
+  const saveCopy = (receipt: ReceiptInfo) =>
+    run(async (bound) => {
+      const destination = await save({
+        defaultPath: suggestedName(receipt),
+        filters: [{ name: "Receipt", extensions: RECEIPT_ENDINGS[receipt.kind] }],
+      });
+      if (destination) await bound.saveCopy(receipt.id, destination);
+    });
+
+  async function view(receipt: ReceiptInfo, page: number) {
+    const bound = client.current;
+    if (!bound) return;
+    // A slower reply for an earlier choice must not replace the later one.
+    const request = ++wanted.current;
+    setError(null);
+    setViewing((now) => ({ receipt, page, preview: now?.receipt.id === receipt.id ? now.preview : null }));
+    try {
+      const preview = await bound.preview(receipt.id, page);
+      if (request === wanted.current) setViewing({ receipt, page, preview });
+    } catch (e) {
+      if (request !== wanted.current) return;
+      setViewing(null);
+      fail(e);
+    }
+  }
+
+  const pages = viewing?.preview?.page_count ?? 1;
+
+  return (
+    <ModalShell title={`Receipts for "${transaction.description}"`} onCancel={onClose} wide>
+      {error && (
+        <p className="launch-error-problem" role="alert">
+          {error}
+        </p>
+      )}
+      {receipts?.length === 0 && <p className="modal-message-secondary">No receipts yet.</p>}
+      {receipts && receipts.length > 0 && (
+        <ul className="receipt-list">
+          {receipts.map((receipt) => (
+            <li key={receipt.id}>
+              <span className="receipt-name" title={receipt.name}>
+                {receipt.name}
+              </span>
+              <span className="receipt-size">{formatSize(receipt.byte_size)}</span>
+              <span className="receipt-actions">
+                <button type="button" className="modal-secondary" aria-label={`View ${receipt.name}`} onClick={() => void view(receipt, 0)}>
+                  View
+                </button>
+                <button
+                  type="button"
+                  className="modal-secondary"
+                  aria-label={`Save a copy of ${receipt.name}`}
+                  disabled={busy}
+                  onClick={() => (isProtected ? setAsking({ receipt, what: "save" }) : void saveCopy(receipt))}
+                >
+                  Save a copy
+                </button>
+                <button
+                  type="button"
+                  className="modal-secondary"
+                  aria-label={`Remove ${receipt.name}`}
+                  disabled={busy}
+                  onClick={() => setAsking({ receipt, what: "remove" })}
+                >
+                  Remove
+                </button>
+              </span>
+              {asking?.receipt.id === receipt.id && (
+                <div className="receipt-question">
+                  <span>
+                    {asking.what === "remove"
+                      ? "Remove this receipt? Older backups will still have it."
+                      : "The saved copy won't be password protected. Anyone who can open it can read it."}
+                  </span>
+                  <button type="button" className="modal-secondary" onClick={() => setAsking(null)}>
+                    {asking.what === "remove" ? "Keep it" : "Cancel"}
+                  </button>
+                  {asking.what === "remove" ? (
+                    <button type="button" className="btn-danger" onClick={() => void remove(receipt)}>
+                      Remove receipt
+                    </button>
+                  ) : (
+                    <button type="button" onClick={() => void saveCopy(receipt)}>
+                      Save the copy
+                    </button>
+                  )}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {viewing && (
+        <div className="receipt-preview">
+          {viewing.preview ? (
+            <img src={viewing.preview.data_url} alt={`${viewing.receipt.name}${pages > 1 ? `, page ${viewing.page + 1}` : ""}`} />
+          ) : (
+            <p className="modal-message-secondary">Opening…</p>
+          )}
+          {pages > 1 && (
+            <div className="receipt-pages">
+              <button type="button" className="modal-secondary" disabled={viewing.page === 0} onClick={() => void view(viewing.receipt, viewing.page - 1)}>
+                Previous page
+              </button>
+              <span>
+                Page {viewing.page + 1} of {pages}
+              </span>
+              <button
+                type="button"
+                className="modal-secondary"
+                disabled={viewing.page >= pages - 1}
+                onClick={() => void view(viewing.receipt, viewing.page + 1)}
+              >
+                Next page
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      <div className="modal-actions">
+        <button type="button" className="modal-secondary" onClick={onClose}>
+          Close
+        </button>
+        <button type="button" onClick={() => void add()} disabled={busy}>
+          Add receipt
+        </button>
+      </div>
+    </ModalShell>
+  );
+}

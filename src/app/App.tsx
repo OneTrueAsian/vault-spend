@@ -121,6 +121,7 @@ import { UseExistingDataFileDialog } from "../features/profiles/UseExistingDataF
 import { WELCOME_SEEN_STORAGE_KEY, WelcomeDialog } from "./WelcomeDialog";
 import { WhatsNewDialog } from "./WhatsNewDialog";
 import { TransactionNotesDialog } from "../features/transactions/TransactionNotesDialog";
+import { ReceiptsDialog } from "../features/receipts/ReceiptsDialog";
 import { ColumnMappingDialog } from "../features/imports/ColumnMappingDialog";
 import { sampleAmounts, needsMapping, type ColumnInspection, type ColumnMap, type ColumnMapSource } from "../shared/lib/columnMapping";
 import { importSignSuggestion, type ImportSignCounts, type ImportSignSuggestion } from "../shared/lib/importSigns";
@@ -524,6 +525,7 @@ function App({
     onSelectionLimit: () => setStatus(`A change can apply to at most ${SELECT_ALL_CAP} transactions at a time.`, "info"),
   });
   const [highlightedPaymentRow, setHighlightedPaymentRow] = useState<number | null>(null);
+  const [receiptsFor, setReceiptsFor] = useState<Transaction | null>(null);
   const loadPaymentSource = usePaymentSource((source) => {
     setSearchText("");
     setFilterCategory("all");
@@ -2893,6 +2895,7 @@ function App({
               toggleSelectedMany={toggleSelectedMany}
               handleUnlinkTransfer={handleUnlinkTransfer}
               setNotesDialogFor={setNotesDialogFor}
+              setReceiptsFor={setReceiptsFor}
               detailsOpenId={detailsOpenId}
               setDetailsOpenId={setDetailsOpenId}
               accounts={accounts}
@@ -3507,6 +3510,14 @@ function App({
               onDismiss={handleDismissTransferCandidates}
               onDismissAll={handleDismissAllTransferCandidates}
               onCancel={() => setTransferReviewOpen(false)}
+            />
+          )}
+          {receiptsFor && (
+            <ReceiptsDialog
+              transaction={receiptsFor}
+              isProtected={profiles.find((p) => p.is_active)?.is_password_protected ?? false}
+              onClose={() => setReceiptsFor(null)}
+              onChanged={() => {}}
             />
           )}
           {notesDialogFor && (
