@@ -2,7 +2,7 @@
 //
 // The practice household has a made-up photo receipt (Home Depot) and a made-up PDF receipt (Costco Wholesale). This spec
 // checks the paperclips and the "Has receipts" filter, draws both receipts, adds a file (and is refused a wrong one),
-// saves a copy, removes a receipt, then checks that a receipt survives a bulk delete that is undone, and that the receipts
+// saves a copy, removes a receipt, attaches one while adding a transaction, then checks that a receipt survives a bulk delete that is undone, and that the receipts
 // of a transaction that stays deleted are kept for a day and gone at the first open after that. The file and save pickers are answered by
 // the harness, so the real Windows dialogs are not covered here.
 //
@@ -185,6 +185,22 @@ try {
     await inDialog("Keep it");
     await closeDialog();
   }
+
+  // A receipt chosen on Add transaction is attached to the new row.
+  await search("");
+  await click("button*=Add transaction");
+  await browser.$(".modal-panel").waitForExist({ timeout: 10000 });
+  await (await browser.$('.modal-panel input[placeholder=\'e.g. "Coffee shop"\']')).setValue("Corner stall");
+  await (await browser.$(".modal-panel input[data-amount-input]")).setValue("7.50");
+  await stubFilePicker(browser, [picture]);
+  await inDialog("Add receipt");
+  await until(() => document.querySelector(".receipt-picks li span")?.textContent === "till slip.png", "the chosen file is listed");
+  await shot("08-add-transaction");
+  await (await (await browser.$(".modal-panel")).$('button[type="submit"]')).click();
+  await browser.$(".modal-panel").waitForExist({ reverse: true, timeout: 10000 });
+  await search("Corner stall");
+  await until(() => Boolean(document.querySelector('.ledger-table-scroll [aria-label="Has receipts"]')), "the new row is marked");
+  assert.ok(receiptRows().some(([description, name]) => description === "Corner stall" && name === "till slip.png"));
   assert.ok((await rowNames()).length > 0);
   console.log(`PASS receipts (screenshots in ${shotsDir})`);
 } finally {
