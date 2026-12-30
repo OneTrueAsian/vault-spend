@@ -375,5 +375,8 @@ fn an_entry_the_bank_lists_exactly_stops_waiting() {
     assert!(store.is_awaiting_bank(id).unwrap(), "a pending listing is not the last word");
     pairs(&store, account, &[(tx("2026-08-10", "Coffee", "-6.50"), false)]);
     assert!(!store.is_awaiting_bank(id).unwrap());
-    assert!(pairs(&store, account, &[posted("2026-08-12", "-6.50")]).is_empty(), "a later purchase is a different one");
+    assert!(
+        pairs(&store, account, &[posted("2026-08-12", "-6.50")]).is_empty(),
+        "a later purchase is a different one"
+    );
 }
