@@ -1960,7 +1960,8 @@ table.ledger.report-table {
   border-color: var(--border-strong);
 }
 
-.status-pill-active.status-pill-reviewing {
+.status-pill-active.status-pill-reviewing,
+.status-pill-active.status-pill-cancelling {
   background: var(--warning-soft);
   color: var(--warning);
   border-color: transparent;

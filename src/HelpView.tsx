@@ -1354,7 +1354,7 @@ const FAQ_ENTRIES: FaqEntry[] = [
     answer: (
       <>
         <p>
-          Yes. Under <strong>Settings â†’ Features</strong>, in the bill reminders card, turn on any of{" "}
+          Yes. Under <strong>Settings → Features</strong>, in the bill reminders card, turn on any of{" "}
           <strong>Budget alerts</strong> (a budget reaches 80% of its amount, 90% if it has Warn at 90%, or goes over),{" "}
           <strong>Low balance alerts</strong> (the forecast for the next 30 days drops below your Safe to spend buffer,
           or below zero without one) and <strong>Large charge alerts</strong> (an unusually large charge from the last 7

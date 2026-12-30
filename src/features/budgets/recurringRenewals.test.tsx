@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 //
 // VS-99: trials and renewals on the Recurring page, To do and calendar.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -100,6 +102,20 @@ describe("Recurring: trials and renewals", () => {
       matches: [match({ charged_after_cancel: true, last_paid_date: "2026-11-01", last_paid_amount: "-10.00" })],
     });
     expect(body()).toContain("Charged after you canceled it");
+    // A faded, struck-through row would hide the warning it carries.
+    expect(document.querySelector(".recurring-row-canceled")).toBeNull();
+  });
+
+  it("still fades a canceled item with nothing to look into", () => {
+    render({ recurring: [item({ status: "canceled" })] });
+    expect(document.querySelector(".recurring-row-canceled")).not.toBeNull();
+  });
+
+  it("styles every status button when it is the selected one", () => {
+    const css = readFileSync(resolve("src/features/transactions/Transactions.css"), "utf8");
+    for (const status of ["keep", "reviewing", "cancelling", "canceled"]) {
+      expect(css).toMatch(new RegExp(`\\.status-pill-active\\.status-pill-${status}\\s*[,{]`));
+    }
   });
 
   it("saves the details", async () => {

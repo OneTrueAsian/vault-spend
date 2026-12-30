@@ -167,7 +167,7 @@ try {
   assert.equal(error, undefined);
   console.log("alerts:", JSON.stringify(sent));
   assert.ok(sent.length > 0, "the practice household should give the alerts something to say");
-  for (const line of sent) assert.doesNotMatch(line, /[$â‚¬Â£]|\d+\.\d\d/, `an alert shows an amount: ${line}`);
+  for (const line of sent) assert.doesNotMatch(line, /[$€£]|\d+\.\d\d/, `an alert shows an amount: ${line}`);
   assert.deepEqual(await call("debug_check_alerts", { today: localToday() }), [], "each thing is told once");
 
   await clickNav("Dashboard");

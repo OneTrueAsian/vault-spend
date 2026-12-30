@@ -712,7 +712,7 @@ export function RecurringView({
                 }}
               />
             ) : (
-              <tr key={r.id} className={r.status === "canceled" ? "recurring-row-canceled" : undefined}>
+              <tr key={r.id} className={r.status === "canceled" && !matchById.get(r.id)?.charged_after_cancel ? "recurring-row-canceled" : undefined}>
                 <td data-label="Merchant">
                   <div className="cell-with-icon">
                     <span className="row-icon-badge">
