@@ -427,8 +427,8 @@ pub fn check_copy_dir(backups_dir: &Path, copy_dir: &Path) -> Result<(), String>
 
 /// The end of every second-folder copy made from this computer's data folder that holds `backups_dir`.
 /// Plain and protected backups of a folder share it, so turning protection on keeps counting the same
-/// copies. The computer's name is included because two computers can sync into one folder and keep
-/// their data at the same path.
+/// copies. Windows' computer name is included because two computers can sync into one folder and keep
+/// their data at the same path. Elsewhere `COMPUTERNAME` is normally unset, so only the path counts.
 fn second_copy_suffix(backups_dir: &Path) -> String {
     use sha2::{Digest, Sha256};
     let mut data_folder = backups_dir;
