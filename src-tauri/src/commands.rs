@@ -32,6 +32,8 @@ mod ask_vault;
 mod ask_vault_retirement;
 pub use self::ask_vault::*;
 pub use self::ask_vault_retirement::*;
+mod receipts;
+pub use receipts::*;
 mod transactions;
 pub use self::transactions::*;
 mod categories;
