@@ -126,14 +126,14 @@ fn clean_photo(source: &[u8], format: ImageFormat) -> Result<PreparedReceipt, Re
     let mut picture = DynamicImage::from_decoder(decoder).map_err(damaged)?;
     picture.apply_orientation(orientation);
 
+    let large = picture.width().max(picture.height()) > MAX_EDGE_PX;
     let scale = stored_scale(picture.width(), picture.height());
-    let shrink = scale < 1.0;
-    if shrink {
+    if scale < 1.0 {
         let scaled = |side: u32| (f64::from(side) * scale).round() as u32;
         picture = picture.resize(scaled(picture.width()), scaled(picture.height()), FilterType::Lanczos3);
     }
     let mut bytes = Vec::new();
-    let kind = if shrink || format == ImageFormat::Jpeg {
+    let kind = if large || format == ImageFormat::Jpeg {
         JpegEncoder::new_with_quality(&mut bytes, JPEG_QUALITY)
             .encode_image(&on_white(&picture))
             .map_err(damaged)?;
@@ -255,6 +255,21 @@ mod tests {
     fn a_narrow_photo_is_not_shrunk_or_enlarged() {
         let file = prepare_receipt(plain(600, 3000, ImageFormat::Jpeg)).unwrap();
         assert_eq!(size_of(&file.bytes), (600, 3000));
+    }
+
+    #[test]
+    fn a_long_detailed_png_is_saved_as_jpeg_at_its_own_size() {
+        // Noise doesn't compress, so as a PNG this would be over 10 MB.
+        let mut state = 0x2545_F491u32;
+        let noise = RgbImage::from_fn(900, 4500, |_, _| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            Rgb([state as u8, (state >> 8) as u8, (state >> 16) as u8])
+        });
+        let file = prepare_receipt(encoded(DynamicImage::ImageRgb8(noise), ImageFormat::Png)).unwrap();
+        assert_eq!(file.kind, ReceiptKind::Jpeg);
+        assert_eq!(size_of(&file.bytes), (900, 4500));
     }
 
     #[test]
