@@ -16,36 +16,134 @@ fn open(bytes: &[u8]) -> Result<(pdf_oxide::PdfDocument, usize), ReceiptError> {
     if document.is_encrypted() && !document.authenticate(b"").unwrap_or(false) {
         return Err(ReceiptError::PasswordProtected);
     }
-    if holds_an_oversized_picture(&document) {
-        return Err(ReceiptError::Damaged);
-    }
     match document.page_count() {
-        Ok(pages) if pages > 0 => Ok((document, pages)),
+        Ok(pages) if pages > 0 && !holds_a_bad_picture(&document, pages) => Ok((document, pages)),
         _ => Err(ReceiptError::Damaged),
     }
 }
 
-/// Whether any picture in the file declares more pixels than a photo may have. Capping the drawn page
-/// doesn't bound unpacking the pictures on it, and running out of memory can't be caught.
-fn holds_an_oversized_picture(document: &pdf_oxide::PdfDocument) -> bool {
-    document.all_object_ids().into_iter().any(|id| {
-        let Ok(object) = document.load_object(pdf_oxide::object::ObjectRef::new(id, 0)) else {
-            return false;
+/// Whether any picture in the file is unreadable or has more pixels than a photo may have. Capping the drawn
+/// page doesn't bound unpacking the pictures on it, and running out of memory can't be caught.
+///
+/// A password-encrypted file (one that only restricts printing) doesn't let its stored streams be read from
+/// outside the library, so for those only the declared sizes and the pages' own content are checked.
+fn holds_a_bad_picture(document: &pdf_oxide::PdfDocument, pages: usize) -> bool {
+    let readable = !document.is_encrypted();
+    let in_pages = (0..pages).any(|page| {
+        document
+            .get_page_content_data(page)
+            .is_ok_and(|content| writes_an_oversized_picture(&content))
+    });
+    in_pages
+        || document.all_object_ids().into_iter().any(|id| {
+            let Ok(object) = document.load_object(pdf_oxide::object::ObjectRef::new(id, 0)) else {
+                return false;
+            };
+            let Some(dictionary) = object.as_dict() else {
+                return false;
+            };
+            if dictionary.get("Subtype").and_then(|s| s.as_name()) != Some("Image") {
+                // A form or pattern can write a picture into itself. Embedded fonts are not drawing instructions.
+                return readable
+                    && !dictionary.contains_key("Length1")
+                    && object.decode_stream_data().is_ok_and(|data| writes_an_oversized_picture(&data));
+            }
+            let side = |key: &str| {
+                dictionary
+                    .get(key)
+                    .and_then(|value| document.resolve_object(value).ok())
+                    .and_then(|value| value.as_integer())
+                    .map_or(0, |n| n.max(0) as u64)
+            };
+            if too_many_pixels(side("Width"), side("Height")) {
+                return true;
+            }
+            // A JPEG or JPEG 2000 picture carries its own size, which is the one that gets unpacked.
+            let Some(header) = dictionary.get("Filter").and_then(|filter| embedded_format(document, filter)) else {
+                return false;
+            };
+            readable
+                && !object
+                    .decode_stream_data()
+                    .ok()
+                    .and_then(|data| header(&data))
+                    .is_some_and(|(width, height)| !too_many_pixels(width, height))
+        })
+}
+
+fn too_many_pixels(width: u64, height: u64) -> bool {
+    width.saturating_mul(height) > super::MAX_PHOTO_PIXELS
+}
+
+type HeaderSize = fn(&[u8]) -> Option<(u64, u64)>;
+
+fn embedded_format(document: &pdf_oxide::PdfDocument, filter: &pdf_oxide::object::Object) -> Option<HeaderSize> {
+    let filter = document.resolve_object(filter).ok()?;
+    let names: Vec<&str> = match filter.as_array() {
+        Some(list) => list.iter().filter_map(|f| f.as_name()).collect(),
+        None => filter.as_name().into_iter().collect(),
+    };
+    names.into_iter().find_map(|name| match name {
+        "DCTDecode" | "DCT" => Some(jpeg_size as HeaderSize),
+        "JPXDecode" => Some(jpeg_2000_size as HeaderSize),
+        _ => None,
+    })
+}
+
+/// The size in a JPEG's frame header.
+fn jpeg_size(data: &[u8]) -> Option<(u64, u64)> {
+    if !data.starts_with(&[0xFF, 0xD8]) {
+        return None;
+    }
+    let mut at = 2;
+    loop {
+        // Any number of FF fill bytes may come before a marker.
+        while data.get(at..at + 2) == Some(&[0xFF, 0xFF]) {
+            at += 1;
+        }
+        let &[0xFF, marker, high, low] = data.get(at..at + 4)? else {
+            return None;
         };
-        let Some(dictionary) = object.as_dict() else {
-            return false;
-        };
-        if dictionary.get("Subtype").and_then(|s| s.as_name()) != Some("Image") {
+        if matches!(marker, 0xC0..=0xCF) && !matches!(marker, 0xC4 | 0xC8 | 0xCC) {
+            let size = data.get(at + 5..at + 9)?;
+            let height = u16::from_be_bytes([size[0], size[1]]);
+            let width = u16::from_be_bytes([size[2], size[3]]);
+            return Some((width.into(), height.into()));
+        }
+        at += 2 + usize::from(u16::from_be_bytes([high, low]));
+    }
+}
+
+/// The size in a JPEG 2000 picture's size marker, found inside the file wrapper if there is one.
+fn jpeg_2000_size(data: &[u8]) -> Option<(u64, u64)> {
+    let at = data.windows(4).position(|w| w == [0xFF, 0x4F, 0xFF, 0x51])?;
+    let size = data.get(at + 8..at + 16)?;
+    let side = |bytes: &[u8]| bytes.iter().fold(0u64, |n, b| (n << 8) | u64::from(*b));
+    Some((side(&size[..4]), side(&size[4..])))
+}
+
+/// Whether drawing instructions contain a picture (`BI … ID … EI`) that claims too many pixels.
+fn writes_an_oversized_picture(content: &[u8]) -> bool {
+    const HEADER_LIMIT: usize = 1024;
+    let space = |b: u8| b.is_ascii_whitespace() || b == 0;
+    content.windows(3).enumerate().any(|(at, w)| {
+        if &w[..2] != b"BI" || !(space(w[2]) || w[2] == b'/') || (at > 0 && !space(content[at - 1])) {
             return false;
         }
-        let side = |key: &str| {
-            dictionary
-                .get(key)
-                .and_then(|value| document.resolve_object(value).ok())
-                .and_then(|value| value.as_integer())
-                .map_or(0, |n| n.max(0) as u64)
+        let rest = &content[at + 2..content.len().min(at + 2 + HEADER_LIMIT)];
+        let Some(end) = rest.windows(3).position(|w| space(w[0]) && &w[1..] == b"ID") else {
+            return false;
         };
-        side("Width").saturating_mul(side("Height")) > super::MAX_PHOTO_PIXELS
+        let header = String::from_utf8_lossy(&rest[..end]).replace('/', " /");
+        let words: Vec<&str> = header.split_whitespace().collect();
+        let side = |short: &str, long: &str| {
+            words
+                .windows(2)
+                .find(|w| w[0] == short || w[0] == long)
+                .and_then(|w| w[1].parse::<u64>().ok())
+                .unwrap_or(0)
+        };
+        too_many_pixels(side("/W", "/Width"), side("/H", "/Height"))
     })
 }
 
@@ -57,6 +155,9 @@ pub fn pdf_page_count(bytes: &[u8]) -> Result<usize, ReceiptError> {
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn render_pdf_page(bytes: &[u8], page: usize) -> Result<Vec<u8>, ReceiptError> {
     use pdf_oxide::rendering::{RenderOptions, render_page_fit};
+    // One page is drawn at a time, so quick clicks can't stack up the memory each one needs.
+    static DRAWING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one_at_a_time = DRAWING.lock().unwrap_or_else(|e| e.into_inner());
     guarded(|| {
         let (document, pages) = open(bytes)?;
         if page >= pages {
@@ -150,6 +251,20 @@ pub(super) mod test_pdfs {
         ])
     }
 
+    /// A page drawing `content`, optionally with a form holding `form` that the page draws first.
+    pub fn drawing(content: &[u8], form: Option<&[u8]>) -> Vec<u8> {
+        match form {
+            None => one_page(612, 792, "", content, None),
+            Some(form) => one_page(
+                612,
+                792,
+                "/XObject << /Fm1 5 0 R >>",
+                b"/Fm1 Do",
+                Some(stream("/Type /XObject /Subtype /Form /BBox [0 0 612 792]", form)),
+            ),
+        }
+    }
+
     pub fn password_protected(password: &str) -> Vec<u8> {
         let mut builder = pdf_oxide::writer::DocumentBuilder::new();
         builder.a4_page().at(72.0, 700.0).text("Statement").done();
@@ -207,6 +322,54 @@ mod tests {
     fn a_huge_picture_with_an_indirect_size_is_refused() {
         let bytes = test_pdfs::picture_with_indirect_size(30_000, 30_000);
         assert_eq!(pdf_page_count(&bytes), Err(ReceiptError::Damaged));
+    }
+
+    fn jpeg(width: u32, height: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut out)
+            .encode_image(&image::GrayImage::from_pixel(width, height, image::Luma([0])))
+            .unwrap();
+        out
+    }
+
+    /// The same JPEG with another size written in its header.
+    fn claiming(mut jpeg: Vec<u8>, width: u16, height: u16) -> Vec<u8> {
+        let at = jpeg.windows(2).position(|w| w == [0xFF, 0xC0]).expect("a baseline JPEG");
+        jpeg[at + 5..at + 7].copy_from_slice(&height.to_be_bytes());
+        jpeg[at + 7..at + 9].copy_from_slice(&width.to_be_bytes());
+        jpeg
+    }
+
+    #[test]
+    fn an_ordinary_jpeg_scan_is_accepted() {
+        let bytes = test_pdfs::picture(40, 40, "/Filter /DCTDecode", &jpeg(40, 40));
+        assert_eq!(pdf_page_count(&bytes), Ok(1));
+        assert!(has_ink(&drawn(&bytes)));
+    }
+
+    #[test]
+    fn a_jpeg_bigger_than_the_pdf_says_is_refused() {
+        let bytes = test_pdfs::picture(10, 10, "/Filter /DCTDecode", &claiming(jpeg(8, 8), 20_000, 20_000));
+        assert_eq!(pdf_page_count(&bytes), Err(ReceiptError::Damaged));
+    }
+
+    #[test]
+    fn an_unreadable_picture_inside_a_pdf_is_damaged() {
+        let bytes = test_pdfs::picture(40, 40, "/Filter /DCTDecode", b"not a picture at all");
+        assert_eq!(pdf_page_count(&bytes), Err(ReceiptError::Damaged));
+    }
+
+    #[test]
+    fn a_huge_picture_written_into_the_page_is_refused() {
+        let huge = b"q 612 0 0 792 0 0 cm BI /W 30000 /H 30000 /CS /G /BPC 8 ID \x00\x00 EI Q";
+        assert_eq!(pdf_page_count(&test_pdfs::drawing(huge, None)), Err(ReceiptError::Damaged));
+        assert_eq!(pdf_page_count(&test_pdfs::drawing(b"", Some(huge))), Err(ReceiptError::Damaged));
+    }
+
+    #[test]
+    fn a_small_picture_written_into_the_page_is_accepted() {
+        let small = b"q 10 0 0 10 0 0 cm BI /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8 ID \x00\x40\x80\xc0 EI Q";
+        assert_eq!(pdf_page_count(&test_pdfs::drawing(small, None)), Ok(1));
     }
 
     #[test]

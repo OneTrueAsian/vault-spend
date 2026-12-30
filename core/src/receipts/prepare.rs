@@ -72,6 +72,10 @@ pub fn prepare_receipt(source: Vec<u8>) -> Result<PreparedReceipt, ReceiptError>
     let file = match kind {
         ReceiptKind::Pdf => {
             pdf_page_count(&source)?;
+            // The library repairs a cut-off file well enough to open it, and would draw blank pages.
+            if !pdf_is_whole(&source) {
+                return Err(ReceiptError::Damaged);
+            }
             PreparedReceipt { kind, bytes: source }
         }
         ReceiptKind::Jpeg if !jpeg_is_whole(&source) => return Err(ReceiptError::Damaged),
@@ -82,6 +86,16 @@ pub fn prepare_receipt(source: Vec<u8>) -> Result<PreparedReceipt, ReceiptError>
         return Err(ReceiptError::TooBig);
     }
     Ok(file)
+}
+
+/// Whether the file reaches its own end: an end marker, with no further objects started after the last one.
+fn pdf_is_whole(source: &[u8]) -> bool {
+    const END: &[u8] = b"%%EOF";
+    source.windows(END.len()).rposition(|w| w == END).is_some_and(|at| {
+        !source[at + END.len()..]
+            .windows(4)
+            .any(|w| w[0].is_ascii_whitespace() && &w[1..] == b"obj")
+    })
 }
 
 /// The JPEG reader quietly fills in a cut-off photo, so this looks for the end of the picture itself. The
@@ -256,6 +270,32 @@ mod tests {
         let mut source = test_pdfs::text(612, 792);
         source.resize(MAX_STORED_BYTES + 1, b' ');
         assert_eq!(prepare_receipt(source).err(), Some(ReceiptError::TooBig));
+    }
+
+    #[test]
+    fn a_cut_off_pdf_is_refused_on_add() {
+        let stripes = vec![0u8; 600 * 800];
+        for whole in [test_pdfs::text(612, 792), test_pdfs::picture(600, 800, "", &stripes)] {
+            for percent in [30, 60, 90, 99] {
+                let cut = whole[..whole.len() * percent / 100].to_vec();
+                assert_eq!(prepare_receipt(cut).err(), Some(ReceiptError::Damaged), "cut to {percent}%");
+            }
+        }
+    }
+
+    #[test]
+    fn a_pdf_cut_off_after_an_earlier_end_marker_is_refused_on_add() {
+        // Linearized and re-saved PDFs have an end marker part way through.
+        let mut source = test_pdfs::text(612, 792);
+        source.extend_from_slice(b"\n9 0 obj\n<< /Type /Annot");
+        assert_eq!(prepare_receipt(source).err(), Some(ReceiptError::Damaged));
+    }
+
+    #[test]
+    fn a_pdf_with_padding_after_its_end_is_accepted() {
+        let mut source = test_pdfs::text(612, 792);
+        source.extend_from_slice(&[0u8; 512]);
+        assert!(prepare_receipt(source).is_ok());
     }
 
     #[test]
