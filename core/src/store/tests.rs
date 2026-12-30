@@ -19,6 +19,7 @@ mod categories;
 mod cross_view;
 mod family;
 mod forecast;
+mod hand_match;
 mod historical_account_moves;
 mod historical_account_moves_matrix;
 mod historical_account_moves_model;

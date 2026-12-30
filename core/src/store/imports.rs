@@ -5,6 +5,7 @@ use super::{CategorySource, Store};
 use crate::csv_loader::ColumnNames;
 use crate::models::Transaction;
 use rusqlite::params;
+use std::collections::BTreeSet;
 
 /// Which account an imported row goes into.
 #[derive(Debug, Clone, PartialEq)]
@@ -56,6 +57,8 @@ pub struct ImportBatch {
     pub sign_preference: Option<(i64, bool)>,
     /// The account the import was started from and the CSV columns the person matched, offered again next time.
     pub column_names: Option<(i64, ColumnNames)>,
+    /// Positions in `rows` the bank marked as still pending.
+    pub pending: BTreeSet<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -131,7 +134,7 @@ impl Store {
             self.create_category(name.trim(), None)?;
         }
         let mut outcome = ImportBatchOutcome::default();
-        for row in &batch.rows {
+        for (position, row) in batch.rows.iter().enumerate() {
             let account_id = match &row.account {
                 ImportAccount::Existing(id) => {
                     let exists: bool = self
@@ -179,6 +182,9 @@ impl Store {
                     self.upsert_rule(row.transaction.description.trim(), &category)?;
                     outcome.taught.push((row.transaction.description.clone(), category));
                 }
+            }
+            if batch.pending.contains(&position) {
+                self.set_awaiting_bank(id, true)?;
             }
             outcome.inserted_ids.push(id);
         }

@@ -1090,6 +1090,15 @@ impl Store {
         Ok(())
     }
 
+    /// Entries still waiting for the bank's row (added by hand, or imported while pending). Rows from
+    /// before the column can't be told apart, so they stay unmarked.
+    pub(super) fn migrate_add_awaiting_bank_if_missing(&self) -> rusqlite::Result<()> {
+        if !self.table_has_column("transactions", "awaiting_bank")? {
+            self.conn.execute("ALTER TABLE transactions ADD COLUMN awaiting_bank INTEGER NOT NULL DEFAULT 0", [])?;
+        }
+        Ok(())
+    }
+
     /// Same pattern once more: `excluded_from_debt_payoff` lets a debt
     /// account (e.g. a credit card paid in full every month) opt out of
     /// `debt_payoff_projection` without deleting the account itself.

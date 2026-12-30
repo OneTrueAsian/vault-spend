@@ -350,6 +350,7 @@ impl Store {
         self.migrate_add_principal_amount_if_missing()?;
         self.migrate_add_notes_to_transactions_if_missing()?;
         self.migrate_add_reconciliation_links_if_missing()?;
+        self.migrate_add_awaiting_bank_if_missing()?;
         // These reference columns only guaranteed to exist once every
         // migration above has run — a database from before those columns
         // existed has a table the initial `CREATE TABLE IF NOT EXISTS` up
