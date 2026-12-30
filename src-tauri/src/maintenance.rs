@@ -199,7 +199,10 @@ mod tests {
         };
         let ids = store.save_transactions_with_ids(account, &[row("kept"), row("deleted")]).unwrap();
         let now = day("2026-09-10").and_hms_opt(9, 0, 0).unwrap();
-        let file = budget_core::receipts::PreparedReceipt { kind: budget_core::receipts::ReceiptKind::Pdf, bytes: b"receipt-bytes".to_vec() };
+        let file = budget_core::receipts::PreparedReceipt {
+            kind: budget_core::receipts::ReceiptKind::Pdf,
+            bytes: b"receipt-bytes".to_vec(),
+        };
         for id in &ids {
             store.add_receipt(*id, "r.pdf", &file, now).unwrap();
         }

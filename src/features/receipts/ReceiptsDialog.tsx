@@ -120,7 +120,21 @@ export function ReceiptsDialog({
   const pages = viewing?.preview?.page_count ?? 1;
 
   return (
-    <ModalShell title={`Receipts for "${transaction.description}"`} onCancel={onClose} wide>
+    <ModalShell
+      title={`Receipts for "${transaction.description}"`}
+      onCancel={onClose}
+      wide
+      footer={
+        <div className="modal-actions">
+          <button type="button" className="modal-secondary" onClick={onClose}>
+            Close
+          </button>
+          <button type="button" onClick={() => void add()} disabled={busy}>
+            Add receipt
+          </button>
+        </div>
+      }
+    >
       {error && (
         <p className="launch-error-problem" role="alert">
           {error}
@@ -185,11 +199,6 @@ export function ReceiptsDialog({
       )}
       {viewing && (
         <div className="receipt-preview">
-          {viewing.preview ? (
-            <img src={viewing.preview.data_url} alt={`${viewing.receipt.name}${pages > 1 ? `, page ${viewing.page + 1}` : ""}`} />
-          ) : (
-            <p className="modal-message-secondary">Opening…</p>
-          )}
           {pages > 1 && (
             <div className="receipt-pages">
               <button type="button" className="modal-secondary" disabled={viewing.page === 0} onClick={() => void view(viewing.receipt, viewing.page - 1)}>
@@ -208,16 +217,13 @@ export function ReceiptsDialog({
               </button>
             </div>
           )}
+          {viewing.preview ? (
+            <img src={viewing.preview.data_url} alt={`${viewing.receipt.name}${pages > 1 ? `, page ${viewing.page + 1}` : ""}`} />
+          ) : (
+            <p className="modal-message-secondary">Opening…</p>
+          )}
         </div>
       )}
-      <div className="modal-actions">
-        <button type="button" className="modal-secondary" onClick={onClose}>
-          Close
-        </button>
-        <button type="button" onClick={() => void add()} disabled={busy}>
-          Add receipt
-        </button>
-      </div>
     </ModalShell>
   );
 }

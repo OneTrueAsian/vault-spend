@@ -318,6 +318,16 @@ export const TAB_HELP: TabHelp[] = [
         ],
       },
       {
+        question: "How do I attach a receipt to a transaction?",
+        steps: [
+          <>Open the <strong>⋯</strong> menu on the row and choose <strong>Receipts</strong>. On a transfer row, choose <strong>Receipts for</strong> the account on the side you mean.</>,
+          <>Click <strong>Add receipt</strong> and pick a JPG, PNG or PDF file of up to 10 MB. A large photo is made smaller, and a profile can hold 250 MB of receipts.</>,
+          <>Use <strong>View</strong>, <strong>Save a copy</strong> or <strong>Remove</strong>. A copy you save yourself is not password protected.</>,
+          <>Rows with a receipt show a paperclip. To list only those, open <strong>More filters</strong> and tick <strong>Has receipts</strong>.</>,
+          <>Receipts are kept inside your profile, so backups and exports include them, and they aren&apos;t sent to phones. A deleted transaction&apos;s receipts are removed the next time you open the profile; older backups still have them.</>,
+        ],
+      },
+      {
         question: "How do I keep a transaction out of my budget?",
         steps: [
           <>Turn on <strong>Exclude from budget</strong> in Settings → Features → Feature toggles. It is off until you do.</>,
@@ -1817,7 +1827,7 @@ const FAQ_ENTRIES: FaqEntry[] = [
     answer: (
       <p>
         Vault Spend backs up your data file automatically once a day when
-        you open it, keeping the most recent 15 (Settings → Data — also has a
+        you open it, keeping the most recent 5 and deleting older ones (Settings → Data — also has a
         manual "Back up now"). Restoring one first backs up your current
         data (so restoring is itself reversible), then loads the restored
         data immediately — no restart needed. Under Settings → Data → Second copy you can also

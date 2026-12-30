@@ -56,6 +56,12 @@ describe.skipIf(!canBuild)("main practice household", () => {
     expect(uncategorized).toBeGreaterThan(0);
   });
 
+  it("has a photo receipt and a PDF receipt, each with its content (VS-47)", () => {
+    const rows = query(db, "SELECT r.kind, r.byte_size, LENGTH(c.content) FROM receipts r JOIN receipt_contents c ON c.receipt_id = r.id JOIN transactions t ON t.id = r.transaction_id ORDER BY r.kind");
+    expect(rows.map(([kind]) => kind)).toEqual(["pdf", "png"]);
+    for (const [, size, stored] of rows) expect(stored).toBe(size);
+  });
+
   it("has unique account names and exactly one Car Loan", () => {
     const names = query(db, "SELECT name FROM accounts").map(([n]) => n);
     expect(new Set(names).size).toBe(names.length);

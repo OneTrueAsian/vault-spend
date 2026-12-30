@@ -119,7 +119,7 @@ export function BackupsBlock({
           <SettingStar id="backups" />
         </div>
         <p className="modal-message-secondary">
-          Vault Spend backs up once a day when you open it, keeping the most recent 15.
+          Vault Spend backs up once a day when you open it, keeping the most recent 5.
         </p>
         <div className="settings-action settings-action-result">
           <button type="button" onClick={() => { feedback.begin(); onCreateBackupNow(); }}>

@@ -58,7 +58,7 @@ const planted = Array.from({ length: 5 }, (_, i) => plant(many, hoursAgo(48 + (5
 const afterMany = await launchAndClose(many);
 assert.equal(afterMany.length, 5, "5 old backups plus the new one are trimmed back to 5: " + afterMany.length);
 assert.ok(!afterMany.includes(planted[0]), "the oldest one was the one removed");
-assert.ok(afterMany.includes(planted[14]), "the newest old one stays");
+assert.ok(afterMany.includes(planted[4]), "the newest old one stays");
 
 // --- UAT-199: restore, close, reopen ---------------------------------------------------------------------------------------------------------------------------------
 const dir = await seed();

@@ -62,7 +62,7 @@ for n, d in enumerate((8, 3, 0)):
     ptx(visa, days_ago(d), "Corner Cart", -round(3.0 + n * 0.10, 2), None)
 for n, d in enumerate((7, 4, 1)):
     ptx(visa, days_ago(d), "Lunch Truck", -round(9.0 + n * 0.25, 2), None)
-ptx(visa, days_ago(12), "Home Depot", -412.30, "Shopping")
+home_depot = ptx(visa, days_ago(12), "Home Depot", -412.30, "Shopping")
 ptx(visa, days_ago(2), "Chipotle", -14.25, "Dining Out")
 ptx(visa, days_ago(2), "Chipotle", -14.25, "Dining Out")
 
@@ -163,6 +163,46 @@ cur.execute("INSERT INTO transaction_tags (transaction_id, tag) VALUES (?, 'work
 link(ptx(checking, this_first, "UAT Move to savings", -300.00, "Transfer"),
      ptx(savings, this_first, "UAT Move from checking", 300.00, "Transfer"))
 cur.execute("INSERT OR REPLACE INTO budgets (category, period, monthly_amount, budget_group) VALUES ('Medical', ?, '500.00', 'flexible')", (this_first.strftime("%Y-%m"),))
+
+# Receipts (VS-47): a made-up photo on the Home Depot charge and a made-up PDF on the Costco split.
+import hashlib, struct, zlib
+
+def receipt_png(width=360, height=520):
+    rows = bytearray()
+    for y in range(height):
+        rows.append(0)
+        # A title bar, then item lines with a price column, then a heavier total line.
+        item = 110 <= y < 400 and y % 34 < 10
+        for x in range(width):
+            dark = (24 <= y < 52 and 90 <= x < 270) or (item and (30 <= x < 30 + 110 + (y % 5) * 22 or 270 <= x < 330)) or (430 <= y < 448 and (30 <= x < 130 or 240 <= x < 330))
+            rows.append(60 if dark else 250)
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(bytes(rows), 9)) + chunk(b"IEND", b"")
+
+def receipt_pdf():
+    draw = "BT /F1 18 Tf 30 350 Td (PRACTICE WAREHOUSE) Tj 0 -40 Td /F1 12 Tf (Groceries   120.40) Tj 0 -20 Td (Household    66.00) Tj 0 -30 Td (Total       186.40) Tj ET"
+    objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+               "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+               "<< /Length %d >>\nstream\n%s\nendstream" % (len(draw), draw), "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    out = "%PDF-1.4\n"
+    offsets = []
+    for n, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += "%d 0 obj\n%s\nendobj\n" % (n, body)
+    table = len(out)
+    out += "xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1) + "".join("%010d 00000 n \n" % o for o in offsets)
+    out += "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, table)
+    return out.encode("ascii")
+
+def receipt(txn, name, kind, content):
+    if txn:
+        cur.execute("INSERT INTO receipts (transaction_id, name, kind, byte_size, sha256, added_at) VALUES (?,?,?,?,?,?)",
+                    (txn, name, kind, len(content), hashlib.sha256(content).hexdigest(), today.isoformat() + " 09:00:00"))
+        cur.execute("INSERT INTO receipt_contents (receipt_id, content) VALUES (?,?)", (cur.lastrowid, content))
+
+receipt(home_depot, "home depot receipt.png", "png", receipt_png())
+receipt(costco, "warehouse invoice.pdf", "pdf", receipt_pdf())
 
 # Goals: on track, behind, one without an account, one that follows an account's balance, and a sinking fund.
 def bucket(name, target, tdate, acc, sinking=None):

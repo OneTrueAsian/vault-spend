@@ -189,7 +189,7 @@ mod tests {
     }
 
     fn state(path: &Path) -> AppState {
-        AppState::open(path.to_path_buf()).unwrap()
+        AppState::open(path).unwrap()
     }
 
     /// An open profile with one transaction, and that transaction's id.

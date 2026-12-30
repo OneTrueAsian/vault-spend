@@ -19,7 +19,8 @@ Screenshots use fictional practice data.
 - Compare your spending with your monthly budget, track recurring bills, and save toward goals.
 - See your net worth, forecast cash flow, plan debt payoff, and track investments.
 - Use **Ask the Vault** to explore questions like “What if I cut Groceries by $50 a month?”
-- Keep separate profiles and create automatic daily backups.
+- Attach receipts and documents (JPG, PNG or PDF) to transactions.
+- Keep separate profiles. Vault Spend backs up once a day and keeps the 5 most recent backups.
 
 ### Budget
 
@@ -28,6 +29,10 @@ Screenshots use fictional practice data.
 ### Cash Flow
 
 ![Vault Spend Cash Flow showing six months of spending and a 30-day balance forecast](docs/screenshots/cash-flow.png)
+
+## Receipts
+
+Choose **Receipts** from a transaction’s **⋯** menu to add, view, save a copy of, or remove a file. A file can be up to 10 MB and a profile can hold 250 MB; large photos are made smaller. Receipts are stored inside your profile, so backups and exports include them. A copy you save yourself is not password protected. Receipts of a deleted transaction are removed the next time the profile is opened, and they are not sent to phones.
 
 ## Optional phone access
 

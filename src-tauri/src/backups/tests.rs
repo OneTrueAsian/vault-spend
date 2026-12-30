@@ -1605,7 +1605,10 @@ fn restoring_a_backup_brings_receipts_back() {
         category: None,
     };
     let transaction = store.save_transactions_with_ids(account, &[row]).unwrap()[0];
-    let file = budget_core::receipts::PreparedReceipt { kind: budget_core::receipts::ReceiptKind::Pdf, bytes: b"receipt-bytes".to_vec() };
+    let file = budget_core::receipts::PreparedReceipt {
+        kind: budget_core::receipts::ReceiptKind::Pdf,
+        bytes: b"receipt-bytes".to_vec(),
+    };
     let receipt = store.add_receipt(transaction, "r.pdf", &file, dt("2026-08-20 10:00:00")).unwrap().id;
     let backups_dir = dir.join("backups");
     let filename = create_backup(&store, &live_path, &backups_dir, None, dt("2026-08-21 00:00:00")).unwrap();

@@ -166,6 +166,15 @@ describe("ReceiptsDialog", () => {
     expect(sent("receipt_preview").map((a) => a.page)).toEqual([0, 1]);
   });
 
+  it("keeps the window's buttons and the page buttons in reach above a tall page", async () => {
+    stored = [pdf];
+    await show();
+    await click("View invoice.pdf");
+    for (const name of ["Close", "Add receipt"]) expect(button(name)!.closest(".modal-footer"), name).toBeTruthy();
+    const next = button("Next page")!;
+    expect(next.compareDocumentPosition(picture()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("drops the picture when the window closes, and when its receipt is removed", async () => {
     stored = [photo];
     await show();

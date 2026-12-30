@@ -185,7 +185,9 @@ fn a_relocation_data_copy_failure_is_plain_and_leaves_no_new_database() {
 }
 
 fn add_test_receipt(store: &Store) -> i64 {
-    let account = store.get_or_create_account("Checking", budget_core::models::AccountType::Checking).unwrap();
+    let account = store
+        .get_or_create_account("Checking", budget_core::models::AccountType::Checking)
+        .unwrap();
     let row = budget_core::models::Transaction {
         date: "2026-09-20".parse().unwrap(),
         description: "Corner Hardware".to_string(),
@@ -193,8 +195,14 @@ fn add_test_receipt(store: &Store) -> i64 {
         category: None,
     };
     let transaction = store.save_transactions_with_ids(account, &[row]).unwrap()[0];
-    let file = budget_core::receipts::PreparedReceipt { kind: budget_core::receipts::ReceiptKind::Pdf, bytes: b"receipt-bytes".to_vec() };
-    store.add_receipt(transaction, "r.pdf", &file, "2026-09-20T09:00:00".parse().unwrap()).unwrap().id
+    let file = budget_core::receipts::PreparedReceipt {
+        kind: budget_core::receipts::ReceiptKind::Pdf,
+        bytes: b"receipt-bytes".to_vec(),
+    };
+    store
+        .add_receipt(transaction, "r.pdf", &file, "2026-09-20T09:00:00".parse().unwrap())
+        .unwrap()
+        .id
 }
 
 fn receipt_in(database: &std::path::Path, password: &str, receipt: i64) -> Vec<u8> {
