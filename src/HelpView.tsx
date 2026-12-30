@@ -1400,7 +1400,140 @@ const FAQ_ENTRIES: FaqEntry[] = [
         amount, and account. An exact repeat is flagged as a likely
         duplicate in the import preview and left unchecked by default, so
         re-importing the same statement won't create doubled entries unless
-        you explicitly check it back in.
+        you explicitly check it back in. A transaction you added by hand is
+        different: the review offers to match the bank&apos;s row with it.
+      </p>
+    ),
+  },
+  {
+    question: "I added a purchase by hand. How do I stop it being counted twice?",
+    tags: ["added by hand", "same purchase", "keep both", "match", "matching", "double", "counted twice", "duplicate", "pending", "looks like one you added", "import"],
+    computerOnly: true,
+    answer: (
+      <>
+        <p>
+          Import your bank file as usual. A row with the same account and amount, dated within 7 days of a transaction
+          you added by hand, is marked <strong>Looks like one you added</strong>.
+        </p>
+        <p>
+          Choose <strong>Same purchase</strong> to keep one transaction: it takes the bank&apos;s date and description,
+          and keeps your category, note, tags, splits and receipts. Choose <strong>Keep both</strong> if they are two
+          different purchases. <strong>Import</strong> stays off until every ticked suggestion has an answer.
+        </p>
+        <p>
+          Rows your bank still shows as pending start unticked. You can tick one and match it, and the posted row can be
+          matched again later. Only transactions added by hand from this version on are suggested.
+        </p>
+      </>
+    ),
+  },
+  {
+    question: "How do I attach a receipt to a transaction?",
+    tags: ["receipt", "receipts", "attach", "attachment", "paperclip", "photo", "pdf", "document", "picture"],
+    computerOnly: true,
+    answer: (
+      <>
+        <p>
+          Open the <strong>⋯</strong> menu on the row, choose <strong>Receipts</strong>, then <strong>Add receipt</strong>.
+          You can also add one while adding a transaction by hand.
+        </p>
+        <p>
+          JPG, PNG and PDF files of up to 10 MB work, a large photo is made smaller, and a profile can hold 250 MB.
+          Rows with a receipt show a paperclip; to list only those, open <strong>More filters</strong> and tick{" "}
+          <strong>Has receipts</strong>. From the same window you can view a receipt, save a copy or remove it.
+        </p>
+        <p>Receipts are included in backups and exports, and aren&apos;t sent to phones.</p>
+      </>
+    ),
+  },
+  {
+    question: "Can Vault Spend pick up my bank exports from a folder?",
+    tags: ["folder import", "folder imports", "watch folder", "watched folder", "automatic import", "bank export", "export name", "folder activity", "download"],
+    computerOnly: true,
+    answer: (
+      <p>
+        Yes. Open <strong>Settings → Data → Folder imports</strong>, choose the folder, add an <strong>export name</strong>{" "}
+        for each account (the start of the file name before its date), then turn on{" "}
+        <strong>Watch a folder for bank exports</strong>. Nothing is added until you choose <strong>Review</strong> under{" "}
+        <strong>Folder activity</strong> on the Transactions page and import it. <strong>Importing transactions</strong>{" "}
+        on this page has the details.
+      </p>
+    ),
+  },
+  {
+    question: "How do I keep a one-off or paid-back expense out of my budget?",
+    tags: ["exclude from budget", "exclude", "not in budget", "reimburse", "reimbursement", "paid back", "one-off", "work expense", "medical"],
+    answer: (
+      <p>
+        Turn on <strong>Exclude from budget</strong> in <strong>Settings → Features → Feature toggles</strong>. Then
+        choose <strong>Exclude from budget</strong> in the row&apos;s <strong>⋯</strong> menu, or tick several rows and use
+        the button above the table. The Budget page no longer counts it, but it still shows in Reports, Cash Flow and your
+        balances. <strong>Include in budget</strong> counts it again.
+      </p>
+    ),
+  },
+  {
+    question: "How do I keep track of a free trial or a subscription renewal?",
+    tags: ["free trial", "trial", "renewal", "subscription", "cancel", "cancel page", "decide by", "recurring", "reminder"],
+    answer: (
+      <p>
+        On the Recurring page, click <strong>Trial &amp; renewal</strong> on the item&apos;s row. Note when the trial ends,
+        how much notice canceling needs, when you want a reminder and where to cancel; all of it is optional. The row then
+        says when to decide, <strong>Open cancel page</strong> takes you to the address you saved, and the Dashboard lists
+        it in the week before. Vault Spend never cancels anything for you.
+      </p>
+    ),
+  },
+  {
+    question: "Can I put my reports on the Dashboard?",
+    tags: ["dashboard", "add widget", "pin to dashboard", "report card", "cards", "customize", "full detail", "open full report", "size"],
+    answer: (
+      <p>
+        Yes. Open the <strong>Layout</strong> menu, choose <strong>Customize</strong>, then <strong>+ Add widget</strong>,
+        which is grouped by page and can be searched. Many pages also have <strong>Pin to Dashboard</strong> buttons.
+        In Customize, most cards have a <strong>Size</strong> menu, and some can show <strong>Summary</strong> or{" "}
+        <strong>Full detail</strong>. <strong>Open full report</strong> on a card takes you to its page.
+      </p>
+    ),
+  },
+  {
+    question: "Can I see the numbers behind a chart?",
+    tags: ["show values", "hide values", "chart", "graph", "table", "numbers"],
+    answer: (
+      <p>
+        Some charts in Reports, Cash Flow, Investments and Household have a <strong>Show values</strong> button that lists
+        their numbers in a table. <strong>Hide values</strong> closes it.
+      </p>
+    ),
+  },
+  {
+    question: "Is there an iPhone app, and how do I sync it with my computer?",
+    tags: ["iphone", "phone app", "ios", "sync", "sync now", "pair", "face id"],
+    answer: (
+      <p>
+        Yes. The iPhone app is separate from the Windows and Mac download and keeps its own copy of your data. It stays in
+        step with your computer over your home Wi-Fi; <strong>Sync now</strong> is under <strong>Settings → Data → Your
+        computer</strong> on the phone. To set it up, follow <strong>Sync your phone and computer</strong> on this page.
+      </p>
+    ),
+  },
+  {
+    question: "Does Vault Spend suggest payees as I type?",
+    tags: ["payee", "payees", "suggestion", "autocomplete", "add transaction", "store", "merchant"],
+    answer: (
+      <p>
+        Yes. In <strong>Add transaction</strong>, payees you have used before are offered as you type the description.
+        Picking one also fills in the category you usually give it, unless you have already chosen one.
+      </p>
+    ),
+  },
+  {
+    question: "How do I log out or switch to another profile?",
+    tags: ["log out", "logout", "sign out", "switch profile", "profile", "lock"],
+    answer: (
+      <p>
+        Use the profile menu in the sidebar. <strong>Log out</strong> closes your profile and returns you to the list of
+        profiles; if something isn&apos;t saved, you are asked first. You can also switch profiles from the same menu.
       </p>
     ),
   },
