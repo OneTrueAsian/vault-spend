@@ -11,6 +11,8 @@ csv = "1"
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
 rust_decimal = "1"
 pdf_oxide = "0.3"
+# Receipt photos are re-saved without their camera details (VS-47).
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 # pdf_oxide 0.3.78 does not compile against office_oxide 0.1.12 or later (DocumentIR gained `defined_names`).
 # Pinned here so `cargo update` cannot break the build; drop the pin once pdf_oxide catches up.
 office_oxide = { version = "=0.1.11", default-features = false }
@@ -27,5 +29,11 @@ zeroize = "1"
 # Reads .xlsx archive entry sizes before parsing (already used through office_oxide; VS-102).
 zip = { version = "9.0", default-features = false, features = ["deflate"] }
 
+# Drawing PDF receipt pages (VS-47). Computers only: phones never receive receipts.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+pdf_oxide = { version = "0.3", features = ["rendering"] }
+
 [dev-dependencies]
+# Builds compressed test images.
+flate2 = "1"
 rust_decimal_macros = "1"
