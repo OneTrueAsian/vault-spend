@@ -419,6 +419,9 @@ pub fn delete_profile(
             settings.left_behind.remove(&id);
             if let Some(path) = &removed_file {
                 settings.forget_left_behind(path);
+                if let Err(error) = crate::profiles::require_record_for(&paths.config_path, path) {
+                    eprintln!("couldn't update the profile list: {error}");
+                }
             }
             // A later profile that reuses this id must not start watching the deleted one's folder.
             settings.folder_import_dirs.remove(&id);

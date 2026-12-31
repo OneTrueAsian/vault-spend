@@ -243,6 +243,9 @@ pub fn after_profile_opened(
             eprintln!("couldn't update the record of files left behind: {error}");
         }
     }
+    if let Err(error) = profiles::require_record_for(config_path, db_path) {
+        eprintln!("couldn't update the profile list: {error}");
+    }
     // A phone's copy from the computer refuses changes, and the computer keeps its own backups.
     if store.view_only_since().ok().flatten().is_some() {
         if crate::background::refresh_reminder_index(config_path, db_path, store, device, now.date()).is_err() {
@@ -839,6 +842,28 @@ mod tests {
         assert!(left["first"].data_files.is_empty() && left["first"].marks.is_empty());
         assert_eq!(left["second"].data_files.iter().collect::<Vec<_>>(), [&other]);
         assert_eq!(left["second"].marks.keys().collect::<Vec<_>>(), [&other]);
+    }
+
+    #[test]
+    fn an_old_file_opened_again_is_no_longer_deleted_by_location() {
+        let dir = temp_dir("after-open-earlier-version");
+        let (former, protected) = (dir.join("vaultspend.db"), dir.join("vaultspend-protected.db"));
+        make_database(&former);
+        let config = dir.join("config.json");
+        // As an earlier version wrote it: a replaced file and no record of it.
+        std::fs::write(
+            dir.join("profiles.json"),
+            serde_json::json!({ "profiles": [{ "id": "first", "name": "Alex", "db_path": protected, "former_plaintext_path": former }] }).to_string(),
+        )
+        .unwrap();
+        let store = Store::open(&former).unwrap();
+        let device = DeviceSettingsStore::load(dir.join(DEVICE_SETTINGS_FILENAME));
+
+        let _ = after_profile_opened(&config, &former, &store, &device, now());
+
+        let origins = crate::protection::leftovers::origins_for(&config, &protected, "first", &device.snapshot()).unwrap().unwrap();
+        let listed = crate::protection::leftovers::list_for(&origins).unwrap();
+        assert!(!listed.is_empty() && listed.iter().all(|e| !e.can_delete));
     }
 
     // ---- StartupState ----

@@ -123,6 +123,10 @@ struct ProfileEntry {
     /// anyone asks, so passing that instead would misreport the live database as its own leftover.
     #[serde(default)]
     former_plaintext_path: Option<String>,
+    /// Set in the same write as `former_plaintext_path`, so cleanup deletes that file only against a
+    /// record of what it was. Unset only for a conversion made before there were such records.
+    #[serde(default)]
+    former_recorded: bool,
 }
 
 /// Whether a profile's database is encrypted. `None` (the common case) means unprotected. The key
@@ -342,6 +346,7 @@ fn default_entry(live_db_path: &Path) -> ProfileEntry {
         icon_key: None,
         protection: None,
         former_plaintext_path: None,
+        former_recorded: false,
     }
 }
 
@@ -468,6 +473,7 @@ pub fn register_prepared_profile(
         icon_key: None,
         protection,
         former_plaintext_path: None,
+        former_recorded: false,
     });
     write_registry(config_path, &Registry { profiles: entries })
 }
@@ -526,6 +532,7 @@ pub fn add_existing_profile(
         icon_key: None,
         protection,
         former_plaintext_path: None,
+        former_recorded: false,
     });
     write_registry(config_path, &Registry { profiles: entries })?;
 
@@ -645,10 +652,35 @@ pub fn commit_protection_conversion(
     for p in entries.iter_mut() {
         if p.id == id {
             p.former_plaintext_path = Some(std::mem::replace(&mut p.db_path, new_db_path.to_string_lossy().to_string()));
+            p.former_recorded = true;
             p.protection = Some(protection);
         }
     }
     write_registry(config_path, &Registry { profiles: entries })
+}
+
+/// Whether `id`'s replaced file may be deleted only if it matches a record of what it was.
+pub fn former_is_recorded(config_path: &Path, id: &str) -> Result<bool, String> {
+    let registry = read_registry_strict(config_path).map_err(|problem| problem.reason)?;
+    Ok(registry.is_some_and(|registry| registry.profiles.iter().any(|p| p.id == id && p.former_recorded)))
+}
+
+/// Someone has used `data_file`, so no earlier conversion may delete it just for being where it was.
+pub fn require_record_for(config_path: &Path, data_file: &Path) -> Result<(), String> {
+    let Some(mut registry) = read_registry_strict(config_path).map_err(|problem| problem.reason)? else {
+        return Ok(());
+    };
+    let mut changed = false;
+    for p in &mut registry.profiles {
+        if !p.former_recorded && p.former_plaintext_path.as_deref().is_some_and(|former| crate::protection::leftovers::same_file(Path::new(former), data_file)) {
+            p.former_recorded = true;
+            changed = true;
+        }
+    }
+    if changed {
+        write_registry(config_path, &registry)?;
+    }
+    Ok(())
 }
 
 /// The plaintext path `id`'s database used to live at, before a conversion moved it to an encrypted

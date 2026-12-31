@@ -31,6 +31,7 @@ pub fn list_leftovers(source_db_path: &Path, mirror_dir: Option<&Path>) -> Resul
     list_for(&Origins {
         former: source_db_path.to_path_buf(),
         mirror: mirror_dir.map(Path::to_path_buf),
+        legacy: true,
         ..Default::default()
     })
 }
@@ -80,12 +81,18 @@ impl LeftBehind {
 
     /// Someone is using this file again, so nothing recorded about it holds any longer.
     pub fn forget(&mut self, data_file: &Path) {
+        let recorded = self.data_files.len() + self.marks.len();
         self.data_files.retain(|path| !same_file(Path::new(path), data_file));
         self.marks.retain(|path, _| !same_file(Path::new(path), data_file));
+        // Whoever took over a file that was left behind has its backups too.
+        if self.data_files.len() + self.marks.len() < recorded {
+            let backups = crate::backups::backups_dir_for(data_file, false);
+            self.marks.retain(|path, _| !same_folder(Path::new(path).parent(), Some(&backups)));
+        }
     }
 }
 
-fn same_file(a: &Path, b: &Path) -> bool {
+pub(crate) fn same_file(a: &Path, b: &Path) -> bool {
     a == b || std::fs::canonicalize(a).is_ok_and(|a| std::fs::canonicalize(b).is_ok_and(|b| a == b))
 }
 
@@ -117,6 +124,8 @@ pub struct Origins {
     /// The data files other profiles use now, which are never listed.
     pub others: Vec<PathBuf>,
     pub mirror: Option<PathBuf>,
+    /// Converted before files were recorded, so the replaced file is offered as it always was.
+    pub legacy: bool,
 }
 
 impl Origins {
@@ -129,11 +138,6 @@ impl Origins {
         self.mark(path).is_some_and(|mark| size_and_time(path) == Some((mark.size, mark.modified)))
     }
 
-    /// Protected before files were recorded, so the replaced file is offered as it always was.
-    fn predates_records(&self) -> bool {
-        self.mark(&self.former).is_none() && !self.left.data_files.iter().any(|path| same_file(Path::new(path), &self.former))
-    }
-
     /// Another profile keeps its data in this folder, so the folder's backups may be theirs.
     fn shared_folder(&self, data_file: &Path) -> bool {
         self.others.iter().any(|other| same_folder(other.parent(), data_file.parent()))
@@ -144,7 +148,7 @@ impl Origins {
 /// folder is never scanned: only the exact files recorded there are looked at.
 pub fn list_for(origins: &Origins) -> Result<Vec<LeftoverEntry>, String> {
     let former = origins.former.as_path();
-    let legacy = origins.predates_records();
+    let legacy = origins.legacy;
     let theirs = origins.shared_folder(former);
     let mut out = Vec::new();
 
@@ -243,7 +247,8 @@ pub fn origins_for(
         .filter(|profile| profile.id != profile_id)
         .map(|profile| profile.db_path)
         .collect();
-    Ok(Some(Origins { former, left, others, mirror }))
+    let legacy = !crate::profiles::former_is_recorded(config_path, profile_id)?;
+    Ok(Some(Origins { former, left, others, mirror, legacy }))
 }
 
 fn discovery_error(path: &Path, error: std::io::Error) -> String {
@@ -333,6 +338,7 @@ pub fn delete_leftovers(paths: &[String], source_db_path: &Path, mirror_dir: Opt
     let origins = Origins {
         former: source_db_path.to_path_buf(),
         mirror: mirror_dir.map(Path::to_path_buf),
+        legacy: true,
         ..Default::default()
     };
     delete_for(paths, &origins, live_db_path)
@@ -571,7 +577,7 @@ mod tests {
         let dir = temp_dir("legacy");
         let former = plain(&dir.join("vaultspend.db"));
         let backup = plain(&dir.join("backups/vaultspend-20260901-080000.db"));
-        let origins = Origins { former: former.clone(), ..Default::default() };
+        let origins = Origins { former: former.clone(), legacy: true, ..Default::default() };
         assert!(delete_all(&origins).is_empty());
         assert!(!former.exists() && !backup.exists());
     }
@@ -603,7 +609,7 @@ mod tests {
         let added_later = copy(format!("vaultspend-20261001-080000{}", tag(&former)));
         let theirs = copy(format!("vaultspend-20260902-080000{}", tag(&sam)));
         let untagged = copy("vaultspend-20260801-080000.db".to_string());
-        let origins = Origins { former: former.clone(), left, others: vec![sam], mirror: Some(mirror.clone()) };
+        let origins = Origins { former: former.clone(), left, others: vec![sam], mirror: Some(mirror.clone()), legacy: false };
         let (deletable, to_check) = split(&origins);
         assert_eq!(deletable, sorted(&[&former, &ours, &untagged]));
         assert_eq!(to_check, sorted(&[&added_later]));
@@ -615,6 +621,53 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    /// A profile converted by the real conversion, as `(config, replaced file, protected file)`.
+    fn converted(name: &str) -> (PathBuf, PathBuf, PathBuf) {
+        let dir = temp_dir(name);
+        let (config, former) = (dir.join("config.json"), dir.join("vaultspend.db"));
+        let store = budget_core::store::Store::open(&former).unwrap();
+        let now = chrono::NaiveDate::from_ymd_opt(2026, 9, 21).unwrap().and_hms_opt(9, 0, 0).unwrap();
+        let (_, _, target) =
+            crate::protection::transition::enable_protection(&config, "default", &former, &store, "correct horse battery staple", now).unwrap();
+        (config, former, target)
+    }
+
+    fn may_delete_replaced_file(config: &Path, live: &Path) -> bool {
+        let origins = origins_for(config, live, "default", &Default::default()).unwrap().unwrap();
+        list_for(&origins).unwrap().into_iter().find(|e| e.kind == LeftoverKind::OriginalDatabase).unwrap().can_delete
+    }
+
+    #[test]
+    fn a_conversion_whose_record_was_lost_names_the_old_file_instead_of_deleting_it() {
+        let (config, _, target) = converted("lost-record");
+
+        assert!(!may_delete_replaced_file(&config, &target));
+    }
+
+    #[test]
+    fn a_profile_converted_by_an_earlier_version_still_has_its_old_file_offered() {
+        let (config, _, target) = converted("earlier-version");
+        let registry = config.parent().unwrap().join("profiles.json");
+        let mut json: serde_json::Value = serde_json::from_slice(&std::fs::read(&registry).unwrap()).unwrap();
+        json["profiles"][0].as_object_mut().unwrap().remove("former_recorded");
+        std::fs::write(&registry, json.to_string()).unwrap();
+
+        assert!(may_delete_replaced_file(&config, &target));
+    }
+
+    #[test]
+    fn a_file_someone_took_over_takes_its_backups_with_it() {
+        let dir = temp_dir("taken-over");
+        let data = plain(&dir.join("vaultspend.db"));
+        plain(&dir.join("backups/vaultspend-20260901-080000.db"));
+        let mut left = LeftBehind::default();
+        left.record(&data, None);
+
+        left.forget(&data);
+
+        assert!(left.data_files.is_empty() && left.marks.is_empty(), "{:?}", left.marks.keys());
     }
 
     #[test]

@@ -118,9 +118,9 @@ pub fn start_with_new_profile_list(app: AppHandle) -> Result<StartupState, Strin
     let mobile = app.state::<crate::mobile::api::MobileAccess>();
     mobile.admission.reset()?;
     mobile.devices.reset_grants()?;
-    startup::start_new_profile_list_at(&app.state::<AppPaths>().config_path)?;
     // The new list reuses profile ids, so the old profiles' records must not pass to them.
     app.state::<crate::device_settings::DeviceSettingsStore>().update(|settings| settings.left_behind.clear())?;
+    startup::start_new_profile_list_at(&app.state::<AppPaths>().config_path)?;
     Ok(retry(&app))
 }
 

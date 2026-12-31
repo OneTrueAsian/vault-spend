@@ -1128,8 +1128,11 @@ const FAQ_ENTRIES: FaqEntry[] = [
           tick the box for them. It asks before deleting, because deleted copies can&apos;t be recovered.
         </p>
         <p>
-          It only deletes a file that is still exactly as you left it. One that has changed since, can&apos;t be reached,
-          or can&apos;t be confirmed as yours is listed under <strong>Check these yourself</strong> and left alone.
+          It deletes a file only if it is still exactly as you left it. One that has changed since, can&apos;t be reached,
+          or can&apos;t be confirmed as yours is listed under <strong>Check these yourself</strong> and left alone. There
+          are two exceptions, where it goes by where the file is: if you turned protection on in an earlier version, the
+          file it replaced and the backups beside it; and second-folder copies too old to say which profile made them,
+          which could be another profile&apos;s and are deleted only if you tick the box.
         </p>
         <p>
           Before turning protection on, you may want a separate plaintext safety copy of your data (for example an
