@@ -139,6 +139,11 @@ impl DeviceSettings {
         self.left_behind.entry(profile_id.to_owned()).or_default().record(data_file, mirror.as_deref());
     }
 
+    /// A move or a restore left this file, so cleanup can name it.
+    pub fn remember_left_behind(&mut self, profile_id: &str, data_file: &std::path::Path) {
+        self.left_behind.entry(profile_id.to_owned()).or_default().remember(data_file);
+    }
+
     /// A profile is using this file, so no profile's record of having left it holds.
     pub fn forget_left_behind(&mut self, data_file: &std::path::Path) {
         for left in self.left_behind.values_mut() {

@@ -1128,11 +1128,15 @@ const FAQ_ENTRIES: FaqEntry[] = [
           tick the box for them. It asks before deleting, because deleted copies can&apos;t be recovered.
         </p>
         <p>
-          It deletes a file only if it is still exactly as you left it. One that has changed since, can&apos;t be reached,
-          or can&apos;t be confirmed as yours is listed under <strong>Check these yourself</strong> and left alone. There
-          are two exceptions, where it goes by where the file is: if you turned protection on in an earlier version, the
-          file it replaced and the backups beside it; and second-folder copies too old to say which profile made them,
-          which could be another profile&apos;s and are deleted only if you tick the box.
+          The button deletes the file that turning protection on replaced, the backups beside it and, if you tick the
+          box, copies in your second backup folder, and only while they are still as you left them. Older files from an
+          earlier move or restore, and anything that has changed, can&apos;t be reached or can&apos;t be confirmed as
+          yours, are listed under <strong>Check these yourself</strong> for you to delete.
+        </p>
+        <p>
+          Some copies can&apos;t be checked this way: if you turned protection on in an earlier version, the replaced file
+          and the backups beside it, and second-folder copies too old to say which profile made them. If other profiles or
+          computers have used the same folder, some of the backups the button deletes could be theirs.
         </p>
         <p>
           Before turning protection on, you may want a separate plaintext safety copy of your data (for example an

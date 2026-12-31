@@ -147,7 +147,7 @@ describe("ProtectionLeftovers", () => {
     protection.deleteProtectionLeftovers.mockResolvedValue([]);
     await show(PROTECTED_PROFILE);
     expect(container.querySelector('[aria-label="Files to check yourself"]')?.textContent).toContain(changed.path);
-    expect(container.textContent).toContain("Local plaintext copies: 1");
+    expect(container.textContent).toContain("Local plaintext copies: 2");
     act(() => button("Delete plaintext copies now").click());
     await act(async () => { confirmButton(container).click(); await flush(); });
     expect(protection.deleteProtectionLeftovers).toHaveBeenCalledWith([local.path], "a", 19);

@@ -1,9 +1,9 @@
 // E2E coverage for the leftover-plaintext-files banner (Phase C, Task 9): after converting a
 // profile, Settings offers to delete the original plaintext database and its backups; "Keep for
 // now" is a session-local dismissal, not a persisted one (it reappears on the next launch); "Delete
-// plaintext copies now" actually removes the files, and once nothing is left the banner is gone for
-// good. A file left by an earlier restore or move is deleted the same way, but only while it is
-// unchanged; one that has changed since is named and left alone.
+// plaintext copies now" asks first, then removes the replaced file and the unchanged backups beside
+// it. A file that has changed since, and whatever an earlier restore or move left, is named and never
+// deleted; once those are gone too, the banner is gone for good.
 //
 // Run with: node e2e/feature105_protection_leftovers.mjs
 
@@ -24,7 +24,10 @@ fs.mkdirSync(shotsDir, { recursive: true });
 const testDbDir = freshTestDbDir();
 await seedPopulatedProfile(testDbDir);
 const movedDir = path.join(testDbDir, "moved");
-const changedBackup = path.join(testDbDir, "backups", "vaultspend-20260919-090000.db");
+const movedBackups = path.join(movedDir, "backups");
+const sameBackup = path.join(movedBackups, "vaultspend-20260920-090000.db");
+const changedBackup = path.join(movedBackups, "vaultspend-20260921-090000.db");
+const olderBackup = path.join(testDbDir, "backups", "vaultspend-20260918-090000.db");
 let restoredFile;
 
 let app = await launchApp({ dbDir: testDbDir });
@@ -37,6 +40,8 @@ try {
   restoredFile = path.join(testDbDir, fs.readdirSync(testDbDir).find((name) => name.startsWith("vaultspend-restored-") && name.endsWith(".db")));
   const moved = await invoke(browser, "relocate_data_file", { newDir: movedDir });
   assert.ok(!moved.error, `move: ${moved.error}`);
+  fs.mkdirSync(movedBackups, { recursive: true });
+  for (const backup of [sameBackup, changedBackup]) fs.copyFileSync(olderBackup, backup);
   await browser.refresh();
   await browser.$(".brand-word").waitForExist({ timeout: 10000 });
   await dismissFirstLaunchDialogs(browser);
@@ -91,7 +96,7 @@ try {
 
   await (await browser.$("button=Delete plaintext copies now")).click();
   await (await browser.$("button*=Delete ")).waitForExist();
-  await (await browser.$("button*=Delete 6 files")).scrollIntoView({ block: "end" });
+  await (await browser.$("button.btn-danger")).scrollIntoView({ block: "end" });
   await browser.saveScreenshot(path.join(shotsDir, "01-confirm-delete.png"));
   await (await browser.$("button.btn-danger")).click();
   await browser.waitUntil(() => browser.execute(() => !!document.querySelector("[aria-label='Files to check yourself']") && !document.querySelector("[aria-label='Leftover plaintext files'][aria-busy='true']")), {
@@ -101,18 +106,21 @@ try {
   await (await browser.$(REGION)).scrollIntoView();
   await browser.saveScreenshot(path.join(shotsDir, "02-check-yourself.png"));
   const after = await (await browser.$(REGION)).getText();
-  assert.match(after, /Local plaintext copies: 0/, after);
-  assert.match(after, /vaultspend-20260919-090000\.db/, after);
+  assert.match(after, /vaultspend-20260921-090000\.db/, after);
+  assert.match(after, /vaultspend-20260918-090000\.db/, after);
+  assert.equal(await browser.$("button=Delete plaintext copies now").isEnabled(), false, "nothing is left that the app may delete");
 } finally {
   await app.close();
 }
 
-assert.ok(!fs.existsSync(path.join(testDbDir, "vaultspend.db")), "the file replaced by the restore should be deleted");
-assert.ok(!fs.existsSync(restoredFile), "the file left by the move should be deleted");
 assert.ok(!fs.existsSync(path.join(movedDir, "vaultspend.db")), "the file protection replaced should be deleted");
-assert.ok(!fs.existsSync(path.join(testDbDir, "backups", "vaultspend-20260918-090000.db")), "an unchanged plaintext backup should be deleted");
+assert.ok(!fs.existsSync(sameBackup), "an unchanged plaintext backup beside it should be deleted");
 assert.ok(fs.existsSync(changedBackup), "a file changed since it was left must be kept");
-fs.rmSync(changedBackup);
+const older = [path.join(testDbDir, "vaultspend.db"), restoredFile, olderBackup];
+for (const file of older) assert.ok(fs.existsSync(file), `left by a restore or a move, so only named: ${file}`);
+// The person deletes what was listed by hand.
+for (const file of [changedBackup, path.join(testDbDir, "vaultspend.db"), restoredFile]) fs.rmSync(file);
+fs.rmSync(path.join(testDbDir, "backups"), { recursive: true, force: true });
 
 // A third launch: the banner is gone for good now, not just dismissed.
 app = await launchApp({ dbDir: testDbDir, ready: "[data-profile-selector]" });
@@ -129,7 +137,7 @@ try {
   await (await browser.$("[data-data-file]")).waitForExist({ timeout: 10000 }); // Settings has fully rendered
   await browser.waitUntil(async () => !(await browser.$(REGION).isExisting()), {
     timeout: 10000,
-    timeoutMsg: "with nothing left to delete, the completed cleanup check must remove the banner",
+    timeoutMsg: "with no readable file left, the completed cleanup check must remove the banner",
   });
 } finally {
   await app.close();
