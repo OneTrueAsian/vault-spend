@@ -1125,7 +1125,11 @@ const FAQ_ENTRIES: FaqEntry[] = [
           backups where they were, still readable by anyone with access to this computer. Settings then shows a{" "}
           <strong>Plaintext files left behind</strong> card with <strong>Delete plaintext copies now</strong> and{" "}
           <strong>Keep for now</strong>. Older unprotected copies in your second backup folder are only deleted if you
-          tick the box for them.
+          tick the box for them. It asks before deleting, because deleted copies can&apos;t be recovered.
+        </p>
+        <p>
+          It only deletes a file that is still exactly as you left it. One that has changed since, can&apos;t be reached,
+          or can&apos;t be confirmed as yours is listed under <strong>Check these yourself</strong> and left alone.
         </p>
         <p>
           Before turning protection on, you may want a separate plaintext safety copy of your data (for example an

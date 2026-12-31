@@ -335,15 +335,12 @@ pub(crate) fn enable_profile_protection_unchecked(
 ) -> Result<String, String> {
     let db_path = current_db_path(&paths);
     let profile_id = profiles::profile_id_for(&paths.config_path, &db_path);
-    // Remembered so cleanup still knows this file after protection is turned off and on again.
-    app.state::<DeviceSettingsStore>()
-        .update(|settings| settings.note_earlier_data_file(&profile_id, &db_path))?;
     let (key_file, recovery_code, target_path) = {
         // Held for the whole conversion, not just released after reading the source: nothing else
         // may mutate this profile's data while it is being exported into and verified against the
         // new encrypted file.
         let session = runtime.lock()?;
-        crate::protection::transition::enable_protection_with_recovery(
+        let converted = crate::protection::transition::enable_protection_with_recovery(
             &paths.config_path,
             &profile_id,
             &db_path,
@@ -351,7 +348,16 @@ pub(crate) fn enable_profile_protection_unchecked(
             &password,
             recovery_code,
             chrono::Local::now().naive_local(),
-        )?
+        )?;
+        // What the replaced files are now, so cleanup deletes them only while they stay that way.
+        // The conversion is already committed, so a failure to save must not stop the reopen.
+        if let Err(error) = app
+            .state::<DeviceSettingsStore>()
+            .update(|settings| settings.record_left_behind(&profile_id, &db_path))
+        {
+            eprintln!("couldn't record the files left by password protection: {error}");
+        }
+        converted
     };
     keep_phone_copies(&app, &profile_id, &db_path, &target_path);
     let session_generation = paths.current_generation();
@@ -540,10 +546,13 @@ pub fn remove_protection(
     let (db_path, key_file) = current_key_file(&paths, &runtime, expected_generation)?;
     let profile_id = profiles::profile_id_for(&paths.config_path, &db_path);
     sessions.check_password(&key_file, &current_password)?;
-    // Turning protection off forgets the file it replaced, so it is remembered here.
+    // Turning protection off forgets the file it replaced, so its location is remembered here. It is
+    // not marked again: whatever is there now can't be certified as what was left.
     if let Some(former) = profiles::former_plaintext_path_for(&paths.config_path, &db_path, &profile_id)? {
         app.state::<DeviceSettingsStore>()
-            .update(|settings| settings.note_earlier_data_file(&profile_id, &former))?;
+            .update(|settings| {
+                settings.left_behind.entry(profile_id.clone()).or_default().data_files.insert(former.to_string_lossy().into_owned());
+            })?;
     }
     let target_path = {
         let session = runtime.lock()?;

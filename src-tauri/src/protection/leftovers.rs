@@ -1,6 +1,8 @@
 //! What a conversion to password protection leaves behind: the original plaintext database, its
 //! plaintext backups, and (if the person separately agrees) any mirrored copies of them. Read-only
 //! listing plus an explicit, bounded delete — never a general file-delete endpoint.
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -8,6 +10,8 @@ pub struct LeftoverEntry {
     pub path: String,
     pub kind: LeftoverKind,
     pub size_bytes: u64,
+    /// False when it can't be shown to be this profile's and unchanged: it is listed, never deleted.
+    pub can_delete: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
@@ -31,47 +35,76 @@ pub fn list_leftovers(source_db_path: &Path, mirror_dir: Option<&Path>) -> Resul
     })
 }
 
-/// The former data file, the files recorded before it, their plaintext backups, and the second folder.
-/// Files are only ever found by a recorded path or as one of our own backups: a data file is never guessed
-/// at by its name, since a removed profile's file stays on disk.
-pub fn list_for(origins: &Origins) -> Result<Vec<LeftoverEntry>, String> {
-    let source_db_path = origins.former.as_path();
-    let mirror_dir = origins.mirror.as_deref();
-    let mut out = Vec::new();
-    if let Some(entry) = plaintext_entry(source_db_path, LeftoverKind::OriginalDatabase)? {
-        out.push(entry);
-    }
-    let plaintext_backups_dir = crate::backups::backups_dir_for(source_db_path, false);
-    collect_plaintext_dbs(&plaintext_backups_dir, LeftoverKind::PlaintextBackup, false, true, &mut out)?;
-    let mut own_folders = vec![plaintext_backups_dir];
-    for earlier in &origins.earlier {
-        if let Some(entry) = plaintext_entry(earlier, LeftoverKind::OriginalDatabase)? {
-            out.push(entry);
+/// What a readable file was when its profile left it behind.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct FileMark {
+    pub size: u64,
+    pub modified: u64,
+    pub sha256: String,
+}
+
+/// Everything one profile has left behind on this computer. A location says nothing about what is there
+/// now, so each file also carries what it was: only a file that still matches is deleted.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct LeftBehind {
+    #[serde(default)]
+    pub data_files: BTreeSet<String>,
+    #[serde(default)]
+    pub marks: BTreeMap<String, FileMark>,
+}
+
+impl LeftBehind {
+    /// Records a data file, its readable backups and its own second-folder copies as they are now.
+    /// Call it after the last write to the data file. A file that can't be read gets no mark, so it
+    /// is listed for the person to check and never deleted.
+    pub fn record(&mut self, data_file: &Path, mirror_dir: Option<&Path>) {
+        self.data_files.insert(data_file.to_string_lossy().into_owned());
+        let mut found = Vec::new();
+        if let Ok(Some(entry)) = plaintext_entry(data_file, LeftoverKind::OriginalDatabase) {
+            found.push(entry);
         }
-        let backups_dir = crate::backups::backups_dir_for(earlier, false);
-        // A folder another profile now keeps its data in holds that profile's backups.
-        let theirs = origins.others.iter().any(|other| same_folder(other.parent(), earlier.parent()));
-        if !theirs && !own_folders.iter().any(|folder| same_folder(Some(folder), Some(&backups_dir))) {
-            collect_plaintext_dbs(&backups_dir, LeftoverKind::PlaintextBackup, false, true, &mut out)?;
+        let backups_dir = crate::backups::backups_dir_for(data_file, false);
+        let _ = collect_plaintext_dbs(&backups_dir, LeftoverKind::PlaintextBackup, false, true, &mut found);
+        if let Some(mirror_dir) = mirror_dir {
+            let suffix = crate::backups::second_copy_name(&backups_dir, ".db");
+            let mut copies = Vec::new();
+            let _ = collect_plaintext_dbs(mirror_dir, LeftoverKind::MirroredPlaintextBackup, false, false, &mut copies);
+            found.extend(copies.into_iter().filter(|copy| copy.path.ends_with(&suffix)));
         }
-        own_folders.push(backups_dir);
+        for entry in found {
+            if let Some(mark) = mark_of(Path::new(&entry.path)) {
+                self.marks.insert(entry.path, mark);
+            }
+        }
     }
-    if let Some(mirror_dir) = mirror_dir {
-        let mut copies = Vec::new();
-        collect_plaintext_dbs(mirror_dir, LeftoverKind::MirroredPlaintextBackup, true, true, &mut copies)?;
-        let ours: Vec<String> = own_folders.iter().map(|folder| crate::backups::second_copy_name(folder, ".db")).collect();
-        copies.retain(|copy| {
-            let name = Path::new(&copy.path).file_name().and_then(|n| n.to_str()).unwrap_or_default();
-            !names_its_data_folder(name) || ours.iter().any(|suffix| name.ends_with(suffix))
-        });
-        out.append(&mut copies);
+
+    /// Someone is using this file again, so nothing recorded about it holds any longer.
+    pub fn forget(&mut self, data_file: &Path) {
+        self.data_files.retain(|path| !same_file(Path::new(path), data_file));
+        self.marks.retain(|path, _| !same_file(Path::new(path), data_file));
     }
-    let mut seen = std::collections::HashSet::new();
-    out.retain(|entry| {
-        let path = Path::new(&entry.path);
-        !origins.others.iter().any(|other| same_folder(Some(other), Some(path))) && seen.insert(entry.path.clone())
-    });
-    Ok(out)
+}
+
+fn same_file(a: &Path, b: &Path) -> bool {
+    a == b || std::fs::canonicalize(a).is_ok_and(|a| std::fs::canonicalize(b).is_ok_and(|b| a == b))
+}
+
+fn size_and_time(path: &Path) -> Option<(u64, u64)> {
+    let metadata = std::fs::symlink_metadata(path).ok()?;
+    let modified = metadata.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+    Some((metadata.len(), u64::try_from(modified.as_nanos()).ok()?))
+}
+
+fn sha256_of(file: &mut std::fs::File) -> std::io::Result<String> {
+    let mut hash = Sha256::new();
+    std::io::copy(file, &mut hash)?;
+    Ok(format!("{:x}", hash.finalize()))
+}
+
+fn mark_of(path: &Path) -> Option<FileMark> {
+    let (size, modified) = size_and_time(path)?;
+    let sha256 = sha256_of(&mut std::fs::File::open(path).ok()?).ok()?;
+    Some(FileMark { size, modified, sha256 })
 }
 
 /// Everywhere one profile's readable copies may be.
@@ -79,22 +112,113 @@ pub fn list_for(origins: &Origins) -> Result<Vec<LeftoverEntry>, String> {
 pub struct Origins {
     /// The readable file that turning protection on replaced.
     pub former: PathBuf,
-    /// Data files this profile used before that.
-    pub earlier: Vec<PathBuf>,
+    /// What this profile left behind, as recorded when it did.
+    pub left: LeftBehind,
     /// The data files other profiles use now, which are never listed.
     pub others: Vec<PathBuf>,
     pub mirror: Option<PathBuf>,
 }
 
-fn same_folder(a: Option<&Path>, b: Option<&Path>) -> bool {
-    match (a, b) {
-        (Some(a), Some(b)) => a == b || std::fs::canonicalize(a).is_ok_and(|a| std::fs::canonicalize(b).is_ok_and(|b| a == b)),
-        _ => false,
+impl Origins {
+    fn mark(&self, path: &Path) -> Option<&FileMark> {
+        self.left.marks.iter().find(|(recorded, _)| same_file(Path::new(recorded), path)).map(|(_, mark)| mark)
+    }
+
+    /// The cheap test for the list; deleting checks the contents.
+    fn looks_unchanged(&self, path: &Path) -> bool {
+        self.mark(path).is_some_and(|mark| size_and_time(path) == Some((mark.size, mark.modified)))
+    }
+
+    /// Protected before files were recorded, so the replaced file is offered as it always was.
+    fn predates_records(&self) -> bool {
+        self.mark(&self.former).is_none() && !self.left.data_files.iter().any(|path| same_file(Path::new(path), &self.former))
+    }
+
+    /// Another profile keeps its data in this folder, so the folder's backups may be theirs.
+    fn shared_folder(&self, data_file: &Path) -> bool {
+        self.others.iter().any(|other| same_folder(other.parent(), data_file.parent()))
     }
 }
 
+/// The former data file and its backups, what was recorded before it, and the second folder. An earlier
+/// folder is never scanned: only the exact files recorded there are looked at.
+pub fn list_for(origins: &Origins) -> Result<Vec<LeftoverEntry>, String> {
+    let former = origins.former.as_path();
+    let legacy = origins.predates_records();
+    let theirs = origins.shared_folder(former);
+    let mut out = Vec::new();
+
+    if let Some(mut entry) = plaintext_entry(former, LeftoverKind::OriginalDatabase)? {
+        entry.can_delete = legacy || origins.looks_unchanged(former);
+        out.push(entry);
+    }
+    let former_backups = crate::backups::backups_dir_for(former, false);
+    let mut backups = Vec::new();
+    collect_plaintext_dbs(&former_backups, LeftoverKind::PlaintextBackup, false, true, &mut backups)?;
+    for mut entry in backups {
+        let path = Path::new(&entry.path);
+        entry.can_delete = !theirs && (legacy || origins.looks_unchanged(path));
+        out.push(entry);
+    }
+
+    // Recorded files elsewhere. One that can't be looked at is named, and does not stop the rest.
+    let recorded: BTreeSet<&String> = origins.left.data_files.iter().chain(origins.left.marks.keys()).collect();
+    for raw in recorded {
+        let path = Path::new(raw);
+        let is_data_file = origins.left.data_files.contains(raw);
+        let kind = if same_folder(path.parent(), origins.mirror.as_deref()) {
+            continue;
+        } else if is_data_file {
+            LeftoverKind::OriginalDatabase
+        } else {
+            LeftoverKind::PlaintextBackup
+        };
+        let unseen = LeftoverEntry { path: raw.clone(), kind, size_bytes: 0, can_delete: false };
+        match plaintext_entry(path, kind) {
+            Ok(Some(mut entry)) => {
+                let shared = !is_data_file && path.parent().and_then(Path::parent).is_some_and(|folder| origins.others.iter().any(|other| same_folder(other.parent(), Some(folder))));
+                entry.can_delete = !shared && origins.looks_unchanged(path);
+                out.push(entry);
+            }
+            // A drive that isn't connected reads as "not found", which is not proof the file is gone.
+            Ok(None) if is_data_file && path.parent().is_some_and(|folder| !folder.exists()) => out.push(unseen),
+            Ok(None) => {}
+            Err(_) => out.push(unseen),
+        }
+    }
+
+    if let Some(mirror_dir) = origins.mirror.as_deref() {
+        let mut copies = Vec::new();
+        collect_plaintext_dbs(mirror_dir, LeftoverKind::MirroredPlaintextBackup, true, true, &mut copies)?;
+        let tag = |data_file: &Path| crate::backups::second_copy_name(&crate::backups::backups_dir_for(data_file, false), ".db");
+        let ours = tag(former);
+        for mut entry in copies {
+            let name = Path::new(&entry.path).file_name().and_then(|n| n.to_str()).unwrap_or_default().to_owned();
+            let tagged = names_its_data_folder(&name);
+            // Another profile's own copies are not listed at all.
+            if tagged && !name.ends_with(&ours) && origins.others.iter().any(|other| name.ends_with(&tag(other))) {
+                continue;
+            }
+            // Copies from before names carried a tag can't be told apart; they sit behind their own tick box.
+            entry.can_delete = !tagged || origins.looks_unchanged(Path::new(&entry.path)) || (legacy && !theirs && name.ends_with(&ours));
+            out.push(entry);
+        }
+    }
+
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|entry| {
+        let path = Path::new(&entry.path);
+        !origins.others.iter().any(|other| same_file(other, path))
+            && seen.insert(std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()))
+    });
+    Ok(out)
+}
+
+fn same_folder(a: Option<&Path>, b: Option<&Path>) -> bool {
+    matches!((a, b), (Some(a), Some(b)) if same_file(a, b))
+}
+
 /// Whether a second-folder copy's name says which data folder it came from (`.from-1a2b3c4d.db`).
-/// Older copies don't, so they stay offered as they were before.
 fn names_its_data_folder(name: &str) -> bool {
     name.rsplit_once(".from-")
         .and_then(|(_, rest)| rest.strip_suffix(".db"))
@@ -112,18 +236,14 @@ pub fn origins_for(
         return Ok(None);
     };
     let mirror = settings.backup_mirror_dir(profile_id).map(PathBuf::from);
-    let earlier = settings
-        .earlier_data_files
-        .get(profile_id)
-        .map(|paths| paths.iter().map(PathBuf::from).filter(|path| path != &former).collect())
-        .unwrap_or_default();
+    let left = settings.left_behind.get(profile_id).cloned().unwrap_or_default();
     let others = crate::profiles::registered_profiles_strict(config_path)
         .map_err(|problem| format!("Couldn't check the profile registry: {}", problem.reason))?
         .into_iter()
         .filter(|profile| profile.id != profile_id)
         .map(|profile| profile.db_path)
         .collect();
-    Ok(Some(Origins { former, earlier, others, mirror }))
+    Ok(Some(Origins { former, left, others, mirror }))
 }
 
 fn discovery_error(path: &Path, error: std::io::Error) -> String {
@@ -197,6 +317,7 @@ fn plaintext_entry(path: &Path, kind: LeftoverKind) -> Result<Option<LeftoverEnt
         path: path.display().to_string(),
         kind,
         size_bytes: metadata.len(),
+        can_delete: true,
     }))
 }
 
@@ -218,24 +339,47 @@ pub fn delete_leftovers(paths: &[String], source_db_path: &Path, mirror_dir: Opt
 }
 
 pub fn delete_for(paths: &[String], origins: &Origins, live_db_path: &Path) -> Result<Vec<String>, String> {
-    let authoritative: std::collections::HashSet<String> = list_for(origins)?.into_iter().map(|e| e.path).collect();
-    let live_canonical = std::fs::canonicalize(live_db_path).ok();
+    let allowed: std::collections::HashSet<String> = list_for(origins)?.into_iter().filter(|e| e.can_delete).map(|e| e.path).collect();
     let mut failed = Vec::new();
     for raw in paths {
         let path = PathBuf::from(raw);
-        let is_live = path == live_db_path
-            || live_canonical
-                .as_ref()
-                .is_some_and(|live| std::fs::canonicalize(&path).ok().as_ref() == Some(live));
-        if !authoritative.contains(raw)
-            || is_live
+        if !allowed.contains(raw)
+            || same_file(&path, live_db_path)
             || !matches!(plaintext_entry(&path, LeftoverKind::OriginalDatabase), Ok(Some(_)))
-            || std::fs::remove_file(&path).is_err()
+            || !remove_if_unchanged(&path, origins.mark(&path))
         {
             failed.push(raw.clone());
         }
     }
     Ok(failed)
+}
+
+/// Removes a file only while holding it open against writers, so a program that has it open keeps it,
+/// and only if its contents are still what was recorded. A journal beside it means it is unfinished.
+fn remove_if_unchanged(path: &Path, mark: Option<&FileMark>) -> bool {
+    let beside = |suffix: &str| {
+        let mut name = path.as_os_str().to_owned();
+        name.push(suffix);
+        std::fs::symlink_metadata(PathBuf::from(name)).is_ok()
+    };
+    if beside("-journal") || beside("-wal") {
+        return false;
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // FILE_SHARE_READ | FILE_SHARE_DELETE: opening fails if anyone holds it for writing.
+        options.share_mode(0x1 | 0x4);
+    }
+    let Ok(mut file) = options.open(path) else { return false };
+    if let Some(mark) = mark {
+        if !sha256_of(&mut file).is_ok_and(|sha256| sha256 == mark.sha256) {
+            return false;
+        }
+    }
+    std::fs::remove_file(path).is_ok()
 }
 
 #[cfg(test)]
@@ -280,111 +424,190 @@ mod tests {
         path.to_path_buf()
     }
 
-    fn listed(origins: &Origins) -> Vec<PathBuf> {
-        let mut paths: Vec<_> = list_for(origins).unwrap().into_iter().map(|e| std::fs::canonicalize(e.path).unwrap()).collect();
-        paths.sort();
-        paths
-    }
-
     fn sorted(paths: &[&PathBuf]) -> Vec<PathBuf> {
         let mut paths: Vec<_> = paths.iter().map(|p| std::fs::canonicalize(p).unwrap()).collect();
         paths.sort();
         paths
     }
 
-    #[test]
-    fn files_left_by_two_restores_are_listed_and_deleted_and_nothing_unrecorded_is() {
-        let dir = temp_dir("restores");
+    /// The files the list would delete, and the ones it only names.
+    fn split(origins: &Origins) -> (Vec<PathBuf>, Vec<PathBuf>) {
+        let mut sorted = (Vec::new(), Vec::new());
+        for entry in list_for(origins).unwrap() {
+            let path = std::fs::canonicalize(&entry.path).unwrap_or_else(|_| PathBuf::from(&entry.path));
+            if entry.can_delete { sorted.0.push(path) } else { sorted.1.push(path) }
+        }
+        sorted.0.sort();
+        sorted.1.sort();
+        sorted
+    }
+
+    fn delete_all(origins: &Origins) -> Vec<String> {
+        let paths: Vec<_> = list_for(origins).unwrap().into_iter().filter(|e| e.can_delete).map(|e| e.path).collect();
+        delete_for(&paths, origins, Path::new("no-live-file.db")).unwrap()
+    }
+
+    fn change(path: &Path) {
+        std::fs::write(path, b"SQLite format 3\0someone else's newer data").unwrap();
+    }
+
+    /// A profile that restored twice and was then protected, with everything recorded as it was left.
+    fn restored_twice(dir: &Path) -> (Origins, Vec<PathBuf>) {
         let first = plain(&dir.join("vaultspend.db"));
+        let backup = plain(&dir.join("backups/vaultspend-20260901-080000.db"));
         let second = plain(&dir.join("vaultspend-restored-20260901-090000.db"));
         let former = plain(&dir.join("vaultspend-restored-20260902-090000.db"));
-        let unrecorded = plain(&dir.join("vaultspend-restored-20260801-090000.db"));
-        let backup = plain(&dir.join("backups/vaultspend-20260901-080000.db"));
-        let origins = Origins { former: former.clone(), earlier: vec![first.clone(), second.clone()], ..Default::default() };
+        let mut left = LeftBehind::default();
+        for file in [&first, &second, &former] {
+            left.record(file, None);
+        }
+        (Origins { former: former.clone(), left, ..Default::default() }, vec![first, second, former, backup])
+    }
 
-        assert_eq!(listed(&origins), sorted(&[&first, &second, &former, &backup]));
-        let paths: Vec<_> = list_for(&origins).unwrap().into_iter().map(|e| e.path).collect();
-        assert!(delete_for(&paths, &origins, &dir.join("vaultspend-protected.db")).unwrap().is_empty());
-        assert!(!first.exists() && !second.exists() && !former.exists() && !backup.exists());
+    #[test]
+    fn unchanged_files_left_behind_are_deleted_and_nothing_unrecorded_is() {
+        let dir = temp_dir("restores");
+        let (origins, files) = restored_twice(&dir);
+        let unrecorded = plain(&dir.join("vaultspend-restored-20260801-090000.db"));
+        assert_eq!(split(&origins), (sorted(&files.iter().collect::<Vec<_>>()), vec![]));
+        assert!(delete_all(&origins).is_empty());
+        assert!(files.iter().all(|file| !file.exists()));
         assert!(unrecorded.exists());
     }
 
     #[test]
-    fn the_folder_a_profile_was_moved_from_is_cleared_with_its_backups() {
+    fn a_file_changed_since_it_was_left_is_named_and_never_deleted() {
+        let dir = temp_dir("changed");
+        let (origins, files) = restored_twice(&dir);
+        change(&files[0]);
+        let (deletable, to_check) = split(&origins);
+        assert_eq!(to_check, sorted(&[&files[0]]));
+        assert!(!deletable.contains(&to_check[0]));
+        let all: Vec<_> = list_for(&origins).unwrap().into_iter().map(|e| e.path).collect();
+        assert_eq!(delete_for(&all, &origins, Path::new("no-live-file.db")).unwrap().len(), 1);
+        assert!(files[0].exists(), "asked for by path, it is still refused");
+    }
+
+    #[test]
+    fn contents_are_checked_at_deletion_even_when_size_and_time_match() {
+        let dir = temp_dir("same-size");
+        let (origins, files) = restored_twice(&dir);
+        let time = std::fs::metadata(&files[0]).unwrap().modified().unwrap();
+        std::fs::write(&files[0], b"SQLite format 3\0PLAIN").unwrap();
+        std::fs::File::options().write(true).open(&files[0]).unwrap().set_modified(time).unwrap();
+        assert_eq!(delete_all(&origins), vec![files[0].display().to_string()]);
+        assert!(files[0].exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_a_program_has_open_for_writing_or_with_a_journal_is_kept() {
+        let dir = temp_dir("in-use");
+        let (origins, files) = restored_twice(&dir);
+        let held = std::fs::OpenOptions::new().read(true).write(true).open(&files[0]).unwrap();
+        std::fs::write(dir.join("vaultspend-restored-20260901-090000.db-journal"), b"unfinished").unwrap();
+        let failed = delete_all(&origins);
+        assert_eq!(failed.len(), 2, "{failed:?}");
+        assert!(files[0].exists() && files[1].exists());
+        drop(held);
+    }
+
+    #[test]
+    fn backups_added_to_a_folder_after_the_profile_left_it_are_not_touched() {
         let dir = temp_dir("moved");
         let old = plain(&dir.join("old/vaultspend.db"));
-        let old_backup = plain(&dir.join("old/backups/vaultspend-20260901-080000.db"));
+        let ours = plain(&dir.join("old/backups/vaultspend-20260901-080000.db"));
         let former = plain(&dir.join("new/vaultspend.db"));
-        let origins = Origins { former: former.clone(), earlier: vec![old.clone()], ..Default::default() };
+        let mut left = LeftBehind::default();
+        left.record(&old, None);
+        left.record(&former, None);
+        let later = plain(&dir.join("old/backups/vaultspend-20261001-080000.db"));
+        std::fs::remove_file(&old).unwrap();
+        let origins = Origins { former, left, ..Default::default() };
+        assert!(delete_all(&origins).is_empty());
+        assert!(!ours.exists());
+        assert!(later.exists());
+    }
 
-        assert_eq!(listed(&origins), sorted(&[&old, &old_backup, &former]));
+    #[test]
+    fn a_folder_another_profile_now_keeps_its_data_in_keeps_its_backups() {
+        let dir = temp_dir("shared-folder");
+        let old = plain(&dir.join("old/vaultspend.db"));
+        let former = plain(&dir.join("new/vaultspend.db"));
+        let mut left = LeftBehind::default();
+        left.record(&old, None);
+        left.record(&former, None);
+        let backup = plain(&dir.join("old/backups/vaultspend-20260901-080000.db"));
+        left.record(&old, None);
+        let theirs = plain(&dir.join("old/sam.db"));
+        let shared_former = plain(&dir.join("new/sam.db"));
+        let former_backup = plain(&dir.join("new/backups/vaultspend-20261001-080000.db"));
+        let origins = Origins { former, left, others: vec![theirs.clone(), shared_former.clone()], ..Default::default() };
+        assert!(delete_all(&origins).is_empty());
+        assert!(backup.exists() && former_backup.exists() && theirs.exists() && shared_former.exists());
+    }
+
+    #[test]
+    fn forgetting_a_path_that_is_in_use_again_stops_it_being_offered() {
+        let dir = temp_dir("reused");
+        let (mut origins, files) = restored_twice(&dir);
+        origins.left.forget(&files[0]);
+        assert!(delete_all(&origins).is_empty());
+        assert!(files[0].exists());
     }
 
     #[test]
     fn a_data_file_that_is_recorded_as_left_behind_but_in_use_again_is_never_deleted() {
-        let dir = temp_dir("moved-back");
-        let former = plain(&dir.join("new/vaultspend.db"));
-        let live = dir.join("old/vaultspend.db");
-        std::fs::create_dir_all(live.parent().unwrap()).unwrap();
-        std::fs::write(&live, b"protected bytes").unwrap();
-        let origins = Origins { former: former.clone(), earlier: vec![live.clone()], ..Default::default() };
-
-        assert_eq!(listed(&origins), sorted(&[&former]));
-        let asked = vec![live.display().to_string()];
-        assert_eq!(delete_for(&asked, &origins, &live).unwrap(), asked);
-        // Even a live file that reads as unprotected is refused.
-        std::fs::write(&live, b"SQLite format 3\0plain").unwrap();
-        assert_eq!(delete_for(&asked, &origins, &live).unwrap(), asked);
+        let dir = temp_dir("back-in-use");
+        let (origins, files) = restored_twice(&dir);
+        let live = &files[0];
+        let all: Vec<_> = list_for(&origins).unwrap().into_iter().map(|e| e.path).collect();
+        assert_eq!(delete_for(&all, &origins, live).unwrap().len(), 1);
         assert!(live.exists());
     }
 
     #[test]
-    fn a_recorded_file_that_another_profile_now_uses_is_left_alone() {
-        let dir = temp_dir("reused");
-        let theirs = plain(&dir.join("old/vaultspend.db"));
-        let their_backup = plain(&dir.join("old/backups/vaultspend-20260901-080000.db"));
+    fn a_protected_profile_from_before_records_still_has_its_replaced_file_offered() {
+        let dir = temp_dir("legacy");
+        let former = plain(&dir.join("vaultspend.db"));
+        let backup = plain(&dir.join("backups/vaultspend-20260901-080000.db"));
+        let origins = Origins { former: former.clone(), ..Default::default() };
+        assert!(delete_all(&origins).is_empty());
+        assert!(!former.exists() && !backup.exists());
+    }
+
+    #[test]
+    fn a_drive_that_is_not_connected_is_named_instead_of_being_forgotten() {
+        let dir = temp_dir("unplugged");
+        let away = plain(&dir.join("usb/vaultspend.db"));
         let former = plain(&dir.join("new/vaultspend.db"));
-        let origins = Origins { former: former.clone(), earlier: vec![theirs.clone()], others: vec![theirs.clone()], mirror: None };
-
-        assert_eq!(listed(&origins), sorted(&[&former]));
-        let asked = vec![theirs.display().to_string(), their_backup.display().to_string()];
-        assert_eq!(delete_for(&asked, &origins, &dir.join("live.db")).unwrap(), asked);
-        assert!(theirs.exists() && their_backup.exists());
+        let mut left = LeftBehind::default();
+        left.record(&away, None);
+        left.record(&former, None);
+        std::fs::remove_dir_all(dir.join("usb")).unwrap();
+        let origins = Origins { former: former.clone(), left, ..Default::default() };
+        assert_eq!(split(&origins), (sorted(&[&former]), vec![away]));
     }
 
     #[test]
-    fn a_shared_second_folder_offers_only_this_profiles_copies_and_the_unmarked_ones() {
-        let dir = temp_dir("shared-tags");
+    fn second_folder_copies_follow_the_same_rule_and_another_profiles_are_left_out() {
+        let dir = temp_dir("mirror");
         let former = plain(&dir.join("mine/vaultspend.db"));
-        let other = dir.join("theirs/vaultspend.db");
+        let sam = plain(&dir.join("sam/vaultspend.db"));
         let mirror = dir.join("mirror");
-        let name = "vaultspend-20260901-080000.db";
-        let mine = plain(&mirror.join(backups::second_copy_name(&backups::backups_dir_for(&former, false), name)));
-        let theirs = plain(&mirror.join(backups::second_copy_name(&backups::backups_dir_for(&other, false), name)));
-        let unmarked = plain(&mirror.join("vaultspend-20260801-080000.db"));
-        let origins = Origins { former: former.clone(), mirror: Some(mirror), ..Default::default() };
-
-        assert_eq!(listed(&origins), sorted(&[&former, &mine, &unmarked]));
+        let tag = |data_file: &Path| backups::second_copy_name(&backups::backups_dir_for(data_file, false), ".db");
+        let copy = |file_name: String| plain(&mirror.join(file_name));
+        let ours = copy(format!("vaultspend-20260901-080000{}", tag(&former)));
+        let mut left = LeftBehind::default();
+        left.record(&former, Some(&mirror));
+        let added_later = copy(format!("vaultspend-20261001-080000{}", tag(&former)));
+        let theirs = copy(format!("vaultspend-20260902-080000{}", tag(&sam)));
+        let untagged = copy("vaultspend-20260801-080000.db".to_string());
+        let origins = Origins { former: former.clone(), left, others: vec![sam], mirror: Some(mirror.clone()) };
+        let (deletable, to_check) = split(&origins);
+        assert_eq!(deletable, sorted(&[&former, &ours, &untagged]));
+        assert_eq!(to_check, sorted(&[&added_later]));
         assert!(theirs.exists());
-    }
-
-    #[test]
-    fn a_file_replaced_before_protection_is_remembered_with_or_without_a_profile_list() {
-        for with_list in [false, true] {
-            let dir = temp_dir(if with_list { "remember-listed" } else { "remember-unlisted" });
-            let config = dir.join("config.json");
-            let replaced = plain(&dir.join("vaultspend.db"));
-            let live = plain(&dir.join("vaultspend-restored-20260901-090000.db"));
-            if with_list {
-                crate::profiles::ensure_registry(&config, &live).unwrap();
-            }
-            let mut settings = crate::device_settings::DeviceSettings::default();
-            settings.note_earlier_data_file("default", &replaced);
-            crate::profiles::commit_protection_conversion(&config, &live, "default", &dir.join("vaultspend-protected.db"), crate::profiles::Protection::new(1)).unwrap();
-
-            let origins = origins_for(&config, &dir.join("vaultspend-protected.db"), "default", &settings).unwrap().unwrap();
-            assert_eq!(listed(&origins), sorted(&[&replaced, &live]), "with a profile list: {with_list}");
-        }
     }
 
     fn temp_dir(name: &str) -> PathBuf {

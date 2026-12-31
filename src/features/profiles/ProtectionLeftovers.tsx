@@ -22,6 +22,7 @@ function ProfileLeftovers({ profileId }: { profileId: string }) {
   const [entries, setEntries] = useState<LeftoverEntry[]>([]);
   const [includeMirror, setIncludeMirror] = useState(false);
   const [dismissed, setDismissed] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(true);
   const [discoveryError, setDiscoveryError] = useState("");
   const [deleteError, setDeleteError] = useState("");
@@ -57,9 +58,11 @@ function ProfileLeftovers({ profileId }: { profileId: string }) {
     return () => { alive.current = false; request.current++; };
   }, [refreshInventory]);
 
-  const selected = entries.filter(e => includeMirror || e.kind !== "mirrored_plaintext_backup");
-  const mirrorCount = entries.filter(e => e.kind === "mirrored_plaintext_backup").length;
-  const localCount = entries.length - mirrorCount;
+  const toCheck = entries.filter(e => !e.can_delete);
+  const selected = entries.filter(e => e.can_delete && (includeMirror || e.kind !== "mirrored_plaintext_backup"));
+  const mirrorCount = entries.filter(e => e.can_delete && e.kind === "mirrored_plaintext_backup").length;
+  const localCount = entries.length - toCheck.length - mirrorCount;
+  const files = `${selected.length} ${selected.length === 1 ? "file" : "files"}`;
 
   // A partial deletion error remains visible even if the refreshed list is empty.
   if (dismissed || (entries.length === 0 && !discoveryError && !deleteError && !busy)) return null;
@@ -67,6 +70,7 @@ function ProfileLeftovers({ profileId }: { profileId: string }) {
   async function deleteAll() {
     if (deleting.current || busy || discoveryError || selected.length === 0 || originGeneration.current === null) return;
     deleting.current = true;
+    setAsking(false);
     const generation = originGeneration.current;
     const ticket = request.current;
     setBusy(true);
@@ -105,17 +109,34 @@ function ProfileLeftovers({ profileId }: { profileId: string }) {
         {selected.length > 0 && <ul className="review-list">
           {selected.map(e => <li key={e.path}>{KIND_LABEL[e.kind]} — {e.path}</li>)}
         </ul>}
+        {toCheck.length > 0 && <>
+          <p className="modal-message-secondary">
+            Check these yourself. Vault Spend can't confirm they are yours and unchanged since you stopped using them,
+            or can't reach them, so it won't delete them.
+          </p>
+          <ul className="review-list" aria-label="Files to check yourself">
+            {toCheck.map(e => <li key={e.path}>{KIND_LABEL[e.kind]} — {e.path}</li>)}
+          </ul>
+        </>}
       </>}
       {mirrorCount > 0 && <label>
         <input type="checkbox" checked={includeMirror} disabled={busy} onChange={ev => setIncludeMirror(ev.target.checked)} />
-        Also delete the copies in the second backup folder
+        Also delete the copies in the second backup folder. Older ones there could belong to another profile.
       </label>}
       {discoveryError && <p className="launch-error-problem" role="alert">{discoveryError}</p>}
       {deleteError && <p className="launch-error-problem" role="alert">{deleteError}</p>}
+      {asking && <p className="modal-message-secondary" role="alert">
+        Delete {files}? They can't be recovered, and may be your only backups from before a move or a restore.
+      </p>}
       <div className="modal-actions">
         {(discoveryError || deleteError) && <button type="button" className="modal-secondary" onClick={() => void refreshInventory()} disabled={busy}>Retry cleanup check</button>}
-        <button type="button" className="modal-secondary" onClick={() => setDismissed(true)} disabled={busy}>Keep for now</button>
-        <button type="button" onClick={() => void deleteAll()} disabled={busy || !!discoveryError || selected.length === 0}>Delete plaintext copies now</button>
+        {asking ? <>
+          <button type="button" className="modal-secondary" onClick={() => setAsking(false)}>Keep them</button>
+          <button type="button" className="btn-danger" onClick={() => void deleteAll()} disabled={busy || !!discoveryError || selected.length === 0}>Delete {files}</button>
+        </> : <>
+          <button type="button" className="modal-secondary" onClick={() => setDismissed(true)} disabled={busy}>Keep for now</button>
+          <button type="button" onClick={() => setAsking(true)} disabled={busy || !!discoveryError || selected.length === 0}>Delete plaintext copies now</button>
+        </>}
       </div>
     </div>
   );

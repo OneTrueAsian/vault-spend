@@ -24,6 +24,10 @@ const UNPROTECTED_PROFILE: Profile[] = [
   { id: "a", name: "Alex", is_active: true, icon_key: null, is_password_protected: false },
 ];
 
+/** The second press: the question names how many files go. */
+const confirmButton = (container: HTMLElement) =>
+  [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => /^Delete \d+ files?$/.test(b.textContent ?? ""))!;
+
 async function flush() {
   await act(async () => {
     await Promise.resolve();
@@ -73,9 +77,9 @@ describe("ProtectionLeftovers", () => {
 
   it("lists each leftover's kind and path, hiding a mirrored one until the mirror checkbox is on", async () => {
     protection.listProtectionLeftovers.mockResolvedValue([
-      { path: "C:\\data\\vaultspend.db", kind: "original_database", size_bytes: 1024 },
-      { path: "C:\\data\\backups\\vaultspend-20260101.db", kind: "plaintext_backup", size_bytes: 512 },
-      { path: "D:\\mirror\\vaultspend-20260101.db", kind: "mirrored_plaintext_backup", size_bytes: 512 },
+      { path: "C:\\data\\vaultspend.db", kind: "original_database", size_bytes: 1024, can_delete: true },
+      { path: "C:\\data\\backups\\vaultspend-20260101.db", kind: "plaintext_backup", size_bytes: 512, can_delete: true },
+      { path: "D:\\mirror\\vaultspend-20260101.db", kind: "mirrored_plaintext_backup", size_bytes: 512, can_delete: true },
     ]);
 
     await show(PROTECTED_PROFILE);
@@ -94,8 +98,8 @@ describe("ProtectionLeftovers", () => {
   it("Delete plaintext copies now deletes every visible entry and reports any that failed", async () => {
     protection.listProtectionLeftovers
       .mockResolvedValueOnce([
-        { path: "C:\\data\\vaultspend.db", kind: "original_database", size_bytes: 1024 },
-        { path: "C:\\data\\backups\\old.db", kind: "plaintext_backup", size_bytes: 512 },
+        { path: "C:\\data\\vaultspend.db", kind: "original_database", size_bytes: 1024, can_delete: true },
+        { path: "C:\\data\\backups\\old.db", kind: "plaintext_backup", size_bytes: 512, can_delete: true },
       ])
       .mockResolvedValueOnce([]);
     protection.deleteProtectionLeftovers.mockResolvedValue(["C:\\data\\backups\\old.db"]);
@@ -105,13 +109,14 @@ describe("ProtectionLeftovers", () => {
       [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Delete plaintext copies now")!.click();
       await flush();
     });
+    await act(async () => { confirmButton(container).click(); await flush(); });
 
     expect(protection.deleteProtectionLeftovers).toHaveBeenCalledWith(["C:\\data\\vaultspend.db", "C:\\data\\backups\\old.db"], "a", 19);
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("C:\\data\\backups\\old.db");
   });
 
   it("Keep for now dismisses the banner without deleting anything", async () => {
-    protection.listProtectionLeftovers.mockResolvedValue([{ path: "C:\\data\\vaultspend.db", kind: "original_database", size_bytes: 1024 }]);
+    protection.listProtectionLeftovers.mockResolvedValue([{ path: "C:\\data\\vaultspend.db", kind: "original_database", size_bytes: 1024, can_delete: true }]);
     await show(PROTECTED_PROFILE);
 
     act(() => {
@@ -122,9 +127,31 @@ describe("ProtectionLeftovers", () => {
     expect(container.textContent).toBe("");
   });
 
-  const mirror = { path: "D:\\mirror\\old.db", kind: "mirrored_plaintext_backup", size_bytes: 512 };
-  const local = { path: "C:\\data\\old.db", kind: "plaintext_backup", size_bytes: 512 };
+  const mirror = { path: "D:\\mirror\\old.db", kind: "mirrored_plaintext_backup", size_bytes: 512, can_delete: true };
+  const local = { path: "C:\\data\\old.db", kind: "plaintext_backup", size_bytes: 512, can_delete: true };
   const button = (label: string) => [...container.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === label)!;
+
+  it("asks before deleting, and keeping them deletes nothing", async () => {
+    protection.listProtectionLeftovers.mockResolvedValue([local]);
+    await show(PROTECTED_PROFILE);
+    act(() => button("Delete plaintext copies now").click());
+    expect(container.textContent).toContain("Delete 1 file? They can't be recovered");
+    act(() => button("Keep them").click());
+    expect(protection.deleteProtectionLeftovers).not.toHaveBeenCalled();
+    expect(container.textContent).toContain(local.path);
+  });
+
+  it("lists a file it can't vouch for separately and never sends it for deletion", async () => {
+    const changed = { path: "E:\\shared\\vaultspend.db", kind: "original_database", size_bytes: 1024, can_delete: false };
+    protection.listProtectionLeftovers.mockResolvedValue([local, changed]);
+    protection.deleteProtectionLeftovers.mockResolvedValue([]);
+    await show(PROTECTED_PROFILE);
+    expect(container.querySelector('[aria-label="Files to check yourself"]')?.textContent).toContain(changed.path);
+    expect(container.textContent).toContain("Local plaintext copies: 1");
+    act(() => button("Delete plaintext copies now").click());
+    await act(async () => { confirmButton(container).click(); await flush(); });
+    expect(protection.deleteProtectionLeftovers).toHaveBeenCalledWith([local.path], "a", 19);
+  });
 
   it("discloses mirror-only files with a reachable checkbox and disables only the empty deletion selection", async () => {
     protection.listProtectionLeftovers.mockResolvedValue([mirror]);
@@ -136,7 +163,8 @@ describe("ProtectionLeftovers", () => {
     expect(button("Delete plaintext copies now").disabled).toBe(true);
     act(() => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
     expect(button("Delete plaintext copies now").disabled).toBe(false);
-    await act(async () => { button("Delete plaintext copies now").click(); await flush(); });
+    act(() => button("Delete plaintext copies now").click());
+    await act(async () => { confirmButton(container).click(); await flush(); });
     expect(protection.deleteProtectionLeftovers).toHaveBeenCalledWith([mirror.path], "a", 19);
   });
 
@@ -144,7 +172,8 @@ describe("ProtectionLeftovers", () => {
     protection.listProtectionLeftovers.mockResolvedValueOnce([local, mirror]).mockResolvedValueOnce([mirror]);
     protection.deleteProtectionLeftovers.mockResolvedValue([]);
     await show(PROTECTED_PROFILE);
-    await act(async () => { button("Delete plaintext copies now").click(); await flush(); });
+    act(() => button("Delete plaintext copies now").click());
+    await act(async () => { confirmButton(container).click(); await flush(); });
     expect(container.textContent).toContain("Second-folder copies: 1");
     expect(container.querySelector('input[type="checkbox"]')).not.toBeNull();
     expect(protection.deleteProtectionLeftovers).toHaveBeenCalledWith([local.path], "a", 19);
@@ -174,7 +203,8 @@ describe("ProtectionLeftovers", () => {
     protection.listProtectionLeftovers.mockResolvedValue([local]);
     protection.deleteProtectionLeftovers.mockRejectedValue(new Error("active profile changed"));
     await show(PROTECTED_PROFILE);
-    await act(async () => { button("Delete plaintext copies now").click(); await flush(); });
+    act(() => button("Delete plaintext copies now").click());
+    await act(async () => { confirmButton(container).click(); await flush(); });
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("active profile changed");
     expect(container.textContent).toContain(local.path);
   });
@@ -183,7 +213,8 @@ describe("ProtectionLeftovers", () => {
     protection.listProtectionLeftovers.mockResolvedValueOnce([local]).mockRejectedValueOnce(new Error("mirror unavailable"));
     protection.deleteProtectionLeftovers.mockResolvedValue([local.path]);
     await show(PROTECTED_PROFILE);
-    await act(async () => { button("Delete plaintext copies now").click(); await flush(); });
+    act(() => button("Delete plaintext copies now").click());
+    await act(async () => { confirmButton(container).click(); await flush(); });
     expect(container.textContent).toContain("Couldn't delete:");
     expect(container.textContent).toContain("Cleanup status could not be checked");
     expect(button("Delete plaintext copies now").disabled).toBe(true);
@@ -194,7 +225,8 @@ describe("ProtectionLeftovers", () => {
     let complete!: (value: string[]) => void;
     protection.deleteProtectionLeftovers.mockImplementation(() => new Promise(resolve => { complete = resolve; }));
     await show(PROTECTED_PROFILE);
-    act(() => { button("Delete plaintext copies now").click(); button("Delete plaintext copies now").click(); });
+    act(() => button("Delete plaintext copies now").click());
+    act(() => { const confirm = confirmButton(container); confirm.click(); confirm.click(); });
     expect(protection.deleteProtectionLeftovers).toHaveBeenCalledTimes(1);
     await act(async () => { complete([]); await flush(); });
   });
@@ -205,6 +237,7 @@ describe("ProtectionLeftovers", () => {
     protection.deleteProtectionLeftovers.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
     await show(PROTECTED_PROFILE);
     act(() => button("Delete plaintext copies now").click());
+    act(() => confirmButton(container).click());
     await show([{ ...PROTECTED_PROFILE[0], id: "b" }]);
     await act(async () => { complete([local.path]); await flush(); });
     expect(container.textContent).toContain("Second-folder copies: 1");
@@ -233,7 +266,7 @@ describe("ProtectionLeftovers anchors", () => {
   let container: HTMLDivElement;
   let root: Root;
   beforeEach(() => {
-    protection.listProtectionLeftovers.mockReset().mockResolvedValue([{ path: "C:\\data\\old.db", kind: "backup", size_bytes: 10 }]);
+    protection.listProtectionLeftovers.mockReset().mockResolvedValue([{ path: "C:\\data\\old.db", kind: "backup", size_bytes: 10, can_delete: true }]);
     generation.getCurrentGeneration.mockReset().mockResolvedValue(19);
     container = document.createElement("div");
     document.body.append(container);

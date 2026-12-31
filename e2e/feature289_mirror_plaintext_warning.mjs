@@ -42,7 +42,7 @@ try {
  await b.$(regionSelector).waitForExist({timeout:10000});
  await b.waitUntil(()=>b.$('button=Delete plaintext copies now').isEnabled(),{timeout:10000});
  live=await call(b,'get_data_file_location');
- await b.$('button=Delete plaintext copies now').click();
+ await b.$('button=Delete plaintext copies now').click(); await b.$(`${regionSelector} button.btn-danger`).click();
  await b.waitUntil(()=>!fs.existsSync(path.join(dbDir,'vaultspend.db')),{timeout:10000});
  await b.waitUntil(async()=>await b.$(regionSelector).isExisting()&&/Local plaintext copies: 0/.test(await b.$(regionSelector).getText()),{timeout:10000,timeoutMsg:'mirror-only plaintext warning must remain visible after local deletion'});
  assert.ok(fs.readdirSync(mirror).some(f=>f.endsWith('.db')),'mirror copies remain on disk');
@@ -69,7 +69,7 @@ try{
   assert.match(result.error??'',/active profile changed/,'stale cleanup identity must be refused');
   assert.ok(fs.readdirSync(mirror).some(f=>f.endsWith('.db')),'refused cleanup must not remove files');
  }
- await b.$(`${regionSelector} input[type="checkbox"]`).click();await b.$('button=Delete plaintext copies now').click();
+ await b.$(`${regionSelector} input[type="checkbox"]`).click();await b.$('button=Delete plaintext copies now').click(); await b.$(`${regionSelector} button.btn-danger`).click();
  await b.waitUntil(async()=>!(await b.$(regionSelector).isExisting()),{timeout:10000});
  assert.ok(!fs.readdirSync(mirror).some(f=>f.endsWith('.db')&&!fs.existsSync(path.join(mirror,f+'.key'))),'no plaintext mirror DB remains');
  assert.ok(fs.existsSync(live),'active encrypted DB survives');

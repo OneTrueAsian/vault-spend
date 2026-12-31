@@ -237,6 +237,12 @@ pub fn after_profile_opened(
     device: &DeviceSettingsStore,
     now: NaiveDateTime,
 ) -> MaintenanceSummary {
+    // A file in use again is nobody's leftover, whatever was recorded about it.
+    if !device.snapshot().left_behind.is_empty() {
+        if let Err(error) = device.update(|settings| settings.forget_left_behind(db_path)) {
+            eprintln!("couldn't update the record of files left behind: {error}");
+        }
+    }
     // A phone's copy from the computer refuses changes, and the computer keeps its own backups.
     if store.view_only_since().ok().flatten().is_some() {
         if crate::background::refresh_reminder_index(config_path, db_path, store, device, now.date()).is_err() {
@@ -810,6 +816,31 @@ mod tests {
         assert!(!device.snapshot().tray_enabled, "the database's old value must not come back");
     }
 
+    #[test]
+    fn a_data_file_opened_again_is_no_profiles_leftover() {
+        let dir = temp_dir("after-open-forgets");
+        let db_path = dir.join("vaultspend.db");
+        let store = Store::open(&db_path).unwrap();
+        let other = dir.join("other.db");
+        make_database(&other);
+        let device = DeviceSettingsStore::load(dir.join(DEVICE_SETTINGS_FILENAME));
+        device
+            .update(|s| {
+                s.record_left_behind("first", &db_path);
+                s.record_left_behind("second", &db_path);
+                s.record_left_behind("second", &other);
+            })
+            .unwrap();
+
+        let _ = after_profile_opened(&dir.join("config.json"), &db_path, &store, &device, now());
+
+        let left = device.snapshot().left_behind;
+        let other = other.to_string_lossy().into_owned();
+        assert!(left["first"].data_files.is_empty() && left["first"].marks.is_empty());
+        assert_eq!(left["second"].data_files.iter().collect::<Vec<_>>(), [&other]);
+        assert_eq!(left["second"].marks.keys().collect::<Vec<_>>(), [&other]);
+    }
+
     // ---- StartupState ----
 
     fn sample_error() -> LaunchError {
@@ -916,16 +947,19 @@ mod tests {
                 path: "E:\\fixture\\original.db".into(),
                 kind: LeftoverKind::OriginalDatabase,
                 size_bytes: 4096,
+                can_delete: true,
             },
             LeftoverEntry {
                 path: "E:\\fixture\\backup.db".into(),
                 kind: LeftoverKind::PlaintextBackup,
                 size_bytes: 0,
+                can_delete: true,
             },
             LeftoverEntry {
                 path: "E:\\fixture\\mirror.db".into(),
                 kind: LeftoverKind::MirroredPlaintextBackup,
                 size_bytes: 8192,
+                can_delete: true,
             },
         ];
         assert_eq!(serde_json::to_value(leftovers).unwrap(), fixture["leftovers"]);

@@ -95,6 +95,7 @@ const leftover = object({
   kind: (value) =>
     value === "original_database" || value === "plaintext_backup" || value === "mirrored_plaintext_backup",
   size_bytes: integer,
+  can_delete: boolean,
 });
 export function validateLeftovers(value: unknown): LeftoverEntry[] {
   if (!array(leftover)(value)) return invalid();

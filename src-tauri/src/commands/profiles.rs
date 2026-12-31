@@ -407,12 +407,19 @@ pub fn delete_profile(
     mobile.admission.forget(&id)?;
     let currently_open = runtime.status() == crate::runtime::RuntimeStatus::Open;
     let mut result = Ok(());
+    let removed_file = crate::profiles::registered_profiles_strict(&paths.config_path)
+        .ok()
+        .and_then(|profiles| profiles.into_iter().find(|profile| profile.id == id))
+        .map(|profile| profile.db_path);
     device.update(|settings| {
         result = crate::profiles::delete_profile(&paths.config_path, &current_db_path(&paths), currently_open, &id);
         if result.is_ok() {
             settings.remove_profile_reminders(&id);
             // Nor may it delete the deleted one's files.
-            settings.earlier_data_files.remove(&id);
+            settings.left_behind.remove(&id);
+            if let Some(path) = &removed_file {
+                settings.forget_left_behind(path);
+            }
             // A later profile that reuses this id must not start watching the deleted one's folder.
             settings.folder_import_dirs.remove(&id);
         }

@@ -46,6 +46,8 @@ export interface LeftoverEntry {
   path: string;
   kind: LeftoverKind;
   size_bytes: number;
+  /** False when it can't be shown to be this profile's and unchanged, so it is never deleted. */
+  can_delete: boolean;
 }
 
 export const listProtectionLeftovers = (expectedProfileId: string, expectedGeneration: number) =>

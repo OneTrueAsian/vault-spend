@@ -15,8 +15,8 @@
   ],
   "challenge": { "token": "inert-contract-token", "recovery_display": "0000-0000-0000-0000-0000-0000-0000", "challenge_group_indices": [0, 6] },
   "leftovers": [
-    { "path": "E:\\fixture\\original.db", "kind": "original_database", "size_bytes": 4096 },
-    { "path": "E:\\fixture\\backup.db", "kind": "plaintext_backup", "size_bytes": 0 },
-    { "path": "E:\\fixture\\mirror.db", "kind": "mirrored_plaintext_backup", "size_bytes": 8192 }
+    { "path": "E:\\fixture\\original.db", "kind": "original_database", "size_bytes": 4096, "can_delete": true },
+    { "path": "E:\\fixture\\backup.db", "kind": "plaintext_backup", "size_bytes": 0, "can_delete": true },
+    { "path": "E:\\fixture\\mirror.db", "kind": "mirrored_plaintext_backup", "size_bytes": 8192, "can_delete": true }
   ]
 }

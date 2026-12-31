@@ -68,10 +68,10 @@ pub struct DeviceSettings {
     /// this computer only: a profile restored or copied elsewhere asks for its folder again.
     #[serde(default)]
     pub folder_import_dirs: BTreeMap<String, String>,
-    /// Data files each profile has used and then left behind (restore, move, protection), keyed by its
-    /// registry id. Password protection's cleanup offers the readable ones for deletion, by exact path.
+    /// The readable files each profile has left behind (restore, move, protection), keyed by its
+    /// registry id, with what each one was. Password protection's cleanup deletes only unchanged ones.
     #[serde(default)]
-    pub earlier_data_files: BTreeMap<String, BTreeSet<String>>,
+    pub left_behind: BTreeMap<String, crate::protection::leftovers::LeftBehind>,
     /// The optional alerts, each off until switched on, apart from the bill reminders' switch.
     #[serde(default)]
     pub alert_budgets: bool,
@@ -134,11 +134,16 @@ impl DeviceSettings {
         true
     }
 
-    pub fn note_earlier_data_file(&mut self, profile_id: &str, path: &std::path::Path) {
-        self.earlier_data_files
-            .entry(profile_id.to_owned())
-            .or_default()
-            .insert(path.to_string_lossy().into_owned());
+    pub fn record_left_behind(&mut self, profile_id: &str, data_file: &std::path::Path) {
+        let mirror = self.backup_mirror_dir(profile_id).map(std::path::PathBuf::from);
+        self.left_behind.entry(profile_id.to_owned()).or_default().record(data_file, mirror.as_deref());
+    }
+
+    /// A profile is using this file, so no profile's record of having left it holds.
+    pub fn forget_left_behind(&mut self, data_file: &std::path::Path) {
+        for left in self.left_behind.values_mut() {
+            left.forget(data_file);
+        }
     }
 
     pub fn remove_profile_reminders(&mut self, profile: &str) {
