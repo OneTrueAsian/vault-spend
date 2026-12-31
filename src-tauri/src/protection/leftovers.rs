@@ -321,6 +321,24 @@ mod tests {
     }
 
     #[test]
+    fn a_data_file_that_is_recorded_as_left_behind_but_in_use_again_is_never_deleted() {
+        let dir = temp_dir("moved-back");
+        let former = plain(&dir.join("new/vaultspend.db"));
+        let live = dir.join("old/vaultspend.db");
+        std::fs::create_dir_all(live.parent().unwrap()).unwrap();
+        std::fs::write(&live, b"protected bytes").unwrap();
+        let origins = Origins { former: former.clone(), earlier: vec![live.clone()], ..Default::default() };
+
+        assert_eq!(listed(&origins), sorted(&[&former]));
+        let asked = vec![live.display().to_string()];
+        assert_eq!(delete_for(&asked, &origins, &live).unwrap(), asked);
+        // Even a live file that reads as unprotected is refused.
+        std::fs::write(&live, b"SQLite format 3\0plain").unwrap();
+        assert_eq!(delete_for(&asked, &origins, &live).unwrap(), asked);
+        assert!(live.exists());
+    }
+
+    #[test]
     fn a_recorded_file_that_another_profile_now_uses_is_left_alone() {
         let dir = temp_dir("reused");
         let theirs = plain(&dir.join("old/vaultspend.db"));
