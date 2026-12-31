@@ -110,6 +110,40 @@ describe("ReceiptsDialog", () => {
     expect(onChanged).not.toHaveBeenCalled();
   });
 
+  it("keeps a refusal in the footer, where scrolling a tall picture can't hide it", async () => {
+    open.mockResolvedValue("C:\\scans\\huge.jpg");
+    addError = "That file is over 10 MB.";
+    await show();
+    await click("Add receipt");
+    expect(document.querySelector('.modal-footer [role="alert"]')?.textContent).toBe("That file is over 10 MB.");
+  });
+
+  it("says a receipt is being added until it has been", async () => {
+    open.mockResolvedValue("C:\\scans\\hardware.jpg");
+    let finish = () => {};
+    const answer = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command: string, args: Record<string, unknown>) => {
+      if (command === "add_receipt") await new Promise<void>((resolve) => (finish = resolve));
+      return answer(command, args);
+    });
+    await show();
+    await click("Add receipt");
+    expect(document.querySelector('.modal-footer [role="status"]')?.textContent).toBe("Adding receipt…");
+    await act(async () => finish());
+    expect(document.querySelector('.modal-footer [role="status"]')?.textContent).toBe("");
+    expect(document.activeElement).toBe(button("Add receipt"));
+  });
+
+  it("says when a copy was saved, and not when the save window is closed", async () => {
+    stored = [photo];
+    save.mockResolvedValueOnce(null).mockResolvedValueOnce("D:\\kept\\hardware.jpg");
+    await show();
+    await click("Save a copy of hardware.jpg");
+    expect(text()).not.toContain("Copy saved.");
+    await click("Save a copy of hardware.jpg");
+    expect(document.querySelector('.modal-footer [role="status"]')?.textContent).toBe("Copy saved.");
+  });
+
   it("asks before removing", async () => {
     stored = [photo];
     await show();
@@ -123,6 +157,14 @@ describe("ReceiptsDialog", () => {
     expect(sent("remove_receipt")[0]).toMatchObject({ receiptId: 7 });
     expect(text()).toContain("No receipts yet.");
     expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the keyboard on a button after a removal is called off", async () => {
+    stored = [photo];
+    await show();
+    await click("Remove hardware.jpg");
+    await click("Keep it");
+    expect(document.activeElement).toBe(button("Add receipt"));
   });
 
   it("saves a copy straight away when the profile is not protected", async () => {

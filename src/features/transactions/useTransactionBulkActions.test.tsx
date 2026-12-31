@@ -72,5 +72,5 @@ it("keeps the transaction and says which receipt could not be attached",async()=
  expect(call.mock.calls.filter(c=>c[0]==="create_manual_transaction")).toHaveLength(1);
  expect(call.mock.calls.filter(c=>c[0]==="add_receipt")).toHaveLength(2);
  expect(refresh).toHaveBeenCalled();
- expect(onStatus).toHaveBeenLastCalledWith('Added "Coffee", but big.pdf was not attached: That file is over 10 MB. Add it from the transaction’s ⋯ menu.');
+ expect(onStatus).toHaveBeenLastCalledWith('Added "Coffee", but big.pdf was not attached: That file is over 10 MB. Receipts can be added later from the transaction’s ⋯ menu.');
 });

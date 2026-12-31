@@ -39,6 +39,20 @@
   flex-basis: 100%;
 }
 
+/* The sentence wraps rather than pushing its second button onto a line of its own. */
+.receipt-question > span {
+  flex: 1 1 260px;
+}
+
+.receipt-note {
+  margin: 0 0 8px;
+  color: var(--text-muted);
+}
+
+.receipt-note:empty {
+  margin: 0;
+}
+
 .receipt-preview img {
   display: block;
   max-width: 100%;

@@ -32,7 +32,7 @@ Screenshots use fictional practice data.
 
 ## Receipts
 
-Attach a file while adding a transaction by hand, or choose **Receipts** from a transaction’s **⋯** menu to add, view, save a copy of, or remove a file. A file can be up to 10 MB and a profile can hold 250 MB; large photos are made smaller. Receipts are stored inside your profile, so backups and exports include them. A copy you save yourself is not password protected. Receipts of a deleted transaction are removed when the profile is opened a day or more after the deletion, and they are not sent to phones.
+Attach a file while adding a transaction by hand, or choose **Receipts** from a transaction’s **⋯** menu to add, view, save a copy of, or remove a file. A PDF can be up to 10 MB, a photo up to 40 MB (large photos are made smaller) and a profile can hold 250 MB. Receipts are stored inside your profile, so backups and full copies include them; CSV exports don’t. A copy you save yourself is not password protected. Receipts of a deleted transaction are removed when the profile is opened a day or more after the deletion, and they are not sent to phones.
 
 ## Matching what you added by hand
 

@@ -36,6 +36,9 @@ export function ReceiptsDialog({
   const [receipts, setReceipts] = useState<ReceiptInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // What is happening or has just happened: a large photo takes a few seconds, and a saved copy is otherwise silent.
+  const [note, setNote] = useState("");
+  const addButton = useRef<HTMLButtonElement>(null);
   const [viewing, setViewing] = useState<{ receipt: ReceiptInfo; page: number; preview: ReceiptPreview | null } | null>(null);
   const [asking, setAsking] = useState<{ receipt: ReceiptInfo; what: "remove" | "save" } | null>(null);
   const wanted = useRef(0);
@@ -59,23 +62,37 @@ export function ReceiptsDialog({
     if (!bound) return;
     setBusy(true);
     setError(null);
+    setNote("");
     setAsking(null);
     try {
       await work(bound);
     } catch (e) {
+      setNote("");
       fail(e);
     } finally {
       setBusy(false);
     }
   }
 
+  // The button that started a change is disabled or gone by the time it ends, which would leave the keyboard nowhere.
+  const wasBusy = useRef(false);
+  useEffect(() => {
+    const active = document.activeElement;
+    if (wasBusy.current && !busy && (!active || active === document.body || active.getAttribute("role") === "dialog")) {
+      addButton.current?.focus();
+    }
+    wasBusy.current = busy;
+  }, [busy]);
+
   const add = () =>
     run(async (bound) => {
       const path = await pickReceiptFile();
       if (path === null) return;
+      setNote("Adding receipt…");
       await bound.add(transaction.id, path);
       onChanged();
       await reload();
+      setNote("");
     });
 
   const remove = (receipt: ReceiptInfo) =>
@@ -95,7 +112,9 @@ export function ReceiptsDialog({
         defaultPath: suggestedName(receipt),
         filters: [{ name: "Receipt", extensions: RECEIPT_ENDINGS[receipt.kind] }],
       });
-      if (destination) await bound.saveCopy(receipt.id, destination);
+      if (!destination) return;
+      await bound.saveCopy(receipt.id, destination);
+      setNote("Copy saved.");
     });
 
   async function view(receipt: ReceiptInfo, page: number) {
@@ -123,21 +142,27 @@ export function ReceiptsDialog({
       onCancel={onClose}
       wide
       footer={
-        <div className="modal-actions">
-          <button type="button" className="modal-secondary" onClick={onClose}>
-            Close
-          </button>
-          <button type="button" onClick={() => void add()} disabled={busy}>
-            Add receipt
-          </button>
-        </div>
+        <>
+          {/* Beside the buttons, so a tall picture scrolled down can't hide them. */}
+          {error && (
+            <p className="launch-error-problem" role="alert">
+              {error}
+            </p>
+          )}
+          <p className="receipt-note" role="status">
+            {note}
+          </p>
+          <div className="modal-actions">
+            <button type="button" className="modal-secondary" onClick={onClose}>
+              Close
+            </button>
+            <button type="button" ref={addButton} onClick={() => void add()} disabled={busy}>
+              Add receipt
+            </button>
+          </div>
+        </>
       }
     >
-      {error && (
-        <p className="launch-error-problem" role="alert">
-          {error}
-        </p>
-      )}
       {receipts?.length === 0 && <p className="modal-message-secondary">No receipts yet.</p>}
       {receipts && receipts.length > 0 && (
         <ul className="receipt-list">
@@ -177,7 +202,14 @@ export function ReceiptsDialog({
                       ? "Remove this receipt? Older backups will still have it."
                       : "The saved copy won't be password protected. Anyone who can open it can read it."}
                   </span>
-                  <button type="button" className="modal-secondary" onClick={() => setAsking(null)}>
+                  <button
+                    type="button"
+                    className="modal-secondary"
+                    onClick={() => {
+                      setAsking(null);
+                      addButton.current?.focus();
+                    }}
+                  >
                     {asking.what === "remove" ? "Keep it" : "Cancel"}
                   </button>
                   {asking.what === "remove" ? (

@@ -233,6 +233,16 @@ describe("Add transaction receipts (VS-47)", () => {
     expect(vi.mocked(props.onSubmit).mock.calls[0][7]).toEqual(["/a/two.png"]);
   });
 
+  it("does not list a file of a kind that can't be attached", async () => {
+    render();
+    await pick("C:\\slips\\cafe.webp");
+    expect(names()).toEqual([]);
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe("cafe.webp wasn’t added. Only JPG, PNG and PDF files can be added.");
+    await pick("C:\\slips\\TILL.JPEG");
+    expect(names()).toEqual(["TILL.JPEG"]);
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it("offers only pictures and PDFs", async () => {
     render();
     await pick(null);
@@ -262,5 +272,23 @@ describe("Add transaction while it is being saved", () => {
     await act(async () => finish());
     submit();
     expect(props.onSubmit).toHaveBeenCalledTimes(2);
+  });
+
+  it("can't be cancelled once it is being saved, because it would be added anyway", async () => {
+    let finish = () => {};
+    const props = render({ onSubmit: vi.fn(() => new Promise<void>((resolve) => (finish = resolve))) });
+    const buttons = () => [...document.querySelectorAll<HTMLButtonElement>(".modal-panel button")];
+    const named = (name: string) => buttons().find((b) => b.textContent === name);
+    fill("12.00");
+    submit();
+    expect(named("Adding…")?.disabled).toBe(true);
+    expect(named("Cancel")?.disabled).toBe(true);
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(props.onCancel).not.toHaveBeenCalled();
+    await act(async () => finish());
+    expect(named("Add transaction")?.disabled).toBe(false);
+    expect(named("Cancel")?.disabled).toBe(false);
   });
 });

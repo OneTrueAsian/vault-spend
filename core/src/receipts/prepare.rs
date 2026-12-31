@@ -42,7 +42,7 @@ impl ReceiptKind {
         }
     }
 
-    fn of(bytes: &[u8]) -> Option<Self> {
+    pub fn of(bytes: &[u8]) -> Option<Self> {
         if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
             Some(ReceiptKind::Jpeg)
         } else if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
@@ -69,7 +69,7 @@ pub fn prepare_receipt(source: Vec<u8>) -> Result<PreparedReceipt, ReceiptError>
         MAX_SOURCE_PHOTO_BYTES
     };
     if source.len() > source_limit {
-        return Err(ReceiptError::TooBig);
+        return Err(if kind == ReceiptKind::Pdf { ReceiptError::TooBig } else { ReceiptError::PhotoTooBig });
     }
     let file = match kind {
         ReceiptKind::Pdf => {
@@ -120,7 +120,7 @@ fn clean_photo(source: &[u8], format: ImageFormat) -> Result<PreparedReceipt, Re
     let mut decoder = ImageReader::with_format(Cursor::new(source), format).into_decoder().map_err(damaged)?;
     let (width, height) = decoder.dimensions();
     if u64::from(width) * u64::from(height) > MAX_PHOTO_PIXELS {
-        return Err(ReceiptError::TooBig);
+        return Err(ReceiptError::PhotoTooBig);
     }
     let orientation = decoder.orientation().map_err(damaged)?;
     let mut picture = DynamicImage::from_decoder(decoder).map_err(damaged)?;
@@ -366,6 +366,8 @@ mod tests {
     fn renamed_text_file_is_unsupported() {
         assert_eq!(prepare_receipt(b"just some words".to_vec()).err(), Some(ReceiptError::UnsupportedType));
         assert_eq!(prepare_receipt(Vec::new()).err(), Some(ReceiptError::UnsupportedType));
+        // The file may well be named .pdf, so the sentence is about what it is, not what may be picked.
+        assert_eq!(ReceiptError::UnsupportedType.to_string(), "That file isn't a JPG, PNG or PDF, so it can't be added.");
     }
 
     #[test]
@@ -394,7 +396,9 @@ mod tests {
     fn over_40mb_source_is_too_big() {
         let mut source = plain(80, 60, ImageFormat::Jpeg);
         source.resize(MAX_SOURCE_PHOTO_BYTES + 1, 0);
-        assert_eq!(prepare_receipt(source).err(), Some(ReceiptError::TooBig));
+        assert_eq!(prepare_receipt(source).err(), Some(ReceiptError::PhotoTooBig));
+        // "Over 10 MB" would be wrong beside a 15 MB photo that is accepted and made smaller.
+        assert_eq!(ReceiptError::PhotoTooBig.to_string(), "That photo is too large. Photos can be up to 40 MB and 50 megapixels.");
     }
 
     #[test]
@@ -405,7 +409,7 @@ mod tests {
         source[20..24].copy_from_slice(&6_000u32.to_be_bytes());
         let crc = png_crc(&source[12..29]);
         source[29..33].copy_from_slice(&crc.to_be_bytes());
-        assert_eq!(prepare_receipt(source).err(), Some(ReceiptError::TooBig));
+        assert_eq!(prepare_receipt(source).err(), Some(ReceiptError::PhotoTooBig));
     }
 
     fn png_crc(bytes: &[u8]) -> u32 {

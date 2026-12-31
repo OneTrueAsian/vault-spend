@@ -160,7 +160,7 @@ function Review({ preview, hiddenByFilter, balances, editing, onSetBalance }: {
           {preview.warnings.map((w) => <li key={w.code} data-move-warning={w.code}>{w.detail}</li>)}
         </ul>
       )}
-      <p className="move-keeps">Categories, tags, notes, splits and who each transaction is for stay with the transactions. No transactions are deleted or created.</p>
+      <p className="move-keeps">Categories, tags, notes, splits, receipts and who each transaction is for stay with the transactions. No transactions are deleted or created.</p>
       {hiddenByFilter && !blocked && preview.effectiveCount > 0 && (
         <p className="move-filter-note">These transactions may disappear from this list because you are viewing {hiddenByFilter}.</p>
       )}

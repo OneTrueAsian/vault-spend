@@ -15,6 +15,7 @@ pub const MAX_PHOTO_PIXELS: u64 = 50_000_000;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReceiptError {
     TooBig,
+    PhotoTooBig,
     ProfileFull,
     UnsupportedType,
     Damaged,
@@ -29,8 +30,9 @@ impl std::fmt::Display for ReceiptError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ReceiptError::TooBig => f.write_str("That file is over 10 MB."),
+            ReceiptError::PhotoTooBig => f.write_str("That photo is too large. Photos can be up to 40 MB and 50 megapixels."),
             ReceiptError::ProfileFull => f.write_str("This profile's 250 MB of receipts is full. Remove some to add more."),
-            ReceiptError::UnsupportedType => f.write_str("Only JPG, PNG and PDF files can be added."),
+            ReceiptError::UnsupportedType => f.write_str("That file isn't a JPG, PNG or PDF, so it can't be added."),
             ReceiptError::Damaged => f.write_str("That file is damaged and can't be opened."),
             ReceiptError::PasswordProtected => f.write_str("Password-protected PDFs can't be added."),
             ReceiptError::NoSuchTransaction => f.write_str("That transaction no longer exists."),

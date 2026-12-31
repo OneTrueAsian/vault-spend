@@ -1,7 +1,7 @@
 # Vault Spend Legal Notice and Disclaimer
 
 **Version:** 2026-12-30
-**What changed:** Explained that receipts you attach are stored inside your profile, and that only the 5 most recent automatic backups are kept.
+**What changed:** Explained that receipts you attach are stored inside your profile, and that only the 5 most recent backups are kept.
 
 ---
 
@@ -15,7 +15,7 @@ This summary explains the most important points in everyday language. The full n
 - Vault Spend may make limited internet requests for updates, fonts, or optional investment-price features. These are explained below.
 - Financial calculations, projections, budgets, reports, debt payoff estimates, and similar information are estimates only. They are not financial, investment, tax, accounting, or legal advice.
 - You are responsible for maintaining backups of your data and protecting your passwords, recovery codes, API keys, exported files, computer and any phone with saved copies.
-- Receipts and documents you attach are stored inside your profile and included in its backups and exports. A copy you save yourself is not password protected. Vault Spend keeps only the 5 most recent automatic backups and deletes older ones.
+- Receipts and documents you attach are stored inside your profile and included in its backups and full copies, though not in CSV exports. A copy you save yourself is not password protected. Vault Spend keeps only the 5 most recent backups and deletes older ones.
 - Vault Spend does not maintain your password, encryption key, or a master recovery key. If you lose your password and all valid recovery codes, Vault Spend has no built-in mechanism to restore access to an encrypted profile.
 - Vault Spend is an independent project. It is not affiliated with or endorsed by any bank, broker, financial institution, investment company, or third-party data provider.
 - Third-party services operate under their own terms, privacy policies, availability, and limitations.
@@ -264,7 +264,7 @@ You are responsible for maintaining appropriate backups of important information
 
 Important data should generally be kept in more than one secure location.
 
-Vault Spend keeps only the 5 most recent backups in a profile's backups folder and deletes older ones. Receipts and documents you attach to transactions are stored inside the profile, so they are part of its backups and exports. They are protected when the profile is protected. A copy you save to a folder yourself is an ordinary file that anyone with access to it can read. Receipts of a deleted transaction are removed when the profile is opened a day or more after the deletion, although older backups may still contain them.
+Vault Spend keeps only the 5 most recent backups in a profile's backups folder and deletes older ones. Receipts and documents you attach to transactions are stored inside the profile, so they are part of its backups and full copies, though not of CSV exports. They are protected when the profile is protected. A copy you save to a folder yourself is an ordinary file that anyone with access to it can read. Receipts of a deleted transaction are removed when the profile is opened a day or more after the deletion, although older backups may still contain them.
 
 The Vault Spend project does not maintain a cloud copy of your financial database that can be restored for you.
 

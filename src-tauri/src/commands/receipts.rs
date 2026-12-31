@@ -51,7 +51,8 @@ fn read_source(path: &Path) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
     file.take(MAX_SOURCE_PHOTO_BYTES as u64 + 1).read_to_end(&mut bytes).map_err(unreadable)?;
     if bytes.len() > MAX_SOURCE_PHOTO_BYTES {
-        return Err(ReceiptError::TooBig.to_string());
+        let photo = matches!(ReceiptKind::of(&bytes), Some(ReceiptKind::Jpeg | ReceiptKind::Png));
+        return Err(if photo { ReceiptError::PhotoTooBig } else { ReceiptError::TooBig }.to_string());
     }
     Ok(bytes)
 }

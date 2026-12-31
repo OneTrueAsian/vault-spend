@@ -321,10 +321,10 @@ export const TAB_HELP: TabHelp[] = [
         question: "How do I attach a receipt to a transaction?",
         steps: [
           <>Open the <strong>⋯</strong> menu on the row and choose <strong>Receipts</strong>. On a transfer row, choose <strong>Receipts for</strong> the account on the side you mean.</>,
-          <>Click <strong>Add receipt</strong> and pick a JPG, PNG or PDF file of up to 10 MB. A large photo is made smaller, and a profile can hold 250 MB of receipts.</>,
+          <>Click <strong>Add receipt</strong> and pick a JPG, PNG or PDF file. A PDF can be up to 10 MB and a photo up to 40 MB; large photos are made smaller. A profile can hold 250 MB of receipts.</>,
           <>Use <strong>View</strong>, <strong>Save a copy</strong> or <strong>Remove</strong>. A copy you save yourself is not password protected.</>,
           <>Rows with a receipt show a paperclip. To list only those, open <strong>More filters</strong> and tick <strong>Has receipts</strong>.</>,
-          <>Receipts are kept inside your profile, so backups and exports include them, and they aren&apos;t sent to phones. A deleted transaction&apos;s receipts are removed when you open the profile a day or more after deleting it; older backups still have them.</>,
+          <>Receipts are kept inside your profile, so backups and full copies (<strong>Export a copy</strong>) include them; CSV exports don&apos;t, and they aren&apos;t sent to phones. Only the 5 most recent backups are kept, so a removed receipt is gone once those have been replaced. A deleted transaction&apos;s receipts are removed when you open the profile a day or more after deleting it; older backups still have them.</>,
         ],
       },
       {
@@ -356,7 +356,7 @@ export const TAB_HELP: TabHelp[] = [
         question: "How do I move transactions to another account?",
         steps: [
           <>Tick the rows that were filed under the wrong account, then choose <strong>Move to account</strong> in the bar above the table and pick where they belong. You can also change the account on a single row from its Account column.</>,
-          <>A window shows what will move and what each account's balance becomes. Nothing changes until you choose <strong>Move</strong>. Amounts, dates, categories, tags, notes, splits and who each transaction is for stay exactly as they were.</>,
+          <>A window shows what will move and what each account's balance becomes. Nothing changes until you choose <strong>Move</strong>. Amounts, dates, categories, tags, notes, splits, receipts and who each transaction is for stay exactly as they were.</>,
           <>Older transactions can move too. When the saved balances for those months recorded what they counted, Vault Spend corrects them for you and the window says how many. When an older saved balance can't tell which transactions it counted (balances saved by earlier versions, or ones you typed yourself), the window asks you for the correct balance of each account after the move. Enter it, or choose <strong>Keep this balance</strong> if the one shown is already right, then choose <strong>Review the move</strong>. Your transactions move, and the balances you confirm apply from today. This doesn't rebuild old months: older saved balances keep their values, so a past month's chart can still show a gap where the move was made.</>,
           <>It is all or nothing. Vault Spend says why nothing will move if any selected transaction was already counted when you reconcile an account, is part of a linked transfer or an applied debt payment, has a loan principal amount that doesn't fit the new account, would look like a duplicate of a transaction already in the new account, or sits in an account that has a saved balance dated in the future. Fix that first, for example by unlinking the transfer, then try again. If the saved balances look damaged, the window says so and nothing moves; confirming a balance can't fix that.</>,
           <>A move can't be undone with one click. To put transactions back, move them again, as long as they still qualify. A transaction you had ticked for reconciling is unticked, so tick it again. To look back at moves you have already made, open the <strong>⋯</strong> menu at the top of the Transactions tab and choose <strong>Account move history</strong>. It shows the latest moves with each account's balance before and after.</>,
@@ -1439,11 +1439,16 @@ const FAQ_ENTRIES: FaqEntry[] = [
           You can also add one while adding a transaction by hand.
         </p>
         <p>
-          JPG, PNG and PDF files of up to 10 MB work, a large photo is made smaller, and a profile can hold 250 MB.
+          JPG, PNG and PDF files work. A PDF can be up to 10 MB and a photo up to 40 MB; large photos are made smaller, and
+          a profile can hold 250 MB.
           Rows with a receipt show a paperclip; to list only those, open <strong>More filters</strong> and tick{" "}
           <strong>Has receipts</strong>. From the same window you can view a receipt, save a copy or remove it.
         </p>
-        <p>Receipts are included in backups and exports, and aren&apos;t sent to phones.</p>
+        <p>
+          Receipts are included in backups and full copies (<strong>Export a copy</strong>), but not in CSV exports, and
+          aren&apos;t sent to phones. Only the 5 most recent backups are kept. A deleted transaction&apos;s receipts are
+          removed when you open the profile a day or more after deleting it.
+        </p>
       </>
     ),
   },

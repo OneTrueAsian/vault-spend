@@ -116,7 +116,7 @@ try {
   await until(() => document.querySelector(".modal-panel")?.textContent.includes("No receipts yet."), "no receipts at first");
   await stubFilePicker(browser, [notAReceipt, picture]);
   await inDialog("Add receipt");
-  await until(() => document.querySelector('.modal-panel [role="alert"]')?.textContent === "Only JPG, PNG and PDF files can be added.", "a text file is refused");
+  await until(() => document.querySelector('.modal-panel [role="alert"]')?.textContent === "That file isn't a JPG, PNG or PDF, so it can't be added.", "a text file is refused");
   await shot("04-refused-file");
   await inDialog("Add receipt");
   await until(() => document.querySelector(".modal-panel .receipt-name")?.textContent === "till slip.png", "the picture is listed");

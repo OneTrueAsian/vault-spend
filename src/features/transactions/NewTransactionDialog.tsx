@@ -91,6 +91,9 @@ export function NewTransactionDialog({
   const [receiptPaths, setReceiptPaths] = useState<string[]>([]);
   // Attaching a large photo takes a moment; a second click must not add the transaction again.
   const saving = useRef(false);
+  // Once sent, the transaction will be added whatever the window does, so it can't be cancelled.
+  const [adding, setAdding] = useState(false);
+  const [refused, setRefused] = useState("");
   const descriptionId = useId();
   // Past payees of the open profile, read once: the dialog closes on lock and profile switch.
   const [payees, setPayees] = useState<Payee[]>([]);
@@ -146,7 +149,14 @@ export function NewTransactionDialog({
 
   async function addReceipt() {
     const path = await pickReceiptFile();
-    if (path !== null) setReceiptPaths((paths) => (paths.includes(path) ? paths : [...paths, path]));
+    if (path === null) return;
+    // The app checks the file's contents when it is attached; a name of the wrong kind can be said now.
+    if (!/\.(jpe?g|png|pdf)$/i.test(path)) {
+      setRefused(`${fileName(path)} wasn’t added. Only JPG, PNG and PDF files can be added.`);
+      return;
+    }
+    setRefused("");
+    setReceiptPaths((paths) => (paths.includes(path) ? paths : [...paths, path]));
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -156,6 +166,7 @@ export function NewTransactionDialog({
     if (signed === null) return;
     if (saving.current) return;
     saving.current = true;
+    setAdding(true);
     await onSubmit(
       Number(accountId),
       date,
@@ -167,10 +178,11 @@ export function NewTransactionDialog({
       receiptPaths,
     );
     saving.current = false;
+    setAdding(false);
   }
 
   return (
-    <ModalShell title="Add transaction" onCancel={onCancel}>
+    <ModalShell title="Add transaction" onCancel={() => !saving.current && onCancel()}>
       <form onSubmit={handleSubmit}>
         <FinancialReadState label="Budget hints" initial={!budgetReadReady} loading={budgetLoading}
           error={budgetError} onRetry={onRetryBudgets} />
@@ -315,14 +327,19 @@ export function NewTransactionDialog({
             <button type="button" className="modal-secondary receipt-pick" onClick={() => void addReceipt()}>
               Add receipt
             </button>
+            {refused && (
+              <p className="field-error" role="alert">
+                {refused}
+              </p>
+            )}
           </div>
         )}
         <div className="modal-actions">
-          <button type="button" className="modal-secondary" onClick={onCancel}>
+          <button type="button" className="modal-secondary" onClick={onCancel} disabled={adding}>
             Cancel
           </button>
-          <button type="submit" disabled={accounts.length === 0}>
-            Add transaction
+          <button type="submit" disabled={adding || accounts.length === 0}>
+            {adding ? "Adding…" : "Add transaction"}
           </button>
           {accounts.length === 0 && (
             <small className="field-problem" role="status" data-transaction-missing>Add an account first, on the Accounts page.</small>

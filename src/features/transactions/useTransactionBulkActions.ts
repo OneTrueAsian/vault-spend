@@ -167,7 +167,7 @@ export function useTransactionBulkActions({ data, list, onStatus: setStatus, onB
       const autoLinked = await callTransaction<{ out_id: number; in_id: number }[]>("list_auto_linked_transfers").catch(() => []);
       const linkedNow = autoLinked.some((p) => p.out_id === newId || p.in_id === newId);
       if (notAttached.length > 0) {
-        setStatus(`Added "${description}", but ${notAttached.join(" ")} Add it from the transaction’s ⋯ menu.`);
+        setStatus(`Added "${description}", but ${notAttached.join(" ")} Receipts can be added later from the transaction’s ⋯ menu.`);
         return;
       }
       setStatus(
