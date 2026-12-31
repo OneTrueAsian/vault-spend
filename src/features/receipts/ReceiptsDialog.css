@@ -13,6 +13,11 @@
   border-bottom: 1px solid var(--border);
 }
 
+/* With no picture below, the footer's own line is the divider. */
+.receipt-list:last-child li:last-child {
+  border-bottom: 0;
+}
+
 .receipt-name {
   flex: 1;
   min-width: 140px;

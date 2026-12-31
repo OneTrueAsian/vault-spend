@@ -128,6 +128,9 @@ try {
   assert.equal(await marks(), 1, "the row gained a paperclip");
 
   await openReceipts("SQ *MYSTERY VENDOR 8841");
+  await until(() => document.querySelector(".modal-panel .receipt-name"), "the receipt is listed again");
+  // With no picture open the last row's divider would sit just above the footer's own line.
+  assert.equal(await browser.execute(() => getComputedStyle(document.querySelector(".receipt-list li:last-child")).borderBottomWidth), "0px");
   await byName("Remove till slip.png");
   await shot("05-remove-question");
   await inDialog("Remove receipt");

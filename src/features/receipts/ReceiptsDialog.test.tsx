@@ -153,6 +153,31 @@ describe("ReceiptsDialog", () => {
     expect(text()).not.toContain("Copy saved.");
   });
 
+  it("stops saying a copy was saved once a receipt is viewed", async () => {
+    stored = [photo];
+    save.mockResolvedValue("D:\\kept\\hardware.jpg");
+    await show();
+    await click("Save a copy of hardware.jpg");
+    await click("View hardware.jpg");
+    expect(text()).not.toContain("Copy saved.");
+  });
+
+  it("keeps saying a receipt is being added while another is viewed", async () => {
+    stored = [pdf];
+    open.mockResolvedValue("C:\\scans\\hardware.jpg");
+    let finish = () => {};
+    const answer = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command: string, args: Record<string, unknown>) => {
+      if (command === "add_receipt") await new Promise<void>((resolve) => (finish = resolve));
+      return answer(command, args);
+    });
+    await show();
+    await click("Add receipt");
+    await click("View invoice.pdf");
+    expect(document.querySelector('.modal-footer [role="status"]')?.textContent).toBe("Adding receipt…");
+    await act(async () => finish());
+  });
+
   it("asks before removing", async () => {
     stored = [photo];
     await show();

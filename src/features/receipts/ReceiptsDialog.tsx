@@ -123,7 +123,9 @@ export function ReceiptsDialog({
     // A slower reply for an earlier choice must not replace the later one.
     const request = ++wanted.current;
     setError(null);
-    setViewing((now) => ({ receipt, page, preview: now?.receipt.id === receipt.id ? now.preview : null }));
+    // Only the finished message goes; one saying a receipt is still being added stays.
+    setNote((now) => (now === "Copy saved." ? "" : now));
+    setViewing((now) =>({ receipt, page, preview: now?.receipt.id === receipt.id ? now.preview : null }));
     try {
       const preview = await bound.preview(receipt.id, page);
       if (request === wanted.current) setViewing({ receipt, page, preview });
