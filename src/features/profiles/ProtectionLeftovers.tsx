@@ -122,7 +122,7 @@ function ProfileLeftovers({ profileId }: { profileId: string }) {
       </>}
       {deletableMirrors && <label>
         <input type="checkbox" checked={includeMirror} disabled={busy} onChange={ev => setIncludeMirror(ev.target.checked)} />
-        Also delete the copies in the second backup folder. Older ones there could belong to another profile.
+        Also delete the copies in the second backup folder. Some there could belong to another profile.
       </label>}
       {discoveryError && <p className="launch-error-problem" role="alert">{discoveryError}</p>}
       {deleteError && <p className="launch-error-problem" role="alert">{deleteError}</p>}

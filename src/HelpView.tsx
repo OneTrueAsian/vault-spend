@@ -1129,8 +1129,8 @@ const FAQ_ENTRIES: FaqEntry[] = [
         </p>
         <p>
           The button deletes the file that turning protection on replaced, the backups beside it and, if you tick the
-          box, copies in your second backup folder, and only while they are still as you left them. Older files from an
-          earlier move or restore, and anything that has changed, can&apos;t be reached or can&apos;t be confirmed as
+          box, copies in your second backup folder, and only while they are still as you left them. Older files from a
+          move or restore made with this version or later, and anything that has changed, can&apos;t be reached or can&apos;t be confirmed as
           yours, are listed under <strong>Check these yourself</strong> for you to delete.
         </p>
         <p>
