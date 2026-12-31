@@ -11,6 +11,7 @@ use budget_core::protection::keyfile::KeyFile;
 use budget_core::protection::recovery::RecoveryCode;
 use budget_core::store::{DatabaseKey, Store};
 use serde::Serialize;
+use tauri::Manager;
 
 fn current_db_path(paths: &AppPaths) -> std::path::PathBuf {
     paths.db_path.lock().unwrap_or_else(|e| e.into_inner()).clone()
@@ -334,6 +335,9 @@ pub(crate) fn enable_profile_protection_unchecked(
 ) -> Result<String, String> {
     let db_path = current_db_path(&paths);
     let profile_id = profiles::profile_id_for(&paths.config_path, &db_path);
+    // Remembered so cleanup still knows this file after protection is turned off and on again.
+    app.state::<DeviceSettingsStore>()
+        .update(|settings| settings.note_earlier_data_file(&profile_id, &db_path))?;
     let (key_file, recovery_code, target_path) = {
         // Held for the whole conversion, not just released after reading the source: nothing else
         // may mutate this profile's data while it is being exported into and verified against the
@@ -536,6 +540,11 @@ pub fn remove_protection(
     let (db_path, key_file) = current_key_file(&paths, &runtime, expected_generation)?;
     let profile_id = profiles::profile_id_for(&paths.config_path, &db_path);
     sessions.check_password(&key_file, &current_password)?;
+    // Turning protection off forgets the file it replaced, so it is remembered here.
+    if let Some(former) = profiles::former_plaintext_path_for(&paths.config_path, &db_path, &profile_id)? {
+        app.state::<DeviceSettingsStore>()
+            .update(|settings| settings.note_earlier_data_file(&profile_id, &former))?;
+    }
     let target_path = {
         let session = runtime.lock()?;
         if paths.current_generation() != expected_generation {
@@ -767,11 +776,10 @@ pub fn list_protection_leftovers(
     ensure_cleanup_origin(&paths, &expected_profile_id, expected_generation)?;
     let db_path = current_db_path(&paths);
     let profile_id = profiles::profile_id_for(&paths.config_path, &db_path);
-    let Some(former_path) = profiles::former_plaintext_path_for(&paths.config_path, &db_path, &profile_id)? else {
+    let Some(origins) = crate::protection::leftovers::origins_for(&paths.config_path, &db_path, &profile_id, &device.snapshot())? else {
         return Ok(Vec::new());
     };
-    let mirror = device.snapshot().backup_mirror_dir(&profile_id).map(std::path::PathBuf::from);
-    crate::protection::leftovers::list_leftovers(&former_path, mirror.as_deref())
+    crate::protection::leftovers::list_for(&origins)
 }
 
 #[tauri::command]
@@ -788,11 +796,10 @@ pub fn delete_protection_leftovers(
     ensure_cleanup_origin(&paths, &expected_profile_id, expected_generation)?;
     let db_path = current_db_path(&paths);
     let profile_id = profiles::profile_id_for(&paths.config_path, &db_path);
-    let Some(former_path) = profiles::former_plaintext_path_for(&paths.config_path, &db_path, &profile_id)? else {
+    let Some(origins) = crate::protection::leftovers::origins_for(&paths.config_path, &db_path, &profile_id, &device.snapshot())? else {
         return Ok(paths_to_delete);
     };
-    let mirror = device.snapshot().backup_mirror_dir(&profile_id).map(std::path::PathBuf::from);
-    crate::protection::leftovers::delete_leftovers(&paths_to_delete, &former_path, mirror.as_deref(), &db_path)
+    crate::protection::leftovers::delete_for(&paths_to_delete, &origins, &db_path)
 }
 
 /// Called only while holding the runtime slot: transitions cannot change the

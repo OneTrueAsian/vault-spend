@@ -196,7 +196,7 @@ describe("ProfileProtectionSection", () => {
 
   it("says the original file and older backups stay unencrypted until they are deleted, before and after turning protection on", async () => {
     show(PROTECTED);
-    expect(container.textContent).toContain("the original file and older backups made before protection are still unencrypted until you delete them below");
+    expect(container.textContent).toContain("An original file or older backups made before protection may still be unencrypted. Any that Vault Spend knows about are listed below");
     act(() => root.unmount());
     root = createRoot(container);
     show(UNPROTECTED);

@@ -68,6 +68,10 @@ pub struct DeviceSettings {
     /// this computer only: a profile restored or copied elsewhere asks for its folder again.
     #[serde(default)]
     pub folder_import_dirs: BTreeMap<String, String>,
+    /// Data files each profile has used and then left behind (restore, move, protection), keyed by its
+    /// registry id. Password protection's cleanup offers the readable ones for deletion, by exact path.
+    #[serde(default)]
+    pub earlier_data_files: BTreeMap<String, BTreeSet<String>>,
     /// The optional alerts, each off until switched on, apart from the bill reminders' switch.
     #[serde(default)]
     pub alert_budgets: bool,
@@ -128,6 +132,13 @@ impl DeviceSettings {
         };
         row.last_notified = Some(today.to_owned());
         true
+    }
+
+    pub fn note_earlier_data_file(&mut self, profile_id: &str, path: &std::path::Path) {
+        self.earlier_data_files
+            .entry(profile_id.to_owned())
+            .or_default()
+            .insert(path.to_string_lossy().into_owned());
     }
 
     pub fn remove_profile_reminders(&mut self, profile: &str) {
