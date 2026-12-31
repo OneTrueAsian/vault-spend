@@ -549,10 +549,14 @@ pub fn remove_protection(
     // Turning protection off forgets the file it replaced, so its location is remembered here. It is
     // not marked again: whatever is there now can't be certified as what was left.
     if let Some(former) = profiles::former_plaintext_path_for(&paths.config_path, &db_path, &profile_id)? {
-        app.state::<DeviceSettingsStore>()
-            .update(|settings| {
-                settings.left_behind.entry(profile_id.clone()).or_default().data_files.insert(former.to_string_lossy().into_owned());
-            })?;
+        app.state::<DeviceSettingsStore>().update(|settings| {
+            settings
+                .left_behind
+                .entry(profile_id.clone())
+                .or_default()
+                .data_files
+                .insert(former.to_string_lossy().into_owned());
+        })?;
     }
     let target_path = {
         let session = runtime.lock()?;

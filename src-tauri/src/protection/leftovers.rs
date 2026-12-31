@@ -137,12 +137,17 @@ pub struct Origins {
 
 impl Origins {
     fn mark(&self, path: &Path) -> Option<&FileMark> {
-        self.left.marks.iter().find(|(recorded, _)| same_file(Path::new(recorded), path)).map(|(_, mark)| mark)
+        self.left
+            .marks
+            .iter()
+            .find(|(recorded, _)| same_file(Path::new(recorded), path))
+            .map(|(_, mark)| mark)
     }
 
     /// The cheap test for the list; deleting checks the contents.
     fn looks_unchanged(&self, path: &Path) -> bool {
-        self.mark(path).is_some_and(|mark| size_and_time(path) == Some((mark.size, mark.modified)))
+        self.mark(path)
+            .is_some_and(|mark| size_and_time(path) == Some((mark.size, mark.modified)))
     }
 
     /// Another profile keeps its data in this folder, so the folder's backups may be theirs.
@@ -185,7 +190,13 @@ pub fn list_for(origins: &Origins) -> Result<Vec<LeftoverEntry>, String> {
         }
         let mut backups = Vec::new();
         // A folder that can't be read is already covered by the line for its data file.
-        let _ = collect_plaintext_dbs(&crate::backups::backups_dir_for(path, false), LeftoverKind::PlaintextBackup, false, true, &mut backups);
+        let _ = collect_plaintext_dbs(
+            &crate::backups::backups_dir_for(path, false),
+            LeftoverKind::PlaintextBackup,
+            false,
+            true,
+            &mut backups,
+        );
         out.extend(backups.into_iter().map(|entry| LeftoverEntry { can_delete: false, ..entry }));
     }
 
@@ -211,8 +222,7 @@ pub fn list_for(origins: &Origins) -> Result<Vec<LeftoverEntry>, String> {
     let mut seen = std::collections::HashSet::new();
     out.retain(|entry| {
         let path = Path::new(&entry.path);
-        !origins.others.iter().any(|other| same_file(other, path))
-            && seen.insert(std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()))
+        !origins.others.iter().any(|other| same_file(other, path)) && seen.insert(std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()))
     });
     Ok(out)
 }
@@ -223,7 +233,12 @@ fn unreachable(data_file: &Path) -> bool {
 }
 
 fn unseen(data_file: &Path) -> LeftoverEntry {
-    LeftoverEntry { path: data_file.display().to_string(), kind: LeftoverKind::OriginalDatabase, size_bytes: 0, can_delete: false }
+    LeftoverEntry {
+        path: data_file.display().to_string(),
+        kind: LeftoverKind::OriginalDatabase,
+        size_bytes: 0,
+        can_delete: false,
+    }
 }
 
 fn same_folder(a: Option<&Path>, b: Option<&Path>) -> bool {
@@ -256,7 +271,13 @@ pub fn origins_for(
         .map(|profile| profile.db_path)
         .collect();
     let legacy = !crate::profiles::former_is_recorded(config_path, profile_id)?;
-    Ok(Some(Origins { former, left, others, mirror, legacy }))
+    Ok(Some(Origins {
+        former,
+        left,
+        others,
+        mirror,
+        legacy,
+    }))
 }
 
 fn discovery_error(path: &Path, error: std::io::Error) -> String {
@@ -449,7 +470,11 @@ mod tests {
         let mut sorted = (Vec::new(), Vec::new());
         for entry in list_for(origins).unwrap() {
             let path = std::fs::canonicalize(&entry.path).unwrap_or_else(|_| PathBuf::from(&entry.path));
-            if entry.can_delete { sorted.0.push(path) } else { sorted.1.push(path) }
+            if entry.can_delete {
+                sorted.0.push(path)
+            } else {
+                sorted.1.push(path)
+            }
         }
         sorted.0.sort();
         sorted.1.sort();
@@ -474,7 +499,15 @@ mod tests {
         let mut left = LeftBehind::default();
         left.record(&older, None);
         left.record(&former, None);
-        (Origins { former: former.clone(), left, ..Default::default() }, vec![former, first, second], older)
+        (
+            Origins {
+                former: former.clone(),
+                left,
+                ..Default::default()
+            },
+            vec![former, first, second],
+            older,
+        )
     }
 
     #[test]
@@ -496,7 +529,11 @@ mod tests {
         let mut left = LeftBehind::default();
         left.record(&old, None);
         left.record(&former, None);
-        let origins = Origins { former: former.clone(), left, ..Default::default() };
+        let origins = Origins {
+            former: former.clone(),
+            left,
+            ..Default::default()
+        };
         assert_eq!(split(&origins), (sorted(&[&former]), sorted(&[&old, &old_backup])));
         let all: Vec<_> = list_for(&origins).unwrap().into_iter().map(|e| e.path).collect();
         assert_eq!(delete_for(&all, &origins, Path::new("no-live-file.db")).unwrap().len(), 2);
@@ -598,7 +635,11 @@ mod tests {
         let dir = temp_dir("legacy");
         let former = plain(&dir.join("vaultspend.db"));
         let backup = plain(&dir.join("backups/vaultspend-20260901-080000.db"));
-        let origins = Origins { former: former.clone(), legacy: true, ..Default::default() };
+        let origins = Origins {
+            former: former.clone(),
+            legacy: true,
+            ..Default::default()
+        };
         assert!(delete_all(&origins).is_empty());
         assert!(!former.exists() && !backup.exists());
     }
@@ -612,7 +653,11 @@ mod tests {
         left.record(&away, None);
         left.record(&former, None);
         std::fs::remove_dir_all(dir.join("usb")).unwrap();
-        let origins = Origins { former: former.clone(), left, ..Default::default() };
+        let origins = Origins {
+            former: former.clone(),
+            left,
+            ..Default::default()
+        };
         assert_eq!(split(&origins), (sorted(&[&former]), vec![away]));
     }
 
@@ -621,7 +666,11 @@ mod tests {
         let dir = temp_dir("unplugged-former");
         let former = dir.join("usb/vaultspend.db");
         for legacy in [false, true] {
-            let origins = Origins { former: former.clone(), legacy, ..Default::default() };
+            let origins = Origins {
+                former: former.clone(),
+                legacy,
+                ..Default::default()
+            };
             assert_eq!(split(&origins), (vec![], vec![former.clone()]));
         }
     }
@@ -643,7 +692,13 @@ mod tests {
         let added_later = second_copy(&mirror, "20261001-080000", &former);
         let theirs = second_copy(&mirror, "20260902-080000", &sam);
         let untagged = plain(&mirror.join("vaultspend-20260801-080000.db"));
-        let origins = Origins { former: former.clone(), left, others: vec![sam], mirror: Some(mirror.clone()), legacy: false };
+        let origins = Origins {
+            former: former.clone(),
+            left,
+            others: vec![sam],
+            mirror: Some(mirror.clone()),
+            legacy: false,
+        };
         let (deletable, to_check) = split(&origins);
         assert_eq!(deletable, sorted(&[&former, &ours, &untagged]));
         assert_eq!(to_check, sorted(&[&added_later]));
@@ -660,7 +715,13 @@ mod tests {
         let mut left = LeftBehind::default();
         left.record(&former, Some(&mirror));
         for legacy in [false, true] {
-            let origins = Origins { former: former.clone(), left: left.clone(), others: vec![sam.clone()], mirror: Some(mirror.clone()), legacy };
+            let origins = Origins {
+                former: former.clone(),
+                left: left.clone(),
+                others: vec![sam.clone()],
+                mirror: Some(mirror.clone()),
+                legacy,
+            };
             assert_eq!(split(&origins).1, sorted(&[&copy]));
         }
     }
@@ -675,7 +736,12 @@ mod tests {
         let mut left = LeftBehind::default();
         left.record(&former, Some(&mirror));
         for chosen in [None, Some(other)] {
-            let origins = Origins { former: former.clone(), left: left.clone(), mirror: chosen, ..Default::default() };
+            let origins = Origins {
+                former: former.clone(),
+                left: left.clone(),
+                mirror: chosen,
+                ..Default::default()
+            };
             assert_eq!(split(&origins), (sorted(&[&former]), vec![]));
         }
         assert!(copy.exists());
@@ -701,7 +767,12 @@ mod tests {
 
     fn may_delete_replaced_file(config: &Path, live: &Path) -> bool {
         let origins = origins_for(config, live, "default", &Default::default()).unwrap().unwrap();
-        list_for(&origins).unwrap().into_iter().find(|e| e.kind == LeftoverKind::OriginalDatabase).unwrap().can_delete
+        list_for(&origins)
+            .unwrap()
+            .into_iter()
+            .find(|e| e.kind == LeftoverKind::OriginalDatabase)
+            .unwrap()
+            .can_delete
     }
 
     #[test]

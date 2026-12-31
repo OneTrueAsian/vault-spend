@@ -672,7 +672,11 @@ pub fn require_record_for(config_path: &Path, data_file: &Path) -> Result<(), St
     };
     let mut changed = false;
     for p in &mut registry.profiles {
-        if !p.former_recorded && p.former_plaintext_path.as_deref().is_some_and(|former| crate::protection::leftovers::same_file(Path::new(former), data_file)) {
+        if !p.former_recorded
+            && p.former_plaintext_path
+                .as_deref()
+                .is_some_and(|former| crate::protection::leftovers::same_file(Path::new(former), data_file))
+        {
             p.former_recorded = true;
             changed = true;
         }

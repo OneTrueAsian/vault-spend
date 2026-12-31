@@ -861,7 +861,9 @@ mod tests {
 
         let _ = after_profile_opened(&config, &former, &store, &device, now());
 
-        let origins = crate::protection::leftovers::origins_for(&config, &protected, "first", &device.snapshot()).unwrap().unwrap();
+        let origins = crate::protection::leftovers::origins_for(&config, &protected, "first", &device.snapshot())
+            .unwrap()
+            .unwrap();
         let listed = crate::protection::leftovers::list_for(&origins).unwrap();
         assert!(!listed.is_empty() && listed.iter().all(|e| !e.can_delete));
     }

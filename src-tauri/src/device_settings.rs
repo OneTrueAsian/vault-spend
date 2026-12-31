@@ -136,7 +136,10 @@ impl DeviceSettings {
 
     pub fn record_left_behind(&mut self, profile_id: &str, data_file: &std::path::Path) {
         let mirror = self.backup_mirror_dir(profile_id).map(std::path::PathBuf::from);
-        self.left_behind.entry(profile_id.to_owned()).or_default().record(data_file, mirror.as_deref());
+        self.left_behind
+            .entry(profile_id.to_owned())
+            .or_default()
+            .record(data_file, mirror.as_deref());
     }
 
     /// A move or a restore left this file, so cleanup can name it.
