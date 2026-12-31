@@ -27,6 +27,8 @@ pub(super) const DEFAULT_CATEGORIES: [&str; 10] = [
 
 impl Store {
     pub(super) fn init_schema(&self) -> rusqlite::Result<()> {
+        // Deleted rows are overwritten, so a removed receipt doesn't stay readable in the file or in backups of it.
+        self.conn.pragma_update_and_check(None, "secure_delete", "ON", |_| Ok(()))?;
         self.conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS accounts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,

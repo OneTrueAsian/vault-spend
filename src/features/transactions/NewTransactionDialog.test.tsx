@@ -274,6 +274,20 @@ describe("Add transaction while it is being saved", () => {
     expect(props.onSubmit).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps the chosen files as they are while they are being attached", async () => {
+    let finish = () => {};
+    render({ onSubmit: vi.fn(() => new Promise<void>((resolve) => (finish = resolve))) });
+    const named = (name: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>(".modal-panel button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent) === name);
+    vi.mocked(open).mockResolvedValueOnce("/a/one.png" as never);
+    await act(async () => named("Add receipt")!.click());
+    fill("12.00");
+    submit();
+    expect(named("Remove one.png")?.disabled).toBe(true);
+    expect(named("Add receipt")?.disabled).toBe(true);
+    await act(async () => finish());
+  });
+
   it("can't be cancelled once it is being saved, because it would be added anyway", async () => {
     let finish = () => {};
     const props = render({ onSubmit: vi.fn(() => new Promise<void>((resolve) => (finish = resolve))) });

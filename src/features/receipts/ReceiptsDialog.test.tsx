@@ -144,6 +144,15 @@ describe("ReceiptsDialog", () => {
     expect(document.querySelector('.modal-footer [role="status"]')?.textContent).toBe("Copy saved.");
   });
 
+  it("stops saying a copy was saved once another question is asked", async () => {
+    stored = [photo];
+    save.mockResolvedValue("D:\\kept\\hardware.jpg");
+    await show();
+    await click("Save a copy of hardware.jpg");
+    await click("Remove hardware.jpg");
+    expect(text()).not.toContain("Copy saved.");
+  });
+
   it("asks before removing", async () => {
     stored = [photo];
     await show();

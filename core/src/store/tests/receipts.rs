@@ -38,6 +38,27 @@ fn count(store: &Store, table: &str) -> i64 {
     store.conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0)).unwrap()
 }
 
+/// Taking a receipt off a transaction has to take its bytes out of the file too, and so out of later
+/// backups: SQLite otherwise leaves deleted pages as they were.
+#[test]
+fn a_removed_receipt_is_not_left_in_the_file_or_a_later_backup() {
+    let path = temp_db("wiped");
+    let copy = path.with_file_name("later-backup.db");
+    let store = Store::open(&path).unwrap();
+    let account = test_account(&store);
+    let id = saved(&store, account, "Corner Hardware");
+    let bytes = b"RECEIPT-CONTENT-MARKER-1234567890".repeat(3000);
+    let receipt = store.add_receipt(id, "r.pdf", &file(&bytes), test_now()).unwrap().id;
+    store.remove_receipt(receipt).unwrap();
+    store.backup_to(&copy).unwrap();
+    drop(store);
+
+    for name in [&path, &copy] {
+        let held = std::fs::read(name).unwrap();
+        assert!(!held.windows(32).any(|w| w == &bytes[..32]), "{} still holds the receipt", name.display());
+    }
+}
+
 #[test]
 fn add_list_read_remove_round_trip() {
     let (store, id) = one_row();

@@ -316,7 +316,7 @@ export function NewTransactionDialog({
                 {receiptPaths.map((path) => (
                   <li key={path}>
                     <span>{fileName(path)}</span>
-                    <button type="button" className="modal-secondary" aria-label={`Remove ${fileName(path)}`}
+                    <button type="button" className="modal-secondary" aria-label={`Remove ${fileName(path)}`} disabled={adding}
                       onClick={() => setReceiptPaths((paths) => paths.filter((p) => p !== path))}>
                       Remove
                     </button>
@@ -324,7 +324,7 @@ export function NewTransactionDialog({
                 ))}
               </ul>
             )}
-            <button type="button" className="modal-secondary receipt-pick" onClick={() => void addReceipt()}>
+            <button type="button" className="modal-secondary receipt-pick" disabled={adding} onClick={() => void addReceipt()}>
               Add receipt
             </button>
             {refused && (

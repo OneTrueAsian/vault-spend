@@ -181,7 +181,11 @@ export function ReceiptsDialog({
                   className="modal-secondary"
                   aria-label={`Save a copy of ${receipt.name}`}
                   disabled={busy}
-                  onClick={() => (isProtected ? setAsking({ receipt, what: "save" }) : void saveCopy(receipt))}
+                  onClick={() => {
+                    setNote("");
+                    if (isProtected) setAsking({ receipt, what: "save" });
+                    else void saveCopy(receipt);
+                  }}
                 >
                   Save a copy
                 </button>
@@ -190,7 +194,10 @@ export function ReceiptsDialog({
                   className="modal-secondary"
                   aria-label={`Remove ${receipt.name}`}
                   disabled={busy}
-                  onClick={() => setAsking({ receipt, what: "remove" })}
+                  onClick={() => {
+                    setNote("");
+                    setAsking({ receipt, what: "remove" });
+                  }}
                 >
                   Remove
                 </button>
