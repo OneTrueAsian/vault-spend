@@ -51,6 +51,8 @@ profile) and a line here, with its test.
 | Accounts | Check against a statement file | H | Practice Checking, Riverbend Checking, Harborview Brokerage + PDFs in `files/` |
 | Accounts | Property and valuables | H | "Our House", "2022 Toyota RAV4" |
 | Accounts | Exclude a debt from the payoff planner | UI | Three loans exist; the switch is per account in the app |
+| Transactions | Receipts: paperclip, Has receipts filter, view, Save a copy, remove (VS-47) | H | A made-up PNG on the Home Depot charge and a made-up one-page PDF on the Costco split |
+| Transactions | Match a bank row with one you added (VS-176) | H | "Coffee with Sam" is waiting for the bank; import `13-match-what-you-added.csv` into Joint Checking |
 | Transactions | Fix a category, apply to similar | H | Ferrywood Coffee, Corner Cart and Lunch Truck trios (uncategorized) |
 | Transactions | Uncategorized rows | H | SQ *MYSTERY VENDOR, PAYPAL *INST XFER |
 | Transactions | Split, tag, note | H | A split Costco purchase; tagged and noted rows |

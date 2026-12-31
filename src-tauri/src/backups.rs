@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 const BACKUP_PREFIX: &str = "vaultspend-";
 const BACKUP_SUFFIX: &str = ".db";
-const DEFAULT_KEEP: usize = 15;
+const DEFAULT_KEEP: usize = 5;
 const KEEP_SYNC: usize = 5;
 const SYNC_MARK: &str = "_sync";
 const AUTO_BACKUP_INTERVAL_HOURS: i64 = 24;
@@ -306,8 +306,13 @@ fn files_identical(a: &Path, b: &Path) -> std::io::Result<bool> {
 }
 
 fn prune_to_disk(backups_dir: &Path, keep: usize) {
-    let existing = match list_backup_filenames(backups_dir) {
-        Ok(existing) => existing,
+    prune_matching(backups_dir, keep, |_| true);
+}
+
+/// `prune_to_disk`, counting and removing only the backups whose names `ours` accepts.
+fn prune_matching(backups_dir: &Path, keep: usize, ours: impl Fn(&str) -> bool) {
+    let existing: Vec<String> = match list_backup_filenames(backups_dir) {
+        Ok(existing) => existing.into_iter().filter(|name| ours(name)).collect(),
         Err(e) => {
             // Pruning is housekeeping: it must never fail a backup that was already saved.
             eprintln!("couldn't tidy old backups in {}: {e}", backups_dir.display());
@@ -420,17 +425,42 @@ pub fn check_copy_dir(backups_dir: &Path, copy_dir: &Path) -> Result<(), String>
     Ok(())
 }
 
+/// The end of every second-folder copy made from this computer's data folder that holds `backups_dir`.
+/// Plain and protected backups of a folder share it, so turning protection on keeps counting the same
+/// copies. Windows' computer name is included because two computers can sync into one folder and keep
+/// their data at the same path. Elsewhere `COMPUTERNAME` is normally unset, so only the path counts.
+fn second_copy_suffix(backups_dir: &Path) -> String {
+    use sha2::{Digest, Sha256};
+    let mut data_folder = backups_dir;
+    if data_folder.file_name().is_some_and(|n| n == "protected") {
+        data_folder = data_folder.parent().unwrap_or(data_folder);
+    }
+    let computer = std::env::var("COMPUTERNAME").unwrap_or_default();
+    let digest = Sha256::digest(format!("{computer}\n{}", data_folder.display()).as_bytes());
+    let tag: String = digest.iter().take(4).map(|byte| format!("{byte:02x}")).collect();
+    format!(".from-{tag}{BACKUP_SUFFIX}")
+}
+
+/// The name the backup `filename` has in the second folder.
+pub(crate) fn second_copy_name(backups_dir: &Path, filename: &str) -> String {
+    let stem = filename.strip_suffix(BACKUP_SUFFIX).unwrap_or(filename);
+    format!("{stem}{}", second_copy_suffix(backups_dir))
+}
+
 /// Copies the backup `filename` from `backups_dir` into `copy_dir` (staged, proven identical byte
 /// for byte, then published — never over an existing file of the same name unless that file already
-/// is the identical copy), and trims `copy_dir` to the newest `DEFAULT_KEEP` backups (only files
-/// named like ours — anything else in the folder is never touched). Returns the copy's path.
+/// is the identical copy), and trims this data folder's copies in `copy_dir` to the newest
+/// `DEFAULT_KEEP`. Another profile's copies, copies whose names don't say where they came from, and
+/// anything else in the folder are never touched. Returns the copy's path.
 pub fn mirror_backup(backups_dir: &Path, filename: &str, copy_dir: &Path) -> Result<PathBuf, String> {
     let _one_at_a_time = MIRROR_ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     check_copy_dir(backups_dir, copy_dir)?;
     remove_abandoned_staging_files(copy_dir, ABANDONED_STAGING_AGE);
     crate::open_timing::mark("mirror_check_folder");
     let source = backups_dir.join(filename);
-    let dest = copy_dir.join(filename);
+    let dest = copy_dir.join(second_copy_name(backups_dir, filename));
+    let suffix = second_copy_suffix(backups_dir);
+    let ours = |name: &str| name.ends_with(&suffix);
     let source_key = budget_core::protection::keyfile::key_file_path_for(&source);
 
     // Already there, byte for byte (e.g. the same folder chosen again): nothing to publish.
@@ -438,7 +468,7 @@ pub fn mirror_backup(backups_dir: &Path, filename: &str, copy_dir: &Path) -> Res
         let dest_key = budget_core::protection::keyfile::key_file_path_for(&dest);
         let key_matches = !source_key.exists() || (dest_key.exists() && files_identical(&source_key, &dest_key).unwrap_or(false));
         if key_matches {
-            prune_to_disk(copy_dir, DEFAULT_KEEP);
+            prune_matching(copy_dir, DEFAULT_KEEP, ours);
             return Ok(dest);
         }
     }
@@ -478,7 +508,7 @@ pub fn mirror_backup(backups_dir: &Path, filename: &str, copy_dir: &Path) -> Res
         ));
     }
     crate::open_timing::mark("mirror_publish");
-    prune_to_disk(copy_dir, DEFAULT_KEEP);
+    prune_matching(copy_dir, DEFAULT_KEEP, ours);
     crate::open_timing::mark("mirror_prune");
     Ok(dest)
 }

@@ -12,8 +12,9 @@ import { killAtFailpoint } from "./protection.mjs";
 
 export const PASSWORD = "correct horse battery staple";
 
-const FINAL_DB = /^vaultspend-\d{8}-\d{6}(_\d+)?\.db$/;
-const ORPHAN_KEY_OR_DB_KEY = /^vaultspend-\d{8}-\d{6}(_\d+)?\.db\.key$/;
+// A copy in the second folder also says which data folder it came from (`.from-1a2b3c4d`).
+const FINAL_DB = /^vaultspend-\d{8}-\d{6}(_\d+)?(\.from-[0-9a-f]{8})?\.db$/;
+const ORPHAN_KEY_OR_DB_KEY = /^vaultspend-\d{8}-\d{6}(_\d+)?(\.from-[0-9a-f]{8})?\.db\.key$/;
 const STAGING = /^\.vaultspend-backup-.*\.partial(-journal|-wal|-shm|\.key)?$/;
 
 export async function invoke(browser, command, args = {}) {
@@ -29,6 +30,11 @@ export async function invoke(browser, command, args = {}) {
 /** Complete published backups in `dir` (a recognized `.db` name), sorted. */
 export function finals(dir) {
   return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => FINAL_DB.test(f)).sort() : [];
+}
+
+/** The second-folder copy of the backup `filename` in `dir`, or undefined when there is none. */
+export function copyOf(dir, filename) {
+  return finals(dir).find((f) => f.replace(/\.from-[0-9a-f]{8}\.db$/, ".db") === filename && f !== filename);
 }
 
 /** Key files sitting in `dir` for a given database name, whether or not the database exists. */

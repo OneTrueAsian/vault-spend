@@ -27,6 +27,8 @@ pub(super) const DEFAULT_CATEGORIES: [&str; 10] = [
 
 impl Store {
     pub(super) fn init_schema(&self) -> rusqlite::Result<()> {
+        // Deleted rows are overwritten, so a removed receipt doesn't stay readable in the file or in backups of it.
+        self.conn.pragma_update_and_check(None, "secure_delete", "ON", |_| Ok(()))?;
         self.conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS accounts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -350,6 +352,7 @@ impl Store {
         self.migrate_add_principal_amount_if_missing()?;
         self.migrate_add_notes_to_transactions_if_missing()?;
         self.migrate_add_reconciliation_links_if_missing()?;
+        self.migrate_add_awaiting_bank_if_missing()?;
         // These reference columns only guaranteed to exist once every
         // migration above has run — a database from before those columns
         // existed has a table the initial `CREATE TABLE IF NOT EXISTS` up
@@ -386,6 +389,7 @@ impl Store {
         self.seed_default_categories_if_missing()?;
         self.backfill_categories_from_usage()?;
         self.migrate_historical_accounting()?;
+        self.migrate_add_receipts_if_missing()?;
         self.init_sync_schema()
     }
 }

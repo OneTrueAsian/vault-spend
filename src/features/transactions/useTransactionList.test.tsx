@@ -23,10 +23,11 @@ let transactions: Transaction[];
 let pendingPaymentId: number | null;
 let active: boolean;
 const selectionLimit = vi.fn();
-function Harness() { ledger = useTransactionList({ transactions, pendingPaymentId, active, onSelectionLimit: selectionLimit }); return null; }
+let receiptIds: ReadonlySet<number>;
+function Harness() { ledger = useTransactionList({ transactions, pendingPaymentId, active, onSelectionLimit: selectionLimit, receiptIds }); return null; }
 async function render() { await act(async () => { root.render(<Harness />); }); }
 beforeEach(async () => {
-  vi.clearAllMocks(); transactions = []; pendingPaymentId = null; active = true;
+  vi.clearAllMocks(); transactions = []; pendingPaymentId = null; active = true; receiptIds = new Set();
   root = createRoot(document.createElement("div")); await render();
 });
 afterEach(() => { act(() => root.unmount()); });
@@ -177,4 +178,29 @@ it("the move selection stops at 10,000 and says so", async () => {
   act(() => { ledger.toggleSelectAll(); }); act(() => { ledger.selectAllMatchingForMove(); });
   expect(ledger.selectedIds.size).toBe(10000);
   expect(ledger.selectAllMessage).toContain("first 10,000 of the 10,001");
+});
+
+it("narrows to rows with receipts, and select all then picks only those", async () => {
+  transactions = [row(1), row(2), row(3)]; receiptIds = new Set([2]); await render();
+  act(() => ledger.setOnlyWithReceipts(true));
+  expect(ledger.filteredTransactions.map(t => t.id)).toEqual([2]);
+  act(() => ledger.toggleSelectAll());
+  expect([...ledger.selectedIds]).toEqual([2]);
+});
+
+it("keeps both sides of a transfer when either has a receipt", async () => {
+  transactions = [row(1, { transfer_counterpart_id: 2, amount: "-10.00" }), row(2, { transfer_counterpart_id: 1, account_id: 2, amount: "10.00" }), row(3)];
+  receiptIds = new Set([2]); await render();
+  act(() => ledger.setOnlyWithReceipts(true));
+  expect(ledger.filteredTransactions.map(t => t.id).sort()).toEqual([1, 2]);
+  expect(ledger.displayTransactions).toHaveLength(1);
+});
+
+it("starts paging over when the receipts filter changes, and a saved filter turns it off", async () => {
+  transactions = Array.from({ length: 120 }, (_, i) => row(i + 1)); receiptIds = new Set(transactions.map(t => t.id)); await render();
+  act(() => ledger.setShownCount(100));
+  act(() => ledger.setOnlyWithReceipts(true));
+  expect(ledger.shownCount).toBe(50);
+  act(() => ledger.applySavedFilter({ name: "All", searchText: "", filterCategory: "all", filterAccountIds: "all", filterMemberIds: "all", filterFrom: "", filterTo: "", filterTag: "all" }));
+  expect(ledger.onlyWithReceipts).toBe(false);
 });

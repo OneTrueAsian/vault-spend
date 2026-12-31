@@ -63,7 +63,7 @@ try {
   assert.match(text, /Move 2 transactions to Savings\?/);
   assert.match(text, /2 transactions from Checking, dated/);
   assert.match(text, /not a bank transfer/);
-  assert.match(text, /Categories, tags, notes, splits and who each transaction is for stay with the transactions/);
+  assert.match(text, /Categories, tags, notes, splits, receipts and who each transaction is for stay with the transactions/);
   assert.match(text, /1 transaction you ticked for reconciling will be unticked/, "the ticked row is warned about");
   assert.match(text, /Balance \$2,165\.75 → \$2,200\.00/, "checking gets the two rows back");
   assert.match(text, /Balance \$500\.40 → \$466\.15/, "savings gives up 4.25 + 30.00");

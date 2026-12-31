@@ -86,6 +86,8 @@ function baseProps(transactions: Transaction[], familyMembers: FamilyMember[]): 
     toggleSelectedMany: vi.fn(),
     handleUnlinkTransfer: vi.fn(),
     setNotesDialogFor: vi.fn(),
+    setReceiptsFor: vi.fn(),
+    receiptIds: new Set<number>(),
     detailsOpenId: null,
     setDetailsOpenId: vi.fn(),
     accounts: [checking],
@@ -338,6 +340,14 @@ describe("TransactionsTable", () => {
 
   // Owner decision (28 Nov 2026, redesign): the row menu no longer assigns a member. A person is set from the Member
   // column, the narrow Details panel, or the selection bar's "Set member to".
+  it("marks only the rows that have a receipt with a paperclip", () => {
+    const props = baseProps(twoRows, []);
+    show({ ...props, receiptIds: new Set([twoRows[1].id]) });
+    const marks = [...container.querySelectorAll('[aria-label="Has receipts"]')];
+    expect(marks).toHaveLength(1);
+    expect(marks[0].closest("tr")?.textContent).toContain(twoRows[1].description);
+  });
+
   it("with exactly one family member, the ⋯ menu has no Belongs to item", () => {
     const props = baseProps([txn({ id: 1, description: "Coffee Shop" })], [{ id: 1, name: "Alex" }]);
     show(props);
@@ -346,6 +356,7 @@ describe("TransactionsTable", () => {
       "Split",
       "Add note",
       "Add tag",
+      "Receipts",
       "Delete",
     ]);
     expect(document.body.querySelector(".row-menu-panel [role='menuitemcheckbox']")).toBeNull();

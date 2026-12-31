@@ -230,3 +230,15 @@ fn a_failed_backfill_rolls_back_the_column_so_the_next_start_retries_both() {
     let rec: i64 = store.conn.query_row("SELECT MIN(id) FROM reconciliations", [], |r| r.get(0)).unwrap();
     assert_eq!(reconciliation_link(&store, july), Some(rec));
 }
+
+#[test]
+fn an_older_profile_gains_the_waiting_column_unmarked() {
+    let store = Store::open_in_memory().unwrap();
+    let account = store.get_or_create_account("Checking", AccountType::Checking).unwrap();
+    let id = store.create_transaction(account, &tx("2026-08-10", "Coffee", "-6.50"), None).unwrap();
+    store.conn.execute_batch("ALTER TABLE transactions DROP COLUMN awaiting_bank").unwrap();
+
+    store.init_schema().unwrap();
+
+    assert!(!store.is_awaiting_bank(id).unwrap());
+}

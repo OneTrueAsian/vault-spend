@@ -91,7 +91,7 @@ describe("import review", () => {
         },
         ...overrides,
       },
-      includedIndices: new Set([0]), accountOverrides: new Map(), importCategoryChoices: {}, importRowChoices: new Map(),
+      includedIndices: new Set([0]), accountOverrides: new Map(), importCategoryChoices: {}, importRowChoices: new Map(), matchAnswers: new Map(),
       setImportRowChoices: vi.fn(), begin: vi.fn(), toggleIncluded: vi.fn(), toggleSelectAllImportRows: vi.fn(), setImportRowAccount: vi.fn(),
       updateImportCategoryChoices: vi.fn(), leaveRestOfRowsUncategorized: vi.fn(), confirmPendingImport: vi.fn(), cancelPendingImport: vi.fn(), notice: null,
     }) as unknown as ImportReview;

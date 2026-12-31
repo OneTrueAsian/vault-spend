@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
+import { inflateSync } from "node:zlib";
 import { afterAll, describe, expect, it } from "vitest";
 import { buildPracticeData, seedMainHousehold, seedTidyHousehold } from "./index.mjs";
 
@@ -54,6 +55,20 @@ describe.skipIf(!canBuild)("main practice household", () => {
     const [[uncategorized]] = query(db, `SELECT COUNT(*) FROM transactions WHERE CAST(amount AS REAL) < 0 AND category IS NULL AND date >= '${since}'`);
     expect(categorized).toBeGreaterThan(0);
     expect(uncategorized).toBeGreaterThan(0);
+  });
+
+  it("has a photo receipt and a PDF receipt, each with its content (VS-47)", () => {
+    const rows = query(db, "SELECT r.kind, r.byte_size, LENGTH(c.content) FROM receipts r JOIN receipt_contents c ON c.receipt_id = r.id JOIN transactions t ON t.id = r.transaction_id ORDER BY r.kind");
+    expect(rows.map(([kind]) => kind)).toEqual(["pdf", "png"]);
+    for (const [, size, stored] of rows) expect(stored).toBe(size);
+    // Readable lettering, not a flat or striped placeholder: a real amount of ink on light paper.
+    const [[picture]] = query(db, "SELECT HEX(c.content) FROM receipts r JOIN receipt_contents c ON c.receipt_id = r.id WHERE r.kind = 'png'");
+    const png = Buffer.from(picture, "hex");
+    const [width, height] = [png.readUInt32BE(16), png.readUInt32BE(20)];
+    const pixels = inflateSync(png.subarray(41, png.length - 16));
+    const ink = pixels.filter((value, i) => i % (width + 1) !== 0 && value < 128).length / (width * height);
+    expect(ink).toBeGreaterThan(0.04);
+    expect(ink).toBeLessThan(0.15);
   });
 
   it("has unique account names and exactly one Car Loan", () => {
@@ -138,11 +153,16 @@ describe.skipIf(!canBuild)("practice data registry, profiles, files and README",
 
   it("writes the practice files", () => {
     const files = fs.readdirSync(result.filesDir).sort();
-    for (const f of ["1-northwind-month-1.pdf", "3-riverbend-month-1.pdf", "5-harborview-month-1.pdf", "7-picture-only.pdf", "8-corner-download-unfamiliar-headers.csv", "11-joint-checking-download.csv", "12-sample-import.csv", "README.txt"]) expect(files, f).toContain(f);
+    for (const f of ["1-northwind-month-1.pdf", "3-riverbend-month-1.pdf", "5-harborview-month-1.pdf", "7-picture-only.pdf", "8-corner-download-unfamiliar-headers.csv", "11-joint-checking-download.csv", "12-sample-import.csv", "13-match-what-you-added.csv", "README.txt"]) expect(files, f).toContain(f);
     expect(fs.statSync(path.join(dir, "second-copy")).isDirectory()).toBe(true);
     const readme = fs.readFileSync(path.join(result.filesDir, "README.txt"), "utf8");
     expect(readme).toContain("Practice Checking");
     expect(readme).not.toContain("Everyday Checking");
+    expect(readme).toContain("13-match-what-you-added.csv");
+    // Its posted row is the same money as the entry waiting for the bank (VS-176).
+    const posted = fs.readFileSync(path.join(result.filesDir, "13-match-what-you-added.csv"), "utf8").trim().split("\n")[1].split(",");
+    const household = registry.profiles.find((p) => p.id === "household-0").db_path;
+    expect(query(household, "SELECT amount FROM transactions WHERE awaiting_bank = 1")).toEqual([[posted[2]]]);
   });
 
   it("explains every profile, and holds Locked's password only in the README", () => {
@@ -206,6 +226,10 @@ describe.skipIf(!canBuild)("practice data covers every feature (COVERAGE.md)", (
 
   it("Transactions: some rows were sorted by a rule (Set by: Rule)", () => {
     expect(count(`SELECT 1 FROM transactions WHERE category_source = 'rule' AND description = 'Shell Oil' AND date LIKE '${thisMonth}%'`)).toBeGreaterThanOrEqual(1);
+  });
+
+  it("Transactions: one hand-added entry is waiting for the bank (VS-176)", () => {
+    expect(query(db, "SELECT description, amount, date FROM transactions WHERE awaiting_bank = 1")).toEqual([["Coffee with Sam", "-6.50", "2026-11-16"]]);
   });
 
   it("Transactions: review inbox", () => {

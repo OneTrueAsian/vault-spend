@@ -1,0 +1,72 @@
+.receipt-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.receipt-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.receipt-name {
+  flex: 1;
+  min-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.receipt-size {
+  color: var(--text-muted);
+  font-size: 0.85em;
+}
+
+.receipt-actions,
+.receipt-question,
+.receipt-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.receipt-question {
+  flex-basis: 100%;
+}
+
+/* The sentence wraps rather than pushing its second button onto a line of its own. */
+.receipt-question > span {
+  flex: 1 1 260px;
+}
+
+.receipt-note {
+  margin: 0 0 8px;
+  color: var(--text-muted);
+}
+
+.receipt-note:empty {
+  margin: 0;
+}
+
+.receipt-preview img {
+  display: block;
+  max-width: 100%;
+  margin: 0 auto;
+  border: 1px solid var(--border);
+}
+
+.receipt-pages {
+  justify-content: center;
+  margin-bottom: 8px;
+}
+
+/* Files chosen on Add transaction, before they are attached. */
+.receipt-picks { list-style: none; margin: 0; padding: 0; }
+.receipt-picks li { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.25rem; }
+.receipt-picks li span { min-width: 0; overflow-wrap: anywhere; }
+.receipt-pick { align-self: flex-start; }

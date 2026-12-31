@@ -27,6 +27,8 @@ const copyDir = makeTempDir("vaultspend-second-copy-");
 const backupsDir = path.join(dbDir, "backups");
 const missingDir = path.join(os.tmpdir(), `vaultspend-no-such-folder-${process.pid}`);
 const backupFiles = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^vaultspend-.*\.db$/.test(f)) : []);
+// A copy in the second folder is the backup's name plus which data folder it came from.
+const copyOf = (name) => backupFiles(copyDir).find((f) => f !== name && f.replace(/\.from-[0-9a-f]{8}\.db$/, ".db") === name);
 
 const app = await launchApp({ dbDir });
 const { browser } = app;
@@ -70,7 +72,7 @@ try {
   await (await browser.$("button*=Back up now")).click();
   await browser.waitUntil(async () => backupFiles(backupsDir).length > beforeManual, { timeout: 15000, timeoutMsg: "Back up now should add a backup" });
   const newestPrimary = () => backupFiles(backupsDir).sort().at(-1);
-  await browser.waitUntil(async () => backupFiles(copyDir).includes(newestPrimary()), {
+  await browser.waitUntil(async () => Boolean(copyOf(newestPrimary())), {
     timeout: 15000,
     timeoutMsg: "the new backup should be copied to the second folder",
   });
@@ -79,8 +81,9 @@ try {
   console.log("primary:", primary, "second:", copies);
   if (primary.length === 0) throw new Error("the normal backup must still be made");
   const newest = primary.sort().at(-1);
-  if (!copies.includes(newest)) throw new Error(`the second folder should hold ${newest}, has ${copies}`);
-  if (fs.statSync(path.join(copyDir, newest)).size !== fs.statSync(path.join(backupsDir, newest)).size) {
+  const copy = copyOf(newest);
+  if (!copy) throw new Error(`the second folder should hold a copy of ${newest}, has ${copies}`);
+  if (fs.statSync(path.join(copyDir, copy)).size !== fs.statSync(path.join(backupsDir, newest)).size) {
     throw new Error("the copy should be the same size as the backup");
   }
   await browser.waitUntil(async () => /copied to/i.test(await (await browser.$(".status")).getText()), {

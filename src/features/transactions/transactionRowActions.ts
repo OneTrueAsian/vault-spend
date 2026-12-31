@@ -1,6 +1,6 @@
 import type { Transaction } from "../../shared/lib/types";
 
-export type TransactionRowActionId = "edit" | "split" | "principal" | "applyDebt" | "note" | "tag" | "budget" | "delete";
+export type TransactionRowActionId = "edit" | "split" | "principal" | "applyDebt" | "note" | "tag" | "receipts" | "budget" | "delete";
 
 export interface TransactionRowActionContext {
   /** Settings > "Split purchases" is on. */
@@ -21,6 +21,8 @@ export interface TransactionRowActionContext {
   isTransfer: boolean;
   /** A phone also offers Edit, since tappable text is easy to miss there. */
   phone?: boolean;
+  /** Receipts stay on the computer, so a phone has no menu item for them. */
+  receiptsEnabled?: boolean;
 }
 
 /** Which items a ledger row's `⋯` menu offers, in order. Pure, so the rules are tested on their own. */
@@ -38,6 +40,7 @@ export function transactionRowActions(
   }
   actions.push({ id: "note", label: t.notes ? "Edit note" : "Add note" });
   actions.push({ id: "tag", label: "Add tag" });
+  if (ctx.receiptsEnabled) actions.push({ id: "receipts", label: "Receipts" });
   if (ctx.budgetExclusionEnabled && !ctx.isTransfer) {
     actions.push({ id: "budget", label: t.excluded_from_budget ? "Include in budget" : "Exclude from budget" });
   }

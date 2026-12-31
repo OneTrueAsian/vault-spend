@@ -32,6 +32,9 @@ interface TransactionFilterBarProps {
   filterTag: string;
   allTags: string[];
   setFilterTag: React.Dispatch<React.SetStateAction<string>>;
+  onlyWithReceipts?: boolean;
+  /** Absent where receipts aren't offered (a phone). */
+  setOnlyWithReceipts?: (v: boolean) => void;
 }
 
 export function TransactionFilterBar({
@@ -54,6 +57,8 @@ export function TransactionFilterBar({
   filterTag,
   allTags,
   setFilterTag,
+  onlyWithReceipts = false,
+  setOnlyWithReceipts,
 }: TransactionFilterBarProps) {
   const [open, setOpen] = useState(false);
   const keepOpen = useKeepOpenWhileFocused();
@@ -64,6 +69,7 @@ export function TransactionFilterBar({
     filterFrom !== "",
     filterTo !== "",
     filterTag !== "all",
+    onlyWithReceipts,
   ].filter(Boolean).length;
   return (
     <div className="ledger-filters">
@@ -99,6 +105,8 @@ export function TransactionFilterBar({
         filterTag={filterTag}
         allTags={allTags}
         onSetTag={setFilterTag}
+        onlyWithReceipts={onlyWithReceipts}
+        onSetOnlyWithReceipts={setOnlyWithReceipts}
       />
       </div>
     </div>

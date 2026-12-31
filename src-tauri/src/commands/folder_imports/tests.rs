@@ -69,6 +69,7 @@ fn choices_for(preview: &ImportPreview, included: &[usize]) -> HashMap<usize, Op
 
 fn request(preview: &ImportPreview, included: Vec<usize>, invert: bool, checking: i64) -> CommitImportRequest {
     CommitImportRequest {
+        matches: Default::default(),
         path: String::new(),
         invert_amounts: invert,
         default_account_id: checking,

@@ -14,7 +14,7 @@ import path from "node:path";
 import { launchApp } from "./harness.mjs";
 import { freshTestDbDir } from "./lib/seed.mjs";
 import { enableProtectionThroughUI, seedPopulatedProfile, PROTECTION_FINISH_MS } from "./lib/protection.mjs";
-import { finals, invoke, keyFiles, killDuringBackupNow, launchWithFailpoint, listedBackups, openApp, PASSWORD, seedRecentBackup, stagingFiles, unlockOnlyProfile } from "./lib/backup_publication.mjs";
+import { copyOf, finals, invoke, keyFiles, killDuringBackupNow, launchWithFailpoint, listedBackups, openApp, PASSWORD, seedRecentBackup, stagingFiles, unlockOnlyProfile } from "./lib/backup_publication.mjs";
 
 import { makeTempDir } from "./lib/tempDir.mjs";
 function freshMirrorDir() {
@@ -29,10 +29,11 @@ async function finishNormally(dbDir, backupsDir, mirrorDir, isProtected) {
     const result = (await invoke(app.browser, "create_backup_now")).ok;
     assert.ok(result?.filename, "Back up now should succeed");
     assert.equal(result.copy_error ?? null, null, `the second copy should work again: ${result.copy_error}`);
-    assert.ok(finals(mirrorDir).includes(result.filename), "the new backup reaches the second folder");
-    assert.ok(fs.readFileSync(path.join(mirrorDir, result.filename)).equals(fs.readFileSync(path.join(backupsDir, result.filename))), "the second copy is byte for byte the local backup");
+    const copy = copyOf(mirrorDir, result.filename);
+    assert.ok(copy, "the new backup reaches the second folder");
+    assert.ok(fs.readFileSync(path.join(mirrorDir, copy)).equals(fs.readFileSync(path.join(backupsDir, result.filename))), "the second copy is byte for byte the local backup");
     if (isProtected) {
-      assert.ok(fs.readFileSync(path.join(mirrorDir, `${result.filename}.key`)).equals(fs.readFileSync(path.join(backupsDir, `${result.filename}.key`))), "and so is its key file");
+      assert.ok(fs.readFileSync(path.join(mirrorDir, `${copy}.key`)).equals(fs.readFileSync(path.join(backupsDir, `${result.filename}.key`))), "and so is its key file");
     }
     assert.deepEqual(await listedBackups(app.browser), finals(backupsDir), "everything local that is listed is complete");
   } finally {

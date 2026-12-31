@@ -56,6 +56,9 @@ const absent = (...needles) => text => needles.filter(n => text.includes(n)).map
 
 /** Expected outcome per advertised string, keyed by the exact text: { kind, problems(text) -> string[] } */
 export function buildExpectations(w) {
+  // Like the app (src/askVault/common/dates.ts): a month or year is "so far" only until its last day.
+  const monthSoFar = new Date(w.now.getFullYear(), w.now.getMonth(), w.now.getDate() + 1).getMonth() === w.now.getMonth() ? " so far" : "";
+  const yearSoFar = w.now.getMonth() === 11 && w.now.getDate() === 31 ? "" : " so far";
   const dining = w.spend(r => r.category === "Dining Out"), groc = w.spend(r => r.category === "Groceries");
   const julyDining = dining.filter(r => r.date.startsWith(`${w.julyYear}-07`));
   const wf = w.spend(r => r.description.startsWith("WHOLE FOODS")), costco = w.spend(r => r.description.startsWith("COSTCO"));
@@ -87,10 +90,10 @@ export function buildExpectations(w) {
     "when is my next bill due": answer(has(`Your next bill is ${bill.merchant} for -${money(Math.abs(bill.amount))} on ${shortDate(bill.date, w.now)}.`)),
     "how much have I saved toward vacation": answer(has(`Vacation Fund has ${money(w.vacation.saved)} saved of its ${money(w.vacation.target)} target (50%).`)),
     "what's my savings rate this month": answer(has(`Your savings rate for this month is ${rate}% (${money(income)} income, ${money(w.sum(thisMonthSpend))} spent).`)),
-    "compare this month to last month": answer(has(`You spent ${money(w.sum(thisMonthSpend))} in ${w.label(w.thisMonth)} so far and ${money(w.sum(lastAll))} in ${w.label(w.lastMonth)}.`)),
+    "compare this month to last month": answer(has(`You spent ${money(w.sum(thisMonthSpend))} in ${w.label(w.thisMonth)}${monthSoFar} and ${money(w.sum(lastAll))} in ${w.label(w.lastMonth)}.`)),
     "how much did I spend at Costco last month": answer(has(`You spent ${money(w.sum(lastCostco))} at Costco in ${w.label(w.lastMonth)}.`, purchases(lastCostco.length))),
     "everything except rent last month": answer(has(`You spent ${money(w.sum(lastNoRent))} on everything, excluding Rent, in ${w.label(w.lastMonth)}.`, purchases(lastNoRent.length))),
-    "spending by month this year": answer(has(`You spent ${money(w.sum(yearSpend))} on everything in ${w.now.getFullYear()} so far.`, purchases(yearSpend.length))),
+    "spending by month this year": answer(has(`You spent ${money(w.sum(yearSpend))} on everything in ${w.now.getFullYear()}${yearSoFar}.`, purchases(yearSpend.length))),
     "average purchase on groceries last month": answer(has(`You averaged ${money(avg)} per purchase on Groceries in ${w.label(w.lastMonth)}.`)),
     "what did each family member spend last month": answer(has(`You spent ${money(w.sum(lastAll))} on everything in ${w.label(w.lastMonth)}.`, `Not assigned to anyone${money(1500)}`, `Sam${money(member("Sam"))}`, `Robin${money(member("Robin"))}`)),
     "Where can I cut back to save $200 a month?": scenario("scenario", "Where would you like to cut back?", "Check these details", "Nothing has been calculated yet"),

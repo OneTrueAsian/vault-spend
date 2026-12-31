@@ -50,3 +50,12 @@ describe("a phone", () => {
     expect(transactionRowActions(t(), base).some((a) => a.id === "edit")).toBe(false);
   });
 });
+
+describe("receipts", () => {
+  it("sits after the tag item when receipts are on", () => {
+    expect(transactionRowActions(t(), { ...base, receiptsEnabled: true }).map((a) => a.label)).toEqual(["Split", "Apply to a debt", "Add note", "Add tag", "Receipts", "Delete"]);
+  });
+  it("is not offered when receipts are off (a phone)", () => {
+    expect(transactionRowActions(t(), base).some((a) => a.id === "receipts")).toBe(false);
+  });
+});

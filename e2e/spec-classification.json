@@ -411,6 +411,8 @@
     "feature444_dashboard_household_cards_screens_narrow.mjs": "lib\\dashboardHouseholdCards.mjs: depends on which window has OS focus; lib\\dashboardHouseholdCards.mjs: drives menus that close when the window loses focus; lib\\dashboardHouseholdCards.mjs: uses the shared pointer (hover); lib\\dashboardHouseholdCards.mjs: uses the shared keyboard; lib\\dashboardHouseholdCards.mjs: reacts to blur (the window losing focus)",
     "feature444_dashboard_household_cards_screens_pins.mjs": "lib\\dashboardHouseholdCards.mjs: depends on which window has OS focus; lib\\dashboardHouseholdCards.mjs: drives menus that close when the window loses focus; lib\\dashboardHouseholdCards.mjs: uses the shared pointer (hover); lib\\dashboardHouseholdCards.mjs: uses the shared keyboard; lib\\dashboardHouseholdCards.mjs: reacts to blur (the window losing focus)",
     "feature444_dashboard_household_cards_screens_pins_narrow.mjs": "lib\\dashboardHouseholdCards.mjs: depends on which window has OS focus; lib\\dashboardHouseholdCards.mjs: drives menus that close when the window loses focus; lib\\dashboardHouseholdCards.mjs: uses the shared pointer (hover); lib\\dashboardHouseholdCards.mjs: uses the shared keyboard; lib\\dashboardHouseholdCards.mjs: reacts to blur (the window losing focus)",
-    "feature445_alerts_payees_renewals.mjs": "uses the shared keyboard"
+    "feature445_alerts_payees_renewals.mjs": "uses the shared keyboard",
+    "feature446_receipts.mjs": "reviewed: resizes the app window, clicks menus and types; exclusive desktop access",
+    "feature447_match_hand_entries.mjs": "reviewed: resizes the app window, clicks menus and types; exclusive desktop access"
   }
 }

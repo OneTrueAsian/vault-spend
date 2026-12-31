@@ -183,6 +183,7 @@ fn request(
         .unwrap()
         .review_token;
     CommitImportRequest {
+        matches: Default::default(),
         path: file.to_str().unwrap().to_string(),
         invert_amounts: false,
         default_account_id: account,
@@ -708,6 +709,7 @@ fn mapped_request(state: &mut AppState, file: &std::path::Path, account: i64) ->
         .unwrap()
         .review_token;
     CommitImportRequest {
+        matches: Default::default(),
         path: file.to_str().unwrap().to_string(),
         invert_amounts: false,
         default_account_id: account,
@@ -764,6 +766,7 @@ fn request_with_map(
         .unwrap()
         .review_token;
     CommitImportRequest {
+        matches: Default::default(),
         path: file.to_str().unwrap().to_string(),
         invert_amounts: false,
         default_account_id: account,
@@ -996,5 +999,149 @@ fn setup_import_problems_name_the_section_and_use_the_same_reasons() {
         json,
         serde_json::json!([{"row_number": 3, "preview": "Accounts: Savings, savings, oops", "reason": "oops isn't a number for starting balance."}])
     );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---- matching entries added by hand (VS-176) ----
+
+const POSTED_CSV: &str = "Date,Description,Amount\n2026-01-07,QQXZ ALPHA 0042,-6.50\n";
+
+fn hand_entry(state: &AppState, account: i64, date: &str, amount: &str, notes: Option<&str>) -> i64 {
+    let tx = budget_core::models::Transaction {
+        date: date.parse().unwrap(),
+        description: "Coffee".to_string(),
+        amount: amount.parse().unwrap(),
+        category: None,
+    };
+    state.store.create_transaction(account, &tx, notes).unwrap()
+}
+
+fn preview(state: &mut AppState, file: &std::path::Path, account: i64) -> ImportPreview {
+    preview_import_for(state, file.to_str().unwrap(), false, account, None, None).unwrap()
+}
+
+fn all(state: &AppState) -> Vec<budget_core::store::StoredTransaction> {
+    state.store.all_transactions().unwrap()
+}
+
+#[test]
+fn preview_suggests_an_entry_added_by_hand() {
+    let (mut state, file, dir, account) = review_state("hand-preview", POSTED_CSV);
+    let id = hand_entry(&state, account, "2026-01-05", "-6.50", None);
+    let found = preview(&mut state, &file, account).rows.remove(0).hand_match.unwrap();
+    assert_eq!(
+        (
+            found.transaction_id,
+            found.date.as_str(),
+            found.description.as_str(),
+            found.amount.as_str(),
+            found.categorized
+        ),
+        (id, "2026-01-05", "Coffee", "-6.50", false)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn suggestions_follow_a_changed_account() {
+    let (mut state, file, dir, account) = review_state("hand-account", POSTED_CSV);
+    let card = state.store.get_or_create_account("Card", AccountType::Credit).unwrap();
+    let id = hand_entry(&state, card, "2026-01-05", "-6.50", None);
+    assert!(preview(&mut state, &file, account).rows[0].hand_match.is_none());
+
+    let source = ImportSource::Path(file.to_str().unwrap());
+    let moved = suggest_matches_for(&mut state, &source, false, account, &[(0, card)].into(), None).unwrap();
+
+    assert_eq!(
+        moved.iter().map(|m| (m.index, m.hand_match.transaction_id)).collect::<Vec<_>>(),
+        vec![(0, id)]
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_confirmed_match_adds_nothing() {
+    let (mut state, file, dir, account) = review_state("hand-confirm", POSTED_CSV);
+    let id = hand_entry(&state, account, "2026-01-05", "-6.50", None);
+    let mut req = request(&mut state, &file, account, &[0], None, picks(&[(0, None)]));
+    req.matches = [(0, id)].into();
+
+    let summary = commit_import_for(&mut state, req).unwrap();
+
+    assert_eq!((summary.inserted, summary.matched, summary.inserted_ids.len()), (0, 1, 0));
+    assert_eq!(all(&state).len(), 1);
+    assert_eq!(all(&state)[0].transaction.description, "QQXZ ALPHA 0042");
+    let again = preview(&mut state, &file, account);
+    assert!(again.rows[0].is_duplicate && again.rows[0].hand_match.is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_categorized_entry_needs_no_category_choice() {
+    let csv = "Date,Description,Amount,Category\n2026-01-07,QQXZ ALPHA 0042,-6.50,Bank Stuff\n";
+    let (mut state, file, dir, account) = review_state("hand-categorized", csv);
+    let id = hand_entry(&state, account, "2026-01-05", "-6.50", None);
+    state
+        .store
+        .set_category(id, "Dining", budget_core::store::CategorySource::User, None)
+        .unwrap();
+    let mut req = request(&mut state, &file, account, &[0], panel(&[("Bank Stuff", "create")]), picks(&[]));
+    req.matches = [(0, id)].into();
+
+    commit_import_for(&mut state, req).unwrap();
+
+    assert_eq!(category_of(&state, id).0.as_deref(), Some("Dining"));
+    assert!(state.store.find_category("Bank Stuff").unwrap().is_none());
+    assert!(state.store.import_category_mappings().unwrap().is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_matched_row_left_uncategorized_stays_so() {
+    let (mut state, file, dir, account) = review_state("hand-uncategorized", POSTED_CSV);
+    let id = hand_entry(&state, account, "2026-01-05", "-6.50", None);
+    let mut req = request(&mut state, &file, account, &[0], None, picks(&[(0, None)]));
+    req.matches = [(0, id)].into();
+    // A rule learned after the review opened: the pass over older rows would use it.
+    budget_core::learner::learn_from_correction(&mut state.rules, "QQXZ ALPHA 0042", "Dining");
+
+    commit_import_for(&mut state, req).unwrap();
+
+    assert_eq!(category_of(&state, id), (None, None));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_long_file_note_does_not_block_a_match_when_the_entry_has_a_note() {
+    let long = "n".repeat(NOTES_MAX_CHARS + 1);
+    let csv = format!("Date,Description,Amount,Notes\n2026-01-07,QQXZ ALPHA,-6.50,{long}\n2026-01-08,QQXZ BETA,-9.00,{long}\n");
+    let (mut state, file, dir, account) = review_state("hand-long-note", &csv);
+    let noted = hand_entry(&state, account, "2026-01-05", "-6.50", Some("mine"));
+    let bare = hand_entry(&state, account, "2026-01-05", "-9.00", None);
+    let mut req = request(&mut state, &file, account, &[0, 1], None, picks(&[(0, None), (1, None)]));
+    req.matches = [(0, noted), (1, bare)].into();
+
+    let summary = commit_import_for(&mut state, req).unwrap();
+
+    assert_eq!((summary.matched, summary.inserted, summary.row_errors), (1, 0, 1));
+    assert!(!state.store.is_awaiting_bank(noted).unwrap());
+    assert!(state.store.is_awaiting_bank(bare).unwrap());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_match_for_an_unticked_row_is_refused() {
+    let (mut state, file, dir, account) = review_state(
+        "hand-unticked",
+        "Date,Description,Amount\n2026-01-07,QQXZ A,-6.50\n2026-01-08,QQXZ B,-1.00\n",
+    );
+    let id = hand_entry(&state, account, "2026-01-05", "-6.50", None);
+    let mut req = request(&mut state, &file, account, &[1], None, picks(&[(1, None)]));
+    req.matches = [(0, id)].into();
+
+    let error = commit_import_for(&mut state, req).unwrap_err();
+
+    assert!(error.ends_with("Nothing was imported."), "{error}");
+    assert_eq!(all(&state).len(), 1);
     let _ = std::fs::remove_dir_all(&dir);
 }

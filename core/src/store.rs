@@ -32,6 +32,8 @@ pub use self::comparison_setup::{ComparisonSetupError, StoredComparisonSetup};
 pub use self::profile_ui_state::UiStateKey;
 mod accounts;
 pub use self::accounts::{AccountTransaction, SetupImportOutcome};
+mod receipts;
+pub use self::receipts::ReceiptInfo;
 mod reconcile;
 pub use self::reconcile::*;
 mod buckets;
@@ -50,6 +52,8 @@ pub use self::folder_imports::{
 };
 mod imports;
 pub use self::imports::{ImportAccount, ImportBatch, ImportBatchError, ImportBatchOutcome, ImportBatchRow, RowCategory};
+mod hand_match;
+pub use self::hand_match::{BankRow, HandMatch, MATCH_WINDOW_DAYS};
 mod insights;
 pub use self::insights::{AnomalyFlag, Insight, LargeExpense};
 mod rules;

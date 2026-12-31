@@ -41,6 +41,7 @@ pub fn relocate_data_file(
     app: tauri::AppHandle,
     paths: tauri::State<crate::config::AppPaths>,
     state: tauri::State<AppStateHandle>,
+    device: tauri::State<crate::device_settings::DeviceSettingsStore>,
 ) -> Result<String, String> {
     let old_live_path = current_db_path(&paths);
     let new_dir = std::path::PathBuf::from(new_dir);
@@ -53,6 +54,8 @@ pub fn relocate_data_file(
     let runtime = &*state;
     let mut state = runtime.lock()?;
     copy_database_for_relocation(&state.store, &old_live_path, &new_db_path)?;
+    // The old file stays where it is; password protection's cleanup needs to know about it.
+    device.update(|settings| settings.note_earlier_data_file(&active_profile_id(&paths), &old_live_path))?;
     // The same data in a new place, so phone copies stay admitted. A failure only ends them.
     if let Err(error) = app
         .state::<crate::mobile::api::MobileAccess>()
@@ -383,6 +386,8 @@ pub fn restore_backup(
             .write_to(&budget_core::protection::keyfile::key_file_path_for(&restored_path))
             .map_err(|e| e.to_string())?;
     }
+    // The replaced file stays where it is; password protection's cleanup needs to know about it.
+    device.update(|settings| settings.note_earlier_data_file(&active_profile_id(&paths), &live_db_path))?;
     // Before the restored file is used: copies issued from the replaced data must not apply to it.
     app.state::<crate::mobile::api::MobileAccess>()
         .admission

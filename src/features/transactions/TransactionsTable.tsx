@@ -7,6 +7,7 @@ import { useState, Fragment, useLayoutEffect, useRef } from "react";
 
 import { TransferRow } from "./TransferRow";
 import { AppliedPaymentDetails } from "./AppliedPaymentDetails";
+import { ReceiptMark } from "../receipts/ReceiptMark";
 
 import { RowFieldDropdown } from "./RowFieldDropdown";
 import { SignToggle } from "../../shared/ui/SignToggle";
@@ -52,6 +53,8 @@ interface TransactionsTableProps {
   toggleSelectedMany: (ids: number[]) => void;
   handleUnlinkTransfer: (transactionId: number) => Promise<void>;
   setNotesDialogFor: React.Dispatch<React.SetStateAction<Transaction | null>>;
+  setReceiptsFor: (transaction: Transaction) => void;
+  receiptIds: ReadonlySet<number>;
   detailsOpenId: number | null;
   setDetailsOpenId: React.Dispatch<React.SetStateAction<number | null>>;
   accounts: Account[];
@@ -133,6 +136,8 @@ export function TransactionsTable({
   toggleSelectedMany,
   handleUnlinkTransfer,
   setNotesDialogFor,
+  setReceiptsFor,
+  receiptIds,
   detailsOpenId,
   setDetailsOpenId,
   accounts,
@@ -313,6 +318,8 @@ export function TransactionsTable({
                   onToggleSelected={() => toggleSelectedMany([t.id, inLeg.id])}
                   onUnlink={() => handleUnlinkTransfer(t.id)}
                   onEditNote={setNotesDialogFor}
+                  onReceipts={isPhone() ? undefined : setReceiptsFor}
+                  receiptIds={receiptIds}
                   showMemberCol={showMemberCol}
                   narrow={transactionsNarrow}
                   detailsOpen={detailsOpenId === t.id}
@@ -453,6 +460,7 @@ export function TransactionsTable({
               applyDebt: () => startApplyingDebtPayment(t),
               note: () => setNotesDialogFor(t),
               tag: () => setTaggingId(t.id),
+              receipts: () => setReceiptsFor(t),
               budget: () => void handleSetExcludedFromBudget(t.id, !t.excluded_from_budget),
               delete: () => setConfirmingDeleteId(t.id),
             };
@@ -467,6 +475,7 @@ export function TransactionsTable({
               budgetExclusionEnabled: appSettings.budget_exclusion_enabled,
               isTransfer: isTransferTransaction(t),
               phone: isPhone(),
+              receiptsEnabled: !isPhone(),
             }).map((action) => ({ label: action.label, onSelect: runAction[action.id], danger: action.id === "delete" }));
             const closeTagging = () => {
               setTaggingId(null);
@@ -531,6 +540,7 @@ export function TransactionsTable({
                           {t.description}
                         </span>
                       )}
+                      {receiptIds.has(t.id) && <ReceiptMark />}
                     </span>
                     {isPhone() && t.category && <div className="phone-row-category">{t.category}</div>}
                     <AppliedPaymentDetails transaction={t} />

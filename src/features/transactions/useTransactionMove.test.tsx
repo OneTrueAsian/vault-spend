@@ -98,7 +98,7 @@ describe("opening the review", () => {
     expect(q('[data-move-effect="1"]')?.textContent).toContain("Balance $991.00 → $1,000.00");
     expect(q('[data-move-effect="2"]')?.textContent).toContain("Balance $500.00 → $491.00");
     expect(q('[data-move-warning="ticks_cleared"]')).not.toBeNull();
-    expect(text).toContain("Categories, tags, notes, splits and who each transaction is for stay with the transactions.");
+    expect(text).toContain("Categories, tags, notes, splits, receipts and who each transaction is for stay with the transactions.");
     expect(text).toContain("not a bank transfer");
   });
 

@@ -1,6 +1,7 @@
 import { ArrowLeftRight } from "lucide-react";
 import type { Transaction } from "../../shared/lib/types";
 import { AppliedPaymentDetails } from "./AppliedPaymentDetails";
+import { ReceiptMark } from "../receipts/ReceiptMark";
 import { formatAmount, formatDisplayDate } from "../../shared/lib/format";
 import { RowMenu, type RowMenuItem } from "../../shared/ui/RowMenu";
 
@@ -44,6 +45,8 @@ export function TransferRow({
   onToggleSelected,
   onUnlink,
   onEditNote,
+  onReceipts,
+  receiptIds,
   showMemberCol,
   narrow,
   detailsOpen,
@@ -57,6 +60,9 @@ export function TransferRow({
   onUnlink: () => void;
   /** Each leg is still its own transaction, so notes are edited per leg. */
   onEditNote: (t: Transaction) => void;
+  /** Receipts are per leg too; absent where receipts aren't offered (a phone). */
+  onReceipts?: (t: Transaction) => void;
+  receiptIds?: ReadonlySet<number>;
   /** Whether the ledger shows its Member column; the accounts line spans it so this row lines up. */
   showMemberCol: boolean;
   /** Below the ledger's narrow breakpoint, the account line, Transfer badge,
@@ -91,6 +97,7 @@ export function TransferRow({
               <ArrowLeftRight aria-hidden="true" />
             </span>
             <span>{out.description}</span>
+            {(receiptIds?.has(out.id) || receiptIds?.has(incoming.id)) && <ReceiptMark />}
           </span>
           <AppliedPaymentDetails transaction={out} />
           <AppliedPaymentDetails transaction={incoming} />
@@ -127,6 +134,9 @@ export function TransferRow({
               { label: "Unlink transfer…", onSelect: onUnlink },
               legNoteItem(out, onEditNote),
               legNoteItem(incoming, onEditNote),
+              ...(onReceipts
+                ? [out, incoming].map((leg) => ({ label: `Receipts for ${leg.account_name}`, onSelect: () => onReceipts(leg) }))
+                : []),
             ]}
           />
         </td>

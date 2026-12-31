@@ -1,5 +1,5 @@
 import { isPhone } from "../../shared/lib/isPhone";
-import { useLayoutEffect, useRef, useState, type ComponentProps } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import "../transactions/Transactions.css";
 import { ImportCategoryReconcile, type CategoryChoice } from "../../shared/ui/ImportCategoryReconcile";
 import { ImportNeedsChoice } from "./ImportNeedsChoice";
@@ -9,16 +9,16 @@ import { PageTabs } from "../../shared/ui/PageTabs";
 import { ModalShell } from "../../shared/ui/Modal";
 import { formatAmount, formatDisplayDate } from "../../shared/lib/format";
 import { pickableAccounts } from "../../shared/lib/hiddenAccounts";
-import { rowNeedsChoice, splitBankCategories, unresolvedRows, type ImportRow } from "../../shared/lib/importResolution";
+import { rowNeedsChoice, splitBankCategories, unansweredMatches, unresolvedRows, type ImportRow } from "../../shared/lib/importResolution";
 import type { ImportReview } from "./useImportReview";
 import type { Account } from "../../shared/lib/types";
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** The accessible name of a row's include checkbox: which transaction it is. Two rows with the same
- * description and date get "row N of M" added so no two boxes share a name. */
-function rowCheckboxLabel(row: ImportRow, rows: ImportRow[]): string {
-  const base = `Include ${row.description}, ${formatDisplayDate(row.date)}`;
+/** Which transaction a row is, for its controls' accessible names. Two rows with the same
+ * description and date get "row N of M" added so no two names are alike. */
+function rowName(row: ImportRow, rows: ImportRow[]): string {
+  const base = `${row.description}, ${formatDisplayDate(row.date)}`;
   const twins = rows.filter((r) => r.description === row.description && r.date === row.date);
   return twins.length > 1 ? `${base} (row ${rows.indexOf(row) + 1} of ${rows.length})` : base;
 }
@@ -67,6 +67,9 @@ function ImportReviewContent({
     rememberSigns,
     setRememberSigns,
     notice,
+    matchAnswers,
+    answerMatch,
+    matching,
   } = review;
   const pendingImport = review.pendingImport!;
   const folder = pendingImport.folder ?? null;
@@ -75,11 +78,15 @@ function ImportReviewContent({
   // Rows the bank still shows as pending start unticked (they may change or disappear).
   const pendingAtBank = rows.filter((r) => r.source_pending && !r.is_duplicate).length;
   const accountName = accounts.find((a) => a.id === pendingImport.defaultAccountId)?.name ?? "the selected account";
-  const remaining = unresolvedRows(rows, includedIndices, importCategoryChoices, importRowChoices, choice_below).length;
+  const remaining = unresolvedRows(rows, includedIndices, importCategoryChoices, importRowChoices, choice_below, matchAnswers).length;
+  // Ticked rows that look like a transaction added by hand, still waiting for "Same purchase" or "Keep both".
+  const unanswered = unansweredMatches(rows, includedIndices, matchAnswers);
 
   const { ask, remembered } = splitBankCategories(unmatched_categories, categoryOptions);
   const allAlreadyAdded = rows.length > 0 && rows.every((row) => row.is_duplicate);
   const nothingNewSelected = allAlreadyAdded && includedIndices.size === 0;
+  const table = useRef<HTMLTableElement>(null);
+  const focusMatchRow = useRef<number | null>(null);
   const opening: ImportTab = !nothingNewSelected && ask.length > 0 ? "bank" : remaining > 0 ? "needs" : "rows";
   const [tabState, setTabState] = useState(() => ({
     token: pendingImport.preview.review_token,
@@ -103,7 +110,25 @@ function ImportReviewContent({
       focusCategoryHeading.current = false;
       categoryHeading.current?.focus();
     }
+    if (tabState.selected === "rows" && focusMatchRow.current !== null) {
+      focusMatch(focusMatchRow.current);
+      focusMatchRow.current = null;
+    }
   }, [tabState.selected]);
+
+  function focusMatch(index: number) {
+    table.current?.querySelector<HTMLButtonElement>(`[data-match-row="${index}"] button`)?.focus();
+  }
+
+  function showMatch() {
+    const { index } = unanswered[0];
+    if (tabState.selected === "rows") {
+      focusMatch(index);
+      return;
+    }
+    focusMatchRow.current = index;
+    setTabState({ ...tabState, selected: "rows" });
+  }
 
   function reviewCategories() {
     if (tabState.selected === "needs") {
@@ -132,6 +157,16 @@ function ImportReviewContent({
             Review categories
           </button>
         )}
+        {unanswered.length > 0 && (
+          <>
+            <p id="import-remaining-matches" className="import-remaining-choices" aria-live="polite">
+              {count(unanswered.length, "row may be one you added", "rows may be ones you added")}
+            </p>
+            <button type="button" className="modal-secondary" onClick={showMatch} disabled={busy} data-import-show-match>
+              {unanswered.length === 1 ? "Show it" : "Show them"}
+            </button>
+          </>
+        )}
       </div>
       {folder && nothingNewSelected && (
         <button type="button" className="modal-secondary" onClick={dismissFolderReview} disabled={busy} data-import-dismiss>
@@ -145,8 +180,8 @@ function ImportReviewContent({
         <button
           type="button"
           onClick={confirmPendingImport}
-          disabled={busy || includedIndices.size === 0 || remaining > 0}
-          aria-describedby="import-remaining-choices"
+          disabled={busy || matching || includedIndices.size === 0 || remaining > 0 || unanswered.length > 0}
+          aria-describedby={unanswered.length > 0 ? "import-remaining-choices import-remaining-matches" : "import-remaining-choices"}
           data-import-confirm
         >
           {busy ? "Importing…" : `Import ${count(includedIndices.size, "transaction", "transactions")}`}
@@ -259,7 +294,7 @@ function ImportReviewContent({
                 />
             ) : id === "needs" ? (remaining === 0 ? <p role="status">No rows still need a category choice.</p> : (
                 <ImportNeedsChoice
-                  rows={rows.filter((r) => includedIndices.has(r.index) && rowNeedsChoice(r, importCategoryChoices, choice_below))}
+                  rows={rows.filter((r) => includedIndices.has(r.index) && rowNeedsChoice(r, importCategoryChoices, choice_below, matchAnswers))}
                   categories={categoryOptions}
                   choices={importRowChoices}
                   disabled={busy}
@@ -269,7 +304,7 @@ function ImportReviewContent({
                 />
             )) : (
                 <div className="dup-review-table-scroll">
-                  <table className="dup-review-table">
+                  <table className="dup-review-table" ref={table}>
                     <thead>
                       <tr>
                         <th className="dup-review-check">
@@ -289,15 +324,19 @@ function ImportReviewContent({
                       </tr>
                     </thead>
                     <tbody>
-                      {rows.map((row) => (
-                        <tr key={row.index} className={row.is_duplicate ? "import-row-duplicate" : undefined}>
+                      {rows.map((row) => {
+                        const match = includedIndices.has(row.index) ? row.hand_match : null;
+                        const answer = matchAnswers.get(row.index);
+                        return (
+                        <Fragment key={row.index}>
+                        <tr className={row.is_duplicate ? "import-row-duplicate" : match ? "import-row-matched" : undefined}>
                           <td className="dup-review-check">
                             <input
                               type="checkbox"
                               checked={includedIndices.has(row.index)}
                               onChange={() => toggleIncluded(row.index)}
                               disabled={busy}
-                              aria-label={rowCheckboxLabel(row, rows)}
+                              aria-label={`Include ${rowName(row, rows)}`}
                             />
                           </td>
                           <td className="date-cell">{formatDisplayDate(row.date)}</td>
@@ -317,9 +356,39 @@ function ImportReviewContent({
                               </div>
                             )}
                           </td>
-                          <td className="source-col">{row.is_duplicate ? "Already added" : row.source_pending ? "Pending at bank" : "New"}</td>
+                          <td className="source-col">{row.is_duplicate ? "Already added" : match ? "Looks like one you added" : row.source_pending ? "Pending at bank" : "New"}</td>
                         </tr>
-                      ))}
+                        {match && (
+                          <tr className="import-match-row" data-match-row={row.index}>
+                            <td />
+                            <td colSpan={5}>
+                              <div className="import-match">
+                                <span>
+                                  You added: "{match.description}" on {formatDisplayDate(match.date)}, {formatAmount(match.amount)}
+                                </span>
+                                {(["same", "separate"] as const).map((choice) => {
+                                  const label = choice === "same" ? "Same purchase" : "Keep both";
+                                  return (
+                                    <button
+                                      key={choice}
+                                      type="button"
+                                      className="modal-secondary"
+                                      aria-pressed={answer === choice}
+                                      aria-label={`${label} for ${rowName(row, rows)}`}
+                                      onClick={() => answerMatch(row.index, choice)}
+                                      disabled={busy || matching}
+                                    >
+                                      {label}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                        </Fragment>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

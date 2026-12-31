@@ -298,7 +298,7 @@ export const TAB_HELP: TabHelp[] = [
           <>Click <strong>Add transaction</strong> beside the page title. It starts on the account you added to last, and you can change it there.</>,
           <>Fill in the date, the description and the amount, without a minus sign. As you type the description, payees you have used before are offered; picking one also fills in the category you usually give it, unless you have already chosen one.</>,
           <>Choose <strong>Money out</strong> or <strong>Money in</strong>. On a credit card or loan the choice reads <strong>Charge</strong> or <strong>Payment</strong>.</>,
-          <>Leave Category on Auto-categorize, or pick one, and click <strong>Add transaction</strong>.</>,
+          <>Leave Category on Auto-categorize, or pick one, and click <strong>Add transaction</strong>. On a computer you can first click <strong>Add receipt</strong> to attach a JPG, PNG or PDF to it.</>,
         ],
       },
       {
@@ -315,6 +315,25 @@ export const TAB_HELP: TabHelp[] = [
           <>Open the <strong>⋯</strong> menu at the end of its row.</>,
           <>Choose <strong>Split</strong> (or Edit splits), <strong>Add tag</strong>, <strong>Add note</strong> (or Edit note), <strong>Apply to a debt</strong> or <strong>Delete</strong> from the list.</>,
           <>A split divides it into as many category and amount lines as you need, each with an optional note.</>,
+        ],
+      },
+      {
+        question: "How do I attach a receipt to a transaction?",
+        steps: [
+          <>Open the <strong>⋯</strong> menu on the row and choose <strong>Receipts</strong>. On a transfer row, choose <strong>Receipts for</strong> the account on the side you mean.</>,
+          <>Click <strong>Add receipt</strong> and pick a JPG, PNG or PDF file. A PDF can be up to 10 MB and a photo up to 40 MB; large photos are made smaller. A profile can hold 250 MB of receipts.</>,
+          <>Use <strong>View</strong>, <strong>Save a copy</strong> or <strong>Remove</strong>. A copy you save yourself is not password protected.</>,
+          <>Rows with a receipt show a paperclip. To list only those, open <strong>More filters</strong> and tick <strong>Has receipts</strong>.</>,
+          <>Receipts are kept inside your profile, so backups and full copies (<strong>Export a copy</strong>) include them; CSV exports don&apos;t, and they aren&apos;t sent to phones. A removed receipt is still in older backups until they are replaced (only the 5 most recent are kept), and in the old data file a restore or a move leaves behind. A deleted transaction&apos;s receipts are removed when you open the profile a day or more after deleting it; older backups still have them.</>,
+        ],
+      },
+      {
+        question: "How do I avoid counting a purchase I added by hand twice?",
+        steps: [
+          <>Import the file as usual. A row with the same account and amount, dated within 7 days of your transaction, is marked <strong>Looks like one you added</strong>.</>,
+          <>Choose <strong>Same purchase</strong> to keep one transaction. It takes the bank&apos;s date and description, and keeps your category, note, tags, splits and receipts.</>,
+          <>Choose <strong>Keep both</strong> if they are two different purchases. <strong>Import</strong> stays off until every ticked suggestion has an answer.</>,
+          <>Only transactions added by hand, or imported while still pending, from this version on are suggested. Imports done on a phone don&apos;t suggest matches.</>,
         ],
       },
       {
@@ -337,7 +356,7 @@ export const TAB_HELP: TabHelp[] = [
         question: "How do I move transactions to another account?",
         steps: [
           <>Tick the rows that were filed under the wrong account, then choose <strong>Move to account</strong> in the bar above the table and pick where they belong. You can also change the account on a single row from its Account column.</>,
-          <>A window shows what will move and what each account's balance becomes. Nothing changes until you choose <strong>Move</strong>. Amounts, dates, categories, tags, notes, splits and who each transaction is for stay exactly as they were.</>,
+          <>A window shows what will move and what each account's balance becomes. Nothing changes until you choose <strong>Move</strong>. Amounts, dates, categories, tags, notes, splits, receipts and who each transaction is for stay exactly as they were.</>,
           <>Older transactions can move too. When the saved balances for those months recorded what they counted, Vault Spend corrects them for you and the window says how many. When an older saved balance can't tell which transactions it counted (balances saved by earlier versions, or ones you typed yourself), the window asks you for the correct balance of each account after the move. Enter it, or choose <strong>Keep this balance</strong> if the one shown is already right, then choose <strong>Review the move</strong>. Your transactions move, and the balances you confirm apply from today. This doesn't rebuild old months: older saved balances keep their values, so a past month's chart can still show a gap where the move was made.</>,
           <>It is all or nothing. Vault Spend says why nothing will move if any selected transaction was already counted when you reconcile an account, is part of a linked transfer or an applied debt payment, has a loan principal amount that doesn't fit the new account, would look like a duplicate of a transaction already in the new account, or sits in an account that has a saved balance dated in the future. Fix that first, for example by unlinking the transfer, then try again. If the saved balances look damaged, the window says so and nothing moves; confirming a balance can't fix that.</>,
           <>A move can't be undone with one click. To put transactions back, move them again, as long as they still qualify. A transaction you had ticked for reconciling is unticked, so tick it again. To look back at moves you have already made, open the <strong>⋯</strong> menu at the top of the Transactions tab and choose <strong>Account move history</strong>. It shows the latest moves with each account's balance before and after.</>,
@@ -1381,7 +1400,146 @@ const FAQ_ENTRIES: FaqEntry[] = [
         amount, and account. An exact repeat is flagged as a likely
         duplicate in the import preview and left unchecked by default, so
         re-importing the same statement won't create doubled entries unless
-        you explicitly check it back in.
+        you explicitly check it back in. A transaction you added by hand is
+        different: the review offers to match the bank&apos;s row with it.
+      </p>
+    ),
+  },
+  {
+    question: "I added a purchase by hand. How do I stop it being counted twice?",
+    tags: ["added by hand", "same purchase", "keep both", "match", "matching", "double", "counted twice", "duplicate", "pending", "looks like one you added", "import"],
+    computerOnly: true,
+    answer: (
+      <>
+        <p>
+          Import your bank file as usual. A row with the same account and amount, dated within 7 days of a transaction
+          you added by hand, is marked <strong>Looks like one you added</strong>.
+        </p>
+        <p>
+          Choose <strong>Same purchase</strong> to keep one transaction: it takes the bank&apos;s date and description,
+          and keeps your category, note, tags, splits and receipts. Choose <strong>Keep both</strong> if they are two
+          different purchases. <strong>Import</strong> stays off until every ticked suggestion has an answer.
+        </p>
+        <p>
+          Rows your bank still shows as pending start unticked. You can tick one and match it, and the posted row can be
+          matched again later. Only transactions added by hand, or imported while still pending, from this version on are
+          suggested.
+        </p>
+      </>
+    ),
+  },
+  {
+    question: "How do I attach a receipt to a transaction?",
+    tags: ["receipt", "receipts", "attach", "attachment", "paperclip", "photo", "pdf", "document", "picture"],
+    computerOnly: true,
+    answer: (
+      <>
+        <p>
+          Open the <strong>⋯</strong> menu on the row, choose <strong>Receipts</strong>, then <strong>Add receipt</strong>.
+          You can also add one while adding a transaction by hand.
+        </p>
+        <p>
+          JPG, PNG and PDF files work. A PDF can be up to 10 MB and a photo up to 40 MB; large photos are made smaller, and
+          a profile can hold 250 MB.
+          Rows with a receipt show a paperclip; to list only those, open <strong>More filters</strong> and tick{" "}
+          <strong>Has receipts</strong>. From the same window you can view a receipt, save a copy or remove it.
+        </p>
+        <p>
+          Receipts are included in backups and full copies (<strong>Export a copy</strong>), but not in CSV exports, and
+          aren&apos;t sent to phones. Only the 5 most recent backups are kept. A deleted transaction&apos;s receipts are
+          removed when you open the profile a day or more after deleting it.
+        </p>
+      </>
+    ),
+  },
+  {
+    question: "Can Vault Spend pick up my bank exports from a folder?",
+    tags: ["folder import", "folder imports", "watch folder", "watched folder", "automatic import", "bank export", "export name", "folder activity", "download"],
+    computerOnly: true,
+    answer: (
+      <p>
+        Yes. Open <strong>Settings → Data → Folder imports</strong>, choose the folder, add an <strong>export name</strong>{" "}
+        for each account (the start of the file name before its date), then turn on{" "}
+        <strong>Watch a folder for bank exports</strong>. Nothing is added until you choose <strong>Review</strong> under{" "}
+        <strong>Folder activity</strong> on the Transactions page and import it. <strong>Importing transactions</strong>{" "}
+        on this page has the details.
+      </p>
+    ),
+  },
+  {
+    question: "How do I keep a one-off or paid-back expense out of my budget?",
+    tags: ["exclude from budget", "exclude", "not in budget", "reimburse", "reimbursement", "paid back", "one-off", "work expense", "medical"],
+    answer: (
+      <p>
+        Turn on <strong>Exclude from budget</strong> in <strong>Settings → Features → Feature toggles</strong>. Then
+        choose <strong>Exclude from budget</strong> in the row&apos;s <strong>⋯</strong> menu, or tick several rows and use
+        the button above the table. The Budget page no longer counts it, but it still shows in Reports, Cash Flow and your
+        balances. <strong>Include in budget</strong> counts it again.
+      </p>
+    ),
+  },
+  {
+    question: "How do I keep track of a free trial or a subscription renewal?",
+    tags: ["free trial", "trial", "renewal", "subscription", "cancel", "cancel page", "decide by", "recurring", "reminder"],
+    answer: (
+      <p>
+        On the Recurring page, click <strong>Trial &amp; renewal</strong> on the item&apos;s row. Note when the trial ends,
+        how much notice canceling needs, when you want a reminder and where to cancel; all of it is optional. The row then
+        says when to decide, <strong>Open cancel page</strong> takes you to the address you saved, and the Dashboard lists
+        it in the week before. Vault Spend never cancels anything for you.
+      </p>
+    ),
+  },
+  {
+    question: "Can I put my reports on the Dashboard?",
+    tags: ["dashboard", "add widget", "pin to dashboard", "report card", "cards", "customize", "full detail", "open full report", "size"],
+    answer: (
+      <p>
+        Yes. Open the <strong>Layout</strong> menu, choose <strong>Customize</strong>, then <strong>+ Add widget</strong>,
+        which is grouped by page and can be searched. Many pages also have <strong>Pin to Dashboard</strong> buttons.
+        In Customize, most cards have a <strong>Size</strong> menu, and some can show <strong>Summary</strong> or{" "}
+        <strong>Full detail</strong>. <strong>Open full report</strong> on a card takes you to its page.
+      </p>
+    ),
+  },
+  {
+    question: "Can I see the numbers behind a chart?",
+    tags: ["show values", "hide values", "chart", "graph", "table", "numbers"],
+    answer: (
+      <p>
+        Some charts in Reports, Cash Flow, Investments and Household have a <strong>Show values</strong> button that lists
+        their numbers in a table. <strong>Hide values</strong> closes it.
+      </p>
+    ),
+  },
+  {
+    question: "Is there an iPhone app, and how do I sync it with my computer?",
+    tags: ["iphone", "phone app", "ios", "sync", "sync now", "pair", "face id"],
+    answer: (
+      <p>
+        Yes. The iPhone app is separate from the Windows and Mac download and keeps its own copy of your data. It stays in
+        step with your computer over your home Wi-Fi; <strong>Sync now</strong> is under <strong>Settings → Data → Your
+        computer</strong> on the phone. To set it up, follow <strong>Sync your phone and computer</strong> on this page.
+      </p>
+    ),
+  },
+  {
+    question: "Does Vault Spend suggest payees as I type?",
+    tags: ["payee", "payees", "suggestion", "autocomplete", "add transaction", "store", "merchant"],
+    answer: (
+      <p>
+        Yes. In <strong>Add transaction</strong>, payees you have used before are offered as you type the description.
+        Picking one also fills in the category you usually give it, unless you have already chosen one.
+      </p>
+    ),
+  },
+  {
+    question: "How do I log out or switch to another profile?",
+    tags: ["log out", "logout", "sign out", "switch profile", "profile", "lock"],
+    answer: (
+      <p>
+        Use the profile menu in the sidebar. <strong>Log out</strong> closes your profile and returns you to the list of
+        profiles; if something isn&apos;t saved, you are asked first. You can also switch profiles from the same menu.
       </p>
     ),
   },
@@ -1817,14 +1975,15 @@ const FAQ_ENTRIES: FaqEntry[] = [
     answer: (
       <p>
         Vault Spend backs up your data file automatically once a day when
-        you open it, keeping the most recent 15 (Settings → Data — also has a
+        you open it, keeping the most recent 5 and deleting older ones (Settings → Data — also has a
         manual "Back up now"). Restoring one first backs up your current
         data (so restoring is itself reversible), then loads the restored
         data immediately — no restart needed. Under Settings → Data → Second copy you can also
         choose a <strong>second folder</strong> — one that syncs to OneDrive
         or Dropbox, or a USB drive, and that already exists (Vault Spend won't
         create one from a typed path) — and every backup is copied there too,
-        so one failed disk can't take your data and its backups together. If
+        so one failed disk can't take your data and its backups together. The
+        second folder keeps the newest 5 copies of each profile, so profiles can share it. If
         that folder isn't reachable, the main backup still happens and
         you're told the copy didn't.
       </p>

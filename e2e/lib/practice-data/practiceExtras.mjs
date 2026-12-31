@@ -62,7 +62,7 @@ for n, d in enumerate((8, 3, 0)):
     ptx(visa, days_ago(d), "Corner Cart", -round(3.0 + n * 0.10, 2), None)
 for n, d in enumerate((7, 4, 1)):
     ptx(visa, days_ago(d), "Lunch Truck", -round(9.0 + n * 0.25, 2), None)
-ptx(visa, days_ago(12), "Home Depot", -412.30, "Shopping")
+home_depot = ptx(visa, days_ago(12), "Home Depot", -412.30, "Shopping")
 ptx(visa, days_ago(2), "Chipotle", -14.25, "Dining Out")
 ptx(visa, days_ago(2), "Chipotle", -14.25, "Dining Out")
 
@@ -163,6 +163,69 @@ cur.execute("INSERT INTO transaction_tags (transaction_id, tag) VALUES (?, 'work
 link(ptx(checking, this_first, "UAT Move to savings", -300.00, "Transfer"),
      ptx(savings, this_first, "UAT Move from checking", 300.00, "Transfer"))
 cur.execute("INSERT OR REPLACE INTO budgets (category, period, monthly_amount, budget_group) VALUES ('Medical', ?, '500.00', 'flexible')", (this_first.strftime("%Y-%m"),))
+
+# Matching (VS-176): an entry added by hand that is still waiting for the bank; 13-match-what-you-added.csv has its
+# posted row.
+cur.execute("UPDATE transactions SET awaiting_bank = 1 WHERE id = ?", (ptx(checking, days_ago(2), "Coffee with Sam", -6.50, "Dining Out"),))
+
+# Receipts (VS-47): a made-up photo on the Home Depot charge and a made-up PDF on the Costco split.
+import hashlib, struct, zlib
+
+# A small 5x7 lettering, one number per row, so the picture reads as a till receipt without an imaging library.
+GLYPHS = {
+    "A": (14,17,17,31,17,17,17), "B": (30,17,17,30,17,17,30), "C": (14,17,16,16,16,17,14), "D": (30,17,17,17,17,17,30),
+    "E": (31,16,16,30,16,16,31), "H": (17,17,17,31,17,17,17), "I": (14,4,4,4,4,4,14), "K": (17,18,20,24,20,18,17),
+    "L": (16,16,16,16,16,16,31), "M": (17,27,21,21,17,17,17), "N": (17,25,21,19,17,17,17), "O": (14,17,17,17,17,17,14),
+    "P": (30,17,17,30,16,16,16), "R": (30,17,17,30,20,18,17), "S": (15,16,16,14,1,1,30), "T": (31,4,4,4,4,4,4),
+    "U": (17,17,17,17,17,17,14), "V": (17,17,17,17,17,10,4), "W": (17,17,17,21,21,21,10), "X": (17,17,10,4,10,17,17),
+    "Y": (17,17,10,4,4,4,4),
+    "0": (14,17,19,21,25,17,14), "1": (4,12,4,4,4,4,14), "2": (14,17,1,2,4,8,31), "3": (31,2,4,2,1,17,14),
+    "4": (2,6,10,18,31,2,2), "5": (31,16,30,1,1,17,14), "6": (6,8,16,30,17,17,14), "7": (31,1,2,4,8,8,8),
+    "8": (14,17,17,14,17,17,14), "9": (14,17,17,15,1,2,12), ".": (0,0,0,0,0,12,12), "-": (0,0,0,31,0,0,0),
+}
+# The item prices add up to the charge it is attached to.
+RECEIPT_LINES = ("      HOME DEPOT", "   PRACTICE RECEIPT", "----------------------", "LUMBER          186.40",
+                 "DECK SCREWS      38.90", "PORCH PAINT     142.00", "BRUSHES          45.00", "----------------------",
+                 "TOTAL           412.30", "", "      THANK YOU")
+
+def receipt_png(width=440, height=470):
+    scale = 3
+    rows = bytearray()
+    for y in range(height):
+        rows.append(0)
+        line, dy = divmod(y - 40, 36)
+        text = RECEIPT_LINES[line] if 0 <= line < len(RECEIPT_LINES) and dy < 7 * scale else ""
+        for x in range(width):
+            column, dx = divmod(x - 22, 18)
+            glyph = GLYPHS.get(text[column]) if 0 <= column < len(text) and dx < 5 * scale else None
+            rows.append(40 if glyph and glyph[dy // scale] >> (4 - dx // scale) & 1 else 250)
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(bytes(rows), 9)) + chunk(b"IEND", b"")
+
+def receipt_pdf():
+    draw = "BT /F1 18 Tf 30 350 Td (PRACTICE WAREHOUSE) Tj 0 -40 Td /F1 12 Tf (Groceries   120.40) Tj 0 -20 Td (Household    66.00) Tj 0 -30 Td (Total       186.40) Tj ET"
+    objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+               "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+               "<< /Length %d >>\nstream\n%s\nendstream" % (len(draw), draw), "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    out = "%PDF-1.4\n"
+    offsets = []
+    for n, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += "%d 0 obj\n%s\nendobj\n" % (n, body)
+    table = len(out)
+    out += "xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1) + "".join("%010d 00000 n \n" % o for o in offsets)
+    out += "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, table)
+    return out.encode("ascii")
+
+def receipt(txn, name, kind, content):
+    if txn:
+        cur.execute("INSERT INTO receipts (transaction_id, name, kind, byte_size, sha256, added_at) VALUES (?,?,?,?,?,?)",
+                    (txn, name, kind, len(content), hashlib.sha256(content).hexdigest(), today.isoformat() + " 09:00:00"))
+        cur.execute("INSERT INTO receipt_contents (receipt_id, content) VALUES (?,?)", (cur.lastrowid, content))
+
+receipt(home_depot, "home depot receipt.png", "png", receipt_png())
+receipt(costco, "warehouse invoice.pdf", "pdf", receipt_pdf())
 
 # Goals: on track, behind, one without an account, one that follows an account's balance, and a sinking fund.
 def bucket(name, target, tdate, acc, sinking=None):

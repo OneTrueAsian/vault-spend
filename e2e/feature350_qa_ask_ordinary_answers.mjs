@@ -43,6 +43,9 @@ const monthOf = back => new Date(now.getFullYear(), now.getMonth() - back, 1);
 const longName = d => d.toLocaleDateString("en-US", { month: "long", year: "numeric" });
 const mName = d => d.toLocaleDateString("en-US", { month: "long" });
 const lastDay = d => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+// The app says "so far" only until the last day of the month or year.
+const monthSoFar = now.getDate() < lastDay(now) ? " so far" : "";
+const yearSoFar = now.getMonth() === 11 && now.getDate() === 31 ? "" : " so far";
 const L = monthOf(1), M = monthOf(2);
 const card = () => b.execute(() => document.querySelector(".ledger-qa-card").innerText.replace(/\s+/g, " ").trim());
 async function answer(question, must) {
@@ -92,7 +95,7 @@ try {
   // This month so far runs from the 1st to today. On the 1st that is one day, which the app writes as a single date ("November 1, 2026"); on any later day it is a range ("November 1 to November 9, 2026"). A purchase dated tomorrow (when tomorrow is still this month) is left out, so the total stays $25.00.
   t = await answer("groceries this month", "You spent $25.00 on Groceries");
   const thisMonthDates = now.getDate() === 1 ? `${mName(monthOf(0))} 1, ${now.getFullYear()}` : `${mName(monthOf(0))} 1 to ${mName(monthOf(0))} ${now.getDate()}, ${now.getFullYear()}`;
-  assert.ok(t.includes(`${longName(monthOf(0))} so far.`) && t.includes("1 purchase · " + thisMonthDates), "this month runs to today, and a purchase dated after today is not counted: " + t);
+  assert.ok(t.includes(`${longName(monthOf(0))}${monthSoFar}.`) && t.includes("1 purchase · " + thisMonthDates), "this month runs to today, and a purchase dated after today is not counted: " + t);
   t = await answer(`How much did I spend on Groceries in ${mName(M)}?`, "You spent $100.00 on Groceries");
   assert.ok(t.includes(`${mName(M)} 1 to ${mName(M)} ${lastDay(M)}, ${M.getFullYear()}`), "a named month is that whole month: " + t);
   t = await answer(`How much did I spend on Rent from ${mName(L)} 1 to ${mName(L)} 15?`, "You spent $900.00 on Rent");
@@ -101,7 +104,7 @@ try {
   assert.ok(t.includes("Last month") && t.includes("This month so far") && t.includes("This year so far") && t.includes("Nothing has been added up yet."), "no period: it asks and adds nothing up: " + t);
   await (await (await b.$(".ledger-qa-card")).$("button=Last month")).click();
   await waitUntilOrDiagnose(b, async () => (await card()).includes("You spent $200.00 on Groceries"), { timeout: 10000, timeoutMsg: "choosing a period answers", extra: card });
-  t = await answer("top 3 spending categories this year", "Your top 3 spending categories in " + now.getFullYear() + " so far");
+  t = await answer("top 3 spending categories this year", "Your top 3 spending categories in " + now.getFullYear() + yearSoFar);
   const yearOrder = [...t.matchAll(/(Rent|Groceries|Dining Out|Dining In|Gas) \$([\d,.]+)/g)].map(m => [m[1], m[2]]);
   assert.deepEqual(yearOrder, yearToDateTop3(ROWS, now), "year to date, added up from the fixture rows that fall in this calendar year (on 27 October 2026: Rent 1,800; Groceries 120+80+100+25 = 325; Dining Out 45.50+70+30 = 145.50): " + t);
   t = await answer("How much did I spend last year?", "I don’t have records that go back that far.");

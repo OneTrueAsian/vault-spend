@@ -183,3 +183,50 @@ fn a_relocation_data_copy_failure_is_plain_and_leaves_no_new_database() {
     assert!(!destination.exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+fn add_test_receipt(store: &Store) -> i64 {
+    let account = store
+        .get_or_create_account("Checking", budget_core::models::AccountType::Checking)
+        .unwrap();
+    let row = budget_core::models::Transaction {
+        date: "2026-09-20".parse().unwrap(),
+        description: "Corner Hardware".to_string(),
+        amount: "-42.17".parse().unwrap(),
+        category: None,
+    };
+    let transaction = store.save_transactions_with_ids(account, &[row]).unwrap()[0];
+    let file = budget_core::receipts::PreparedReceipt {
+        kind: budget_core::receipts::ReceiptKind::Pdf,
+        bytes: b"receipt-bytes".to_vec(),
+    };
+    store
+        .add_receipt(transaction, "r.pdf", &file, "2026-09-20T09:00:00".parse().unwrap())
+        .unwrap()
+        .id
+}
+
+fn receipt_in(database: &std::path::Path, password: &str, receipt: i64) -> Vec<u8> {
+    use budget_core::protection::keyfile;
+    let key_file = keyfile::KeyFile::read(&keyfile::key_file_path_for(database)).unwrap();
+    let dek = key_file.unlock_with_password(password).unwrap();
+    let opened = Store::open_with_key(database, budget_core::store::DatabaseKey::Raw(dek.as_bytes())).unwrap();
+    opened.receipt_content(receipt).unwrap().1
+}
+
+#[test]
+fn relocation_and_protected_export_keep_receipts() {
+    let dir = std::env::temp_dir().join(format!("vaultspend-receipts-files-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (store, source_path) = protected_store_for_package_test(&dir, "package password");
+    let receipt = add_test_receipt(&store);
+
+    let moved = dir.join("moved.db");
+    copy_database_for_relocation(&store, &source_path, &moved).unwrap();
+    assert_eq!(receipt_in(&moved, "package password", receipt), b"receipt-bytes");
+
+    let package = dir.join("Sam.vaultspend");
+    export_protected_package(&package, "Sam", &source_path, &store, "2026-09-24T09:00:00Z").unwrap();
+    let packaged = package.join(budget_core::protection::package::DATABASE_FILENAME);
+    assert_eq!(receipt_in(&packaged, "package password", receipt), b"receipt-bytes");
+}

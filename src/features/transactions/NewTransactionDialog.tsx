@@ -11,6 +11,10 @@ import { EditableCombobox } from "../../shared/ui/EditableCombobox";
 import { DateField } from "../../shared/ui/DateField";
 import { effectiveBudget } from "../../shared/lib/budgetPlan";
 import { ModalShell } from "../../shared/ui/Modal";
+import { isPhone } from "../../shared/lib/isPhone";
+import { fileName } from "../../shared/lib/fileName";
+import { pickReceiptFile } from "../receipts/receiptsClient";
+import "../receipts/ReceiptsDialog.css";
 
 /** How many past payees are offered at once. */
 const SUGGESTION_LIMIT = 6;
@@ -60,7 +64,8 @@ export function NewTransactionDialog({
     category: string | null,
     memberId: number | null,
     notes: string | null,
-  ) => void;
+    receiptPaths: string[],
+  ) => void | Promise<void>;
 }) {
   // A hidden account is never the starting choice; the last-used account only is if it is showing.
   const startingAccounts = pickableAccounts(accounts);
@@ -82,6 +87,13 @@ export function NewTransactionDialog({
   const [memberId, setMemberId] = useState("");
   const [notes, setNotes] = useState("");
   const [submitAttempted, setSubmitAttempted] = useState(false);
+  // Files to attach once the transaction exists.
+  const [receiptPaths, setReceiptPaths] = useState<string[]>([]);
+  // Attaching a large photo takes a moment; a second click must not add the transaction again.
+  const saving = useRef(false);
+  // Once sent, the transaction will be added whatever the window does, so it can't be cancelled.
+  const [adding, setAdding] = useState(false);
+  const [refused, setRefused] = useState("");
   const descriptionId = useId();
   // Past payees of the open profile, read once: the dialog closes on lock and profile switch.
   const [payees, setPayees] = useState<Payee[]>([]);
@@ -135,12 +147,27 @@ export function NewTransactionDialog({
   const backdated = selectedAccount ? isBeforeAccountCheckpoint(selectedAccount, date) : false;
   const [outLabel, inLabel] = directionLabels(selectedAccount?.account_type);
 
-  function handleSubmit(e: FormEvent) {
+  async function addReceipt() {
+    const path = await pickReceiptFile();
+    if (path === null) return;
+    // The app checks the file's contents when it is attached; a name of the wrong kind can be said now.
+    if (!/\.(jpe?g|png|pdf)$/i.test(path)) {
+      setRefused(`${fileName(path)} wasn’t added. Only JPG, PNG and PDF files can be added.`);
+      return;
+    }
+    setRefused("");
+    setReceiptPaths((paths) => (paths.includes(path) ? paths : [...paths, path]));
+  }
+
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setSubmitAttempted(true);
     if (!valid) return;
     if (signed === null) return;
-    onSubmit(
+    if (saving.current) return;
+    saving.current = true;
+    setAdding(true);
+    await onSubmit(
       Number(accountId),
       date,
       description.trim(),
@@ -148,11 +175,14 @@ export function NewTransactionDialog({
       category || null,
       memberId ? Number(memberId) : null,
       notes.trim() === "" ? null : notes,
+      receiptPaths,
     );
+    saving.current = false;
+    setAdding(false);
   }
 
   return (
-    <ModalShell title="Add transaction" onCancel={onCancel}>
+    <ModalShell title="Add transaction" onCancel={() => !saving.current && onCancel()}>
       <form onSubmit={handleSubmit}>
         <FinancialReadState label="Budget hints" initial={!budgetReadReady} loading={budgetLoading}
           error={budgetError} onRetry={onRetryBudgets} />
@@ -278,12 +308,38 @@ export function NewTransactionDialog({
           <span>Note (optional)</span>
           <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </label>
+        {!isPhone() && (
+          <div className="modal-field">
+            <span>Receipts (optional)</span>
+            {receiptPaths.length > 0 && (
+              <ul className="receipt-picks">
+                {receiptPaths.map((path) => (
+                  <li key={path}>
+                    <span>{fileName(path)}</span>
+                    <button type="button" className="modal-secondary" aria-label={`Remove ${fileName(path)}`} disabled={adding}
+                      onClick={() => setReceiptPaths((paths) => paths.filter((p) => p !== path))}>
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <button type="button" className="modal-secondary receipt-pick" disabled={adding} onClick={() => void addReceipt()}>
+              Add receipt
+            </button>
+            {refused && (
+              <p className="field-error" role="alert">
+                {refused}
+              </p>
+            )}
+          </div>
+        )}
         <div className="modal-actions">
-          <button type="button" className="modal-secondary" onClick={onCancel}>
+          <button type="button" className="modal-secondary" onClick={onCancel} disabled={adding}>
             Cancel
           </button>
-          <button type="submit" disabled={accounts.length === 0}>
-            Add transaction
+          <button type="submit" disabled={adding || accounts.length === 0}>
+            {adding ? "Adding…" : "Add transaction"}
           </button>
           {accounts.length === 0 && (
             <small className="field-problem" role="status" data-transaction-missing>Add an account first, on the Accounts page.</small>

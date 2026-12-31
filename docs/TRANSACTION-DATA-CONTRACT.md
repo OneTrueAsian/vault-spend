@@ -8,6 +8,10 @@ The context identifies both the profile generation and the runtime session revis
 
 The shared renderer owner is `useTransactionData`. It publishes one validated model, discards older/superseded/session-mismatched replies, clears pending requests on unmount, and distinguishes first-load failure from a failed refresh of previously loaded data. Overlapping refreshes, external commits or a targeted patch revealing insertion/deletion outside requested IDs require a new full snapshot. The client does not share that new read with an older in-flight snapshot, including across an intervening command. This preserves changes from discarded partial replies. Equal data revisions preserve the existing model reference unless it contains an optimistic edit. Failures keep the previous model visible with an explicit stale-data message and Retry. Identical money, IDs and inclusion rules remain owned by the Store.
 
+## Hand-entered transactions waiting for the bank
+
+`transactions.awaiting_bank` is 1 for a transaction added by hand, or imported while the bank still showed it as pending, on this version or later. A posted row that repeats it exactly clears the mark, at preview time. It is not part of the snapshot wire format. A desktop import may pair a bank row with such a transaction: same account, the same signed amount compared as a decimal, dates at most 7 days apart, one to one, posted rows before pending rows, and never for a row that exactly repeats one already in the account. Nothing is paired without the person's answer, sent as `matches` (row index to transaction id) to `commit_import` or `commit_folder_import`. The commit checks each pair again and refuses the whole import if one no longer holds. A matched transaction keeps its id and everything the person set on it, takes the bank row's date, description and fingerprint, and stops waiting unless the row is still pending at the bank. The phone neither suggests nor applies matches.
+
 ## Mutation dependencies
 
 The shared owner now requests `get_transaction_snapshot_compact` (wire version 2).

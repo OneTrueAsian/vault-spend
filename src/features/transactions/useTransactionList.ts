@@ -12,11 +12,14 @@ import type { Transaction } from "../../shared/lib/types";
 /** Owns ledger query/paging/selection. Shared transaction reads and mutation orchestration
  * remain in the shell until subsequent M/O slices. Saved-filter persistence is delegated
  * to useTransactionFilters; this controller performs no transaction mutations. */
-export function useTransactionList({ transactions, pendingPaymentId, onSelectionLimit, active = true }: {
+const NO_RECEIPTS: ReadonlySet<number> = new Set();
+
+export function useTransactionList({ transactions, pendingPaymentId, onSelectionLimit, active = true, receiptIds = NO_RECEIPTS }: {
   transactions: Transaction[];
   pendingPaymentId: number | null;
   onSelectionLimit: () => void;
   active?: boolean;
+  receiptIds?: ReadonlySet<number>;
 }) {
   const {
     searchText,
@@ -40,9 +43,15 @@ export function useTransactionList({ transactions, pendingPaymentId, onSelection
     newFilterName,
     setNewFilterName,
     saveCurrentFilter,
-    applySavedFilter,
+    applySavedFilter: applySavedValues,
     deleteSavedFilter,
   } = useTransactionFilters();
+  // Not part of a saved filter, so applying one shows every row again.
+  const [onlyWithReceipts, setOnlyWithReceipts] = useState(false);
+  function applySavedFilter(filter: Parameters<typeof applySavedValues>[0]) {
+    applySavedValues(filter);
+    setOnlyWithReceipts(false);
+  }
   const [sortColumn, setSortColumn] = useState<TransactionSortColumn>("date");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
   const [pageSize, setPageSize] = useState(50);
@@ -59,9 +68,11 @@ export function useTransactionList({ transactions, pendingPaymentId, onSelection
     () =>
       transactionPerf("filter", () => {
         const values = { searchText, filterCategory, filterAccountIds, filterMemberIds, filterFrom, filterTo, filterTag };
-        return (active ? transactions : []).filter((t) => matchesTransactionFilter(t, values));
+        // Both sides of a transfer stay when either has a receipt, so it still shows as one row.
+        const hasReceipt = (t: Transaction) => receiptIds.has(t.id) || (t.transfer_counterpart_id !== null && receiptIds.has(t.transfer_counterpart_id));
+        return (active ? transactions : []).filter((t) => (!onlyWithReceipts || hasReceipt(t)) && matchesTransactionFilter(t, values));
       }),
-    [active, transactions, searchText, filterCategory, filterAccountIds, filterMemberIds, filterFrom, filterTo, filterTag],
+    [active, transactions, searchText, filterCategory, filterAccountIds, filterMemberIds, filterFrom, filterTo, filterTag, onlyWithReceipts, receiptIds],
   );
 
   // The backend returns transactions in insertion order, not date order —
@@ -112,7 +123,7 @@ export function useTransactionList({ transactions, pendingPaymentId, onSelection
     setSelectAllMessage(null);
     // Pending navigation owns how many rows show during the explicit filter reset.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchText, filterCategory, filterAccountIds, filterMemberIds, filterFrom, filterTo, filterTag, pageSize, sortColumn, sortDirection]);
+  }, [searchText, filterCategory, filterAccountIds, filterMemberIds, filterFrom, filterTo, filterTag, onlyWithReceipts, pageSize, sortColumn, sortDirection]);
 
   // The Select all note only describes a selection that is still there.
   useEffect(() => {
@@ -211,6 +222,8 @@ export function useTransactionList({ transactions, pendingPaymentId, onSelection
     saveCurrentFilter,
     applySavedFilter,
     deleteSavedFilter,
+    onlyWithReceipts,
+    setOnlyWithReceipts,
     sortColumn,
     setSortColumn,
     sortDirection,

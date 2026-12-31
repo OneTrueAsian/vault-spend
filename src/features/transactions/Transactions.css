@@ -2578,11 +2578,43 @@ table.ledger.recurring-table .actions-col {
   flex-wrap: wrap;
   gap: 8px;
   margin-inline-end: auto;
+  /* Wraps inside itself, so Cancel and Import are not pushed apart when it has two messages. */
+  flex: 1 1 0;
+  min-width: 240px;
+}
+
+.import-footer-choices ~ button {
+  align-self: center;
 }
 
 .import-remaining-choices {
   margin: 0;
   color: var(--text-muted);
+}
+
+/* A row that looks like one the person added by hand, and its answer on the line under it. */
+.import-review-dialog tr.import-row-matched > td {
+  border-bottom: 0;
+}
+
+.import-match {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--text-muted);
+}
+
+.import-match button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+/* Retro draws every button raised; the chosen one sinks, like its pressed tabs. */
+[data-palette="retro"] .import-match button[aria-pressed="true"] {
+  box-shadow: var(--retro-sunken);
+  font-weight: 700;
 }
 
 .import-review-columns {
@@ -2658,4 +2690,23 @@ table.ledger.recurring-table .actions-col {
 @media (max-width: 520px) {
   .page-ledger .ledger-table-scroll { position: relative; }
   .page-ledger .ledger-table-scroll > .ledger { min-width: 560px; }
+}
+
+.row-receipt-mark {
+  display: inline-flex;
+  margin-left: 6px;
+  color: var(--text-muted);
+  vertical-align: middle;
+}
+
+.row-receipt-mark svg {
+  width: 14px;
+  height: 14px;
+}
+
+.more-filters-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
 }

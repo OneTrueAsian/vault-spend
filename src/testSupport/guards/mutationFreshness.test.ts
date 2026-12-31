@@ -53,6 +53,9 @@ const presentationOnly = new Set([
   // commit_folder_import, which refreshes the shared snapshot like commit_import.
   "set_folder_imports_enabled", "set_folder_import_folder", "save_folder_import_mapping", "delete_folder_import_mapping",
   "dismiss_folder_import", "mark_folder_activity_seen",
+  // Receipts are files beside a transaction, which no figure reads; useReceiptIds reads the paperclips again after a
+  // change. Save a copy writes a file outside the profile.
+  "add_receipt", "remove_receipt", "save_receipt_copy",
 ]);
 /** Profile, protection and file-location changes replace or remount the whole profile, so every view
  *  starts from a new session instead of being told to refresh. */

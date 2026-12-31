@@ -48,6 +48,8 @@ pub struct ImportSummary {
     pub row_errors: usize,
     /// The new transactions' ids, so the app can open its review inbox on exactly them.
     pub inserted_ids: Vec<i64>,
+    /// Rows the person matched with a transaction already there; not counted in `inserted`.
+    pub matched: usize,
     /// How many transfer pairs were linked automatically as part of this import
     /// (0 unless the Settings switch is on).
     pub auto_linked: usize,
@@ -112,6 +114,24 @@ pub struct ImportRow {
     /// What the rules or the auto-categorizer would file the row under, for every row without a
     /// `matched_category` (see `budget_core::import_resolution::row_facts`).
     pub suggestion: Option<SuggestionDto>,
+    /// A transaction still waiting for the bank that this row may be (see `Store::suggest_hand_matches`).
+    pub hand_match: Option<HandMatchDto>,
+}
+
+#[derive(Serialize, Debug, Clone)]
+pub struct HandMatchDto {
+    pub transaction_id: i64,
+    pub date: String,
+    pub description: String,
+    pub amount: String,
+    /// It has a category or splits already, so the row needs none.
+    pub categorized: bool,
+}
+
+#[derive(Serialize, Debug)]
+pub struct RowMatchDto {
+    pub index: usize,
+    pub hand_match: HandMatchDto,
 }
 
 #[derive(Serialize)]
@@ -402,6 +422,10 @@ pub(crate) fn preview_source(
         facts: facts.clone(),
     }));
 
+    let mut matches: std::collections::HashMap<usize, HandMatchDto> = hand_matches(state, &loaded, &resolved_accounts)?
+        .into_iter()
+        .map(|m| (m.index, m.hand_match))
+        .collect();
     let rows = loaded
         .transactions
         .iter()
@@ -419,6 +443,7 @@ pub(crate) fn preview_source(
             category: tx.category.as_deref().map(str::trim).filter(|c| !c.is_empty()).map(str::to_string),
             matched_category: facts.matched_category,
             suggestion: facts.suggestion.map(SuggestionDto::from),
+            hand_match: matches.remove(&index),
         })
         .collect();
 
@@ -442,6 +467,86 @@ pub(crate) fn preview_source(
         review_token,
         choice_below: import_resolution::IMPORT_CHOICE_BELOW,
     })
+}
+
+/// The suggestions for rows going into `accounts` (one per loaded row). A phone offers none: its
+/// import is recorded as new rows, so matching is done on the computer.
+fn hand_matches(state: &AppState, loaded: &LoadResult, accounts: &[i64]) -> Result<Vec<RowMatchDto>, String> {
+    if phone::records(state)? {
+        return Ok(Vec::new());
+    }
+    let rows: Vec<budget_core::store::BankRow> = loaded
+        .transactions
+        .iter()
+        .enumerate()
+        .map(|(index, transaction)| budget_core::store::BankRow {
+            index,
+            account_id: accounts[index],
+            transaction,
+            pending: loaded.source_pending.get(index).copied().unwrap_or(false),
+        })
+        .collect();
+    let found = state.store.suggest_hand_matches(&rows).map_err(|e| e.to_string())?;
+    Ok(found
+        .into_iter()
+        .map(|m| RowMatchDto {
+            index: m.index,
+            hand_match: HandMatchDto {
+                transaction_id: m.transaction_id,
+                date: m.date.to_string(),
+                description: m.description,
+                amount: m.amount.to_string(),
+                categorized: m.categorized,
+            },
+        })
+        .collect())
+}
+
+/// The suggestions again, after the person changed which account some rows go into. A pure read.
+pub(crate) fn suggest_matches_for(
+    state: &mut AppState,
+    source: &ImportSource,
+    invert_amounts: bool,
+    default_account_id: i64,
+    account_overrides: &std::collections::HashMap<usize, i64>,
+    column_map: Option<&ColumnMap>,
+) -> Result<Vec<RowMatchDto>, String> {
+    let loaded = source.load(invert_amounts, column_map)?;
+    let accounts = (0..loaded.transactions.len())
+        .map(|index| match account_overrides.get(&index) {
+            Some(&explicit) => Ok(explicit),
+            None => resolve_import_account(state, loaded.account_names.get(index).and_then(|o| o.as_deref()), default_account_id),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    hand_matches(state, &loaded, &accounts)
+}
+
+/// `suggest_matches_for` for a picked file (`path`) or a saved folder export (`batch_id`).
+#[tauri::command]
+pub fn suggest_import_matches(
+    path: Option<String>,
+    batch_id: Option<i64>,
+    invert_amounts: bool,
+    default_account_id: i64,
+    account_overrides: std::collections::HashMap<usize, i64>,
+    column_map: Option<ColumnMap>,
+    state: tauri::State<AppStateHandle>,
+) -> Result<Vec<RowMatchDto>, String> {
+    let mut state = state.lock()?;
+    let saved;
+    let (source, account) = match (path.as_deref(), batch_id) {
+        (Some(path), None) => (ImportSource::Path(path), default_account_id),
+        (None, Some(id)) => {
+            saved = crate::commands::folder_imports::pending_source(&state, id)?;
+            let source = ImportSource::Saved {
+                file_name: &saved.0.file_name,
+                bytes: &saved.1,
+            };
+            (source, saved.0.account_id)
+        }
+        _ => return Err("Open the file again to review it.".to_string()),
+    };
+    suggest_matches_for(&mut state, &source, invert_amounts, account, &account_overrides, column_map.as_ref())
 }
 
 /// Inserts exactly the rows the user chose to keep on the review screen.
@@ -477,6 +582,7 @@ pub fn commit_import(
     row_choices: std::collections::HashMap<usize, Option<String>>,
     column_map: Option<ColumnMap>,
     column_headers: Option<Vec<String>>,
+    matches: Option<std::collections::HashMap<usize, i64>>,
     state: tauri::State<AppStateHandle>,
 ) -> Result<ImportSummary, String> {
     let mut state = state.lock()?;
@@ -493,6 +599,7 @@ pub fn commit_import(
             row_choices,
             column_map,
             column_headers,
+            matches: matches.unwrap_or_default(),
         },
     )
 }
@@ -512,6 +619,8 @@ pub struct CommitImportRequest {
     pub column_map: Option<ColumnMap>,
     /// The header row `column_map` was chosen from; the import is refused if the file's header row has changed.
     pub column_headers: Option<Vec<String>>,
+    /// Row index to the waiting transaction the person said it is.
+    pub matches: std::collections::HashMap<usize, i64>,
 }
 
 pub(crate) fn commit_import_for(state: &mut AppState, req: CommitImportRequest) -> Result<ImportSummary, String> {
@@ -535,7 +644,7 @@ pub(crate) fn commit_source(
     req: CommitImportRequest,
 ) -> Result<ImportSummary, String> {
     use budget_core::import_resolution::Automatic;
-    use budget_core::store::{ImportAccount, ImportBatch, ImportBatchRow, RowCategory};
+    use budget_core::store::{ImportAccount, ImportBatch, ImportBatchError, ImportBatchRow, RowCategory};
 
     let loaded = source.load(req.invert_amounts, req.column_map.as_ref())?;
     check_chosen_headers(source.name(), &loaded, req.column_map.as_ref(), req.column_headers.as_deref())?;
@@ -549,6 +658,13 @@ pub(crate) fn commit_source(
     included.dedup();
     if included.iter().any(|&i| i >= loaded.transactions.len()) {
         return Err("This import names a row the file doesn't have. Review it again before importing.".to_string());
+    }
+
+    if req.matches.keys().any(|i| !included.contains(i)) {
+        return Err(ImportBatchError::MatchChanged.to_string());
+    }
+    if !req.matches.is_empty() && phone::records(state)? {
+        return Err("Matching with transactions you added is done on your computer. Nothing was imported.".to_string());
     }
 
     // Every row is settled from the profile as it was before this import: the same rules,
@@ -581,7 +697,16 @@ pub(crate) fn commit_source(
     let mut categories: std::collections::HashMap<usize, RowCategory> = std::collections::HashMap::new();
     let mut unsettled = 0usize;
     let mut chosen: std::collections::HashSet<usize> = std::collections::HashSet::new();
+    // For each matched row, whether the transaction already has a category and a note.
+    let mut kept: std::collections::HashMap<usize, (bool, bool)> = std::collections::HashMap::new();
+    for (&index, &id) in &req.matches {
+        kept.insert(index, state.store.match_has_category_and_note(id).map_err(|e| e.to_string())?);
+    }
     for &index in &included {
+        if kept.get(&index).is_some_and(|&(categorized, _)| categorized) {
+            categories.insert(index, RowCategory::LeaveUncategorized);
+            continue;
+        }
         let category = match import_resolution::automatic(&facts[index], &panel) {
             Some(Automatic::File(_)) => RowCategory::AsFiled,
             Some(Automatic::Guess(s)) => RowCategory::Guess {
@@ -651,13 +776,15 @@ pub(crate) fn commit_source(
             .get(index)
             .and_then(|o| o.as_deref())
             .is_none_or(|n| n.trim().chars().count() <= NOTES_MAX_CHARS);
-        if !note_ok {
+        // A matched transaction with its own note ignores the file's, so a long one doesn't matter.
+        let (categorized, noted) = kept.get(&index).copied().unwrap_or_default();
+        if !note_ok && !noted {
             row_errors += 1;
             continue;
         }
         let row_facts = &facts[index];
         let category = categories.remove(&index).expect("every included row was settled above");
-        if row_facts.matched_category.is_none() {
+        if row_facts.matched_category.is_none() && !categorized {
             if let Some(name) = &row_facts.file_category {
                 used_names.entry(import_category_key(name)).or_insert_with(|| name.clone());
             }
@@ -672,11 +799,17 @@ pub(crate) fn commit_source(
             None => resolve_import_account(state, loaded.account_names.get(index).and_then(|o| o.as_deref()), req.default_account_id)?,
         };
         let account = ImportAccount::Existing(account_id);
+        if let Some(&id) = req.matches.get(&index) {
+            batch.matches.insert(batch.rows.len(), id);
+        }
+        if loaded.source_pending.get(index).copied().unwrap_or(false) {
+            batch.pending.insert(batch.rows.len());
+        }
         batch.rows.push(ImportBatchRow {
             account,
             transaction,
             tags: loaded.tags.get(index).cloned().unwrap_or_default(),
-            notes: loaded.notes.get(index).cloned().flatten(),
+            notes: loaded.notes.get(index).cloned().flatten().filter(|_| note_ok),
             category,
         });
     }
@@ -718,7 +851,7 @@ pub(crate) fn commit_source(
     // The usual passes over older rows run after the import is saved and never undo it: a failure
     // here only goes to the log, since the import itself already succeeded. This import's own rows
     // are left out, so a row the person left uncategorized stays that way.
-    let just_imported: std::collections::HashSet<i64> = outcome.inserted_ids.iter().copied().collect();
+    let just_imported: std::collections::HashSet<i64> = outcome.inserted_ids.iter().chain(&outcome.matched_ids).copied().collect();
     // On a phone the computer does both, once everything from the phone has arrived.
     let mut auto_linked = 0;
     if !phone::records(state)? {
@@ -735,6 +868,7 @@ pub(crate) fn commit_source(
         inserted: outcome.inserted_ids.len(),
         row_errors,
         inserted_ids: outcome.inserted_ids,
+        matched: outcome.matched_ids.len(),
         auto_linked,
     })
 }
