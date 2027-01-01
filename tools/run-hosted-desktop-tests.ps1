@@ -14,7 +14,8 @@ if ($LASTEXITCODE -ne 0 -or ($groups -join "`n") -notmatch 'S-1-16-8192') {
 Write-Host 'Desktop gate verified medium integrity (S-1-16-8192).'
 Set-Location (Join-Path $PSScriptRoot '..')
 if ($Gate -eq 'smoke') {
-    $npmArguments = @('run', 'e2e:smoke')
+    # An explicit mode keeps the hosted runner off the runner's default hidden desktops, as for the full gate below.
+    $npmArguments = @('run', 'e2e:smoke', '--', '--concurrency=1')
 } else {
     # A spec that fails is run once more, alone, after the rest; a retried pass is reported as flaky with its first failure in full.
     $npmArguments = @('run', 'e2e', '--', '--concurrency=1', '--retry-failed')

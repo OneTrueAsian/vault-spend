@@ -248,6 +248,8 @@ const moreButton = ".page-actions .more-menu > button";
 /** Opens the page and waits for its pin; the Transactions one is inside the More menu at every width. */
 async function openPinPage(page, id, narrow) {
   await nav(page);
+  // Before any menu is opened: the dismiss click lands outside it and would close it, and the closing menu still shows the pin for a moment.
+  await dismissStatusMessages(b()); // the previous pin's message may sit over the button
   if (page === "Transactions") {
     await until(async () => (await text(moreButton)) === (narrow ? "More" : "⋯"), `Transactions should take its ${narrow ? "narrow" : "wide"} layout`);
     if (!(await exists(pinRow(id)))) await click(moreButton);
@@ -257,8 +259,6 @@ async function openPinPage(page, id, narrow) {
 
 async function pin(page, id, narrow) {
   await openPinPage(page, id, narrow);
-  await dismissStatusMessages(b()); // the previous pin's message may sit over the button
-  if (page === "Transactions" && !(await exists(pinRow(id)))) await click(moreButton);
   await b().execute((s) => document.querySelector(s).scrollIntoView({ block: "center" }), pinRow(id));
   const button = await (await b().$(pinRow(id))).$("button=Pin to Dashboard");
   await button.waitForExist({ timeout: 5000, timeoutMsg: `${page}: ${id} should offer "Pin to Dashboard"` });

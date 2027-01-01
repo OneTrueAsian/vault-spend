@@ -60,8 +60,8 @@ export function planVerification({ mode, selection, allSpecs, concurrency, deskt
   } else {
     for (const id of ["tsc", "lint", "npm-test"]) add(id);
   }
-  // Desktop specs use the classified schedule: exclusive or unapproved specs run alone.
-  const concurrencyArgs = ["--schedule=classified", ...(concurrency ? [`--concurrency=${concurrency}`] : [])];
+  // The runner's default (4 hidden desktops on Windows). A chosen concurrency uses the classified schedule, where exclusive specs run alone.
+  const concurrencyArgs = concurrency ? ["--schedule=classified", `--concurrency=${concurrency}`] : [];
 
   if (mode === "full") {
     for (const id of ["cargo-fmt", "cargo-clippy", "cargo-test-workspace", "build"]) add(id);

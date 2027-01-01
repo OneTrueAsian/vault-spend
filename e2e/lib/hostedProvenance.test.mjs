@@ -60,6 +60,8 @@ describe.each(["windows-desktop-gate-sharded.yml"])("hosted provenance compatibi
     for (const gate of ["smoke", "full"]) expect(gateStep(gate)).toContain("--integrity Medium --direct");
     expect(gateStep("full")).toContain("VAULTSPEND_E2E_SPEC_TIMEOUT_MS: '180000'");
     expect(fs.readFileSync("tools/run-hosted-desktop-tests.ps1", "utf8")).toContain("@('run', 'e2e', '--', '--concurrency=1', '--retry-failed')");
+    // Without a mode flag the runner would move the smoke check onto hidden desktops, which the hosted runner has never run.
+    expect(fs.readFileSync("tools/run-hosted-desktop-tests.ps1", "utf8")).toContain("@('run', 'e2e:smoke', '--', '--concurrency=1')");
   });
   it("retries a failed full-gate spec once, alone, and only in the full gate", () => {
     const script = fs.readFileSync("tools/run-hosted-desktop-tests.ps1", "utf8");

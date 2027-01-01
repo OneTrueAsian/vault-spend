@@ -1,4 +1,4 @@
-// --desktops=N: run specs on N separate Windows desktops at once. Each desktop has its own keyboard focus and pointer, so specs that must run
+// --desktops=N (4 by default on Windows): run specs on N separate Windows desktops at once. Each desktop has its own keyboard focus and pointer, so specs that must run
 // alone on one desktop can run beside each other. A hidden desktop never receives real input or OS foreground from Windows, so specs that need
 // that run afterwards, alone, on the real desktop.
 import { spawn } from "node:child_process";
@@ -9,21 +9,23 @@ import { transitiveImports } from "./specAudit.mjs";
 
 const libDir = path.dirname(fileURLToPath(import.meta.url));
 const MAX_DESKTOPS = 8;
+const DEFAULT_DESKTOPS = 4;
+const OTHER_MODE = /^--(concurrency|schedule|shard|retry-failed)(=|$)/; // asking for any of these keeps the runner off the desktops
 
-export function parseDesktops(argv) {
+export function parseDesktops(argv, platform = process.platform) {
   const arg = argv.find(a => a === "--desktops" || a.startsWith("--desktops="));
-  if (arg === undefined) return undefined;
+  if (arg === undefined) return platform === "win32" && !argv.some(a => OTHER_MODE.test(a)) ? DEFAULT_DESKTOPS : undefined;
   const count = Number(arg.split("=")[1]);
   if (!/^--desktops=\d+$/.test(arg) || count < 1 || count > MAX_DESKTOPS) throw new Error(`--desktops needs a whole number from 1 to ${MAX_DESKTOPS}, got "${arg}"`);
-  const clash = argv.find(a => /^--(concurrency|schedule|shard|retry-failed)(=|$)/.test(a));
+  const clash = argv.find(a => OTHER_MODE.test(a));
   if (clash) throw new Error(`--desktops cannot be combined with ${clash}`);
   return count;
 }
 
 /** --skip-real-desktop: leave out the specs that would take over the person's screen, mouse and keyboard, and say which. */
-export function parseSkipRealDesktop(argv) {
+export function parseSkipRealDesktop(argv, platform = process.platform) {
   if (!argv.includes("--skip-real-desktop")) return false;
-  if (parseDesktops(argv) === undefined) throw new Error("--skip-real-desktop needs --desktops=N");
+  if (parseDesktops(argv, platform) === undefined) throw new Error("--skip-real-desktop needs a desktops run: Windows, without --concurrency, --schedule, --shard or --retry-failed");
   return true;
 }
 

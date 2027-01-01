@@ -3,16 +3,17 @@
 // Isolated SQLite files and driver ports do not isolate OS foreground, keyboard or pointer state.
 //
 // Usage:
-//   node e2e/run-all.mjs                 # default concurrency (6)
-//   node e2e/run-all.mjs --concurrency=8
-//   node e2e/run-all.mjs --concurrency=1  # effectively the old sequential behavior
+//   node e2e/run-all.mjs                 # Windows: four specs at once, each on a hidden desktop of its own (lib/desktops.mjs)
+//   node e2e/run-all.mjs --desktops=1    # the same, one spec at a time
+//   node e2e/run-all.mjs --concurrency=8  # classified schedule on the real desktop
+//   node e2e/run-all.mjs --concurrency=1  # one at a time on the real desktop
 //   node e2e/run-all.mjs --spec=75,77      # only matching feature numbers
 //   node e2e/run-all.mjs --spec=smoke      # quick launch check
 //   node e2e/run-all.mjs --list            # show selected specs without launching
-//   node e2e/run-all.mjs --desktops=4      # experimental: four specs at once, each on a Windows desktop of its own (lib/desktops.mjs)
 //   node e2e/run-all.mjs --shard=2/6       # only the second of six balanced slices (see lib/specShard.mjs)
 //
-// Six is the pool limit inherited from the historical "reduce E2E testing time"
+// Off Windows, or with --concurrency, --schedule, --shard or --retry-failed, specs run on the real desktop.
+// Six is then the pool limit inherited from the historical "reduce E2E testing time"
 // measurements. Current source-bound approvals determine whether any specs can
 // share that pool; without them the classified run is serial regardless of this limit.
 
@@ -199,7 +200,7 @@ if (!desktops && schedule === "classified") {
   classes = classifySpecs(specs, effectiveClassification, approvalContext);
 }
 console.log(desktops
-  ? `Running ${specs.length} specs (EXPERIMENTAL): ${specs.length - realDesktop.size} across ${desktops} desktops, then ${realDesktop.size} on the real desktop one at a time...\n`
+  ? `Running ${specs.length} specs: ${specs.length - realDesktop.size} across ${desktops} desktops, then ${realDesktop.size} on the real desktop one at a time...\n`
   : schedule === "classified"
   ? `Running ${specs.length} specs${shard ? ` (shard ${shard.index} of ${shard.total})` : ""}, classified: ${classes.parallel.length} parallel-safe at concurrency ${concurrency}, then ${classes.exclusive.length} exclusive one at a time...\n`
   : `Running ${specs.length} specs${shard ? ` (shard ${shard.index} of ${shard.total})` : ""} with concurrency ${concurrency}...\n`);
@@ -239,7 +240,7 @@ for (const r of results) {
 if (!desktops) saveDurations(updatedDurations);
 
 const failed = results.filter((r) => r.code !== 0);
-console.log(`\n${results.length - failed.length}/${results.length} passed in ${totalSeconds}s (${desktops ? `${desktops} desktops, experimental: not acceptance evidence` : `concurrency ${concurrency}`})${flaky.length > 0 ? `; ${flaky.length} passed only on a retry, see FLAKY below` : ""}`);
+console.log(`\n${results.length - failed.length}/${results.length} passed in ${totalSeconds}s (${desktops ? `${desktops} desktops` : `concurrency ${concurrency}`})${flaky.length > 0 ? `; ${flaky.length} passed only on a retry, see FLAKY below` : ""}`);
 if (skipped.length > 0) console.log(`NOT RUN (--skip-real-desktop): ${skipped.join(", ")}. Run them on the real desktop with --spec= when you are away from the PC.`);
 const slowest = [...results].sort((a, b) => b.durationMs - a.durationMs).slice(0, 5);
 console.log("Slowest specs: " + slowest.map((r) => `${r.name} ${(r.durationMs / 1000).toFixed(1)}s`).join(", "));
@@ -264,7 +265,7 @@ try {
   fs.mkdirSync(path.dirname(lastRunPath), { recursive: true });
   fs.writeFileSync(lastRunPath, JSON.stringify({
     identity: verdict.identity, validationManifest: verdict.validationManifest, approvalBinding: approvalContext?.binding ?? createApprovalContext({ inputs: verdict.validationManifest?.before, identity: verdict.identity }).binding, sourceValid, valid: verdict.valid, problems: verdict.problems,
-    ...(desktops ? { schedule: "desktops", experimental: true, desktops, realDesktop: [...realDesktop], skipped } : { schedule, parallelSafe: classes.parallel.length, exclusive: classes.exclusive.length, concurrency }), specTimeoutMs: SPEC_TIMEOUT_MS, elapsedSeconds: Number(totalSeconds), launchRetries, actionRepeats, timeouts,
+    ...(desktops ? { schedule: "desktops", desktops, realDesktop: [...realDesktop], skipped } : { schedule, parallelSafe: classes.parallel.length, exclusive: classes.exclusive.length, concurrency }), specTimeoutMs: SPEC_TIMEOUT_MS, elapsedSeconds: Number(totalSeconds), launchRetries, actionRepeats, timeouts,
     selected: specs, executed: results.map(serializeExecutedResult),
     ...(keptRunDir ? { keptScreens: { dir: keptRunDir, count: countKept(keptRunDir), perSpec: keptPerSpec } } : {}),
   }, null, 2) + "\n");

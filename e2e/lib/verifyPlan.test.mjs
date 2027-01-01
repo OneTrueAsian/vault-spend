@@ -56,10 +56,10 @@ describe("planning the fast path", () => {
     expect(ids(plan)).toEqual(expect.arrayContaining(["build", "desktop"]));
     expect(plan.steps.find(s => s.id === "desktop").command.join(" ")).toContain("--spec=smoke.mjs,feature304_ask_vault_retirement_flow.mjs");
   });
-  it("runs desktop specs with the classified schedule, so exclusive specs run alone (the safe schedule, whatever the runner's default)", () => {
+  it("leaves the run mode to the runner, so verification uses the same 4 desktops as a plain run", () => {
     for (const mode of ["fast", "full"]) {
-      const plan = planVerification({ mode, selection: selection(), allSpecs: specs });
-      expect(plan.steps.find(s => s.id === (mode === "fast" ? "desktop" : "desktop-full")).command.join(" ")).toContain("--schedule=classified");
+      const command = planVerification({ mode, selection: selection(), allSpecs: specs }).steps.find(s => s.id === (mode === "fast" ? "desktop" : "desktop-full")).command.join(" ");
+      expect(command).not.toMatch(/--(schedule|concurrency|desktops)/);
     }
   });
   it("builds before it runs desktop specs, and runs unit checks before the build", () => {
@@ -108,7 +108,7 @@ describe("planning the full path", () => {
   });
   it("passes a chosen concurrency through to the runner", () => {
     const custom = planVerification({ mode: "full", selection: selection(), allSpecs: specs, concurrency: 1 });
-    expect(custom.steps.find(s => s.id === "desktop-full").command.join(" ")).toContain("--concurrency=1");
+    expect(custom.steps.find(s => s.id === "desktop-full").command.join(" ")).toContain("--schedule=classified --concurrency=1");
   });
   it.each(["fast", "full"])("never claims to be acceptance (%s)", mode => {
     expect(planVerification({ mode, selection: selection(), allSpecs: specs }).disclaimer).toMatch(/not (milestone|release)/i);

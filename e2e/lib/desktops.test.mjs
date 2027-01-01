@@ -37,9 +37,16 @@ function fake({ die = [], codes = {}, failStart = [] } = {}) {
 }
 
 describe("--desktops=N", () => {
-  it("is absent unless asked for", () => {
-    expect(parseDesktops(["node", "run-all.mjs"])).toBeUndefined();
-    expect(parseDesktops(["--desktops=4"])).toBe(4);
+  it("is 4 on Windows when no run mode is asked for, including for picked specs", () => {
+    expect(parseDesktops(["node", "run-all.mjs"], "win32")).toBe(4);
+    expect(parseDesktops(["--spec=75,77", "--keep-screens"], "win32")).toBe(4);
+    expect(parseDesktops(["--desktops=1"], "win32")).toBe(1);
+  });
+  it.each(["--concurrency=1", "--concurrency=6", "--schedule=classified", "--shard=1/2", "--retry-failed"])("stays out of the way when %s asks for another mode", other => {
+    expect(parseDesktops([other], "win32")).toBeUndefined();
+  });
+  it("is not the default off Windows", () => {
+    expect(parseDesktops(["node", "run-all.mjs"], "linux")).toBeUndefined();
   });
   it.each(["--desktops", "--desktops=", "--desktops=0", "--desktops=1.5", "--desktops=a", "--desktops=9"])("refuses %s", arg => {
     expect(() => parseDesktops([arg])).toThrow(/--desktops/);
@@ -50,10 +57,11 @@ describe("--desktops=N", () => {
 });
 
 describe("--skip-real-desktop", () => {
-  it("is off unless asked for, and only means something with --desktops", () => {
-    expect(parseSkipRealDesktop(["--desktops=4"])).toBe(false);
-    expect(parseSkipRealDesktop(["--desktops=4", "--skip-real-desktop"])).toBe(true);
-    expect(() => parseSkipRealDesktop(["--skip-real-desktop"])).toThrow(/needs --desktops/);
+  it("is off unless asked for, and only means something in a desktops run", () => {
+    expect(parseSkipRealDesktop(["--desktops=4"], "win32")).toBe(false);
+    expect(parseSkipRealDesktop(["--skip-real-desktop"], "win32")).toBe(true);
+    expect(() => parseSkipRealDesktop(["--skip-real-desktop", "--concurrency=1"], "win32")).toThrow(/needs a desktops run/);
+    expect(() => parseSkipRealDesktop(["--skip-real-desktop"], "linux")).toThrow(/needs a desktops run/);
   });
 });
 
