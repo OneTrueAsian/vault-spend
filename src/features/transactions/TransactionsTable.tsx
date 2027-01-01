@@ -258,8 +258,8 @@ export function TransactionsTable({
           {/* the date needs ~80px in every style's font: 7% left it ~38px and it ran into the description */}
           <col style={{ width: transactionsNarrow ? "16%" : "11%" }} />
           {/* The description takes whatever the optional Member column leaves. */}
-          <col style={{ width: transactionsNarrow ? "43%" : showMemberCol ? "21%" : "28%" }} />
-          <col style={{ width: transactionsNarrow ? "16%" : "10%" }} />
+          <col style={{ width: transactionsNarrow ? "41%" : showMemberCol ? "21%" : "28%" }} />
+          <col style={{ width: transactionsNarrow ? "18%" : "10%" }} />
           {!transactionsNarrow && <col style={{ width: showMemberCol ? "16%" : "17%" }} />}
           {!transactionsNarrow && showMemberCol && <col style={{ width: "8%" }} />}
           {!transactionsNarrow && <col style={{ width: "15%" }} />}
