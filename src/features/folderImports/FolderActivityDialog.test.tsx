@@ -46,7 +46,7 @@ function state(call: (command: string, args?: Record<string, unknown>) => Promis
 
 describe("FolderActivityDialog", () => {
   let cleanup: (() => void) | null = null;
-  afterEach(() => cleanup?.());
+  afterEach(() => { cleanup?.(); vi.useRealTimers(); });
 
   function render(s: FolderImportsState, onReview = vi.fn()) {
     const container = document.createElement("div");
@@ -149,6 +149,8 @@ describe("FolderActivityDialog", () => {
   };
 
   it("leads a waiting export with its account and dates, with the file name underneath", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 22, 12)); // dates in the current year are shown without it
     render(state(vi.fn()));
     const row = document.querySelector("[data-folder-pending='5']")!;
     expect(row.querySelector(".folder-activity-file")!.textContent).toBe("Max Checking · Nov 11 to Nov 18");

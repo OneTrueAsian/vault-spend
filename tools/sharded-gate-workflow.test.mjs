@@ -45,7 +45,7 @@ test("a sharded release-windows request must be a pinned diagnostic, a release o
 test("every shard sets up the hosted environment, and each pre-spec check runs in exactly one job of the gate", () => {
   // Each hosted-environment step is pinned exactly (a hash of the whole parsed step: name, env, run). Change a step on purpose, then update its hash here.
   const sha = s => crypto.createHash("sha256").update(JSON.stringify(s)).digest("hex").slice(0, 16);
-  const PINNED = { "Refresh hosted WebView2 runtime": "26beaa9c1011206c", "Pin hosted Edge version": "3d69f4d7c9dda518", "Install desktop test drivers": "ef80944ab269bef1", "Install native Edge test driver": "8be2b06cec049cd9",
+  const PINNED = { "Refresh hosted WebView2 runtime": "26beaa9c1011206c", "Pin hosted Edge version": "3d69f4d7c9dda518", "Install desktop test drivers": "f9fe6a7dcc25b064", "Install native Edge test driver": "8be2b06cec049cd9",
     "Prepare medium-integrity desktop tests": "c594386ccabd6cc5", "Desktop WebDriver smoke preflight": "7226d0fdc41908ab", "Verify native Edge driver still matches Edge": "b9cdeef72e298b2a" };
   assert.deepEqual(Object.keys(PINNED), hostedSteps);
   for (const name of hostedSteps) assert.equal(sha(step(gate.jobs.shard, name)), PINNED[name], name);

@@ -83,7 +83,7 @@
     "@wdio/utils": {
       "@puppeteer/browsers": "3.2.4"
     },
-    "minimatch": "^11.0.7",
-    "glob": "^14.0.6"
+    "minimatch": "^11.0.26",
+    "glob": "^15.0.14"
   }
 }

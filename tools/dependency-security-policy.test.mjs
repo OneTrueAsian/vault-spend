@@ -11,16 +11,9 @@ test('only listed exceptions are waived: otherwise a finding is allowed only as 
   assert.equal(rustFindings({ ...scan([]), warnings: { unsound: [unsound] } }, 'rust_decimal v1.43.0', 'x86_64-pc-windows-msvc', '2026-10-09')[0].permitted, true);
   assert.equal(rustFindings({ ...scan([]), warnings: { unsound: [unsound] } }, 'glib v0.1.0', 'x86_64-pc-windows-msvc', '2026-10-09')[0].permitted, false);
 });
-test('the zbus advisory is waived only for an unreachable 5.19.0 on a release target until 2027-01-27', () => {
+test('the zbus waiver ended with the update to a fixed 5.19: its advisory blocks again', () => {
   const zbus = { advisory: { id: 'RUSTSEC-2026-0724' }, package: { name: 'zbus', version: '5.19.0' } };
-  const windows = 'x86_64-pc-windows-msvc';
-  assert.equal(rustFindings(scan([zbus]), 'tauri v2.0.0', windows, '2026-12-28')[0].permitted, true);
-  assert.equal(rustFindings(scan([zbus]), 'tauri v2.0.0', windows, '2027-01-27')[0].permitted, true);
-  assert.equal(rustFindings(scan([zbus]), 'tauri v2.0.0', windows, '2027-01-28')[0].permitted, false);
-  assert.equal(rustFindings(scan([zbus]), 'zbus v5.19.0', windows, '2026-12-28')[0].permitted, false);
-  assert.equal(rustFindings(scan([zbus]), 'tauri v2.0.0', 'x86_64-unknown-linux-gnu', '2026-12-28')[0].permitted, false);
-  const other = { ...zbus, package: { name: 'zbus', version: '5.20.0' } };
-  assert.equal(rustFindings(scan([other]), 'tauri v2.0.0', windows, '2026-12-28')[0].permitted, false);
+  assert.equal(rustFindings(scan([zbus]), 'tauri v2.0.0', 'x86_64-pc-windows-msvc', '2026-12-28')[0].permitted, false);
 });
 test('scan failures never look like a clean audit', () => {
   assert.throws(() => rustFindings({}, 'tree', 'x86_64-pc-windows-msvc'));
