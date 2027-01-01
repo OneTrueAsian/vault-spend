@@ -263,6 +263,8 @@ jobs:
           path: dependency-audit/
           if-no-files-found: error
       - name: Frontend tests
+        env:
+          VAULTSPEND_FOCUS_WINDOW_TESTS: "1"
         run: npm test
       - name: Lint
         run: npm run lint

@@ -288,7 +288,9 @@
     "feature342_qa_statement_refusals.mjs": "uses the stubbed file picker; no parallel approval recorded, so it runs exclusively",
     "feature343_qa_heatmap_keyboard.mjs": "depends on which window has OS focus; uses the shared keyboard",
     "feature344_qa_statement_finish_rules.mjs": "uses the shared keyboard",
-    "feature345_qa_csv_mapping_and_bad_files.mjs": "drives menus that close when the window loses focus; uses the shared keyboard; lib\\importAccount.mjs: drives menus that close when the window loses focus; lib\\ledgerMenus.mjs: depends on which window has OS focus",
+    "feature345_qa_csv_large_file.mjs": "lib\\csvImportQa.mjs: drives menus that close when the window loses focus; lib\\csvImportQa.mjs: uses the shared keyboard; lib\\importAccount.mjs: drives menus that close when the window loses focus; lib\\ledgerMenus.mjs: depends on which window has OS focus",
+    "feature345_qa_csv_mapping_and_bad_files.mjs": "lib\\csvImportQa.mjs: drives menus that close when the window loses focus; lib\\csvImportQa.mjs: uses the shared keyboard; lib\\importAccount.mjs: drives menus that close when the window loses focus; lib\\ledgerMenus.mjs: depends on which window has OS focus",
+    "feature345_qa_csv_refused_files.mjs": "lib\\csvImportQa.mjs: drives menus that close when the window loses focus; lib\\csvImportQa.mjs: uses the shared keyboard; lib\\importAccount.mjs: drives menus that close when the window loses focus; lib\\ledgerMenus.mjs: depends on which window has OS focus",
     "feature346_qa_inbox_bulk_and_empty.mjs": "lib\\ledgerMenus.mjs: depends on which window has OS focus",
     "feature347_qa_ask_spending_scenario.mjs": "lib\\askRetirement.mjs: depends on which window has OS focus; lib\\askReady.mjs: uses the shared keyboard",
     "feature348_qa_ask_savings_target.mjs": "drives menus that close when the window loses focus; lib\\askRetirement.mjs: depends on which window has OS focus; lib\\askReady.mjs: uses the shared keyboard",
@@ -412,7 +414,7 @@
     "feature444_dashboard_household_cards_screens_pins.mjs": "lib\\dashboardHouseholdCards.mjs: depends on which window has OS focus; lib\\dashboardHouseholdCards.mjs: drives menus that close when the window loses focus; lib\\dashboardHouseholdCards.mjs: uses the shared pointer (hover); lib\\dashboardHouseholdCards.mjs: uses the shared keyboard; lib\\dashboardHouseholdCards.mjs: reacts to blur (the window losing focus)",
     "feature444_dashboard_household_cards_screens_pins_narrow.mjs": "lib\\dashboardHouseholdCards.mjs: depends on which window has OS focus; lib\\dashboardHouseholdCards.mjs: drives menus that close when the window loses focus; lib\\dashboardHouseholdCards.mjs: uses the shared pointer (hover); lib\\dashboardHouseholdCards.mjs: uses the shared keyboard; lib\\dashboardHouseholdCards.mjs: reacts to blur (the window losing focus)",
     "feature445_alerts_payees_renewals.mjs": "uses the shared keyboard",
-    "feature446_receipts.mjs": "reviewed: resizes the app window, clicks menus and types; exclusive desktop access",
-    "feature447_match_hand_entries.mjs": "reviewed: resizes the app window, clicks menus and types; exclusive desktop access"
+    "feature446_receipts.mjs": "reviewed: resizes the app window, clicks menus and types; exclusive desktop access; detected: drives menus that close when the window loses focus; uses the shared keyboard",
+    "feature447_match_hand_entries.mjs": "reviewed: resizes the app window, clicks menus and types; exclusive desktop access; detected: depends on which window has OS focus; drives menus that close when the window loses focus; lib\\importAccount.mjs: drives menus that close when the window loses focus; lib\\ledgerMenus.mjs: depends on which window has OS focus"
   }
 }

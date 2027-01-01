@@ -107,7 +107,11 @@ try {
   t = await answer("top 3 spending categories this year", "Your top 3 spending categories in " + now.getFullYear() + yearSoFar);
   const yearOrder = [...t.matchAll(/(Rent|Groceries|Dining Out|Dining In|Gas) \$([\d,.]+)/g)].map(m => [m[1], m[2]]);
   assert.deepEqual(yearOrder, yearToDateTop3(ROWS, now), "year to date, added up from the fixture rows that fall in this calendar year (on 27 October 2026: Rent 1,800; Groceries 120+80+100+25 = 325; Dining Out 45.50+70+30 = 145.50): " + t);
-  t = await answer("How much did I spend last year?", "I don’t have records that go back that far.");
+  // Early in a year the rows above reach into last year, so a year with no rows at all is the one before that.
+  t = await answer(`How much did I spend in ${now.getFullYear() - 2}?`, "I don’t have records that go back that far.");
   assert.ok(t.includes("Your first recorded transaction is on"), "a period before the records is refused, not answered as $0: " + t);
+  const lastYear = ROWS.filter(([, back]) => monthOf(back).getFullYear() === now.getFullYear() - 1);
+  const lastYearTotal = (lastYear.reduce((cents, row) => cents - Math.round(Number(row[4]) * 100), 0) / 100).toLocaleString("en-US", { minimumFractionDigits: 2 });
+  t = await answer("How much did I spend last year?", lastYear.length ? `You spent $${lastYearTotal} on everything in ${now.getFullYear() - 1}.` : "I don’t have records that go back that far.");
   console.log("FEATURE 350 PASSED: totals, rankings, account/category/store filters, mistyped names and the dates a question can mean, against hand-added figures.");
 } finally { await app.close(); }

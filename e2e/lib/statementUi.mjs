@@ -65,7 +65,8 @@ export async function uploadStatement(browser, file, { download = false } = {}) 
 }
 
 export async function waitForReview(browser) {
-  await browser.$("[data-statement-review]").waitForExist({ timeout: 20000, timeoutMsg: "the statement review should open" });
+  // Displayed, not just present: the dialog fades in, and on its first frame (opacity 0) the driver reads every text in it as empty.
+  await browser.$("[data-statement-review]").waitForDisplayed({ timeout: 20000, timeoutMsg: "the statement review should open" });
 }
 
 /** The text of the review's difference figure, and whether it reads as balanced. */

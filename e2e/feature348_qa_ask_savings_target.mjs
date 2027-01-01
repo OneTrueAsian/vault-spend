@@ -121,7 +121,7 @@ try {
     assert.deepEqual(await heads(), ["Category", "Allocated over these dates", "Approx. monthly cut", "Approx. monthly limit"]);
     assert.deepEqual(await rows(), split({ num: BigInt(left.whole), den: 1n }, ...CATEGORIES));
     t = await h.text();
-    for (const needle of ["Goal: $200.00 over these dates", `Maximum: $${(450 * left.whole).toFixed(2)} over these dates`, "Shortfall: $0.00 over these dates", "$200.00 across the selected dates", `(${left.whole} month`, "Monthly equivalents and limits are rounded to cents. Use the allocated over these dates amounts"]) assert.ok(t.includes(needle), `${needle}: ${t}`);
+    for (const needle of ["Goal: $200.00 over these dates", `Maximum: $${(450 * left.whole).toLocaleString("en-US", { minimumFractionDigits: 2 })} over these dates`, "Shortfall: $0.00 over these dates", "$200.00 across the selected dates", `(${left.whole} month`, "Monthly equivalents and limits are rounded to cents. Use the allocated over these dates amounts"]) assert.ok(t.includes(needle), `${needle}: ${t}`);
     // The history each category's usual month rests on is available in the result.
     const detail = await b.execute(() => document.querySelector('[role="dialog"]').textContent);
     for (const needle of ["$300.00", "$90.00", "$60.00"]) assert.ok(detail.includes(needle), `the category details show ${needle}`);

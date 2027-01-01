@@ -1,5 +1,6 @@
 // Native acceptance for approved Cash Flow, Investments and Household chart details.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { launchApp, chooseStyle, dismissStatusMessages, waitUntilOrDiagnose, reclaimWindowFocus, withFocusRetry } from "./harness.mjs";
@@ -8,7 +9,16 @@ import { uiEnhancementFixture } from "./lib/uiEnhancementFixture.mjs";
 
 const shots = process.env.VS_UI_ENHANCEMENT_SHOTS ?? makeTempDir("vaultspend-chart-details-");
 fs.mkdirSync(shots, { recursive: true });
-const app = await launchApp({ dbDir: await uiEnhancementFixture() });
+const dbDir = await uiEnhancementFixture();
+// Enough categories today for the charts to fold some into "Everything else", however little of this month has passed.
+execFileSync("python", ["-c", `import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+member = c.execute("SELECT id FROM family_members WHERE name = 'Jordan'").fetchone()[0]
+account = c.execute("SELECT id FROM accounts WHERE account_type = 'checking'").fetchone()[0]
+for i in range(12):
+    c.execute("INSERT INTO transactions(account_id, date, description, amount, category, category_source, fingerprint, member_id) VALUES(?, date('now', 'localtime'), 'Folding row', '-1.00', ?, 'user', ?, ?)", (account, f'Extra {i}', f'folding-{i}', member))
+c.commit()`, path.join(dbDir, "vaultspend.db")]);
+const app = await launchApp({ dbDir });
 const b = app.browser;
 const results = [];
 const cards = [

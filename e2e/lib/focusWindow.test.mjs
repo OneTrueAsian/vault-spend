@@ -10,7 +10,8 @@ const waitFor = async (check, ms = 10000) => { const end = Date.now() + ms; whil
 const windowTitle = pid => execFileSync("powershell", ["-NoProfile", "-Command", `(Get-Process -Id ${pid} -ErrorAction SilentlyContinue).MainWindowTitle`], { encoding: "utf8" }).trim();
 const notepads = () => execFileSync("powershell", ["-NoProfile", "-Command", "(Get-Process notepad -ErrorAction SilentlyContinue | Measure-Object).Count"], { encoding: "utf8" }).trim();
 
-describe.skipIf(process.platform !== "win32")("focus window owned by the test", () => {
+// Opt-in: this puts a top-most window on screen and takes focus from whoever is using the PC. The hosted gate sets the variable.
+describe.skipIf(process.platform !== "win32" || process.env.VAULTSPEND_FOCUS_WINDOW_TESTS !== "1")("focus window owned by the test", () => {
   it("shows a visible window of its own and removes exactly that process when closed", async () => {
     const notepadsBefore = notepads();
     const win = openFocusWindow();

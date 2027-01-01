@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { launchApp, waitUntilOrDiagnose } from "./harness.mjs";
 import { seedFixture } from "./lib/seed.mjs";
 import { openReportsTab } from "./lib/reportsTabs.mjs";
+import { displayDate, isoDaysFromNow } from "./lib/dates.mjs";
 
 const dbDir = await seedFixture(`
 import datetime
@@ -29,7 +30,8 @@ const app = await launchApp({ dbDir });
 const b = app.browser;
 const day = (back, d) => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth() - back, d); };
 const monthShort = back => day(back, 1).toLocaleDateString('en-US', { month: 'short' });
-const dayLabel = (back, d) => day(back, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+// As the app writes it: last year's dates carry their year.
+const dayLabel = (back, d) => displayDate(isoDaysFromNow(0, day(back, d)));
 const read = () => b.execute(() => {
   const rowsOf = t => t ? [...t.querySelectorAll('tbody tr')].map(tr => [...tr.children].map(c => c.textContent)) : null;
   const byCaption = c => [...document.querySelectorAll('.sr-only table')].find(t => t.querySelector('caption')?.textContent === c);
@@ -58,7 +60,7 @@ try {
   assert.equal(nonZero.length, 3, 'only the three spending days are non-zero: ' + JSON.stringify(nonZero));
   const cats = r.months.rows;
   assert.equal(cats.length, 1, JSON.stringify(cats));
-  const col = back => cats[0][r.months.head.indexOf(monthShort(back))];
+  const col = back => cats[0][r.months.head.findIndex(h => h.startsWith(monthShort(back)))]; // a range that crosses New Year adds the year to each heading
   assert.equal(cats[0][0], 'Groceries');
   assert.deepEqual([col(2), col(1), col(0)], ['$200.00', '$880.00', '$100.00']);
   assert.equal(cats[0][cats[0].length - 1], '$1,180.00');
@@ -70,8 +72,8 @@ try {
     v.income += income; v.expense += expense; perYear.set(y, v);
   }
   const money = n => (n < 0 ? '-' : '') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2 });
-  const expectedYears = [...perYear].sort((a, c) => c[0] - a[0]).map(([y, v]) => [String(y), money(v.income), money(v.expense), money(v.income - v.expense), v.income > 0 ? Math.round(((v.income - v.expense) / v.income) * 100) + '%' : '—']);
-  const yearRows = [...r.years].sort((a, c) => c[0] - a[0]);
+  const expectedYears = [...perYear].sort((a, c) => c[0] - a[0]).map(([y, v]) => [String(y), money(v.income), money(v.expense), money(v.income - v.expense), v.income > 0 ? Math.round(((v.income - v.expense) / v.income) * 100) + '%' : 'No income']);
+  const yearRows = [...r.years].sort((a, c) => Number(c[0].slice(0, 4)) - Number(a[0].slice(0, 4)));
   // The year cell now also says which dates the row covers ("2026Jul 1 – Dec 31"), so check that hint, then compare the figures.
   assert.match(yearRows[0][0], /^\d{4}[A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/, "the newest year says which dates it covers");
   assert.deepEqual(yearRows.map(row => [row[0].slice(0, 4), ...row.slice(1)]), expectedYears);

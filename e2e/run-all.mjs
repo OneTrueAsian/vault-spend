@@ -9,19 +9,21 @@
 //   node e2e/run-all.mjs --spec=75,77      # only matching feature numbers
 //   node e2e/run-all.mjs --spec=smoke      # quick launch check
 //   node e2e/run-all.mjs --list            # show selected specs without launching
+//   node e2e/run-all.mjs --desktops=4      # experimental: four specs at once, each on a Windows desktop of its own (lib/desktops.mjs)
 //   node e2e/run-all.mjs --shard=2/6       # only the second of six balanced slices (see lib/specShard.mjs)
 //
 // Six is the pool limit inherited from the historical "reduce E2E testing time"
 // measurements. Current source-bound approvals determine whether any specs can
 // share that pool; without them the classified run is serial regardless of this limit.
 
-import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { isolatedTempEnv, keepTempFiles, makeTempDir, removeDir, removeStaleDirs } from "./lib/tempDir.mjs";
+import { makeTempDir, removeStaleDirs } from "./lib/tempDir.mjs";
+import { needsRealDesktop, parseDesktops, parseSkipRealDesktop, runOnDesktops, startDesktopWorker } from "./lib/desktops.mjs";
+import { runSpec } from "./lib/runSpec.mjs";
 import { resolveSpecTimeout } from "./lib/specTimeout.mjs";
 import { BUILD_MODE, exePath, lastRunPath, lockDir, recordPath, repoRoot } from "./lib/accessPaths.mjs";
 import { collectInputs, readToolchain } from "./lib/buildIdentity.mjs";
@@ -40,6 +42,9 @@ if (!Number.isInteger(concurrency) || concurrency < 1) {
   console.error(`--concurrency must be a positive integer, got "${concurrencyArg}"`);
   process.exit(1);
 }
+
+let desktops, skipRealDesktop;
+try { desktops = parseDesktops(process.argv); skipRealDesktop = parseSkipRealDesktop(process.argv); } catch (error) { console.error(error.message); process.exit(1); }
 
 // --retry-failed[=N]: run each failed spec once more, alone, after the whole run (at most N specs, default 3; needs --concurrency=1). A spec that then passes is
 // reported as flaky with its first failure in full; one that fails again stays failed. Off by default; the hosted full gate turns it on.
@@ -86,7 +91,9 @@ let shard;
 try { shard = parseShard(process.argv); } catch (error) { console.error(error.message); process.exit(1); }
 let shardWeights = {};
 try { shardWeights = JSON.parse(fs.readFileSync(path.join(e2eDir, "spec-weights.json"), "utf8")).weights ?? {}; } catch { /* no weights yet: an even split by count */ }
-const specs = shard ? shardSpecs(selectedSpecs, shardWeights, shard) : selectedSpecs;
+const shardedSpecs = shard ? shardSpecs(selectedSpecs, shardWeights, shard) : selectedSpecs;
+const skipped = skipRealDesktop ? shardedSpecs.filter((name) => needsRealDesktop(path.join(e2eDir, name))) : [];
+const specs = shardedSpecs.filter((name) => !skipped.includes(name));
 let classification;
 try { classification = JSON.parse(fs.readFileSync(path.join(e2eDir, "spec-classification.json"), "utf8")); } catch { classification = undefined; } // unreadable: everything exclusive
 let effectiveClassification = schedule === "classified" ? classification : { parallelSafe: specs };
@@ -126,69 +133,18 @@ function saveDurations(map) {
   }
 }
 
-// child_process.kill() on Windows only signals the immediate process, not
-// any processes *it* spawned (tauri-driver, in turn, launches msedgedriver
-// and the app itself) — killing just the outer `node spec.mjs` process on
-// timeout would orphan those. taskkill's /t walks the whole process tree.
-function killTree(pid) {
-  try {
-    execFileSync("taskkill", ["/pid", String(pid), "/t", "/f"], { stdio: "ignore" });
-  } catch {
-    /* already exited, or taskkill itself unavailable — nothing more to do */
-  }
-}
-
-// Every spec gets a temp folder of its own (TEMP/TMP point at it, so the spec, its databases, tauri-driver,
-// msedgedriver and the app's WebView2 profiles all write there), deleted when the spec ends — passed, failed
-// or killed on timeout, when its own exit cleanup never runs. This is what keeps a full run from leaving
-// gigabytes of scoped_dir* WebView2 profiles behind. VAULTSPEND_KEEP_E2E_TEMP=1 keeps them for debugging.
 const RUNS_ROOT = path.join(os.tmpdir(), "vaultspend-e2e-runs");
 // A run killed before it could clean up leaves its folder behind; delete those once they are clearly not a
 // run still going on alongside this one.
 removeStaleDirs(RUNS_ROOT, 6 * 60 * 60 * 1000);
 fs.mkdirSync(RUNS_ROOT, { recursive: true });
 const runTempDir = makeTempDir("run-", { base: RUNS_ROOT });
-
-function runSpec(name) {
-  return new Promise((resolve) => {
-    const start = Date.now();
-    const specTempDir = fs.mkdtempSync(path.join(runTempDir, `${path.basename(name, ".mjs")}-`));
-    const child = spawn(process.execPath, [path.join(e2eDir, name)], {
-      cwd: path.resolve(e2eDir, ".."),
-      stdio: "pipe",
-      env: { ...process.env, ...isolatedTempEnv(specTempDir), ...(keptRunDir ? { VAULTSPEND_SHOTS_DIR: path.join(keptRunDir, path.basename(name, ".mjs")) } : {}) },
-    });
-    let output = "";
-    let timedOut = false;
-    child.stdout.on("data", (d) => (output += d.toString()));
-    child.stderr.on("data", (d) => (output += d.toString()));
-    const timer = setTimeout(() => {
-      timedOut = true;
-      output += `\n[run-all] TIMED OUT after ${SPEC_TIMEOUT_MS}ms — killing process tree (pid ${child.pid})\n`;
-      killTree(child.pid);
-    }, SPEC_TIMEOUT_MS);
-    const removeSpecTemp = () => {
-      if (keepTempFiles()) output += `\n[run-all] temp files kept in ${specTempDir}\n`;
-      else removeDir(specTempDir);
-    };
-    child.on("error", (err) => {
-      clearTimeout(timer);
-      output += `\n[run-all] failed to start "${name}": ${err.stack || err}\n`;
-      removeSpecTemp();
-      resolve({ name, code: 1, output, durationMs: Date.now() - start });
-    });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      removeSpecTemp();
-      resolve({ name, code: timedOut ? 1 : code, output, durationMs: Date.now() - start });
-    });
-  });
-}
+const specOptions = () => ({ e2eDir, runTempDir, keptRunDir, timeoutMs: SPEC_TIMEOUT_MS });
 
 // Scheduling lives in lib/scheduler.mjs (bounded pool for parallel-safe specs, exclusive specs alone); this adds the progress lines.
-async function runAndReport(name) {
+async function runAndReport(name, run = (spec) => runSpec(spec, specOptions())) {
   console.log(`start  ${name}`);
-  const result = await runSpec(name);
+  const result = await run(name);
   console.log(`${result.code === 0 ? "PASS  " : "FAIL  "} ${name} (${(result.durationMs / 1000).toFixed(1)}s)`);
   return result;
 }
@@ -214,7 +170,8 @@ else if (guard.artifact.status === "stale") console.log(`WARNING: running agains
 const keptRunDir = process.argv.includes("--keep-screens") ? startKeptRun(path.join(repoRoot, "target", "e2e-shots")) : null;
 
 const overallStart = Date.now();
-if (schedule === "classified") {
+const realDesktop = new Set(desktops ? specs.filter((name) => needsRealDesktop(path.join(e2eDir, name))) : []);
+if (!desktops && schedule === "classified") {
   // No registry, unreadable receipt or legacy names alone can grant parallel execution.
   let registry = {};
   try {
@@ -241,10 +198,21 @@ if (schedule === "classified") {
   effectiveClassification = { ...classification, approvals: registry.approvals ?? {} };
   classes = classifySpecs(specs, effectiveClassification, approvalContext);
 }
-console.log(schedule === "classified"
+console.log(desktops
+  ? `Running ${specs.length} specs (EXPERIMENTAL): ${specs.length - realDesktop.size} across ${desktops} desktops, then ${realDesktop.size} on the real desktop one at a time...\n`
+  : schedule === "classified"
   ? `Running ${specs.length} specs${shard ? ` (shard ${shard.index} of ${shard.total})` : ""}, classified: ${classes.parallel.length} parallel-safe at concurrency ${concurrency}, then ${classes.exclusive.length} exclusive one at a time...\n`
   : `Running ${specs.length} specs${shard ? ` (shard ${shard.index} of ${shard.total})` : ""} with concurrency ${concurrency}...\n`);
-const scheduled = await runSchedule({ specs, classification: effectiveClassification, approvalContext, concurrency, run: runAndReport, durations: knownDurations });
+const scheduled = desktops
+  ? await runOnDesktops({
+    specs, realDesktop, desktops, durations: knownDurations,
+    startWorker: async (index) => {
+      const worker = await startDesktopWorker(index, { ...specOptions(), log: (line) => console.log(line) });
+      return { run: (name) => runAndReport(name, worker.run), close: worker.close };
+    },
+    runReal: (name) => runAndReport(name),
+  })
+  : await runSchedule({ specs, classification: effectiveClassification, approvalContext, concurrency, run: (name) => runAndReport(name), durations: knownDurations });
 let results = scheduled, flaky = [], retrySkipped;
 if (retryOptions.enabled) {
   ({ results, flaky, skipped: retrySkipped } = await retryFailuresInIsolation({
@@ -267,10 +235,12 @@ const updatedDurations = { ...knownDurations };
 for (const r of results) {
   if (r.code === 0) updatedDurations[r.name] = r.durationMs;
 }
-saveDurations(updatedDurations);
+// Times measured with several specs sharing the machine are inflated, so a desktops run does not record them.
+if (!desktops) saveDurations(updatedDurations);
 
 const failed = results.filter((r) => r.code !== 0);
-console.log(`\n${results.length - failed.length}/${results.length} passed in ${totalSeconds}s (concurrency ${concurrency})${flaky.length > 0 ? `; ${flaky.length} passed only on a retry, see FLAKY below` : ""}`);
+console.log(`\n${results.length - failed.length}/${results.length} passed in ${totalSeconds}s (${desktops ? `${desktops} desktops, experimental: not acceptance evidence` : `concurrency ${concurrency}`})${flaky.length > 0 ? `; ${flaky.length} passed only on a retry, see FLAKY below` : ""}`);
+if (skipped.length > 0) console.log(`NOT RUN (--skip-real-desktop): ${skipped.join(", ")}. Run them on the real desktop with --spec= when you are away from the PC.`);
 const slowest = [...results].sort((a, b) => b.durationMs - a.durationMs).slice(0, 5);
 console.log("Slowest specs: " + slowest.map((r) => `${r.name} ${(r.durationMs / 1000).toFixed(1)}s`).join(", "));
 const keptPerSpec = keptRunDir ? keptBySpec(keptRunDir, results.map((r) => r.name)) : [];
@@ -293,7 +263,8 @@ console.log(`Artifact: ${verdict.identity.artifactStatus}, executable SHA-256 ${
 try {
   fs.mkdirSync(path.dirname(lastRunPath), { recursive: true });
   fs.writeFileSync(lastRunPath, JSON.stringify({
-    identity: verdict.identity, validationManifest: verdict.validationManifest, approvalBinding: approvalContext?.binding ?? createApprovalContext({ inputs: verdict.validationManifest?.before, identity: verdict.identity }).binding, sourceValid, valid: verdict.valid, problems: verdict.problems, schedule, parallelSafe: classes.parallel.length, exclusive: classes.exclusive.length, concurrency, specTimeoutMs: SPEC_TIMEOUT_MS, elapsedSeconds: Number(totalSeconds), launchRetries, actionRepeats, timeouts,
+    identity: verdict.identity, validationManifest: verdict.validationManifest, approvalBinding: approvalContext?.binding ?? createApprovalContext({ inputs: verdict.validationManifest?.before, identity: verdict.identity }).binding, sourceValid, valid: verdict.valid, problems: verdict.problems,
+    ...(desktops ? { schedule: "desktops", experimental: true, desktops, realDesktop: [...realDesktop], skipped } : { schedule, parallelSafe: classes.parallel.length, exclusive: classes.exclusive.length, concurrency }), specTimeoutMs: SPEC_TIMEOUT_MS, elapsedSeconds: Number(totalSeconds), launchRetries, actionRepeats, timeouts,
     selected: specs, executed: results.map(serializeExecutedResult),
     ...(keptRunDir ? { keptScreens: { dir: keptRunDir, count: countKept(keptRunDir), perSpec: keptPerSpec } } : {}),
   }, null, 2) + "\n");
